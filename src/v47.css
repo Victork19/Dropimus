@@ -1,0 +1,50 @@
+/* Custom dropdowns everywhere. No native select UI, no text highlight. */
+.custom-select{position:relative;display:grid;gap:7px;min-width:0;
+  -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+.custom-select-label{font-weight:750}
+.custom-select-button{
+  width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:12px 14px;border:1px solid #090A0D;border-radius:13px;background:#FFFFFF;color:#090A0D;
+  font:inherit;font-weight:650;text-align:left;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;
+  transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease;
+}
+.custom-select-button:hover{border-color:#4055E8}
+.custom-select-button:focus-visible{outline:3px solid #4055E8;outline-offset:2px}
+.custom-select-button:active{transform:translateY(1px) scale(.995)}
+.custom-select-button:disabled{opacity:.55;cursor:not-allowed}
+.custom-select-placeholder{color:#666666}
+.custom-select-chevron{width:10px;height:10px;flex:none;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .18s ease}
+.custom-select.is-open .custom-select-chevron{transform:rotate(225deg) translateY(-1px)}
+.custom-select-menu{
+  position:absolute;z-index:120;top:calc(100% + 8px);left:0;right:0;max-height:320px;overflow:auto;
+  padding:6px;border:1px solid #090A0D;border-radius:16px;background:#FFFFFF;color:#090A0D;
+  box-shadow:8px 8px 0 #4055E8,0 24px 60px rgba(9,10,13,.22);
+  -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;
+}
+.custom-select-option{
+  width:100%;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:11px 12px;border:0;border-radius:11px;background:transparent;color:#090A0D;
+  font:inherit;font-weight:620;text-align:left;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;
+}
+.custom-select-option.is-active{background:#F0F0F0}
+.custom-select-option.is-selected{background:#090A0D;color:#FFFFFF}
+.custom-select-option.is-selected.is-active{background:#4055E8;color:#FFFFFF}
+.custom-select-option:disabled{opacity:.45;cursor:not-allowed}
+.custom-select-check{color:#D7E64B;font-weight:900}
+.custom-select::selection,.custom-select *::selection{background:transparent;color:inherit}
+.desk-toolbar .custom-select{min-width:190px}
+.desk-toolbar .custom-select-button{min-height:44px;border-radius:12px}
+.connect-generated-id{display:grid;gap:6px;padding:16px;border:1px solid #090A0D;border-radius:16px;background:#FFFFFF}
+.connect-generated-id span{font-size:11px;font-weight:850;letter-spacing:.14em;text-transform:uppercase;color:#4055E8}
+.connect-generated-id strong{font-size:20px;overflow-wrap:anywhere}
+.connect-generated-id small{color:#555555;line-height:1.45}
+@media(max-width:640px){
+  .custom-select-menu{max-height:min(320px,55svh)}
+  .desk-toolbar .custom-select{min-width:0;width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+  .custom-select-button,.custom-select-chevron{transition:none}
+  .custom-select-button:active{transform:none}
+}

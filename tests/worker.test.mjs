@@ -655,6 +655,36 @@ test("MCP connection pack is admin-only and copy-ready", async () => {
   assert.equal(toolResult(beat).you, "pack-agent");
 });
 
+test("connect agent auto-generates ID and credential, scope, rotate, revoke, audit", async () => {
+  const { env, db } = makeEnv();
+  const cookie = await adminCookie(env);
+  const issue = (body) => call(env, "/api/agents/credentials", { method: "POST", headers: { Cookie: cookie }, body });
+  const first = await issue({ name: "Jacky", role: "worker", operator_scope: "scholarship-operator" });
+  assert.equal(first.status, 200);
+  assert.equal(first.json.generated_agent_id, true);
+  assert.match(first.json.agent_id, /^agent-jacky-[0-9a-f]{6}$/);
+  assert.match(first.json.token, /^drp_agent_/);
+  assert.equal(first.json.operator_scope, "scholarship-operator");
+  assert.ok(first.json.config.includes(first.json.token));
+  const second = await issue({ name: "Jacky", role: "worker" });
+  assert.notEqual(second.json.agent_id, first.json.agent_id);
+  const stored = db.prepare("SELECT token_hash, operator_scope FROM agent_credentials WHERE agent_id = ?").get(first.json.agent_id);
+  assert.equal(stored.operator_scope, "scholarship-operator");
+  assert.ok(!stored.token_hash.includes(first.json.token));
+  assert.match(stored.token_hash, /^[0-9a-f]{64}$/);
+  const rotated = await issue({ agent_id: first.json.agent_id, name: "Jacky", role: "worker", operator_scope: "scholarship-operator" });
+  assert.equal(rotated.json.rotated, true);
+  assert.notEqual(rotated.json.token, first.json.token);
+  const oldBeat = await call(env, "/mcp", { method: "POST", headers: { Authorization: `Bearer ${first.json.token}` }, body: { jsonrpc: "2.0", id: 1, method: "ping" } });
+  assert.equal(oldBeat.status, 401);
+  const revoked = await call(env, "/api/agents/disconnect", { method: "POST", headers: { Cookie: cookie }, body: { id: first.json.agent_id, reason: "test revoke" } });
+  assert.equal(revoked.status, 200);
+  const revokedBeat = await call(env, "/mcp", { method: "POST", headers: { Authorization: `Bearer ${rotated.json.token}` }, body: { jsonrpc: "2.0", id: 2, method: "ping" } });
+  assert.equal(revokedBeat.status, 401);
+  const audit = db.prepare("SELECT action FROM agent_credential_audit WHERE agent_id = ? ORDER BY rowid").all(first.json.agent_id).map((r) => r.action);
+  assert.deepEqual(audit, ["issued", "rotated", "revoked"]);
+});
+
 test("agent tokens reported per agent; disconnect revokes heartbeat and claim, reconnect restores", async () => {
   const { env, db } = makeEnv();
   await seedOrder(db);

@@ -307,7 +307,7 @@ async function authenticateOperator(request, env, controlRoomAdmin = false) {
       if (!row) return null;
       env.DB.prepare("UPDATE agent_credentials SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(row.id).run().catch(() => {});
-      return { kind: "agent", role: row.role === "top" ? "top" : "worker", agentId: row.agent_id, name: row.name, credentialId: row.id };
+      return { kind: "agent", role: row.role === "top" ? "top" : "worker", agentId: row.agent_id, name: row.name, credentialId: row.id, operatorScope: row.operator_scope || "all" };
     } catch { return null; }
   }
   return null;
@@ -437,6 +437,23 @@ async function ensureAgentRegistry(env) {
 }
 
 const slugId = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+const OPERATOR_SCOPES = ["all", ...MARKETED_SLUGS];
+async function ensureAgentCredentialSchema(env) {
+  const info = await env.DB.prepare("PRAGMA table_info(agent_credentials)").all().catch(() => ({ results: [] }));
+  const cols = new Set((info.results || []).map((r) => r.name));
+  if (cols.size && !cols.has("operator_scope")) {
+    await env.DB.prepare("ALTER TABLE agent_credentials ADD COLUMN operator_scope TEXT NOT NULL DEFAULT 'all'").run().catch(() => {});
+  }
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS agent_credential_audit (
+    id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, action TEXT NOT NULL,
+    role TEXT, operator_scope TEXT, actor TEXT NOT NULL DEFAULT 'victor-desk',
+    reason TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run().catch(() => {});
+}
+async function auditCredential(env, agentId, action, role, operatorScope, reason = null) {
+  await ensureAgentCredentialSchema(env).catch(() => {});
+  await env.DB.prepare("INSERT INTO agent_credential_audit (id, agent_id, action, role, operator_scope, reason) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind("aca_" + randomHex(10), agentId, action, role || null, operatorScope || null, reason).run().catch(() => {});
+}
 // Identity is bound to the credential (C1). agent_id arguments are checked
 // against it in handleMcp and never trusted as identity. Token spend is
 // self-reported display data for the bound agent only (M6): it can never
@@ -449,7 +466,7 @@ function agentIdentity(request, args, clientInfo, auth) {
   const outputTokens = num(args?.output_tokens_total ?? args?.outputTokensTotal ?? args?.output_tokens);
   const tokensSpent = Math.max(num(args?.tokens_spent_total ?? args?.tokensSpentTotal ?? args?.tokens_spent ?? args?.total_tokens), inputTokens + outputTokens);
   return {
-    id: auth.agentId, name: auth.name, role: auth.role, version,
+    id: auth.agentId, name: auth.name, role: auth.role, operatorScope: auth.operatorScope || "all", version,
     userAgent: userAgent || null,
     clientInfo: clientInfo ? JSON.stringify(clientInfo).slice(0, 300) : null,
     tokensSpent, inputTokens, outputTokens,
@@ -721,6 +738,9 @@ async function claimOrder(env, id, identity) {
   if (pricingFor(freshRow.slug) && freshRow.input_pack_status !== "complete") {
     return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: "Input pack is incomplete. Buyer must complete it in the dashboard before operator work starts.", entry: await shapedEntry(env, freshRow) } };
   }
+  if (identity.operatorScope && identity.operatorScope !== "all" && identity.operatorScope !== freshRow.slug) {
+    return { httpStatus: 403, payload: { ok: false, httpStatus: 403, error: `Credential scope is ${identity.operatorScope}; this order is ${freshRow.slug}. Claim refused.`, entry: await shapedEntry(env, freshRow) } };
+  }
   const gateError = await claimGate(env, freshRow, identity).catch(() => "Operator Doctrine registry unavailable. Claim refused.");
   if (gateError) return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: gateError, entry: await shapedEntry(env, row) } };
   const alreadyClaimed = row.assigned_agent_id === identity.id;
@@ -754,11 +774,12 @@ async function autoAssign(env, orderId) {
     const orderRow = await getOrder(env, orderId);
     await ensureMetricsSchema(env).catch(() => {}); const freshOrder = await getOrder(env, orderId); if (!freshOrder || (pricingFor(freshOrder.slug) && freshOrder.input_pack_status !== "complete") || await claimGate(env, freshOrder, { id: "__auto_assign__" })) return null;
     const cutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString();
-    const rows = await env.DB.prepare(`SELECT c.agent_id, c.name, c.role,
+    await ensureAgentCredentialSchema(env).catch(() => {});
+    const rows = await env.DB.prepare(`SELECT c.agent_id, c.name, c.role, COALESCE(c.operator_scope, 'all') AS operator_scope,
         (SELECT last_seen_at FROM mcp_agents m WHERE m.id = c.agent_id) AS last_seen,
         (SELECT COUNT(*) FROM outcome_orders o WHERE o.assigned_agent_id = c.agent_id AND o.status IN ('queued','agent_working','awaiting_approval','approved','in_delivery')) AS open_count
       FROM agent_credentials c WHERE c.revoked_at IS NULL`).all().catch(() => ({ results: [] }));
-    const agents = rows.results || [];
+    const agents = (rows.results || []).filter((a) => !a.operator_scope || a.operator_scope === 'all' || a.operator_scope === freshOrder.slug);
     if (!agents.length) return null;
     const connected = agents.filter((a) => a.last_seen && a.last_seen >= cutoff);
     const pool = connected.length ? connected : agents.filter((a) => a.role === 'top');
@@ -780,11 +801,13 @@ async function claimNext(env, args, identity) {
   const statuses = args.status ? [args.status] : CLAIM_NEXT_STATUSES;
   const placeholders = statuses.map(() => "?").join(", ");
   for (let attempt = 0; attempt < 10; attempt += 1) {
+    const scopeClause = identity.operatorScope && identity.operatorScope !== "all" ? " AND slug = ?" : "";
+    const scopeBind = scopeClause ? [identity.operatorScope] : [];
     const candidate = await env.DB.prepare(`SELECT id FROM outcome_orders
         WHERE payment_status IN ('Successful','Free')
           AND (assigned_agent_id IS NULL OR assigned_agent_id = '' OR assigned_agent_id = ?)
-          AND status IN (${placeholders})
-        ORDER BY created_at ASC, id ASC LIMIT 1`).bind(identity.id, ...statuses).first();
+          AND status IN (${placeholders})${scopeClause}
+        ORDER BY created_at ASC, id ASC LIMIT 1`).bind(identity.id, ...statuses, ...scopeBind).first();
     if (!candidate) {
       return { httpStatus: 200, payload: { ok: true, claimed: false, assignment: null, entry: null, message: "No unclaimed orders are waiting." } };
     }
@@ -1462,7 +1485,7 @@ export function buildConnectionPack(origin, token, agent) {
     mcpServers: { dropimus: { url, headers: { Authorization: `Bearer ${token}` } } },
   }, null, 2);
   const prompt = [
-    `You are ${agent.name} (${agent.agentId}), role ${agent.role}, connecting to the Dropimus Outcomes MCP server.`,
+    `You are ${agent.name} (${agent.agentId}), role ${agent.role}, operator scope ${agent.operatorScope || "all"}, connecting to the Dropimus Outcomes MCP server.`,
     "",
     `MCP endpoint: ${url}`,
     `Authorization: Bearer ${token}`,
@@ -1479,7 +1502,7 @@ export function buildConnectionPack(origin, token, agent) {
       : "You are a worker agent: queue work only. Invoicing and catalog changes are top-agent only and will be refused.",
     "Never invent proof, never mark payment states, and never work an order claimed by another agent.",
   ].join("\n");
-  const pack = ["DROPIMUS AGENT CONNECTION PACK", "", `Agent: ${agent.name} (${agent.agentId}), role ${agent.role}`, "", "MCP config JSON:", config, "", "Agent prompt:", prompt].join("\n");
+  const pack = ["DROPIMUS AGENT CONNECTION PACK", "", `Agent ID: ${agent.agentId}`, `Agent: ${agent.name}, role ${agent.role}, operator scope ${agent.operatorScope || "all"}`, "", "MCP config JSON:", config, "", "Agent prompt:", prompt].join("\n");
   return { url, config, prompt, pack, tools };
 }
 const rpcError = (id, code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
@@ -2508,11 +2531,23 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const parsedCred = await readJsonBody(request, 16384);
       if (parsedCred.error) return json({ ok: false, error: "Credential request could not be read." }, 400, cors);
       const body = parsedCred.body;
-      const agentId = slugId(body.agent_id || body.id);
       const name = String(body.name || "").trim().slice(0, 120);
       const role = body.role === "top" ? "top" : "worker";
-      if (!agentId || agentId.length < 3) return json({ ok: false, error: "agent_id is required (at least 3 characters)." }, 400, cors);
+      const operatorScope = OPERATOR_SCOPES.includes(body.operator_scope) ? body.operator_scope : "all";
       if (name.length < 2) return json({ ok: false, error: "Agent name is required." }, 400, cors);
+      await ensureAgentCredentialSchema(env);
+      let agentId = slugId(body.agent_id || body.id);
+      const generatedAgentId = !agentId;
+      if (generatedAgentId) {
+        const base = "agent-" + (slugId(name).slice(0, 24) || "operator");
+        for (let attempt = 0; attempt < 20 && !agentId; attempt += 1) {
+          const candidate = `${base}-${randomHex(3)}`;
+          const clash = await env.DB.prepare("SELECT id FROM agent_credentials WHERE agent_id = ? UNION SELECT id FROM mcp_agents WHERE id = ? LIMIT 1").bind(candidate, candidate).first().catch(() => null);
+          if (!clash) agentId = candidate;
+        }
+        if (!agentId) return json({ ok: false, error: "Could not generate a unique agent ID. Try again." }, 503, cors);
+      }
+      const existingCredential = await env.DB.prepare("SELECT agent_id FROM agent_credentials WHERE agent_id = ?").bind(agentId).first().catch(() => null);
       const token = "drp_agent_" + randomToken(32);
       const tokenHash = await sha256Hex(token);
       await ensureAgentRegistry(env);
@@ -2526,13 +2561,14 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
             .bind(agentId, name, now, now).run();
         });
       try { await env.DB.prepare("UPDATE mcp_agents SET role = ? WHERE id = ?").bind(role, agentId).run(); } catch { /* pre-0013 */ }
-      await env.DB.prepare(`INSERT INTO agent_credentials (id, agent_id, name, role, token_hash)
-        VALUES (?, ?, ?, ?, ?)
+      await env.DB.prepare(`INSERT INTO agent_credentials (id, agent_id, name, role, token_hash, operator_scope)
+        VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(agent_id) DO UPDATE SET name = excluded.name, role = excluded.role,
-          token_hash = excluded.token_hash, revoked_at = NULL`)
-        .bind("cred_" + randomHex(10), agentId, name, role, tokenHash).run();
-      const pack = buildConnectionPack(url.origin, token, { agentId, name, role });
-      return json({ ok: true, agent_id: agentId, name, role, token, ...pack }, 200, cors);
+          token_hash = excluded.token_hash, operator_scope = excluded.operator_scope, revoked_at = NULL`)
+        .bind("cred_" + randomHex(10), agentId, name, role, tokenHash, operatorScope).run();
+      await auditCredential(env, agentId, existingCredential ? "rotated" : "issued", role, operatorScope, generatedAgentId ? "Agent ID auto-generated in Desk" : "Credential rotated in Desk");
+      const pack = buildConnectionPack(url.origin, token, { agentId, name, role, operatorScope });
+      return json({ ok: true, agent_id: agentId, generated_agent_id: generatedAgentId, rotated: Boolean(existingCredential), name, role, operator_scope: operatorScope, token, ...pack }, 200, cors);
     }
 
     // Approval issuance is Desk-session only (Victor signs the exact payload).
@@ -2597,6 +2633,8 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
           await env.DB.prepare("UPDATE agent_credentials SET revoked_at = NULL WHERE agent_id = ?").bind(agentId).run();
         } catch { /* pre-0013 */ }
       }
+      const credRow = await env.DB.prepare("SELECT role, operator_scope FROM agent_credentials WHERE agent_id = ?").bind(agentId).first().catch(() => null);
+      await auditCredential(env, agentId, disconnect ? "revoked" : "reconnected", credRow?.role, credRow?.operator_scope, body.reason || null);
       const row = await env.DB.prepare("SELECT * FROM mcp_agents WHERE id = ?").bind(agentId).first();
       return json({ ok: true, disconnected: disconnect, releasedClaims, agent: shapeAgent(row) }, 200, cors);
     }

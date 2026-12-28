@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { DeskRouter } from './desk'
 import { OutcomesPage } from './outcomes'
 import { Mark } from './logo'
+import { CustomSelect } from './custom-select'
 
 function App() {
   const path = window.location.pathname
@@ -91,6 +92,8 @@ function RouteShell({ children }: { children: ReactNode }) {
 }
 
 function ContactPage() {
+  const [operator, setOperator] = useState('')
+  const [windowChoice, setWindowChoice] = useState('7 days')
   return (
     <RouteShell>
       <main className="route-main">
@@ -108,8 +111,8 @@ function ContactPage() {
           <form className="contact-form" action="mailto:contact@dropimus.com" method="post" encType="text/plain">
             <label>Full name<input name="full_name" required autoComplete="name" /></label>
             <label>Email<input type="email" name="email" required autoComplete="email" /></label>
-            <label>Operator<select name="operator" required defaultValue=""><option value="" disabled>Choose one</option><option>Career Applications Operator</option><option>Scholarship Operator</option><option>Grant Operator</option><option>Client Pipeline Operator</option><option>Airdrop Operator</option><option>Not sure yet</option></select></label>
-            <label>Window<select name="window" required defaultValue="7 days"><option>7 days</option><option>14 days</option><option>30 days</option><option>Not sure yet</option></select></label>
+            <CustomSelect label="Operator" name="operator" required value={operator} onChange={setOperator} options={['Career Applications Operator','Scholarship Operator','Grant Operator','Client Pipeline Operator','Airdrop Operator','Not sure yet'].map((label) => ({ value: label, label }))} />
+            <CustomSelect label="Window" name="window" required value={windowChoice} onChange={setWindowChoice} options={['7 days','14 days','30 days','Not sure yet'].map((label) => ({ value: label, label }))} />
             <label className="full-field">Where are you starting from?<input name="starting_point" placeholder="CV ready, documents ready, offer ready, public wallet ready" /></label>
             <label className="full-field">What should your operator work on?<textarea name="pursuit" rows={6} required placeholder="Outcome, deadline, constraints and what success would look like. No outcome is guaranteed." /></label>
             <button className="button button-dark" type="submit">Open email to send</button>
