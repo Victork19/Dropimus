@@ -800,21 +800,26 @@ async function claimNext(env, args, identity) {
   }
   const statuses = args.status ? [args.status] : CLAIM_NEXT_STATUSES;
   const placeholders = statuses.map(() => "?").join(", ");
+  const attempted = [];
   for (let attempt = 0; attempt < 10; attempt += 1) {
     const scopeClause = identity.operatorScope && identity.operatorScope !== "all" ? " AND slug = ?" : "";
     const scopeBind = scopeClause ? [identity.operatorScope] : [];
+    const attemptedClause = attempted.length ? ` AND id NOT IN (${attempted.map(() => "?").join(", ")})` : "";
     const candidate = await env.DB.prepare(`SELECT id FROM outcome_orders
         WHERE payment_status IN ('Successful','Free')
           AND (assigned_agent_id IS NULL OR assigned_agent_id = '' OR assigned_agent_id = ?)
-          AND status IN (${placeholders})${scopeClause}
-        ORDER BY created_at ASC, id ASC LIMIT 1`).bind(identity.id, ...statuses, ...scopeBind).first();
+          AND status IN (${placeholders})${scopeClause}${attemptedClause}
+        ORDER BY created_at ASC, id ASC LIMIT 1`).bind(identity.id, ...statuses, ...scopeBind, ...attempted).first();
     if (!candidate) {
-      return { httpStatus: 200, payload: { ok: true, claimed: false, assignment: null, entry: null, message: "No unclaimed orders are waiting." } };
+      return { httpStatus: 200, payload: { ok: true, claimed: false, assignment: null, entry: null, message: "No claimable orders are waiting." } };
     }
+    attempted.push(candidate.id);
     const result = await claimOrder(env, candidate.id, identity);
     if (result.httpStatus !== 409) return result;
+    // A 409 here can mean race loss, incomplete input pack, capacity or
+    // Doctrine gate. Never reselect the same candidate in this run.
   }
-  return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: "Claim contention: every candidate was taken first. Call claim_next again." } };
+  return { httpStatus: 200, payload: { ok: true, claimed: false, assignment: null, entry: null, contention: true, message: "No claimable orders are waiting right now." } };
 }
 
 // Release an order back to the pool. Only the claiming agent can

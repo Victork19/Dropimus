@@ -590,49 +590,34 @@ function OfferAccordions({ offer }: { offer: Offer }) {
 
 function CatalogPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
   const focusBySlug = Object.fromEntries(OPERATOR_FOCUS.map((focus) => [focus.slug, focus]))
-  return <main className="catalog-page catalog-v2">
+  const five = OPERATOR_FOCUS.map((focus) => offers.find((offer) => offer.slug === focus.slug)).filter(Boolean) as Offer[]
+  return <main className="catalog-page catalog-v3">
     <section className="catalog-intro">
-      <GridBackground size={52} speed={0} direction="diagonal" fade={78} className="catalog-grid" />
+      <GridBackground size={52} speed={0} direction="diagonal" fade={82} className="catalog-grid" />
       <div className="catalog-intro-copy">
-        <p className="catalog-kicker">Five operators · 7, 14 or 30 days</p>
-        <h1>Choose the pursuit.<br /><em>We work it daily.</em></h1>
-        <p>One operator, one clear job. You approve anything sent in your name. Every action and evidence file lands in your dashboard.</p>
+        <p className="catalog-kicker">Five operators</p>
+        <h1>Choose one pursuit.</h1>
+        <p>An operator works it daily. You approve every batch. Evidence stays in your dashboard.</p>
       </div>
-      <aside className="catalog-rule" aria-label="How every operator window works">
-        <div><span>Price</span><strong>From ₦5,000</strong><small>by operator and window</small></div>
-        <div><span>Window</span><strong>7 / 14 / 30</strong><small>manual renewal, no rollover</small></div>
-        <div><span>Approval</span><strong>Yours</strong><small>before anything sends</small></div>
-        <div><span>Proof</span><strong>Dashboard</strong><small>evidence you keep</small></div>
-      </aside>
+      <p className="catalog-rule-line">7, 14 or 30 days <span>·</span> Manual renewal <span>·</span> No outcome guaranteed</p>
     </section>
-    <section className="catalog-list" id="outcomes" aria-label="All five operators">
-      {offers.map((offer, i) => {
-        const focus = focusBySlug[offer.slug]
-        const price = offer.windows?.[0]?.display || offer.pilotDisplay
-        return <article className={`catalog-operator catalog-operator-${i + 1}`} key={offer.slug}>
-          <div className="catalog-operator-head">
-            <span>{String(i + 1).padStart(2, '0')}</span>
-            <small>{focus?.tag.split('· ')[1] || offer.scope}</small>
+    <section className="catalog-list" id="outcomes" aria-label="The five Dropimus operators">
+      {five.map((offer, i) => <article className="catalog-operator" key={offer.slug}>
+        <div className="catalog-operator-main">
+          <span className="catalog-index">{String(i + 1).padStart(2, '0')}</span>
+          <div>
+            <p className="catalog-tag">{focusBySlug[offer.slug]?.tag.split('· ')[1]}</p>
+            <h2>{offer.name}</h2>
+            <p className="catalog-operator-outcome">{RELIEF[offer.slug]?.relief || offer.outcome}</p>
           </div>
-          <h2>{offer.name}</h2>
-          <p className="catalog-operator-outcome">{RELIEF[offer.slug]?.relief || offer.outcome}</p>
-          <div className="catalog-proof" aria-label="Proof you will see">
-            {offer.proof.slice(0, 2).map((item) => <span key={item}>{item}</span>)}
-          </div>
-          <p className="catalog-cap">{offer.capText}</p><div className="catalog-prices">{offer.windows?.map((window) => <span key={window.days}><b>{window.display}</b> {window.days} days</span>)}</div><div className="catalog-window" aria-label="Operating window choices">
-            {Array.from({ length: 7 }, (_, day) => <i key={day} />)}
-          </div>
-          <div className="catalog-operator-foot">
-            <p><strong>{price}</strong><span>from 7 days · approval first</span></p>
-            <a className="button catalog-hire" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire this operator</a>
-          </div>
-        </article>
-      })}
+        </div>
+        <div className="catalog-prices" aria-label={`${offer.name} prices and windows`}>
+          {offer.windows?.map((window) => <span key={window.days}><small>{window.days} days</small><b>{window.display}</b></span>)}
+        </div>
+        <a className="button catalog-hire" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire</a>
+      </article>)}
     </section>
-    <section className="catalog-close">
-      <h2>No guarantees.<br /><em>Visible work.</em></h2>
-      <p>No job, award, client or reward is guaranteed. The promise is a properly worked pursuit, your approval on every batch, and evidence you own.</p>
-    </section>
+    <p className="catalog-note">Caps are ceilings, not quotas. If eligible supply is short, your operator reports it instead of sending weak work.</p>
   </main>
 }
 
