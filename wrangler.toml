@@ -16,5 +16,5 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "dropimus"
-database_id = "966e39f9-1e57-4ed3-aca6-586ab582622b"
+database_id = "d8e356d4-7b7f-4475-ac64-8b985b77de1a"
 

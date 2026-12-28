@@ -55,11 +55,10 @@ MCP agents heartbeat on every authenticated MCP call and appear in the
 Agents view with presence (connected within 5 minutes, idle to 30, then
 offline, computed on read so stale agents expire), current order and batch,
 and batches/proofs counters. The registry is stored in D1 by
-`migrations/0006_control_room_agents.sql`, extended with presence columns,
-batch history and login throttling by
-`migrations/0008_agent_presence_batches_login_throttle.sql`. The Worker
+the consolidated D1 baseline, which includes presence columns, batch history
+and login throttling. The Worker
 lazy-creates the batch table and heartbeats into the older agent columns
-until 0008 runs, so deploying the Worker before the migration degrades
+until the baseline runs, so deploying the Worker before the migration degrades
 presence detail instead of breaking work. Agents should pass the same `agent_id` on every call
 for a durable named presence.
 
@@ -72,7 +71,7 @@ copies the endpoint, config JSON and a working prompt in one pack. The agent
 heartbeats first, then appears in the Desk, which refreshes every 15 seconds. MCP runs the queue, batch
 preparation and proof. It never creates invoices or checkout sessions.
 
-Multi-agent claiming (`migrations/0009_outcome_order_claiming.sql`):
+Multi-agent claiming (included in the consolidated D1 baseline):
 `claim_next` atomically claims the oldest unclaimed paid order with work
 to do, `claim_order` claims a specific order (409 naming the holder when
 another agent has it, idempotent for the holder), and `release_order`
@@ -81,7 +80,7 @@ agent may `prepare_batch` or `upload_proof` for it, so agents must pass
 the same stable `agent_id` on every call. Queue entries expose
 `assignment` / `assignedAgentId` / `assignedAgentName` / `claimedAt`, and
 `agents_list` shows each agent's claimed order ids beside its presence.
-Deploying the Worker before 0009 is safe: claiming answers a clear 503
+Deploying the Worker before the baseline is safe: claiming answers a clear 503
 and queue, prepare and proof keep working unclaimed.
 
 ## Secrets
@@ -97,8 +96,8 @@ and queue, prepare and proof keep working unclaimed.
 ## Deploy
 
 Push to `main`. Cloudflare Workers Builds runs `npm run build` then
-`npm run deploy:cloudflare`, which applies D1 migrations (including
-`0005_outcomes.sql`) before `wrangler deploy`. Desk, invoices, admin auth
+`npm run deploy:cloudflare`, which applies the D1 baseline before `wrangler deploy`.
+Desk, invoices, admin auth
 and existing Bachs invoice checkout are preserved; only an Outcomes nav
 link, outcomes route dispatch and the webhook payment-event hook were added.
 

@@ -143,9 +143,8 @@ async function seedOrder(db, overrides = {}) {
   return row;
 }
 
-// Declared first on purpose: exercises the lazy-create/extend path with a
-// database that has only reached migration 0007, i.e. Worker deployed
-// before 0008 runs. Later tests use the full migration set.
+// Authentication and health checks run first against the complete fresh-install
+// baseline used by the consolidated migration.
 test("login uses email and password only", async () => {
   const { env } = makeEnv();
   const ok = await call(env, "/api/auth/login", { method: "POST", body: { email: "admin@example.com", password: "correct-horse-battery" } });
