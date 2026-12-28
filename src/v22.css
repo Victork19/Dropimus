@@ -1,0 +1,12 @@
+/* v22 dashboard proof home: files, downloads, batches, action tracking.
+   Explicit colours every state, contrast checked against white order card. */
+.dashboard-batch{border-top:1px solid #D5D5D0;padding:14px 0;color:#090909}
+.dashboard-batch p{color:#26261F;margin:6px 0}
+.dashboard-meta{font:11px var(--mono);color:#3F3F3A;text-transform:uppercase;letter-spacing:.04em}
+.dashboard-file-actions{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.dashboard-file-actions a{color:#23268F;font-weight:700}
+.dashboard-file-actions button{background:none;border:0;padding:0;cursor:pointer;font:inherit;color:#090909;text-decoration:underline;text-decoration-color:#3438C9;text-underline-offset:4px}
+.dashboard-timeline{list-style:none;margin:0;padding:0}
+.dashboard-timeline li{border-top:1px solid #D5D5D0;padding:12px 0;color:#090909}
+.dashboard-timeline span{display:block;font:11px var(--mono);color:#3F3F3A;margin-bottom:4px}
+.dashboard-timeline p{color:#26261F;margin:4px 0 0}

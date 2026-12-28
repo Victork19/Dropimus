@@ -18,3 +18,8 @@ test("wrangler keeps Victor's Dropimus origins", () => {
   assert.match(wrangler, /PUBLIC_ORIGIN = "https:\/\/dropimus\.com"/);
   assert.match(wrangler, /DESK_ORIGIN = "https:\/\/desk\.dropimus\.com"/);
 });
+
+test("wrangler routes desk and buyer dashboard roots", () => {
+  assert.match(wrangler, /pattern = "desk\.dropimus\.com", custom_domain = true/);
+  assert.match(wrangler, /pattern = "app\.dropimus\.com", custom_domain = true/);
+});

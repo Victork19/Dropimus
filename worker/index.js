@@ -19,12 +19,12 @@ function corsFor(request, env) {
   const url = new URL(request.url)
   const allowed = new Set([url.origin])
   if (env.FRONTEND_ORIGIN) allowed.add(env.FRONTEND_ORIGIN.replace(/\/$/, ''))
-  for (const own of ['https://dropimus.com', 'https://www.dropimus.com', 'https://desk.dropimus.com']) allowed.add(own)
+  for (const own of ['https://dropimus.com', 'https://www.dropimus.com', 'https://desk.dropimus.com', 'https://app.dropimus.com']) allowed.add(own)
   if (env.DESK_ORIGIN) allowed.add(env.DESK_ORIGIN.replace(/\/$/, ''))
   const origin = request.headers.get('Origin') || ''
   const headers = {
     'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-vantor-desk',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-vantor-desk, x-dropimus-buyer',
     Vary: 'Origin',
   }
   if (origin && allowed.has(origin)) {
@@ -320,6 +320,15 @@ async function handleRequest(request, env) {
       return Response.redirect('https://desk.dropimus.com/', 302)
     }
     if (url.hostname === 'desk.dropimus.com' && (url.pathname === '/desk' || url.pathname === '/desk/')) {
+      return Response.redirect(`${url.origin}/`, 302)
+    }
+    // Buyer dashboard lives at app.dropimus.com root (Victor, 28 Dec 2026):
+    // root is the login/dashboard, proof and files live there, email only
+    // notifies. Main-host /dashboard lands on that root.
+    if ((url.hostname === 'dropimus.com' || url.hostname === 'www.dropimus.com') && (url.pathname === '/dashboard' || url.pathname === '/dashboard/')) {
+      return Response.redirect('https://app.dropimus.com/', 302)
+    }
+    if (url.hostname === 'app.dropimus.com' && (url.pathname === '/dashboard' || url.pathname === '/dashboard/')) {
       return Response.redirect(`${url.origin}/`, 302)
     }
     const origin = (env.FRONTEND_ORIGIN || url.origin).replace(/\/$/, '')

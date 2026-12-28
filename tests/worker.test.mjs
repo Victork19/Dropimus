@@ -1187,3 +1187,63 @@ test("email code login: expiry, attempts, single use; intake parse fallback and 
     assert.match(r.json.brief.summary, /Python/);
   } finally { globalThis.fetch = originalFetch; delete env.GROQ_API_KEY; }
 });
+
+test("app host routing: dashboard root login, /dashboard redirects, origin allowlisted", async () => {
+  const { env } = makeEnv();
+  const main = await worker.fetch(new Request("https://dropimus.com/dashboard"), env);
+  assert.equal(main.status, 302);
+  assert.equal(main.headers.get("location"), "https://app.dropimus.com/");
+  const appPath = await worker.fetch(new Request("https://app.dropimus.com/dashboard"), env);
+  assert.equal(appPath.status, 302);
+  assert.equal(appPath.headers.get("location"), "https://app.dropimus.com/");
+  const appRoot = await worker.fetch(new Request("https://app.dropimus.com/"), env);
+  assert.notEqual(appRoot.status, 302, "app root serves the app, dashboard login renders there");
+  const preflight = await worker.fetch(new Request("https://app.dropimus.com/api/outcomes/account/login", {
+    method: "OPTIONS", headers: { Origin: "https://app.dropimus.com" },
+  }), env);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), "https://app.dropimus.com");
+  assert.match(preflight.headers.get("access-control-allow-headers") || "", /x-dropimus-buyer/);
+});
+
+test("dashboard proof home: batch and proof email only notifies with dashboard link", async () => {
+  const { env, db } = makeEnv();
+  await seedOrder(db);
+  await agentHeaders(env, "jacky-main");
+  env.FRONTEND_ORIGIN = "https://app.dropimus.com";
+  env.BREVO_API_KEY = "test"; env.BREVO_SENDER_EMAIL = "hello@example.test";
+  const sent = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return Response.json({ messageId: "1" }); };
+  const tool = async (name, args) => toolResult(await mcp(env, "tools/call", { name, arguments: { agent_id: "jacky-main", ...args } }));
+  try {
+    const prepared = await tool("prepare_batch", {
+      id: "vo_abcdef0123456789", title: "Secret batch title", summary: "Secret batch summary detail", count: 7,
+    });
+    assert.equal(prepared.ok, true, JSON.stringify(prepared));
+    assert.equal(prepared.notification.sent, true);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].subject, /approval is needed/);
+    assert.match(sent[0].textContent, /https:\/\/app\.dropimus\.com\//);
+    assert.doesNotMatch(sent[0].textContent + sent[0].htmlContent, /Secret batch/);
+    assert.equal(sent[0].attachment, undefined, "no proof attachment in email");
+    const approved = await call(env, "/api/outcomes/approve", {
+      method: "POST", headers: { Origin: "https://app.dropimus.com" },
+      body: { id: "vo_abcdef0123456789", token: "buyer-token", decision: "approve" },
+    });
+    assert.equal(approved.status, 200);
+    const proof = await tool("upload_proof", {
+      id: "vo_abcdef0123456789", title: "Secret proof title",
+      detail: "Secret proof detail", link: "https://example.test/secret-proof-file",
+    });
+    assert.equal(proof.ok, true, JSON.stringify(proof));
+    assert.equal(proof.notification.sent, true);
+    assert.equal(sent.length, 2);
+    assert.match(sent[1].subject, /new evidence in your dashboard/);
+    assert.match(sent[1].textContent, /https:\/\/app\.dropimus\.com\//);
+    assert.doesNotMatch(sent[1].textContent + sent[1].htmlContent, /Secret proof|secret-proof-file/);
+    assert.equal(sent[1].attachment, undefined);
+    // The proof itself is in the dashboard data, downloadable there.
+    assert.equal(proof.entry.proof[0].title, "Secret proof title");
+    assert.equal(proof.entry.batches[0].summary, "Secret batch summary detail");
+  } finally { globalThis.fetch = originalFetch; delete env.BREVO_API_KEY; }
+});

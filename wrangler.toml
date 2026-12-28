@@ -21,7 +21,9 @@ database_name = "dropimus"
 database_id = "d8e356d4-7b7f-4475-ac64-8b985b77de1a"
 
 
-# Desk root login. Add dropimus.com and www only after Victor eye approval.
+# Desk root login, buyer dashboard root login. Add dropimus.com and www
+# only after Victor eye approval.
 routes = [
-  { pattern = "desk.dropimus.com", custom_domain = true }
+  { pattern = "desk.dropimus.com", custom_domain = true },
+  { pattern = "app.dropimus.com", custom_domain = true }
 ]

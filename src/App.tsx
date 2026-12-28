@@ -7,6 +7,7 @@ function App() {
   const path = window.location.pathname
   const host = window.location.hostname
   if (host === 'desk.dropimus.com') { document.title = 'Dropimus Desk'; return <DeskRouter /> }
+  if (host === 'app.dropimus.com') { document.title = 'Dropimus Dashboard'; return <OutcomesPage mode="dashboard" /> }
   if (path === '/desk' || path.startsWith('/invoice/')) return <DeskRouter />
   if (path === '/privacy' || path === '/terms') return <LegalPage type={path.slice(1) as 'privacy' | 'terms'} />
   if (path === '/contact') return <ContactPage />

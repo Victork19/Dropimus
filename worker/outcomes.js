@@ -969,7 +969,15 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
   await env.DB.prepare("UPDATE outcome_orders SET status = ?, prepared_batch_json = ?, operator_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
     .bind(next || row.status, preparedJson, update.note ? String(update.note).slice(0, 1000) : row.operator_note, id).run();
   const fresh = await getOrder(env, id);
-  return { httpStatus: 200, payload: { ok: true, batch: newBatch, entry: shapeOrder(fresh, await proofFor(env, id), true, await batchesFor(env, id)) } };
+  // Dashboard is the proof home (Victor, 28 Dec 2026). Email only
+  // notifies and links to app.dropimus.com; proof, evidence, files and
+  // batch detail never travel in the email itself.
+  let notification = null;
+  if (newBatch || (update.proof && typeof update.proof === "object")) {
+    try { notification = await sendDashboardNotification(env, fresh, newBatch ? "approval" : "proof"); }
+    catch { notification = { sent: false, reason: "notification-failed" }; }
+  }
+  return { httpStatus: 200, payload: { ok: true, batch: newBatch, notification, entry: shapeOrder(fresh, await proofFor(env, id), true, await batchesFor(env, id)) } };
 }
 
 // ---- MCP create_invoice: direct client invoice for WhatsApp outreach ----
@@ -1240,8 +1248,8 @@ const MCP_TOOLS = [
   { name: "claim_next", description: "Claim the oldest unclaimed paid order with work to do now, so no other agent works it. Returns claimed:false with entry:null when the pool is empty. Pass a stable agent_id on every call; only the claiming agent may then prepare_batch or upload_proof for the order.", inputSchema: { type: "object", properties: { agent_id: { type: "string" }, agent_name: { type: "string" }, status: { type: "string", enum: CLAIM_NEXT_STATUSES } } } },
   { name: "claim_order", description: "Claim one specific paid order by id. Idempotent for the agent already holding it; 409 with the current assignment when another agent holds it.", inputSchema: { type: "object", properties: { id: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id"] } },
   { name: "release_order", description: "Release a claimed order back to the unclaimed pool. Only the claiming agent can release; releasing an unclaimed order is a no-op.", inputSchema: { type: "object", properties: { id: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id"] } },
-  { name: "prepare_batch", description: "Prepare the next work batch for buyer approval. Sets awaiting_approval and records batch history with a sequence number. Blocked before deposit is verified, while the current batch is open (awaiting approval, approved or in delivery), and while another agent holds the claim; batches never overlap. Pass the same agent_id used to claim.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, summary: { type: "string" }, count: { type: "number" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "summary"] } },
-  { name: "upload_proof", description: "Upload proof to the buyer dashboard. Approval gate blocks this before buyer approval, and while another agent holds the claim. Pass the same agent_id used to claim.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, detail: { type: "string" }, link: { type: "string" }, status: { type: "string", enum: ["in_delivery", "proof_ready"] }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "detail"] } },
+  { name: "prepare_batch", description: "Prepare the next work batch for buyer approval in their app.dropimus.com dashboard. Email only notifies with a dashboard link; batch detail stays in the dashboard. Sets awaiting_approval and records batch history with a sequence number. Blocked before deposit is verified, while the current batch is open (awaiting approval, approved or in delivery), and while another agent holds the claim; batches never overlap. Pass the same agent_id used to claim.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, summary: { type: "string" }, count: { type: "number" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "summary"] } },
+  { name: "upload_proof", description: "Upload proof and evidence files to the buyer dashboard at app.dropimus.com, where they download and track everything. Email only notifies with a dashboard link, never the proof itself. Approval gate blocks this before buyer approval, and while another agent holds the claim. Pass the same agent_id used to claim.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, detail: { type: "string" }, link: { type: "string" }, status: { type: "string", enum: ["in_delivery", "proof_ready"] }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "detail"] } },
   { name: "set_status", description: "Move an order to agent_working or needs_info, with a note the buyer can see.", inputSchema: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["agent_working", "needs_info"] }, note: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "status"] } },
   { name: "agent_heartbeat", description: "Presence heartbeat. Call every few minutes while working so the operator desk shows you connected, with your current order and batch. Report cumulative tokens_spent_total (and input/output totals when known) so the desk shows token spend per agent; never estimate tokens you cannot read. Connected means seen in the last 5 minutes, idle to 30, then offline. Pass the same agent_id on every call for a durable named presence.", inputSchema: { type: "object", properties: { agent_id: { type: "string" }, agent_name: { type: "string" }, current_order_id: { type: "string" }, current_batch_title: { type: "string" }, current_batch_status: { type: "string" }, tokens_spent_total: { type: "number" }, input_tokens_total: { type: "number" }, output_tokens_total: { type: "number" } } } },
   { name: "create_invoice", description: "Create a payable client invoice for direct WhatsApp outreach and return the public payment link plus a ready wa.me send link. Approval gate: nothing is created until the buyer has agreed the exact amount and exact terms. You must pass buyer_agreed_exact_amount_and_terms true, agreement_evidence (for example the buyer WhatsApp reply), terms verbatim, expected_total_minor exactly equal to the items total, and a single-use approval_token Victor issued in the Desk for this exact invoice. Top-agent role only. Any mismatch refuses and creates nothing. Payment counts only on verified Bachs webhook.", inputSchema: { type: "object", properties: { client_name: { type: "string" }, client_email: { type: "string" }, client_whatsapp: { type: "string", description: "International format, for example +2348012345678" }, title: { type: "string" }, description: { type: "string" }, currency: { type: "string", enum: ["NGN", "USD"] }, items: { type: "array", items: { type: "object", properties: { name: { type: "string" }, description: { type: "string" }, quantity: { type: "number" }, unit_price_minor: { type: "number", description: "Exact unit price in kobo or cents" } }, required: ["name", "unit_price_minor"] } }, amount_minor: { type: "number", description: "Single line shortcut instead of items, exact total in minor units" }, item_name: { type: "string" }, discount_minor: { type: "number" }, tax_minor: { type: "number" }, charges_minor: { type: "number" }, expected_total_minor: { type: "number", description: "Exact total the buyer agreed, in minor units. Must equal the computed total." }, terms: { type: "string", description: "Exact agreed terms: what is delivered, deposit or full payment, balance timing" }, buyer_agreed_exact_amount_and_terms: { type: "boolean" }, approval_token: { type: "string", description: "Single-use approval token Victor issued in the Desk for {client_name, currency, expected_total_minor, terms}" }, agreement_evidence: { type: "string", description: "Evidence the buyer agreed, for example their WhatsApp reply with time" }, issue_date: { type: "string" }, due_date: { type: "string" }, idempotency_key: { type: "string", description: "Repeat calls with the same key return the first invoice instead of creating a duplicate" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["client_name", "expected_total_minor", "terms", "buyer_agreed_exact_amount_and_terms", "agreement_evidence", "approval_token"] } },
@@ -1270,7 +1278,7 @@ export function buildConnectionPack(origin, token, agent) {
     "Your identity is bound to this credential. Do not pass a different agent_id; it will be refused.",
     "Schedule this as a recurring task every 5 minutes. Each run: agent_heartbeat, then claim_next repeatedly (max 5 orders) until no work is available. Orders are auto-assigned to connected agents, so check every run even if nobody told you work arrived. If your platform cannot schedule recurring tasks, say so plainly to Victor instead of silently working once.",
     "Prepare the work as a batch with prepare_batch. Nothing sends to the buyer list before buyer approval.",
-    "After approval and delivery, upload_proof with concrete evidence, then release_order.",
+    "After approval and delivery, upload_proof with concrete evidence to the buyer dashboard at app.dropimus.com, then release_order. Never email proof to the buyer; email is notification plus dashboard link only.",
     "Heartbeat every few minutes while working, reporting cumulative tokens_spent_total plus input_tokens_total and output_tokens_total when you can read them, never estimated. If no work is available, end that run quietly and wait for the next scheduled run.",
     agent.role === "top"
       ? "As top agent you may also create_invoice and manage the catalog, but only with a single-use approval_token Victor issued in the Desk for the exact payload, plus buyer agreement evidence for invoices. Never create an invoice before the buyer agrees the exact amount and terms."
@@ -1503,13 +1511,48 @@ async function sendConfirmationEmail(env, order, setupUrl) {
     return { sent: response.ok, reason: response.ok ? "sent" : `brevo-${response.status}` };
   } catch { return { sent: false, reason: "brevo-unreachable" }; }
 }
+function dashboardUrl(env) {
+  return `${(env.FRONTEND_ORIGIN || "https://app.dropimus.com").replace(/\/$/, "")}/`;
+}
+function dashboardNotificationEmail(order, kind, url) {
+  const approval = kind === "approval";
+  const subject = approval ? "Dropimus: your approval is needed" : "Dropimus: new evidence in your dashboard";
+  const line = approval
+    ? "Your operator has prepared work for your approval. Nothing sends in your name until you decide."
+    : "Your operator has added new evidence from the work done for you.";
+  const text = [
+    `Hello ${order.name || "there"},`, "", line, "",
+    `Open your dashboard to see everything, download your files and track your operator:`,
+    url, "",
+    `Outcome: ${order.offer_name}`,
+    `Order: ${order.id}`, "",
+    `Proof and files live in your dashboard, not in email.`,
+    "", `Dropimus`,
+  ].join("\n");
+  const esc = (v) => String(v || "").replace(/[<>&"]/g, "");
+  const html = `<div style="font-family:Arial,sans-serif;background:#F5F5F0;padding:32px"><div style="max-width:560px;margin:auto;background:#fff;padding:32px;border-top:6px solid #3438C9"><p style="letter-spacing:2px;font-size:12px;color:#3438C9">DROPIMUS</p><h1 style="font-size:28px;color:#090909">${approval ? "Your approval is needed." : "New evidence is ready."}</h1><p>Hello ${esc(order.name || "there")}, ${line}</p><p><b>Outcome:</b> ${esc(order.offer_name)}<br><b>Order:</b> ${esc(order.id)}</p><p><a href="${url}" style="display:inline-block;background:#3438C9;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold">Open your dashboard</a></p><p style="color:#555">Proof, evidence and downloadable files live in your dashboard, not in email.</p></div></div>`;
+  return { subject, text, html };
+}
+async function sendDashboardNotification(env, order, kind) {
+  if (!order?.email) return { sent: false, reason: "no-email" };
+  if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL) return { sent: false, reason: "email-not-configured" };
+  const mail = dashboardNotificationEmail(order, kind, dashboardUrl(env));
+  try {
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ sender: { email: env.BREVO_SENDER_EMAIL, name: "Dropimus" }, to: [{ email: order.email, name: order.name || undefined }], subject: mail.subject, textContent: mail.text, htmlContent: mail.html }),
+    });
+    return { sent: response.ok, reason: response.ok ? "sent" : `brevo-${response.status}` };
+  } catch { return { sent: false, reason: "brevo-unreachable" }; }
+}
 async function issueSetupLink(env, order, origin) {
   await ensureBuyerTables(env);
   const token = randomToken(32);
   const expires = new Date(Date.now() + 72 * 3600 * 1000).toISOString();
   await env.DB.prepare("INSERT INTO buyer_setup_tokens (token_hash, order_id, email, expires_at) VALUES (?, ?, ?, ?)")
     .bind(await sha256Hex(token), order.id, String(order.email || "").toLowerCase(), expires).run();
-  const setupUrl = `${origin}/outcomes/#/setup?token=${encodeURIComponent(token)}`;
+  const setupUrl = `${origin.replace(/\/$/, "")}/#/setup?token=${encodeURIComponent(token)}`;
   const email = await sendConfirmationEmail(env, order, setupUrl);
   return { setupUrl, emailSent: email.sent, emailReason: email.reason, expiresAt: expires };
 }

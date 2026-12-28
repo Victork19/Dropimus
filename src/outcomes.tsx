@@ -124,7 +124,7 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
       <nav className="nav-links" id="masthead-menu" aria-label="Main navigation" aria-hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
         <a href="/outcomes/" tabIndex={menuOpen ? 0 : -1}><small>01</small>Operators</a>
         <a href="/#how" tabIndex={menuOpen ? 0 : -1}><small>02</small>How it works</a>
-        <a href="/outcomes/#/dashboard" tabIndex={menuOpen ? 0 : -1}><small>03</small>Dashboard</a>
+        <a href="https://app.dropimus.com/" tabIndex={menuOpen ? 0 : -1}><small>03</small>Dashboard</a>
         <a className="nav-cta" href="/outcomes/" tabIndex={menuOpen ? 0 : -1}><small>04</small>Hire an operator</a>
       </nav>
     </header>
@@ -135,8 +135,8 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
 
 function path0(hash: string) { const p = hash.replace(/^#/, '').split('?')[0] || '/'; return p.startsWith('/outcome/') || p.startsWith('/start/') || p === '/status' || p === '/operator' || p === '/dashboard' || p === '/setup' ? p : 'home' }
 
-export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog' } = {}) {
-  const [hash, setHash] = useState(window.location.hash || '#/')
+export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog' | 'dashboard' } = {}) {
+  const [hash, setHash] = useState(window.location.hash || (mode === 'dashboard' ? '#/dashboard' : '#/'))
   const [offers, setOffers] = useState(OFFERS.map(normalizeOffer))
   const [currencyNote, setCurrencyNote] = useState('Prices in naira. Deposit is paid by direct checkout. Balance is due when your proof pack is delivered.')
   useEffect(() => { try { const promo = new URLSearchParams(window.location.search).get('promo') || new URLSearchParams(window.location.hash.split('?')[1] || '').get('promo'); if (promo) localStorage.setItem('vo_promo', promo.trim().toUpperCase().slice(0, 32)) } catch { /* storage unavailable */ } }, [])
@@ -151,7 +151,7 @@ export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog
     return () => window.clearTimeout(timer)
   }, [hash])
   const navigate = (next: string) => { window.location.hash = next }
-  const path = hash.replace(/^#/, '').split('?')[0] || '/'
+  const path = hash.replace(/^#/, '').split('?')[0] || (mode === 'dashboard' ? '/dashboard' : '/')
   const selected = offers.find((offer) => `/outcome/${offer.slug}` === path)
   let content: React.ReactNode
   if (path === '/dashboard') content = <DashboardPage onNavigate={navigate} />
@@ -548,6 +548,32 @@ function SetupPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
   <form className="buyer-auth" onSubmit={submit}><label>Password, at least 10 characters<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required minLength={10} /></label>{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark" disabled={busy}>{busy ? 'Creating…' : 'Create password and open dashboard'}</button><p>Link works once and expires in 72 hours. Expired? Open your order status link and create it there.</p></form></div></main>
 }
 
+/* Dashboard is the proof home (Victor, 28 Dec 2026): evidence, files,
+   downloads, approvals and action tracking all live here at
+   app.dropimus.com. Email only notifies with a link to this page. */
+function downloadText(filename: string, lines: string[]) {
+  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain' }))
+  const a = document.createElement('a'); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url)
+}
+function proofPackLines(entry: any) {
+  return [`Dropimus proof pack`, ``, `Outcome: ${entry.offerName}`, `Business: ${entry.business}`, `Order: ${entry.id}`, `Status: ${entry.statusLabel}`, ``,
+    ...(entry.batches || []).flatMap((b: any) => [`Batch ${b.seq}: ${b.title} (${b.status})`, b.summary || '', b.count != null ? `Count: ${b.count}` : '', `Prepared: ${b.preparedAt || ''}`, b.decidedAt ? `Decided: ${b.decidedAt}` : '', b.proofAt ? `Proof: ${b.proofAt}` : '', ``]),
+    ...(entry.proof || []).flatMap((x: any) => [`${x.title} (${x.uploadedAt})`, x.detail || '', x.link || '', ``])]
+}
+function actionTimeline(entry: any) {
+  const events: { at: string; label: string; detail?: string }[] = []
+  if (entry.createdAt) events.push({ at: entry.createdAt, label: 'Order created' })
+  if (entry.paidAt) events.push({ at: entry.paidAt, label: 'Payment confirmed, operator queued' })
+  for (const b of entry.batches || []) {
+    if (b.preparedAt) events.push({ at: b.preparedAt, label: `Batch ${b.seq} prepared for your approval`, detail: b.title })
+    if (b.decidedAt) events.push({ at: b.decidedAt, label: `Batch ${b.seq} ${b.status === 'rejected_by_user' ? 'rejected by you' : 'approved by you'}` })
+    if (b.proofAt) events.push({ at: b.proofAt, label: `Batch ${b.seq} evidence uploaded` })
+  }
+  for (const x of entry.proof || []) if (x.uploadedAt) events.push({ at: x.uploadedAt, label: 'Evidence added', detail: x.title })
+  if (entry.agentActivity?.doing) events.push({ at: entry.agentActivity.updatedAt || entry.updatedAt, label: entry.agentActivity.doing })
+  return events.filter((e) => e.at).sort((a, b) => String(a.at).localeCompare(String(b.at)))
+}
+
 function DashboardPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
   const [account, setAccount] = useState<any>(null); const [orders, setOrders] = useState<any[]>([]); const [loading, setLoading] = useState(true)
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState('')
@@ -565,8 +591,8 @@ function DashboardPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
       ? <form className="buyer-auth" onSubmit={login}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></label>{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark">Login to dashboard</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
       : <form className="buyer-auth" onSubmit={verifyCode}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><button type="button" className="button button-quiet" disabled={!email} onClick={requestCode}>Email me a login code</button>{codeSent && <p role="status">{codeSent}</p>}<label>6 digit code<input value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" required /></label>{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark" disabled={code.length !== 6}>Login with code</button><p>Code expires in 10 minutes and works once.</p></form>}</div></main>
   return <main className="outcome-page"><div className="outcome-page-inner">
-    <div className="outcome-detail-head"><p className="detail-meta"><span>{account.email}</span></p><h1>Your operator,<br /><em>at work.</em></h1><p>Every order, approval and proof in one place. Nothing sends in your name without your approval.</p></div>
-    <div className="dashboard-actions"><button className="button button-dark" onClick={() => onNavigate('#/')}>Hire another operator</button><button className="button button-quiet" onClick={logout}>Logout</button></div>
+    <div className="outcome-detail-head"><p className="detail-meta"><span>{account.email}</span></p><h1>Your operator,<br /><em>at work.</em></h1><p>Every order, approval, evidence file and action in one place. Nothing sends in your name without your approval. Email only notifies you; everything itself lives here.</p></div>
+    <div className="dashboard-actions"><a className="button button-dark" href="https://dropimus.com/outcomes/">Hire another operator</a><button className="button button-quiet" onClick={() => void load()}>Refresh</button><button className="button button-quiet" onClick={logout}>Logout</button></div>
     {error && <p role="alert" className="buyer-error">{error}</p>}
     {orders.length ? orders.map((entry) => <section className="dashboard-order" key={entry.id}>
       <div className="status-top"><span className="status-pill">{entry.statusLabel}</span><span>{entry.id}</span></div>
@@ -574,9 +600,13 @@ function DashboardPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
       {entry.agentActivity && <div className="status-callout agent-activity"><h3>{entry.agentActivity.agentName ? `${entry.agentActivity.agentName} is on it` : 'Waiting for an agent'}</h3><p>{entry.agentActivity.doing} · updated {new Date(entry.agentActivity.updatedAt).toLocaleString()}</p></div>}
       {entry.preparedBatch && <div className="status-callout"><h3>Prepared batch: {entry.preparedBatch.title}</h3><p>{entry.preparedBatch.summary}</p></div>}
       {entry.status === 'awaiting_approval' && <div className="status-callout"><h3>Your approval needed</h3><div className="status-actions"><button className="button button-dark" onClick={() => decide(entry.id, 'approve')}>Approve this batch</button><button className="button button-quiet" onClick={() => decide(entry.id, 'reject')}>Reject</button></div></div>}
-      {entry.batches?.length ? <div className="dashboard-batches">{entry.batches.map((b: any) => <p key={b.seq}><b>Batch {b.seq}</b> {b.title} · {b.status}</p>)}</div> : null}
-      <h3 className="proof-heading">Evidence</h3>
-      {entry.proof?.length ? entry.proof.map((proof: any) => <article className="proof-row" key={`${proof.title}-${proof.uploadedAt}`}><b>{proof.title}</b><span>{new Date(proof.uploadedAt).toLocaleString()}</span><p>{proof.detail}</p>{proof.link && <a href={proof.link} target="_blank" rel="noreferrer">Open proof</a>}</article>) : <p className="outcome-state small">No proof uploaded yet. It lands here as work is done.</p>}
+      <h3 className="proof-heading">Batches</h3>
+      {entry.batches?.length ? <div className="dashboard-batches">{entry.batches.map((b: any) => <article className="dashboard-batch" key={b.seq}><p><b>Batch {b.seq}</b> {b.title} · {b.status}{b.count != null ? ` · ${b.count} items` : ''}</p>{b.summary && <p>{b.summary}</p>}<p className="dashboard-meta">Prepared {b.preparedAt ? new Date(b.preparedAt).toLocaleString() : 'pending'}{b.decidedAt ? ` · decided ${new Date(b.decidedAt).toLocaleString()}` : ''}{b.proofAt ? ` · evidence ${new Date(b.proofAt).toLocaleString()}` : ''}</p></article>)}</div> : <p className="outcome-state small">No batch prepared yet. Your operator prepares the first batch here for your approval.</p>}
+      <h3 className="proof-heading">Evidence and files</h3>
+      {entry.proof?.length ? <div className="dashboard-actions"><button className="button button-dark" onClick={() => downloadText(`dropimus-proof-${entry.id}.txt`, proofPackLines(entry))}>Download proof pack</button></div> : null}
+      {entry.proof?.length ? entry.proof.map((proof: any, i: number) => <article className="proof-row" key={`${proof.title}-${proof.uploadedAt}`}><b>{proof.title}</b><span>{new Date(proof.uploadedAt).toLocaleString()}</span><p>{proof.detail}</p><div className="dashboard-file-actions">{proof.link && <a href={proof.link} target="_blank" rel="noreferrer">Open proof file</a>}<button type="button" className="outcome-text-link" onClick={() => downloadText(`dropimus-evidence-${entry.id}-${i + 1}.txt`, [`${proof.title}`, `Uploaded: ${proof.uploadedAt}`, ``, proof.detail || '', proof.link || ''])}>Download evidence</button></div></article>) : <p className="outcome-state small">No evidence uploaded yet. It lands here, downloadable, as work is done.</p>}
+      <h3 className="proof-heading">Action tracking</h3>
+      <ol className="dashboard-timeline">{actionTimeline(entry).map((e, i) => <li key={`${e.at}-${i}`}><span>{new Date(e.at).toLocaleString()}</span><b>{e.label}</b>{e.detail && <p>{e.detail}</p>}</li>)}</ol>
     </section>) : <div className="outcome-state">No orders on this account yet.<button className="button button-dark" onClick={() => onNavigate('#/')}>Hire an operator</button></div>}
   </div></main>
 }
