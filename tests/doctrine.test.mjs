@@ -25,8 +25,8 @@ async function call(env, path, { method = "GET", body, headers = {} } = {}) {
   return { status: r.status, headers: r.headers, json, text };
 }
 async function seed(db, id = "drp_doctrine000001", slug = "scholarship-operator") {
-  db.prepare(`INSERT INTO outcome_orders (id, slug, offer_name, name, email, business, details, deposit_minor, checkout_currency, status, payment_status, token_hash)
-    VALUES (?, ?, ?, 'Buyer', 'buyer@example.com', 'Pursuit', 'Profile and documents supplied once for multiple scholarships.', 500000, 'NGN', 'queued', 'Successful', ?)`)
+  db.prepare(`INSERT INTO outcome_orders (id, slug, offer_name, name, email, business, details, deposit_minor, checkout_currency, status, payment_status, token_hash, paid_at, window_days, input_pack_status)
+    VALUES (?, ?, ?, 'Buyer', 'buyer@example.com', 'Pursuit', 'Profile and documents supplied once for multiple scholarships.', 750000, 'NGN', 'queued', 'Successful', ?, CURRENT_TIMESTAMP, 7, 'complete')`)
     .run(id, slug, slug, await sha("token"));
 }
 async function credential(db, id = "agent-one") {

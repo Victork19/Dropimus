@@ -47,7 +47,17 @@ function makeEnv({ throughMigration = "9999" } = {}) {
   return { env, db };
 }
 
+const INPUT_PACKS = {
+  "job-application-operator": { cv_or_profile: "CV link", target_roles: "Remote support", locations: "Remote", constraints: "No night shifts" },
+  "scholarship-operator": { profile: "Profile", documents: "Transcripts", study_goals: "Masters", countries_fields: "Data science" },
+  "grant-hunter-operator": { project_profile: "Project", funding_need: "Equipment", eligibility_documents: "Registration", budget: "NGN 1m" },
+  "client-acquisition-operator": { offer: "Websites", ideal_client: "Clinics", channel: "Email", proof_or_assets: "Portfolio" },
+  "airdrop-hunting-operator": { public_wallet: "0xabc", chains: "Base", risk_limits: "No paid mints", task_limits: "30 minutes" },
+};
 async function call(env, path, { method = "GET", body, headers = {} } = {}) {
+  if (path === "/api/outcomes/checkout" && body && typeof body === "object" && !body.inputPack && INPUT_PACKS[body.slug]) {
+    body = { windowDays: 7, inputPack: INPUT_PACKS[body.slug], ...body };
+  }
   const response = await worker.fetch(new Request(`https://worker.test${path}`, {
     method,
     headers: { "Content-Type": "application/json", Origin: "https://example.test", "x-dropimus-desk": "1", ...headers },
@@ -172,8 +182,8 @@ async function seedOrder(db, overrides = {}) {
   };
   db.prepare(`INSERT INTO outcome_orders
     (id, slug, offer_name, name, email, business, details, deposit_minor, checkout_currency,
-     status, payment_status, payment_reference, provider_reference, token_hash)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+     status, payment_status, payment_reference, provider_reference, token_hash, paid_at, window_days, input_pack_status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, 7, 'complete')`)
     .run(row.id, row.slug, row.offer_name, row.name, row.email, row.business, row.details,
       row.deposit_minor, row.checkout_currency, row.status, row.payment_status,
       row.payment_reference, row.provider_reference, row.token_hash);
@@ -808,7 +818,7 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, another 
   assert.equal(r.ok, true);
   assert.equal(r.count, 5);
   assert.match(r.offers.find((o) => o.slug === "airdrop-hunting-operator").outcome, /No reward is guaranteed/);
-  assert.match(r.offers.find((o) => o.slug === "airdrop-hunting-operator").youSupply, /never your seed phrase/);
+  assert.match(r.offers.find((o) => o.slug === "airdrop-hunting-operator").youSupply, /Never your seed phrase/);
   // Victor five-only rule: another outcome cannot be created, even with
   // signed approval for the exact payload.
   r = await tool("catalog_create", { slug: "test-outcome", offer, approval_evidence: evidence,
@@ -1344,7 +1354,7 @@ test("deep audit: agent cannot self-approve, USD full price, Desk-only gates", a
   const job = r.json.offers.find((o) => o.slug === "job-application-operator");
   assert.equal(job.pilotDisplay, "$4");
   assert.equal(job.depositDisplay, "$4", "due today equals full window price");
-  assert.equal(job.subDisplay, "$4", "renewal flat until tiered pricing approved");
+  assert.equal(job.subDisplay, "$7 to $12", "tiered renewal windows approved"); assert.deepEqual(job.windows.map((w) => [w.days, w.ngn]), [[7,5000],[14,9000],[30,15000]]);
 });
 
 test("checkout failure surfaces exact Bachs reason, never false saved success", async () => {
@@ -1642,10 +1652,10 @@ test("revised taxonomy: exact five, stable slugs/prices, scholarship distinct, o
   const r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.deepEqual(r.json.offers.map((o) => [o.slug, o.name, o.pilotDisplay]), [
     ["job-application-operator", "Career Applications Operator", "₦5,000"],
-    ["scholarship-operator", "Scholarship Operator", "₦5,000"],
-    ["grant-hunter-operator", "Grant Operator", "₦5,000"],
-    ["client-acquisition-operator", "Client Pipeline Operator", "₦5,000"],
-    ["airdrop-hunting-operator", "Airdrop Operator", "₦5,000"],
+    ["scholarship-operator", "Scholarship Operator", "₦7,500"],
+    ["grant-hunter-operator", "Grant Operator", "₦10,000"],
+    ["client-acquisition-operator", "Client Pipeline Operator", "₦6,500"],
+    ["airdrop-hunting-operator", "Airdrop Operator", "₦6,500"],
   ]);
   const scholarship = r.json.offers[1];
   assert.match(scholarship.outcome, /profile and documents once/i);
@@ -1715,7 +1725,7 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
   assert.match(v40, /-webkit-tap-highlight-color:transparent/);
   assert.match(v40, /\.cmd-evidence-doc[\s\S]*?user-select:text/);
   assert.match(source, /Source receipt/);
-  assert.match(source, /Renew for 7 days/);
+  assert.match(source, /Renew manually/);
   assert.match(css, /grid-template-columns:repeat\(6,1fr\)/);
   assert.ok(!/pulse|pulsing/i.test(css));
   const v36 = readFileSync(new URL("../src/v36.css", import.meta.url), "utf8");

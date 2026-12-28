@@ -1,5 +1,6 @@
 import { handleOutcomes, outcomesPaymentEvent, checkRateLimit, readJsonBody, MCP_TOOL_NAMES } from './outcomes.js'
 import { resolveBachsConfig, bachsHealth } from './bachs.js'
+import { ensureMetricsSchema } from './metrics.js'
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...extra } })
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com https://fonts.googleapis.com; font-src 'self' data: https://cdn.fontshare.com https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' mailto:",
@@ -225,7 +226,7 @@ async function checkout(request, env, origin, cors) {
         : ' Please try again, or contact us if it keeps failing.'
     return json({ error: `Bachs refused checkout (HTTP ${response.status}${providerCode ? ', ' + providerCode : ''})${safeMessage ? ': ' + safeMessage : ''}. Nothing was charged.${hint}`, code: `bachs-${response.status}`, provider_status: response.status }, 502, cors)
   }
-  await env.DB.prepare('INSERT INTO payments (id, invoice_id, payment_reference, provider_reference, provider, amount_minor, currency, status, provider_metadata_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id(), invoice.id, reference, checkoutId || null, 'bachs', amount, invoice.currency, 'Pending', JSON.stringify(result)).run()
+  await ensureMetricsSchema(env); await env.DB.prepare('INSERT INTO payments (id, invoice_id, payment_reference, provider_reference, provider, amount_minor, currency, status, provider_metadata_json, environment) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id(), invoice.id, reference, checkoutId || null, 'bachs', amount, invoice.currency, 'Pending', JSON.stringify(result), bachs.environment).run()
   return json({ checkout_url: checkoutUrl, checkout_id: checkoutId }, 200, cors)
 }
 async function validWebhook(request, raw, env) {
@@ -257,6 +258,7 @@ async function bachsWebhook(request, env) {
         }
       }
       if (body.type === 'collection.failed') await env.DB.prepare("UPDATE payments SET status = 'Failed', failed_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Pending'").bind(payment.id).run()
+      if (['collection.refunded','refund.succeeded','collection.refund_succeeded'].includes(body.type) || event.status === 'REFUNDED') { await ensureMetricsSchema(env); await env.DB.prepare("UPDATE payments SET status = 'Refunded', refunded_minor = ? WHERE id = ?").bind(Math.round(Number(event.amount || 0) * 100) || Number(payment.amount_minor), payment.id).run() }
     }
     await env.DB.prepare('INSERT OR IGNORE INTO payment_events (id, provider_event_id, event_type, payload_json, verified) VALUES (?, ?, ?, ?, 1)').bind(id(), body.id, body.type || 'unknown', JSON.stringify(body)).run()
   } catch {
@@ -458,7 +460,7 @@ async function handleRequest(request, env) {
     if (url.pathname === '/api/invoices' && request.method === 'POST') { const error = await adminOnly(request, env); return error || createInvoice(request, env) }
     if (url.pathname.match(/^\/api\/invoices\/[^/]+\/public-link$/) && request.method === 'POST') return publicLink(request, env, url.pathname.split('/')[3])
     if (url.pathname.match(/^\/api\/invoices\/[^/]+\/issue$/) && request.method === 'POST') { const error = await adminOnly(request, env); if (error) return error; const invoiceId = url.pathname.split('/')[3]; await env.DB.prepare("UPDATE invoices SET status = 'Issued', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Draft'").bind(invoiceId).run(); return json({ ok: true }, 200, cors) }
-    if (url.pathname === '/mcp' || url.pathname.startsWith('/api/outcomes/') || url.pathname.startsWith('/api/agents') || url.pathname.startsWith('/api/doctrine') || url.pathname === '/api/approvals') return handleOutcomes(request, env, url, cors, Boolean(await sessionFor(request, env)))
+    if (url.pathname === '/mcp' || url.pathname.startsWith('/api/outcomes/') || url.pathname.startsWith('/api/agents') || url.pathname.startsWith('/api/doctrine') || url.pathname === '/api/desk/metrics' || url.pathname === '/api/approvals') return handleOutcomes(request, env, url, cors, Boolean(await sessionFor(request, env)))
     if (url.pathname.startsWith('/api/')) { const error = await adminOnly(request, env); return error || json({ error: 'API route not found' }, 404, cors) }
     if (!env.ASSETS) return new Response('Static Assets binding is missing for this Worker environment.', { status: 503, headers: { 'Cache-Control': 'no-store' } })
     return env.ASSETS.fetch(request)

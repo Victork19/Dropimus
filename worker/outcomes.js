@@ -32,7 +32,9 @@
 // other countries see an indicative conversion and checkout charges the
 // USD anchor covers the full operating window.
 import { resolveBachsConfig, bachsHealth } from "./bachs.js";
-import { DOCTRINE_VERSION, DOCTRINE_HASH, DECISION_STACK, OPERATOR_PACKS, ensureDoctrine, claimGate, registerClaim, releaseDoctrineClaim, activeClaim, recordDecision, recordInjection, scanInjection, doctrineRegistry } from "./doctrine.js";
+import { pricingFor, windowFor, validateInputPack, CAPACITY as PRICING_CAPACITY } from "./pricing.js";
+import { deskMetrics, ensureMetricsSchema, isTestEmail } from "./metrics.js";
+import { DOCTRINE_VERSION, DOCTRINE_HASH, DECISION_STACK, OPERATOR_PACKS, ensureDoctrine, claimGate, registerClaim, releaseDoctrineClaim, activeClaim, recordDecision, recordInjection, scanInjection, doctrineRegistry, capacityState } from "./doctrine.js";
 
 /* Victor 28 Dec 2026: exactly five marketed outcomes. Removed outcomes are
    archived in D1 (active = 0), never deleted, so existing orders, proof
@@ -41,11 +43,11 @@ const MARKETED_SLUGS = ["job-application-operator", "scholarship-operator", "gra
 /* Victor approved revised five, 28 Dec 2026. Slugs, order IDs and prices
    stay stable; names and scope boundaries are canonical by slug. */
 const OFFERS = [
-  {"slug": "job-application-operator", "rank": 1, "name": "Career Applications Operator", "outcome": "Give your CV and target roles once. Your operator finds matched roles daily, tailors each application, submits approved batches, and tracks replies and interviews.", "alternative": "Doing this manually takes hours daily. Your operator works the pursuit for 7 days at a fixed ₦5,000. Renew to keep it working.", "scope": "7 days operating window", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "per 7 day window, renew anytime", "bundle": false, "pain": "Everyone applying manually stops. Forms eat hours, deadlines pass, momentum dies.", "buyer": "People pursuing matched roles without daily application fatigue", "included": ["CV and target roles set up once", "Matched roles found daily", "Applications tailored and submitted in approved batches", "Replies and interview invites tracked", "Evidence of every submission"], "notIncluded": ["Inventing experience or credentials", "Applying outside your agreed target", "Guaranteeing interviews or offers"], "proof": ["Roles found and matched", "Applications submitted with dates", "Replies received", "Interviews booked"], "youSupply": "Your CV, target roles, locations you accept, and anything an application must never claim."},
-  {"slug": "scholarship-operator", "rank": 2, "name": "Scholarship Operator", "outcome": "Give your profile and documents once. Your operator finds multiple eligible scholarships, prepares each application for approval, submits before deadlines, and tracks responses. Personal education funding only.", "alternative": "Doing this manually takes hours daily. Your operator works the pursuit for 7 days at a fixed ₦5,000. Renew to keep it working.", "scope": "7 days operating window", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "per 7 day window, renew anytime", "bundle": false, "pain": "Scholarships reward whoever finishes every application before every deadline. Most people stop.", "buyer": "Students and applicants pursuing personal education funding", "included": ["Profile and documents set up once", "Multiple eligible scholarships matched to your field and level", "Applications and essays prepared for your approval", "Approved applications submitted before deadlines", "Responses and next steps tracked"], "notIncluded": ["Project or business funding, which belongs to Grant Operator", "Ghostwriting your personal story or fabricating transcripts", "Applying where you are not eligible", "Guaranteeing an award"], "proof": ["Scholarships matched to your profile", "Applications prepared and approved", "Applications submitted with dates", "Responses received"], "youSupply": "Your profile and documents once: transcripts, CV, identification and study goals where relevant, plus countries and fields you accept."},
-  {"slug": "grant-hunter-operator", "rank": 3, "name": "Grant Operator", "outcome": "Give your project or business profile once. Your operator finds eligible grants, checks fit, prepares applications and budgets for approval, submits, and tracks decisions. Not personal study funding.", "alternative": "Doing this manually takes hours daily. Your operator works the pursuit for 7 days at a fixed ₦5,000. Renew to keep it working.", "scope": "7 days operating window", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "per 7 day window, renew anytime", "bundle": false, "pain": "Grant money exists. Finding fit, proving eligibility and finishing before deadlines is the whole job.", "buyer": "Founders, projects, businesses and nonprofits pursuing grant funding", "included": ["Project or business profile set up once", "Eligible grants matched and fit checked", "Applications and budgets prepared for your approval", "Approved applications submitted before deadlines", "Decisions and follow-ups tracked"], "notIncluded": ["Personal scholarships or study funding, which belongs to Scholarship Operator", "Inventing impact, budgets, traction or registration", "Applying where you are not eligible", "Guaranteeing an award"], "proof": ["Grants matched to your project or business", "Fit checks and deadlines", "Applications submitted with dates", "Decisions received"], "youSupply": "Your project or business profile once, registration status where relevant, budget needs, evidence of work, and funding you must not pursue."},
-  {"slug": "client-acquisition-operator", "rank": 4, "name": "Client Pipeline Operator", "outcome": "Give your offer and ideal client once. Your operator builds a prospect list, sends approved outreach, handles replies, and works toward booked calls.", "alternative": "Doing this manually takes hours daily. Your operator works the pursuit for 7 days at a fixed ₦5,000. Renew to keep it working.", "scope": "7 days operating window", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "per 7 day window, renew anytime", "bundle": false, "pain": "Prospecting stops the moment delivery gets busy, so pipeline dies in cycles.", "buyer": "Businesses and freelancers who need a worked client pipeline", "included": ["One offer and one channel set up once", "Prospects researched with a written reason each", "Outreach sent only in approved batches", "Replies handled and calls pursued", "Evidence of every send and reply"], "notIncluded": ["Spam blasts or bought lists", "Promising clients or revenue", "Discounting in your name without approval"], "proof": ["Prospects researched, with reasons", "Messages sent with dates", "Replies received", "Calls booked"], "youSupply": "Your offer, ideal client, proof you can stand behind, one channel, and who must never be contacted."},
-  {"slug": "airdrop-hunting-operator", "rank": 5, "name": "Airdrop Operator", "outcome": "Give your public wallet and targets once. Your operator finds eligible programmes, prepares approved tasks before deadlines, and tracks claims. No reward is guaranteed and points are worth zero until paid.", "alternative": "Checking eligible programmes, tasks and deadlines manually takes daily attention. Your operator works approved batches for 7 days at a fixed ₦5,000. Rewards are never guaranteed.", "scope": "7 days operating window", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "per 7 day window, renew anytime", "bundle": false, "pain": "Airdrops reward daily consistency. Most people miss eligibility windows, then stop.", "buyer": "Crypto users who want eligible programmes, tasks, deadlines and claims worked daily", "included": ["Public wallet and target chains set up once", "Eligibility, deadlines and costs checked daily", "Task batches prepared for your approval", "Claims and snapshots tracked", "Evidence of every completed step"], "notIncluded": ["Guaranteeing any airdrop, token or reward", "Treating points as money: points are zero until paid", "Ever asking for or holding your seed phrase or private key", "Signing or spending without your approval", "Sybil farming or breaking programme rules"], "proof": ["Programmes checked, with dates", "Tasks completed in approved batches", "Eligibility and claim status", "Rewards only counted when paid"], "youSupply": "Your public wallet address only, never your seed phrase or private key. Plus target chains, gas budget cap, and programmes to avoid."},
+  {"slug": "job-application-operator", "rank": 1, "name": "Career Applications Operator", "outcome": "Give your CV, target roles, locations and constraints once. In 7 days your operator researches up to 100 roles, screens 60 and prepares up to 20 tailored applications for your approval. Approved applications are submitted and replies or interviews received in the window are tracked. No job or interview is guaranteed.", "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦5,000, 14 days at ₦9,000, or 30 days at ₦15,000. Caps are ceilings, not quotas, and no outcome is guaranteed.", "scope": "7, 14 or 30 day operating window", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [9000, 15000], "subUsd": [7.2, 12], "subNote": "manual renewal only, unused time and cap do not roll over", "bundle": false, "pain": "Everyone applying manually stops. Forms eat hours, deadlines pass, momentum dies.", "buyer": "People pursuing matched roles without daily application fatigue", "included": ["Input pack checked before work starts", "Up to 100 roles researched and 60 screened in 7 days", "Up to 20 tailored applications prepared for approval", "Approved applications submitted with dates", "Replies and interviews received in the window tracked"], "notIncluded": ["Inventing experience or credentials", "Applying outside your agreed target", "Guaranteeing interviews or offers"], "proof": ["Roles researched and screened", "Applications prepared and approved", "Applications submitted with dates", "Replies or interviews received in the window"], "youSupply": "CV or profile, target roles, accepted locations and constraints such as salary floor, work authorisation and claims that must never be made."},
+  {"slug": "scholarship-operator", "rank": 2, "name": "Scholarship Operator", "outcome": "Give your profile and documents once. In 7 days your operator researches multiple eligible scholarships, up to 15 personal-education scholarships, screens 5 for eligibility and prepares up to 3 applications for your approval. Approved applications are submitted before deadlines and responses received in the window are tracked. Awards are not guaranteed. Personal education funding only.", "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦7,500, 14 days at ₦13,500, or 30 days at ₦22,500. Caps are ceilings, not quotas, and no outcome is guaranteed.", "scope": "7, 14 or 30 day operating window", "pilotNgn": 7500, "depositNgn": 7500, "pilotUsd": 6, "subNgn": [13500, 22500], "subUsd": [10.8, 18], "subNote": "manual renewal only, unused time and cap do not roll over", "bundle": false, "pain": "Scholarships reward whoever finishes every application before every deadline. Most people stop.", "buyer": "Students and applicants pursuing personal education funding", "included": ["Profile and documents supplied once", "Up to 15 scholarships researched and 5 screened in 7 days", "Up to 3 applications prepared for approval", "Essays coached and reviewed in your voice", "Approved applications submitted before deadlines"], "notIncluded": ["Project or business funding, which belongs to Grant Operator", "Ghostwriting your personal story or fabricating transcripts", "Applying where you are not eligible", "Guaranteeing an award"], "proof": ["Scholarships researched and screened", "Applications prepared and approved", "Applications submitted with dates", "Responses received in the window"], "youSupply": "Profile, transcripts and documents you can supply once, study goals, countries and fields you accept. Personal education funding only."},
+  {"slug": "grant-hunter-operator", "rank": 3, "name": "Grant Operator", "outcome": "Give your project or business profile once. In 7 days your operator researches up to 10 grants, screens 3 for fit and prepares up to 2 applications and budgets for your approval. Approved applications are submitted and decisions received in the window are tracked. Awards are not guaranteed. Not personal study funding.", "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦10,000, 14 days at ₦18,000, or 30 days at ₦30,000. Caps are ceilings, not quotas, and no outcome is guaranteed.", "scope": "7, 14 or 30 day operating window", "pilotNgn": 10000, "depositNgn": 10000, "pilotUsd": 8, "subNgn": [18000, 30000], "subUsd": [14.4, 24], "subNote": "manual renewal only, unused time and cap do not roll over", "bundle": false, "pain": "Grant money exists. Finding fit, proving eligibility and finishing before deadlines is the whole job.", "buyer": "Founders, projects, businesses and nonprofits pursuing grant funding", "included": ["Project or business input pack checked", "Up to 10 grants researched and 3 screened in 7 days", "Up to 2 applications and budgets prepared for approval", "Eligibility and deadline gates checked", "Approved applications submitted and tracked"], "notIncluded": ["Personal scholarships or study funding, which belongs to Scholarship Operator", "Inventing impact, budgets, traction or registration", "Applying where you are not eligible", "Guaranteeing an award"], "proof": ["Grants researched and screened", "Applications prepared and approved", "Applications submitted with dates", "Decisions received in the window"], "youSupply": "Project or business profile, funding need, eligibility documents and budget. Not personal study funding."},
+  {"slug": "client-acquisition-operator", "rank": 4, "name": "Client Pipeline Operator", "outcome": "Give one offer, one ideal client and one channel once. In 7 days your operator researches up to 25 prospects, reviews 10, prepares up to 10 initial outreach messages and 10 follow-ups for approval, handles replies and works toward booked calls. Clients and revenue are not guaranteed.", "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦6,500, 14 days at ₦12,000, or 30 days at ₦20,000. Caps are ceilings, not quotas, and no outcome is guaranteed.", "scope": "7, 14 or 30 day operating window", "pilotNgn": 6500, "depositNgn": 6500, "pilotUsd": 5.2, "subNgn": [12000, 20000], "subUsd": [9.6, 16], "subNote": "manual renewal only, unused time and cap do not roll over", "bundle": false, "pain": "Prospecting stops the moment delivery gets busy, so pipeline dies in cycles.", "buyer": "Businesses and freelancers who need a worked client pipeline", "included": ["One offer, one ideal client, one channel", "Up to 25 prospects researched and 10 reviewed in 7 days", "Up to 10 initial outreach messages prepared for approval", "Up to 10 follow-ups prepared for approval", "Replies and booked calls received in the window tracked"], "notIncluded": ["Spam blasts or bought lists", "Promising clients or revenue", "Discounting in your name without approval"], "proof": ["Prospects researched and reviewed", "Outreach approved and sent", "Replies received in the window", "Calls booked in the window"], "youSupply": "Offer, ideal client, one channel, price or next step, and proof or assets the operator may use."},
+  {"slug": "airdrop-hunting-operator", "rank": 5, "name": "Airdrop Operator", "outcome": "Give one public wallet, chains, risk limits and task limits once. In 7 days your operator monitors up to 10 eligible programmes across 21 monitoring batches, prepares approved tasks before deadlines and tracks claims. No reward is guaranteed and points are worth zero until paid.", "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦6,500, 14 days at ₦12,000, or 30 days at ₦20,000. Caps are ceilings, not quotas, and no outcome is guaranteed.", "scope": "7, 14 or 30 day operating window", "pilotNgn": 6500, "depositNgn": 6500, "pilotUsd": 5.2, "subNgn": [12000, 20000], "subUsd": [9.6, 16], "subNote": "manual renewal only, unused time and cap do not roll over", "bundle": false, "pain": "Airdrops reward daily consistency. Most people miss eligibility windows, then stop.", "buyer": "Crypto users who want eligible programmes, tasks, deadlines and claims worked daily", "included": ["One public wallet only", "Up to 10 programmes monitored in 7 days", "21 monitoring batches", "Tasks prepared for approval before deadlines", "Claims and rewards received in the window tracked"], "notIncluded": ["Guaranteeing any airdrop, token or reward", "Treating points as money: points are zero until paid", "Ever asking for or holding your seed phrase or private key", "Signing or spending without your approval", "Sybil farming or breaking programme rules"], "proof": ["Programmes monitored", "Tasks prepared and approved", "Deadlines and claims tracked", "Rewards received in the window"], "youSupply": "One public wallet address, chains, risk limits and task limits. Never your seed phrase or private key."},
 ];
 const CANONICAL_BY_SLUG = new Map(OFFERS.map((offer) => [offer.slug, offer]));
 const DISPLAY_NAME_BY_SLUG = new Map([...CANONICAL_BY_SLUG.values()].map((offer) => [offer.slug, offer.name]));
@@ -54,8 +56,13 @@ const canonicalOfferName = (slug, fallback) => DISPLAY_NAME_BY_SLUG.get(slug) ||
 const canonicalOffer = (offer) => {
   const canonical = CANONICAL_BY_SLUG.get(offer.slug);
   if (!canonical) return offer;
+  const pricing = pricingFor(canonical.slug);
   return { ...offer, rank: canonical.rank, name: canonical.name, outcome: canonical.outcome,
     pain: canonical.pain, buyer: canonical.buyer, scope: canonical.scope, subNote: canonical.subNote,
+    pilotNgn: canonical.pilotNgn, depositNgn: canonical.depositNgn, pilotUsd: canonical.pilotUsd,
+    subNgn: canonical.subNgn, subUsd: canonical.subUsd,
+    windows: pricing?.windows || [], capText: pricing?.capText || "", inputPack: pricing?.inputPack || [],
+    capacity: PRICING_CAPACITY,
     included: canonical.included, notIncluded: canonical.notIncluded, proof: canonical.proof,
     youSupply: canonical.youSupply, alternative: canonical.alternative, bundle: false };
 };
@@ -190,13 +197,16 @@ async function pricing(request, env) {
     const subLo = isNg ? ngn(o.subNgn[0]) : fromUsd(o.subUsd[0]);
     const subHi = isNg ? ngn(o.subNgn[1]) : fromUsd(o.subUsd[1]);
     const sub = (isNg ? o.subNgn[0] === o.subNgn[1] : o.subUsd[0] === o.subUsd[1]) ? subLo : subLo + " to " + subHi;
-    return { pilotDisplay: pilot, depositDisplay: deposit, subDisplay: sub, subNote: o.subNote };
+    const windows = (o.windows || []).map((window) => ({ ...window,
+      display: isNg ? ngn(window.ngn) : fromUsd(window.usd),
+      ngnDisplay: ngn(window.ngn), usdDisplay: "$" + Number(window.usd).toFixed(2) }));
+    return { pilotDisplay: pilot, depositDisplay: deposit, subDisplay: sub, subNote: o.subNote, windows, capText: o.capText, inputPack: o.inputPack, capacity: o.capacity };
   };
   return {
     ok: true, country, detectedCountry: cfCountry || headerCountry || null, currency, symbol, locale,
     note: isNg
-      ? "One payment covers the full 7-day operating window. Renew only if the dashboard evidence earns it."
-      : "Shown in your currency at an indicative rate. Checkout charges the USD anchor for the full 7-day window; your bank converts. Renew only if the dashboard evidence earns it.",
+      ? "Choose 7, 14 or 30 days. Caps are cumulative ceilings, not quotas. Renewal is manual and unused time or cap does not roll over."
+      : "Shown in your currency at an indicative rate. Checkout charges the USD anchor for the selected 7, 14 or 30 day window; your bank converts. Renewal is manual and unused time or cap does not roll over.",
     offers: offers.map((o) => ({ slug: o.slug, alternative: o.alternative || '', ...priceSet(o) })),
     bundle: null,
   };
@@ -639,7 +649,7 @@ function shapeOrder(row, proof, full, batches) {
     country: row.country, currency: row.currency,
     pilotDisplay: row.pilot_display, depositDisplay: row.deposit_display,
     promoCode: row.promo_code || null, promoDiscountMinor: Number(row.promo_discount_minor || 0),
-    parentOrderId: row.parent_order_id || null,
+    parentOrderId: row.parent_order_id || null, windowDays: [7,14,30].includes(Number(row.window_days)) ? Number(row.window_days) : 7, inputPackStatus: row.input_pack_status || "missing", inputPack: row.input_pack_json ? JSON.parse(row.input_pack_json) : null, caps: windowFor(row.slug, row.window_days)?.caps || null,
     status: row.status, statusLabel: STATUS_LABELS[row.status] || row.status,
     paymentStatus: row.payment_status,
     preparedBatch: row.prepared_batch_json ? JSON.parse(row.prepared_batch_json) : null,
@@ -657,14 +667,14 @@ function shapeOrder(row, proof, full, batches) {
     window: (() => {
       const startsAt = row.paid_at || null;
       const startMs = startsAt ? Date.parse(String(startsAt).includes("T") ? startsAt : `${String(startsAt).replace(" ", "T")}Z`) : NaN;
-      const endsAt = Number.isNaN(startMs) ? null : new Date(startMs + 7 * 86400000).toISOString();
+      const days = [7,14,30].includes(Number(row.window_days)) ? Number(row.window_days) : 7; const endsAt = Number.isNaN(startMs) ? null : new Date(startMs + days * 86400000).toISOString();
       const now = Date.now();
       return {
-        days: 7,
+        days,
         startsAt,
         endsAt,
         state: !startsAt ? "not_started" : now >= Date.parse(endsAt) ? "ended" : "active",
-        day: Number.isNaN(startMs) ? null : Math.min(7, Math.max(1, Math.floor((now - startMs) / 86400000) + 1)),
+        day: Number.isNaN(startMs) ? null : Math.min(days, Math.max(1, Math.floor((now - startMs) / 86400000) + 1)),
       };
     })(),
     records: {
@@ -706,7 +716,12 @@ async function claimOrder(env, id, identity) {
   if (!(await hasClaimColumns(env))) return claimUnavailable();
   const row = await getOrder(env, id);
   if (!row) return { httpStatus: 404, payload: { ok: false, httpStatus: 404, error: "Order not found." } };
-  const gateError = await claimGate(env, row, identity).catch(() => "Operator Doctrine registry unavailable. Claim refused.");
+  await ensureMetricsSchema(env).catch(() => {});
+  const freshRow = await getOrder(env, id);
+  if (pricingFor(freshRow.slug) && freshRow.input_pack_status !== "complete") {
+    return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: "Input pack is incomplete. Buyer must complete it in the dashboard before operator work starts.", entry: await shapedEntry(env, freshRow) } };
+  }
+  const gateError = await claimGate(env, freshRow, identity).catch(() => "Operator Doctrine registry unavailable. Claim refused.");
   if (gateError) return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: gateError, entry: await shapedEntry(env, row) } };
   const alreadyClaimed = row.assigned_agent_id === identity.id;
   const now = new Date().toISOString();
@@ -737,7 +752,7 @@ async function autoAssign(env, orderId) {
   try {
     if (!env.DB || !(await hasClaimColumns(env))) return null;
     const orderRow = await getOrder(env, orderId);
-    if (!orderRow || await claimGate(env, orderRow, { id: "__auto_assign__" })) return null;
+    await ensureMetricsSchema(env).catch(() => {}); const freshOrder = await getOrder(env, orderId); if (!freshOrder || (pricingFor(freshOrder.slug) && freshOrder.input_pack_status !== "complete") || await claimGate(env, freshOrder, { id: "__auto_assign__" })) return null;
     const cutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString();
     const rows = await env.DB.prepare(`SELECT c.agent_id, c.name, c.role,
         (SELECT last_seen_at FROM mcp_agents m WHERE m.id = c.agent_id) AS last_seen,
@@ -940,14 +955,14 @@ async function createCheckout(env, order, origin, statusToken) {
   // H2: every checkout session is its own row. Resuming creates a new
   // session without orphaning the old one; paying either matches.
   try {
-    await env.DB.prepare(`INSERT INTO outcome_checkout_sessions
-      (id, order_id, payment_reference, provider_reference, amount_minor, currency, status)
-      VALUES (?, ?, ?, ?, ?, ?, 'Pending')`)
+    await ensureMetricsSchema(env); await env.DB.prepare(`INSERT INTO outcome_checkout_sessions
+      (id, order_id, payment_reference, provider_reference, amount_minor, currency, status, environment)
+      VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?)`)
       .bind("ocs_" + randomHex(10), order.id, reference, checkoutId || null,
-        Number(order.deposit_minor), order.checkout_currency).run();
+        Number(order.deposit_minor), order.checkout_currency, bachs.environment).run();
   } catch { /* pre-0013: order references below still carry the latest */ }
-  const moved = await env.DB.prepare("UPDATE outcome_orders SET payment_reference = ?, provider_reference = ?, payment_status = 'Pending', status = 'awaiting_payment', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status NOT IN ('Successful', 'Free')")
-    .bind(reference, checkoutId || null, order.id).run();
+  await ensureMetricsSchema(env); const moved = await env.DB.prepare("UPDATE outcome_orders SET payment_reference = ?, provider_reference = ?, payment_environment = ?, is_test = ?, payment_status = 'Pending', status = 'awaiting_payment', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status NOT IN ('Successful', 'Free')")
+    .bind(reference, checkoutId || null, bachs.environment, isTestEmail(order.email) ? 1 : 0, order.id).run();
   if (!moved?.meta?.changes) return { error: "This order is already paid. Open your dashboard.", code: "already-paid", status: 409 };
   return { checkout_url: checkoutUrl, checkout_id: checkoutId };
 }
@@ -994,6 +1009,14 @@ export async function outcomesPaymentEvent(env, body, event) {
       await env.DB.prepare("UPDATE promo_redemptions SET status = 'redeemed', redeemed_at = CURRENT_TIMESTAMP WHERE order_id = ? AND status = 'reserved'")
         .bind(order.id).run();
     } catch { /* promo tables pre-0011; payment state above is authoritative */ }
+  }
+  if (["collection.refunded", "refund.succeeded", "collection.refund_succeeded"].includes(body.type) || event.status === "REFUNDED") {
+    await ensureMetricsSchema(env);
+    const refundMinor = Math.round(Number(event.amount || 0) * 100) || Number(order.deposit_minor || 0);
+    if (session) await env.DB.prepare("UPDATE outcome_checkout_sessions SET status = 'Refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(session.id).run().catch(() => {});
+    await env.DB.prepare("UPDATE outcome_orders SET payment_status = 'Refunded', status = 'refunded', refunded_minor = ?, refunded_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+      .bind(refundMinor, order.id).run();
+    return;
   }
   if (body.type === "collection.failed") {
     if (session) {
@@ -1853,10 +1876,14 @@ async function operatorStateFor(env, row) {
   if (fresh) return { state: "working", label: "Operator working", detail: beat.current_batch_title ? `${stage}: ${String(beat.current_batch_title).slice(0, 90)}` : stage, lastActivityAt };
   return { state: "continue_shortly", label: "Operator will continue shortly", detail: row.status === "queued" ? "Your pursuit is in line. You will be notified when a decision is needed." : "Work is saved. You will be notified when a decision is needed or evidence lands.", lastActivityAt };
 }
-function renewalPrice(offer, currency) {
+function renewalPrice(offer, currency, days = 7) {
   if (!offer) return null;
-  const amountMinor = currency === "NGN" ? Number(offer.depositNgn || 0) * 100 : Math.round(Number(offer.pilotUsd || 0) * 100);
-  return { amountMinor, currency, display: amountMinor === 0 ? "Free" : currency === "NGN" ? ngnFormat(amountMinor / 100) : "$" + (amountMinor / 100).toFixed(2), days: 7 };
+  const selected = windowFor(offer.slug, days) || { days: 7, ngn: offer.depositNgn, usd: offer.pilotUsd, caps: null };
+  const amountMinor = currency === "NGN" ? Number(selected.ngn || 0) * 100 : Math.round(Number(selected.usd || 0) * 100);
+  return { amountMinor, currency, display: amountMinor === 0 ? "Free" : currency === "NGN" ? ngnFormat(amountMinor / 100) : "$" + (amountMinor / 100).toFixed(2), days: selected.days, caps: selected.caps,
+    options: (pricingFor(offer.slug)?.windows || []).map((window) => ({ days: window.days, caps: window.caps,
+      amountMinor: currency === "NGN" ? window.ngn * 100 : Math.round(window.usd * 100),
+      display: currency === "NGN" ? ngnFormat(window.ngn) : "$" + window.usd.toFixed(2) })) };
 }
 async function accountOrders(env, account) {
   await linkOrdersToAccount(env, account);
@@ -1973,7 +2000,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const p = await pricing(request, env);
       const isNg = p.country === "NG";
       const currency = isNg ? "NGN" : "USD";
-      const depositMinor = isNg ? chosen.depositNgn * 100 : Math.round(chosen.pilotUsd * 100);
+      const selectedWindow = windowFor(body.slug, body.windowDays); const depositMinor = isNg ? selectedWindow.ngn * 100 : Math.round(selectedWindow.usd * 100);
       const evaluated = await evaluatePromo(env, body.promoCode, body.slug, depositMinor, currency);
       if (!evaluated.ok || !evaluated.code) return json({ ok: false, error: PROMO_GENERIC }, 400, cors);
       const discounted = depositMinor - evaluated.discountMinor;
@@ -2032,11 +2059,25 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const businessFinal = business.length >= 2 ? business : `${name} pursuit`;
       if (details.length < 20) return json({ ok: false, error: "Pick a goal above or tell us a little more about your pursuit." }, 400, cors);
       if (body.consent !== true) return json({ ok: false, error: "Approval gate consent is required: nothing sends in your name until you approve it." }, 400, cors);
+      const selectedWindow = windowFor(body.slug, body.windowDays);
+      if (!selectedWindow || ![7, 14, 30].includes(Number(body.windowDays || 7))) return json({ ok: false, error: "Choose a 7, 14 or 30 day operating window." }, 400, cors);
+      const inputPack = validateInputPack(body.slug, body.inputPack);
+      if (!inputPack.ok) return json({ ok: false, error: inputPack.error, missingInputPack: inputPack.missing }, 400, cors);
+      await ensureMetricsSchema(env);
+      const capacity = await capacityState(env);
+      const active = capacity.active;
+      const activeClient = capacity.clientPipeline;
+      const activeFunding = capacity.scholarshipPlusGrant;
+      if (active >= PRICING_CAPACITY.activeWindows
+        || (body.slug === "client-acquisition-operator" && activeClient >= PRICING_CAPACITY.clientPipeline)
+        || (["scholarship-operator", "grant-hunter-operator"].includes(body.slug) && activeFunding >= PRICING_CAPACITY.scholarshipGrant)) {
+        return json({ ok: false, error: "Operator capacity is full right now. No payment was taken. Join through Contact and we will tell you when a window opens.", capacityFull: true }, 409, cors);
+      }
       const p = await pricing(request, env);
-      const priced = p.offers[offers.indexOf(offer)];
+      const pricedOffer = p.offers[offers.indexOf(offer)]; const pricedWindow = pricedOffer.windows?.find((window) => window.days === selectedWindow.days); const priced = { ...pricedOffer, pilotDisplay: pricedWindow?.display || pricedOffer.pilotDisplay, depositDisplay: pricedWindow?.display || pricedOffer.depositDisplay };
       const isNg = p.country === "NG";
       const checkoutCurrency = isNg ? "NGN" : "USD";
-      const depositBeforePromoMinor = isNg ? chosen.depositNgn * 100 : Math.round(chosen.pilotUsd * 100);
+      const depositBeforePromoMinor = isNg ? selectedWindow.ngn * 100 : Math.round(selectedWindow.usd * 100);
       const evaluated = await evaluatePromo(env, body.promoCode, body.slug, depositBeforePromoMinor, checkoutCurrency);
       if (!evaluated.ok) return json({ ok: false, error: evaluated.error }, 400, cors);
       const depositMinor = depositBeforePromoMinor - evaluated.discountMinor;
@@ -2055,22 +2096,22 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         await env.DB.prepare(`INSERT INTO outcome_orders
           (id, slug, offer_name, name, email, business, role, list_size, details, country, currency,
            pilot_display, deposit_display, deposit_minor, checkout_currency, status, payment_status, token_hash,
-           promo_code, promo_discount_minor, deposit_before_promo_minor)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+           promo_code, promo_discount_minor, deposit_before_promo_minor, window_days, input_pack_json, input_pack_status, is_test)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
           .bind(id, body.slug, chosen.name, name, email, businessFinal,
             String(body.role || "").slice(0, 120), String(body.listSize || "").slice(0, 80), details,
             p.country, p.currency, priced.pilotDisplay, depositDisplay,
             depositMinor, checkoutCurrency, isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid", await sha256Hex(statusToken),
-            evaluated.code, evaluated.discountMinor, depositBeforePromoMinor).run();
+            evaluated.code, evaluated.discountMinor, depositBeforePromoMinor, selectedWindow.days, JSON.stringify(inputPack.clean), "complete", isTestEmail(email) ? 1 : 0).run();
       } else {
         await env.DB.prepare(`INSERT INTO outcome_orders
           (id, slug, offer_name, name, email, business, role, list_size, details, country, currency,
-           pilot_display, deposit_display, deposit_minor, checkout_currency, status, payment_status, token_hash)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+           pilot_display, deposit_display, deposit_minor, checkout_currency, status, payment_status, token_hash, window_days, input_pack_json, input_pack_status, is_test)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
           .bind(id, body.slug, chosen.name, name, email, businessFinal,
             String(body.role || "").slice(0, 120), String(body.listSize || "").slice(0, 80), details,
             p.country, p.currency, priced.pilotDisplay, depositDisplay,
-            depositMinor, checkoutCurrency, isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid", await sha256Hex(statusToken)).run();
+            depositMinor, checkoutCurrency, isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid", await sha256Hex(statusToken), selectedWindow.days, JSON.stringify(inputPack.clean), "complete", isTestEmail(email) ? 1 : 0).run();
       }
       const order = await getOrder(env, id);
       let setupEmail = null;
@@ -2080,7 +2121,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       return json({
         ok: true, stored: true, id, statusToken,
         status: isFree ? "queued" : "awaiting_payment", statusLabel: isFree ? STATUS_LABELS.queued : STATUS_LABELS.awaiting_payment,
-        pilotDisplay: priced.pilotDisplay, depositDisplay,
+        pilotDisplay: priced.pilotDisplay, depositDisplay, windowDays: selectedWindow.days, caps: selectedWindow.caps, inputPackStatus: "complete",
         promoCode: evaluated.code, promoDiscountMinor: evaluated.discountMinor,
         checkout_url: checkout.checkout_url || null,
         checkout_error: checkout.error || null,
@@ -2298,6 +2339,21 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         await recordDecision(env, { orderId: row.id, slug: row.slug, agentId: "buyer-dashboard", gate: "approval", result: next, reason: "Buyer approved or rejected exact batch in dashboard." }).catch(() => {});
         return json({ ok: true, orders: await accountOrders(env, account) }, 200, cors);
       }
+      if (path === "/api/outcomes/account/input-pack" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        const account = await buyerFromRequest(request, env);
+        if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
+        const parsed = await readJsonBody(request, 32768); if (parsed.error) return json({ ok: false, error: "Could not read input pack." }, 400, cors);
+        await ensureMetricsSchema(env); await linkOrdersToAccount(env, account);
+        const row = await getOrder(env, parsed.body.id);
+        if (!row || row.account_id !== account.id) return json({ ok: false, error: "Order not found." }, 404, cors);
+        const inputPack = validateInputPack(row.slug, parsed.body.inputPack);
+        if (!inputPack.ok) return json({ ok: false, error: inputPack.error, missingInputPack: inputPack.missing }, 400, cors);
+        await env.DB.prepare("UPDATE outcome_orders SET input_pack_json = ?, input_pack_status = 'complete', status = CASE WHEN status = 'needs_info' THEN 'queued' ELSE status END, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+          .bind(JSON.stringify(inputPack.clean), row.id).run();
+        await autoAssign(env, row.id);
+        return json({ ok: true, orders: await accountOrders(env, account) }, 200, cors);
+      }
       if (path === "/api/outcomes/account/renew" && request.method === "POST") {
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
         if (!(await checkRateLimit(env, "buyer-renew", clientIp(request), 10, 3600))) return rateLimited(cors);
@@ -2313,7 +2369,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         const offer = offers.find((o) => o.slug === parent.slug);
         if (!offer) return json({ ok: false, error: "This operator is not available for renewal right now." }, 409, cors);
         const currency = parent.checkout_currency === "NGN" ? "NGN" : "USD";
-        const price = renewalPrice(offer, currency);
+        const renewalDays = Number(parsed.body.windowDays || parent.window_days || 7); if (![7,14,30].includes(renewalDays)) return json({ ok: false, error: "Choose a 7, 14 or 30 day renewal window." }, 400, cors); const price = renewalPrice(offer, currency, renewalDays); await ensureMetricsSchema(env); const capacity = await capacityState(env, parent.id); if (capacity.active >= PRICING_CAPACITY.activeWindows || (parent.slug === "client-acquisition-operator" && capacity.clientPipeline >= PRICING_CAPACITY.clientPipeline) || (["scholarship-operator","grant-hunter-operator"].includes(parent.slug) && capacity.scholarshipPlusGrant >= PRICING_CAPACITY.scholarshipGrant)) return json({ ok: false, error: "Operator capacity is full right now. No payment was taken and nothing auto-renews.", capacityFull: true }, 409, cors);
         if (!price || price.amountMinor < 0) return json({ ok: false, error: "Renewal price is unavailable." }, 409, cors);
         const statusToken = randomToken(32);
         let child = await env.DB.prepare(`SELECT * FROM outcome_orders
@@ -2322,8 +2378,8 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         if (child) {
           await env.DB.prepare(`UPDATE outcome_orders SET token_hash = ?, deposit_minor = ?,
             deposit_display = ?, pilot_display = ?, checkout_currency = ?, status = 'awaiting_payment',
-            payment_status = 'Unpaid', updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
-            .bind(await sha256Hex(statusToken), price.amountMinor, price.display, price.display, currency, child.id).run();
+            payment_status = 'Unpaid', window_days = ?, input_pack_json = ?, input_pack_status = ?, is_test = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+            .bind(await sha256Hex(statusToken), price.amountMinor, price.display, price.display, currency, price.days, parent.input_pack_json || null, parent.input_pack_status || "missing", isTestEmail(parent.email) ? 1 : 0, child.id).run();
           child = await getOrder(env, child.id);
         } else {
           const id = "drp_" + randomHex(12);
@@ -2331,19 +2387,19 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
           await env.DB.prepare(`INSERT INTO outcome_orders
             (id, slug, offer_name, name, email, business, role, list_size, details, country, currency,
              pilot_display, deposit_display, deposit_minor, checkout_currency, status, payment_status,
-             token_hash, account_id, parent_order_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+             token_hash, account_id, parent_order_id, window_days, input_pack_json, input_pack_status, is_test)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
             .bind(id, parent.slug, offer.name, parent.name, parent.email, parent.business,
               parent.role, parent.list_size, parent.details, parent.country, parent.currency,
               price.display, price.display, price.amountMinor, currency,
               isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid",
-              await sha256Hex(statusToken), account.id, parent.id).run();
+              await sha256Hex(statusToken), account.id, parent.id, price.days, parent.input_pack_json || null, parent.input_pack_status || "missing", isTestEmail(parent.email) ? 1 : 0).run();
           child = await getOrder(env, id);
           if (isFree) {
             await autoAssign(env, id);
             try { await sendDashboardNotification(env, child, "renewal"); } catch { /* dashboard remains proof home */ }
             return json({ ok: true, id, parentOrderId: parent.id, renewal: price, checkout_url: null,
-              next: "Renewal confirmed. Your next 7-day window is queued in your dashboard." }, 200, cors);
+              next: `Renewal confirmed. Your next ${price.days}-day window is queued in your dashboard. Unused time and cap do not roll over.` }, 200, cors);
           }
         }
         const checkout = await createCheckout(env, child, (env.PUBLIC_ORIGIN || "https://dropimus.com").replace(/\/$/, ""), statusToken);
@@ -2352,7 +2408,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
           error: checkout.error || "Checkout could not start. Your renewal is saved and nothing was charged." }, checkout.status || 502, cors);
         return json({ ok: true, id: child.id, parentOrderId: parent.id, renewal: price,
           checkout_url: checkout.checkout_url,
-          next: `Pay ${price.display} for the next 7-day window. It starts only after Bachs verifies payment.` }, 200, cors);
+          next: `Pay ${price.display} for the next ${price.days}-day window. It starts only after Bachs verifies payment. Renewal is manual and unused time or cap does not roll over.` }, 200, cors);
       }
       return json({ ok: false, error: "Not found." }, 404, cors);
     }
@@ -2386,6 +2442,11 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       return json({ ok: true, offer }, 200, cors);
     }
 
+    if (path === "/api/desk/metrics" && request.method === "GET") {
+      if (!controlRoomAdmin) return json({ ok: false, error: "Desk metrics are Desk only." }, 403, cors);
+      if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
+      return json(await deskMetrics(env), 200, cors);
+    }
     if (path === "/api/doctrine" && request.method === "GET") {
       if (!controlRoomAdmin) return json({ ok: false, error: "Operator Doctrine registry is Desk only." }, 403, cors);
       if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);

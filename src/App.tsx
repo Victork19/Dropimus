@@ -58,8 +58,8 @@ function RouteShell({ children }: { children: ReactNode }) {
   return (
     <div className="route-shell">
       <header className={`route-nav ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
-        <a className="brand" href="/"><Mark tone="dark" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
-        <a className="text-link" href="/">Back to home</a>
+        <a className="brand" href="/"><Mark tone="light" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
+        <nav aria-label="Route navigation"><a className="text-link" href="/outcomes/">Operators</a> <a className="text-link" href="/contact">Contact</a> <a className="text-link" href="/">Home</a></nav>
       </header>
       {children}
       <footer className="route-footer"><span>Dropimus · Buy the outcome. Approve the work.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:contact@dropimus.com">contact@dropimus.com</a></footer>
@@ -71,17 +71,27 @@ function ContactPage() {
   return (
     <RouteShell>
       <main className="route-main">
-
+        <p className="route-kicker">Contact Dropimus</p>
         <h1>Tell us what you are<br /><em>pursuing.</em></h1>
-        <p className="route-intro">Tell us the outcome you want worked. We will point you to the right operator, or say plainly if none fits.</p>
-        <form className="contact-form" action="mailto:contact@dropimus.com" method="post" encType="text/plain">
-          <label>Full name<input name="full_name" required /></label>
-          <label>Outcome you want<input name="outcome" required placeholder="Career applications, scholarship, grant, client pipeline" /></label>
-          <label>Email<input type="email" name="email" required /></label>
-          <label>Where are you starting from?<input name="starting_point" placeholder="CV ready, profile ready, list ready" /></label>
-          <label className="full-field">What should your operator work on?<textarea name="pursuit" rows={5} required /></label>
-          <button className="button button-dark" type="submit">Open email to send</button>
-        </form>
+        <p className="route-intro">Tell us the outcome you want worked. We will point you to the right operator, or say plainly if none fits. Capacity is limited to five active windows, so a clear input pack matters.</p>
+        <div className="contact-grid">
+          <aside className="contact-card">
+            <h2>Before you write</h2>
+            <p><strong>Five operators:</strong> Career Applications, Scholarship, Grant, Client Pipeline and Airdrop.</p>
+            <p><strong>Windows:</strong> 7, 14 or 30 days. Caps are cumulative ceilings, not quotas. Renewal is manual and unused time or cap does not roll over.</p>
+            <p><strong>Approval:</strong> nothing sends in your name until you approve the exact batch in your dashboard.</p>
+            <p><strong>Never send:</strong> seed phrases, private keys, passwords, one-time codes or card details.</p>
+          </aside>
+          <form className="contact-form" action="mailto:contact@dropimus.com" method="post" encType="text/plain">
+            <label>Full name<input name="full_name" required autoComplete="name" /></label>
+            <label>Email<input type="email" name="email" required autoComplete="email" /></label>
+            <label>Operator<select name="operator" required defaultValue=""><option value="" disabled>Choose one</option><option>Career Applications Operator</option><option>Scholarship Operator</option><option>Grant Operator</option><option>Client Pipeline Operator</option><option>Airdrop Operator</option><option>Not sure yet</option></select></label>
+            <label>Window<select name="window" required defaultValue="7 days"><option>7 days</option><option>14 days</option><option>30 days</option><option>Not sure yet</option></select></label>
+            <label className="full-field">Where are you starting from?<input name="starting_point" placeholder="CV ready, documents ready, offer ready, public wallet ready" /></label>
+            <label className="full-field">What should your operator work on?<textarea name="pursuit" rows={6} required placeholder="Outcome, deadline, constraints and what success would look like. No outcome is guaranteed." /></label>
+            <button className="button button-dark" type="submit">Open email to send</button>
+          </form>
+        </div>
         <p className="form-note">This opens your email app addressed to contact@dropimus.com with your answers filled in. Nothing is sent until you press send there. Read our <a href="/privacy">privacy policy</a> and <a href="/terms">terms</a>.</p>
       </main>
     </RouteShell>
@@ -92,10 +102,11 @@ const TERMS_SECTIONS: [string, string[]][] = [
   ['What Dropimus sells', [
     'Dropimus sells operator execution over a paid operating window, not software access and not a guaranteed result. The five operators are Career Applications Operator, Scholarship Operator, Grant Operator, Client Pipeline Operator and Airdrop Operator.',
     'Scholarship Operator is personal education funding: you supply your profile and documents once, and multiple eligible scholarships can be prepared, approved, submitted and tracked. Grant Operator is project, business or nonprofit funding, not personal study funding.',
-    'Each window is 7 days unless the checkout summary says otherwise. The price you pay is the price shown on the confirm screen before checkout: NGN 5,000 in Nigeria, or the USD anchor shown for other countries. Renewal is manual. We never auto-charge you.',
+    'Choose 7, 14 or 30 days. Seven-day prices are Career Applications NGN 5,000, Airdrop NGN 6,500, Scholarship NGN 7,500, Grant NGN 10,000 and Client Pipeline NGN 6,500. Fourteen-day prices are NGN 9,000, NGN 12,000, NGN 13,500, NGN 18,000 and NGN 12,000 in the same order. Thirty-day prices are NGN 15,000, NGN 20,000, NGN 22,500, NGN 30,000 and NGN 20,000. Other countries see a USD anchor at checkout. Renewal is manual. We never auto-charge you, and unused time or cap does not roll over.',
   ]],
   ['How the work runs', [
-    'You answer the intake, confirm the summary, and pay. Your window starts when payment is verified by our payment provider, not when you click pay.',
+    'You answer the intake, complete the input pack, choose 7, 14 or 30 days, confirm the summary, and pay. Work cannot start until the input pack is complete. Your window starts when payment is verified by our payment provider, not when you click pay. Capacity is capped at five active windows, two Client Pipeline windows and two combined Scholarship and Grant windows.',
+    'Caps are cumulative ceilings, not quotas. Career: 100 researched, 60 screened, 20 prepared in 7 days, scaling to 200/120/40 in 14 days and 400/240/80 in 30 days. Scholarship: 15 researched, 5 screened, 3 prepared, scaling to 30/10/6 and 60/20/12. Grant: 10 researched, 3 screened, 2 prepared, scaling to 20/6/4 and 40/12/8. Client Pipeline: 25 researched, 10 reviewed, 10 initial outreach and 10 follow-ups, scaling to 50/20/20/20 and 100/40/40/40. Airdrop: one public wallet, 10 programmes and 21 monitoring batches in 7 days, 42 batches in 14 days, and 20 programmes with 90 batches in 30 days. If eligible supply, documents or timely approval are missing, the operator reports the shortage instead of filling the cap with junk.',
     'Your operator prepares work in batches. Nothing sends in your name, and no money decision is made for you, until you approve that batch in your dashboard at app.dropimus.com. If you do not approve, that batch does not go out.',
     'Evidence of work done, approvals, files and action tracking live in your dashboard. Email only notifies you that something needs your attention or that new evidence is ready. Proof itself is not sent by email.',
   ]],
@@ -106,7 +117,7 @@ const TERMS_SECTIONS: [string, string[]][] = [
   ['Your responsibilities', [
     'Give true information and real documents. We will not invent experience, credentials, transcripts, traction, documents or history, and we will stop work that asks us to.',
     'For Airdrop Operator, give a public wallet address only. Never give Dropimus, or anyone, your seed phrase or private key. We will never ask for them. No Sybil farming, no breaking programme rules, and nothing is signed or spent without your approval. Gas and any programme costs are yours and need your approval first.',
-    'For Client Pipeline Operator, one offer and one channel are worked per window. Outreach goes only to people with a real reason to hear from you, in batches you approve. No spam blasts, no bought lists.',
+    'For Client Pipeline Operator, one offer, one ideal client and one channel are worked per window. Outreach goes only to people with a real reason to hear from you, in batches you approve. No spam blasts, no bought lists.',
     'External fees are never included: application fees, exam fees, gas and similar costs are paid by you, only with your approval.',
   ]],
   ['Payments and refunds', [
@@ -128,7 +139,7 @@ const TERMS_SECTIONS: [string, string[]][] = [
 
 const PRIVACY_SECTIONS: [string, string[]][] = [
   ['What we collect', [
-    'Intake answers: your name, email, the outcome you are pursuing, your starting point, pace and anything you tell the operator. Scholarship work may use the profile and documents you supply once across multiple applications you approve. Grant work may use your project or business profile and budgets. Airdrop work uses a public wallet address only. Order records: operator, price, payment status and order id. Dashboard records: batches prepared, your approvals and rejections, evidence and files, action tracking.',
+    'Intake and input-pack answers: your name, email, selected window, the outcome you are pursuing, your starting point, pace and the operator-specific pack you supply once. Scholarship work may use the profile and documents you supply once across multiple applications you approve. Grant work may use your project or business profile and budgets. Airdrop work uses a public wallet address only. Order records: operator, price, payment status and order id. Dashboard records: batches prepared, your approvals and rejections, evidence and files, action tracking.',
     'Account records: your email, a salted hash of your password (never the password itself), login sessions and login codes stored as hashes. Payment card details are never collected by Dropimus; Bachs handles checkout.',
     'Technical records: IP address for rate limiting and security, browser storage for your promo code and, in the same tab only, your order status token.',
   ]],
@@ -159,7 +170,7 @@ function LegalPage({ type }: { type: 'privacy' | 'terms' }) {
   const sections = privacy ? PRIVACY_SECTIONS : TERMS_SECTIONS
   return (
     <RouteShell>
-      <main className="route-main legal">
+      <main className="route-main legal"><p className="route-kicker">{privacy ? 'Privacy policy' : 'Terms of service'}</p>
         <h1>{privacy ? <>Privacy, by<br /><em>design.</em></> : <>Clear terms for<br /><em>clear work.</em></>}</h1>
         <p className="route-intro">{privacy
           ? 'What Dropimus collects when you hire an operator, why, who processes it, and the rights you keep. Last updated 28 December 2026.'

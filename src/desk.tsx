@@ -100,6 +100,8 @@ function DeskApp() {
   const [controlRoomError, setControlRoomError] = useState('')
   const [catalog, setCatalog] = useState<CatalogOffer[]>([])
   const [doctrine, setDoctrine] = useState<DoctrineRegistry | null>(null)
+  const [metrics, setMetrics] = useState<any>(null)
+  const [metricsError, setMetricsError] = useState('')
   const handleDeskError = (error: Error) => { if (error instanceof DeskApiError && error.status === 401) { setAuthenticated(false); setLoadError(''); setControlRoomError(''); return true } return false }
   const loadInvoices = () => deskApi('/api/invoices').then((rows) => { if (!Array.isArray(rows)) throw new Error('The Worker returned an invalid invoice response.') ; setInvoices(rows.map(fromApiInvoice)); setLoadError('') }).catch((error: Error) => { if (!handleDeskError(error)) setLoadError(error.message || 'Invoices could not be loaded.') })
   const loadControlRoom = async () => {
@@ -113,12 +115,13 @@ function DeskApp() {
     else { setOutcomes([]); const reason = outcomeResult.reason instanceof Error ? outcomeResult.reason : new Error('The outcomes queue could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) }
   }
   const loadDoctrine = async () => { try { setDoctrine(await deskApi('/api/doctrine')) } catch (error) { const reason = error instanceof Error ? error : new Error('Operator Doctrine could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) } }
+  const loadMetrics = async () => { try { setMetrics(await deskApi('/api/desk/metrics')); setMetricsError('') } catch (error) { const reason = error instanceof Error ? error : new Error('Verified metrics could not be loaded.'); if (!handleDeskError(reason)) setMetricsError(reason.message) } }
   const loadCatalog = async () => { try { const payload = await deskApi('/api/outcomes/catalog'); setCatalog(Array.isArray(payload.offers) ? payload.offers : []) } catch (error) { const reason = error instanceof Error ? error : new Error('The catalog could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) } }
   useEffect(() => { if (!authenticated) return; const timer = window.setInterval(() => { void loadControlRoom() }, 15000); return () => window.clearInterval(timer) }, [authenticated])
-  useEffect(() => { deskApi('/api/auth/me').then((result) => { setAuthenticated(Boolean(result.authenticated)); if (result.authenticated) { loadInvoices(); void loadControlRoom(); void loadCatalog(); void loadDoctrine() } }).catch(() => setAuthenticated(false)) }, [])
+  useEffect(() => { deskApi('/api/auth/me').then((result) => { setAuthenticated(Boolean(result.authenticated)); if (result.authenticated) { loadInvoices(); void loadControlRoom(); void loadCatalog(); void loadDoctrine(); void loadMetrics() } }).catch(() => setAuthenticated(false)) }, [])
   const totals = useMemo(() => invoices.reduce((acc, invoice) => { const total = totalOf(invoice); const status = statusFor(invoice); acc.value += total; acc.received += invoice.paid; if (status === 'Paid') acc.paid += 1; if (status === 'Overdue') acc.overdue += 1; return acc }, { value: 0, received: 0, paid: 0, overdue: 0 }), [invoices])
   if (authenticated === null) return <div className="desk-loading">Checking secure workspace…</div>
-  if (!authenticated) return <LoginScreen onLogin={() => { setAuthenticated(true); loadInvoices(); void loadControlRoom(); void loadCatalog(); void loadDoctrine() }} />
+  if (!authenticated) return <LoginScreen onLogin={() => { setAuthenticated(true); loadInvoices(); void loadControlRoom(); void loadCatalog(); void loadDoctrine(); void loadMetrics() }} />
   const save = (next: Invoice[]) => setInvoices(next)
   const persistInvoice = async (invoice: Invoice) => { const saved = await deskApi('/api/invoices', { method: 'POST', body: JSON.stringify(invoice) }); const rows = await deskApi('/api/invoices'); setInvoices(rows.map((row: any) => { const next = fromApiInvoice(row); return next.id === saved.id ? { ...next, token: saved.token } : next })); setNotice(saved.status === 'Issued' ? 'Invoice issued and ready to share' : 'Draft invoice saved'); window.setTimeout(() => setNotice(''), 2600) }
   const visible = invoices.filter((invoice) => {
@@ -150,7 +153,7 @@ function DeskApp() {
       <header className="desk-header"><div><h1>{viewTitle}</h1></div><div className="desk-header-actions">{agents.length > 0 && <span className="desk-live">{liveAgents} of {agents.length} agents connected</span>}{(view === 'overview' || view === 'invoices') && <button className="desk-primary" onClick={() => setShowCreate(true)}>New invoice</button>}</div></header>
       {notice && <div className="desk-toast">{notice}</div>}
       {loadError && <div className="desk-alert">{loadError} <button onClick={loadInvoices}>Retry</button></div>}
-      {view === 'overview' && <Overview invoices={invoices} totals={totals} outcomes={outcomes} agents={agents} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} onOpenOutcomes={() => setView('outcomes')} onOpenAgents={() => setView('agents')} />}
+      {view === 'overview' && <Overview invoices={invoices} totals={totals} outcomes={outcomes} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} onOpenOutcomes={() => setView('outcomes')} onOpenAgents={() => setView('agents')} />}
       {view === 'invoices' && <InvoiceRegister invoices={visible} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} onIssue={issue} onCopy={copyLink} onCreate={() => setShowCreate(true)} />}
       {view === 'outcomes' && <OutcomesQueue entries={outcomes} error={controlRoomError} onRefresh={loadControlRoom} onUpdate={updateOutcome} />}
       {view === 'agents' && <AgentsView agents={agents} error={controlRoomError} onRefresh={loadControlRoom} />}
@@ -167,13 +170,30 @@ const STATUS_PRIORITY: Record<string, number> = { awaiting_approval: 0, needs_in
 const statusTone = (status: string) => status === 'awaiting_approval' ? 'status-awaiting' : status === 'proof_ready' ? 'status-paid' : status === 'needs_info' || status === 'payment_failed' || status === 'rejected_by_user' ? 'status-overdue' : status === 'agent_working' || status === 'in_delivery' ? 'status-issued' : 'status-draft'
 const batchLine = (entry: OutcomeEntry) => entry.currentBatch ? `Batch ${entry.currentBatch.seq}: ${entry.currentBatch.title}` : entry.preparedBatch?.title ? `Batch: ${entry.preparedBatch.title}` : ''
 
-function Overview({ invoices, totals, outcomes, agents, onOpen, onCreate, onOpenOutcomes, onOpenAgents }: { invoices: Invoice[]; totals: { value: number; received: number; paid: number; overdue: number }; outcomes: OutcomeEntry[]; agents: Agent[]; onOpen: () => void; onCreate: () => void; onOpenOutcomes: () => void; onOpenAgents: () => void }) {
+function Overview({ invoices, totals, outcomes, agents, metrics, metricsError, onRefreshMetrics, onOpen, onCreate, onOpenOutcomes, onOpenAgents }: { invoices: Invoice[]; totals: { value: number; received: number; paid: number; overdue: number }; outcomes: OutcomeEntry[]; agents: Agent[]; metrics: any; metricsError: string; onRefreshMetrics: () => void; onOpen: () => void; onCreate: () => void; onOpenOutcomes: () => void; onOpenAgents: () => void }) {
   const outstanding = totals.value - totals.received
   const live = agents.filter((agent) => agent.presence === 'connected' || agent.connected).length
   const awaiting = outcomes.filter((entry) => entry.status === 'awaiting_approval').length
   const proofs = outcomes.reduce((sum, entry) => sum + (entry.proof?.length || 0), 0)
   const attention = [...outcomes].sort((a, b) => (STATUS_PRIORITY[a.status] ?? 10) - (STATUS_PRIORITY[b.status] ?? 10)).slice(0, 5)
+  const pct = (value: number | null | undefined) => value === null || value === undefined ? 'No denominator yet' : `${(value * 100).toFixed(1)}%`
+  const moneyMinor = (minor: number, currency: string) => `${currency} ${(minor / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   return <div className="desk-content">
+    <section className="desk-panel metrics-panel" aria-label="Verified users and revenue">
+      <div className="desk-panel-head"><div><h3>Total users and generated revenue</h3><p>Verified live payments only. Sandbox, test, unpaid, free and legacy unknown-environment rows are excluded.</p></div><button className="desk-text-button" onClick={onRefreshMetrics}>Refresh metrics</button></div>
+      {metricsError ? <div className="desk-empty compact"><h4>Metrics unavailable.</h4><p>{metricsError}</p></div> : !metrics ? <div className="desk-empty compact"><h4>Loading verified metrics.</h4><p>Reading buyer accounts and live payment records.</p></div> : <>
+        <div className="metrics-grid">
+          <div><span>Total users</span><strong>{metrics.users.totalBuyerAccounts}</strong><small>real buyer accounts</small></div>
+          <div><span>Paid buyers</span><strong>{metrics.users.paidBuyers}</strong><small>{pct(metrics.users.accountToPaidConversion)} account conversion</small></div>
+          <div><span>Paid orders</span><strong>{metrics.orders.paidOrders}</strong><small>{pct(metrics.orders.checkoutConversion)} checkout conversion</small></div>
+          <div><span>Active windows</span><strong>{metrics.orders.activeWindows} / 5</strong><small>capacity ceiling</small></div>
+        </div>
+        <div className="metrics-revenue">
+          {metrics.revenue.byCurrency.length ? metrics.revenue.byCurrency.map((row: any) => <div key={row.currency}><span>{row.currency} gross generated</span><strong>{moneyMinor(row.grossMinor, row.currency)}</strong><small>Refunds {moneyMinor(row.refundsMinor, row.currency)} · Net {moneyMinor(row.netMinor, row.currency)} · {row.paidOrders} operator orders · {row.invoicePayments} invoice payments</small></div>) : <div><span>Gross generated revenue</span><strong>No verified live revenue yet</strong><small>Revenue appears only after a live Bachs payment is verified by signed webhook.</small></div>}
+        </div>
+        <p className="metrics-source">Source: {metrics.source}. Excluded: {metrics.excluded.sandbox} sandbox, {metrics.excluded.test} test, {metrics.excluded.unpaid} unpaid, {metrics.excluded.free} free, {metrics.excluded.legacyUnknownEnvironment} legacy unknown environment. Currencies are never blended.</p>
+      </>}
+    </section>
     <section className="desk-panel attention-panel" aria-label="Needs a decision">
       <div className="desk-panel-head"><div><h3>Needs a decision</h3><p>{awaiting ? `${awaiting} batch${awaiting === 1 ? '' : 'es'} waiting on buyer approval.` : 'Nothing is blocked on approval right now.'}</p></div><button className="desk-text-button" onClick={onOpenOutcomes}>Open outcome queue</button></div>
       {attention.length ? <div className="attention-list">{attention.map((entry) => <button key={entry.id} onClick={onOpenOutcomes}>
