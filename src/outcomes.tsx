@@ -151,7 +151,36 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
       </nav>
     </header>
     {children}
-    <footer className="outcomes-footer"><a className="brand" href={`${site}/`}><Mark tone="light" /><span>Dropimus</span></a><span>You buy execution. We show the work.</span><a href={`${site}/contact`}>Contact</a><a href={`${site}/privacy`}>Privacy</a><a href={`${site}/terms`}>Terms</a><a href="mailto:contact@dropimus.com">contact@dropimus.com</a></footer>
+    <footer className="ledger-footer">
+      <div className="ledger-grid">
+        <div className="ledger-brand">
+          <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
+          <p className="ledger-statement">Nothing moves<br />without your <em>approval.</em></p>
+          <p className="ledger-sub">You buy execution. We show the work, in your dashboard, before anything sends in your name.</p>
+          <a className="button ledger-cta" href={`${site}/outcomes/`}>Hire an operator</a>
+        </div>
+        <nav className="ledger-index" aria-label="Footer">
+          {[[`${site}/`, '01', 'Home'], [`${site}/outcomes/`, '02', 'Operators'], [`${site}/#how`, '03', 'How it works'], [`${app}/`, '04', 'Dashboard'], [`${site}/contact`, '05', 'Contact'], [`${site}/privacy`, '06', 'Privacy'], [`${site}/terms`, '07', 'Terms']].map(([href, num, label]) => (
+            <a key={label} href={href}><small>{num}</small><span>{label}</span></a>
+          ))}
+          <a href="mailto:contact@dropimus.com"><small>08</small><span>contact@dropimus.com</span></a>
+        </nav>
+        <div className="ledger-note">
+          <span className="ledger-note-label">The ledger</span>
+          <p>Every batch, decision, evidence file and action is recorded in your dashboard. Email only notifies you. The record itself lives there.</p>
+          <a href={`${app}/`}>Open your dashboard</a>
+        </div>
+      </div>
+      <div className="ledger-colophon">
+        <span className="ledger-wordmark" aria-hidden="true">DROPIMUS</span>
+        <div className="ledger-legal">
+          <span>© 2026 Dropimus</span>
+          <a href={`${site}/privacy`}>Privacy</a>
+          <a href={`${site}/terms`}>Terms</a>
+          <a href={`${site}/contact`}>Contact</a>
+        </div>
+      </div>
+    </footer>
   </div>
 }
 
