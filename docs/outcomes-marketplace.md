@@ -1,13 +1,12 @@
 # Dropimus Outcomes marketplace
 
-Live page: `/outcomes/` on the Pages frontend. Outcomes is a first-class React
-surface inside the main Dropimus app, using the same app bar, design tokens and
-Worker API as the rest of the product. All outcomes API and MCP calls go to
-the existing desk Worker, never to a separate deployment. One marketplace,
-five outcome pilots plus the school bundle.
-Prices approved 27 Dec 2026. Nigeria sees approved naira prices. Other
-countries see indicative conversion from USD anchors; deposit checkout charges
-the USD anchor and the buyer bank converts.
+Marketing and checkout live on dropimus.com. The buyer dashboard is a
+separate app shell at app.dropimus.com (create password, login,
+approvals, evidence, files, tracking) with no landing masthead or
+footer. Desk is separate at desk.dropimus.com. Six outcomes only:
+Job Application, Grant Hunter, Client Acquisition, Visa Application,
+Scholarship Application, Airdrop Hunting. Nigeria sees naira prices;
+other countries see the USD anchor.
 
 ## Direct checkout, not invoice
 
@@ -15,16 +14,20 @@ Marketplace buyers never get a desk invoice. Flow:
 
 1. Buyer picks an outcome, submits intake at `/api/outcomes/checkout`.
 2. Order is stored in D1 `outcome_orders` as `awaiting_payment`.
-3. A Bachs checkout session is created for the deposit (half the pilot),
-   reusing the desk Bachs contract and `BACHS_API_KEY`.
+3. A Bachs checkout session is created for the full 7-day window,
+   reusing the desk Bachs contract and `BACHS_API_KEY`. New order IDs
+   and references use `drp_`; legacy `vo_` orders remain payable.
 4. Buyer pays on Bachs. The existing verified webhook
    `POST /api/webhooks/bachs` calls `outcomesPaymentEvent`, which matches
    amount and currency, then marks `payment_status` Successful and status
    `queued`. Redirect alone never counts as paid.
-5. Unpaid buyers resume from their dashboard:
+5. Unpaid buyers resume from the payment return page:
    `POST /api/outcomes/checkout/resume`.
-6. Balance is due on proof pack delivery. Work starts only after verified
-   payment, and nothing sends in the buyer name before batch approval.
+6. After payment is verified, the order confirmation email is sent to
+   the buyer email with a create-password link. The buyer creates a
+   password, then logs in at app.dropimus.com. Work starts only after
+   verified payment, and nothing sends in the buyer name before batch
+   approval. Email only notifies; proof lives in the dashboard.
 
 ## Routes
 

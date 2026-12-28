@@ -50,7 +50,7 @@ function makeEnv({ throughMigration = "9999" } = {}) {
 async function call(env, path, { method = "GET", body, headers = {} } = {}) {
   const response = await worker.fetch(new Request(`https://worker.test${path}`, {
     method,
-    headers: { "Content-Type": "application/json", Origin: "https://example.test", "x-vantor-desk": "1", ...headers },
+    headers: { "Content-Type": "application/json", Origin: "https://example.test", "x-dropimus-desk": "1", ...headers },
     body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
   }), env);
   const text = await response.text();
@@ -83,6 +83,31 @@ async function adminCookie(env) {
     adminCookies.set(env, login.headers.get("set-cookie").split(";")[0]);
   }
   return adminCookies.get(env);
+}
+
+const buyerCookies = new WeakMap();
+async function buyerCookie(env, db, email = "buyer@example.com", orderId = "vo_abcdef0123456789") {
+  if (!buyerCookies.has(env)) buyerCookies.set(env, new Map());
+  const cache = buyerCookies.get(env);
+  if (!cache.has(email)) {
+    const raw = `setup-${email}-${Math.random()}`;
+    db.prepare("INSERT INTO buyer_setup_tokens (token_hash, order_id, email, expires_at) VALUES (?, ?, ?, ?)")
+      .run(await sha256Hex(raw), orderId, email, new Date(Date.now() + 3600e3).toISOString());
+    const setup = await call(env, "/api/outcomes/account/setup", {
+      method: "POST", headers: { "x-dropimus-buyer": "1" },
+      body: { token: raw, password: "correct-horse-9" },
+    });
+    assert.equal(setup.status, 200, setup.text);
+    cache.set(email, setup.headers.get("set-cookie").split(";")[0]);
+  }
+  return cache.get(email);
+}
+async function buyerDecide(env, db, id, decision, email = "buyer@example.com") {
+  return call(env, "/api/outcomes/account/decide", {
+    method: "POST",
+    headers: { "x-dropimus-buyer": "1", Cookie: await buyerCookie(env, db, email, id) },
+    body: { id, decision },
+  });
 }
 const credentialCache = new WeakMap();
 async function issueCredential(env, agentId, role = "top", name = agentId) {
@@ -187,6 +212,9 @@ test("login throttle locks after 10 failures per IP and email; settings persist 
 
   const unauth = await call(env, "/api/settings");
   assert.equal(unauth.status, 401);
+  const defaults = await call(env, "/api/settings", { headers: { Cookie: cookie } });
+  assert.equal(defaults.json.settings.businessName, "DROPIMUS");
+  assert.equal(defaults.json.settings.invoicePrefix, "DRP", "inherited VCO default corrected");
   const badSave = await call(env, "/api/settings", {
     method: "PUT", headers: { Cookie: cookie },
     body: { businessName: "DROPIMUS", invoicePrefix: "VCO", defaultCurrency: "NAIRA" },
@@ -196,13 +224,13 @@ test("login throttle locks after 10 failures per IP and email; settings persist 
     method: "PUT", headers: { Cookie: cookie },
     body: {
       businessName: "DROPIMUS", businessEmail: "Desk@Example.com", businessAddress: "1 Test Street",
-      invoicePrefix: "vco", defaultCurrency: "ngn", paymentTerms: "14 days", defaultNotes: "Thank you",
+      invoicePrefix: "drp", defaultCurrency: "ngn", paymentTerms: "14 days", defaultNotes: "Thank you",
     },
   });
   assert.equal(saved.status, 200);
   assert.equal(saved.json.settings.businessEmail, "desk@example.com");
   const loaded = await call(env, "/api/settings", { headers: { Cookie: cookie } });
-  assert.equal(loaded.json.settings.invoicePrefix, "VCO");
+  assert.equal(loaded.json.settings.invoicePrefix, "DRP");
   assert.equal(loaded.json.settings.defaultNotes, "Thank you");
 
   const adminHealth = await call(env, "/api/health", { headers: { Cookie: cookie } });
@@ -262,7 +290,7 @@ test("checkout order id and buyer token are crypto-random; status needs the toke
       },
     });
     assert.equal(res.status, 200);
-    assert.match(res.json.id, /^vo_[0-9a-f]{24}$/);
+    assert.match(res.json.id, /^drp_[0-9a-f]{24}$/);
     assert.equal(res.json.statusToken.length, 43); // 32 random bytes, base64url
     assert.equal(res.json.checkout_url, "https://pay.example.test/abc");
     const row = db.prepare("SELECT token_hash FROM outcome_orders WHERE id = ?").get(res.json.id);
@@ -272,7 +300,10 @@ test("checkout order id and buyer token are crypto-random; status needs the toke
     const status = await call(env, `/api/outcomes/status?id=${res.json.id}&token=${res.json.statusToken}`);
     assert.equal(status.status, 200);
     assert.equal(status.json.entry.id, res.json.id);
-    assert.deepEqual(status.json.entry.batches, []);
+    assert.equal(status.json.entry.batches, undefined, "payment return carries no dashboard data");
+    assert.equal(status.json.entry.proof, undefined);
+    assert.match(res.json.next, /order confirmation email to buyer@example\.com with a create-password link/);
+    assert.match(res.json.next, /Create your password, then log in at app\.dropimus\.com/);
     const wrong = await call(env, `/api/outcomes/status?id=${res.json.id}&token=wrong-token`);
     assert.equal(wrong.status, 404);
   } finally {
@@ -365,18 +396,17 @@ test("approval gate and batch history: no overlap, buyer decides, proof closes, 
   });
   assert.equal(selfApprove.status, 409);
 
-  const wrongToken = await call(env, "/api/outcomes/approve", {
-    method: "POST", body: { id: "vo_abcdef0123456789", token: "wrong-token", decision: "approve" },
-  });
-  assert.equal(wrongToken.status, 404);
-
-  const approved = await call(env, "/api/outcomes/approve", {
+  const legacyApprove = await call(env, "/api/outcomes/approve", {
     method: "POST", body: { id: "vo_abcdef0123456789", token: "buyer-token", decision: "approve" },
   });
-  assert.equal(approved.status, 200);
-  assert.equal(approved.json.entry.status, "approved");
-  assert.equal(approved.json.entry.currentBatch.status, "approved");
-  assert.ok(approved.json.entry.currentBatch.decidedAt);
+  assert.equal(legacyApprove.status, 410, "status-token approval removed; dashboard only");
+  assert.match(legacyApprove.json.error, /app\.dropimus\.com/);
+
+  const approved = await buyerDecide(env, db, "vo_abcdef0123456789", "approve");
+  assert.equal(approved.status, 200, approved.text);
+  assert.equal(approved.json.orders[0].status, "approved");
+  assert.equal(approved.json.orders[0].currentBatch.status, "approved");
+  assert.ok(approved.json.orders[0].currentBatch.decidedAt);
 
   const stillOpen = await prepare("Batch two while delivering");
   assert.equal(stillOpen.json.result.isError, true);
@@ -394,10 +424,8 @@ test("approval gate and batch history: no overlap, buyer decides, proof closes, 
   assert.equal(toolResult(second).ok, true);
   assert.equal(toolResult(second).batch.seq, 2);
 
-  const rejected = await call(env, "/api/outcomes/approve", {
-    method: "POST", body: { id: "vo_abcdef0123456789", token: "buyer-token", decision: "reject" },
-  });
-  assert.equal(rejected.json.entry.status, "rejected_by_user");
+  const rejected = await buyerDecide(env, db, "vo_abcdef0123456789", "reject");
+  assert.equal(rejected.json.orders[0].status, "rejected_by_user");
 
   const third = await prepare("Batch two reworked");
   assert.equal(toolResult(third).ok, true);
@@ -513,11 +541,9 @@ test("multi-agent claiming: claim_next splits work, conflicts 409, non-owner blo
   assert.equal(toolResult(prepared).entry.assignedAgentId, "agent-a");
 
   // Buyer approves, then non-owner upload_proof is blocked and owner proof lands.
-  const approved = await call(env, "/api/outcomes/approve", {
-    method: "POST", body: { id: ids[0], token: "buyer-token", decision: "approve" },
-  });
-  assert.equal(approved.status, 200);
-  assert.equal(approved.json.entry.assignment, undefined, "buyer shape carries no assignment");
+  const approved = await buyerDecide(env, db, ids[0], "approve", "buyer1@example.com");
+  assert.equal(approved.status, 200, approved.text);
+  assert.equal(approved.json.orders.find((o) => o.id === ids[0]).assignment, undefined, "buyer shape carries no assignment");
   const blockedProof = await tool("upload_proof", {
     id: ids[0], title: "Hijack proof", detail: "Not my order", ...agentB,
   });
@@ -595,7 +621,7 @@ test("MCP connection pack is admin-only and copy-ready", async () => {
     body: { agent_id: "pack-agent", name: "Pack Agent", role: "worker" },
   });
   assert.equal(issued.status, 200);
-  assert.match(issued.json.token, /^vant_agent_/);
+  assert.match(issued.json.token, /^drp_agent_/);
   assert.ok(issued.json.config.includes(issued.json.token));
   assert.ok(issued.json.prompt.includes("claim_next"));
   assert.ok(!issued.json.tools.includes("create_invoice"), "worker pack has no top tools");
@@ -885,13 +911,13 @@ test("adversarial: CSRF, CORS allowlist and security headers", async () => {
   });
   assert.equal(evilOrigin.status, 403);
   const noHeader = await call(env, "/api/settings", {
-    method: "PUT", headers: { Cookie: cookie, "x-vantor-desk": "" },
+    method: "PUT", headers: { Cookie: cookie, "x-dropimus-desk": "", "x-vantor-desk": "" },
     body: { businessName: "HACKED", invoicePrefix: "VCO", defaultCurrency: "NGN" },
   });
   assert.equal(noHeader.status, 403);
   const legit = await call(env, "/api/settings", {
     method: "PUT", headers: { Cookie: cookie },
-    body: { businessName: "DROPIMUS", invoicePrefix: "VCO", defaultCurrency: "NGN" },
+    body: { businessName: "DROPIMUS", invoicePrefix: "DRP", defaultCurrency: "NGN" },
   });
   assert.equal(legit.status, 200);
 
@@ -1015,8 +1041,7 @@ test("adversarial: logout revokes session; buyer decision must be exact; invoice
   assert.equal(oldDead.status, 404, "rotated link kills the previous one");
 
   await seedOrder(db, { status: "awaiting_approval" });
-  const badDecision = await call(env, "/api/outcomes/approve", { method: "POST",
-    body: { id: "vo_abcdef0123456789", token: "buyer-token", decision: "approved" } });
+  const badDecision = await buyerDecide(env, db, "vo_abcdef0123456789", "approved");
   assert.equal(badDecision.status, 400);
   assert.equal(db.prepare("SELECT status FROM outcome_orders WHERE id = 'vo_abcdef0123456789'").get().status, "awaiting_approval");
 
@@ -1061,14 +1086,14 @@ test("desk host routing: root login, /desk redirects, login path preserved", asy
   // Login from the desk origin is allowlisted, foreign origin still blocked.
   const login = await worker.fetch(new Request("https://desk.dropimus.com/api/auth/login", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Origin: "https://desk.dropimus.com", "x-vantor-desk": "1" },
+    headers: { "Content-Type": "application/json", Origin: "https://desk.dropimus.com", "x-dropimus-desk": "1" },
     body: JSON.stringify({ email: "admin@example.com", password: "correct-horse-battery" }),
   }), env);
   assert.equal(login.status, 200);
   assert.match(login.headers.get("set-cookie") || "", /HttpOnly; Secure; SameSite=None/);
   const foreign = await worker.fetch(new Request("https://desk.dropimus.com/api/auth/login", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Origin: "https://evil.example", "x-vantor-desk": "1" },
+    headers: { "Content-Type": "application/json", Origin: "https://evil.example", "x-dropimus-desk": "1" },
     body: JSON.stringify({ email: "admin@example.com", password: "correct-horse-battery" }),
   }), env);
   assert.equal(foreign.status, 403);
@@ -1236,10 +1261,7 @@ test("dashboard proof home: batch and proof email only notifies with dashboard l
     assert.match(sent[0].textContent, /https:\/\/app\.dropimus\.com\//);
     assert.doesNotMatch(sent[0].textContent + sent[0].htmlContent, /Secret batch/);
     assert.equal(sent[0].attachment, undefined, "no proof attachment in email"); assert.equal(sent[0].sender.email, "hello@dropimus.com");
-    const approved = await call(env, "/api/outcomes/approve", {
-      method: "POST", headers: { Origin: "https://app.dropimus.com" },
-      body: { id: "vo_abcdef0123456789", token: "buyer-token", decision: "approve" },
-    });
+    const approved = await buyerDecide(env, db, "vo_abcdef0123456789", "approve");
     assert.equal(approved.status, 200);
     const proof = await tool("upload_proof", {
       id: "vo_abcdef0123456789", title: "Secret proof title",
@@ -1342,7 +1364,7 @@ test("checkout success and cancel urls are public origin, no hash fragment", asy
       body: { slug: "job-application-operator", name: "Buyer One", email: "buyer@example.com",
         details: "Remote Python roles, CV ready, apply daily in approved batches.", consent: true } });
     assert.equal(res.status, 200);
-    assert.match(payload.success_url, /^https:\/\/dropimus\.com\/outcomes\/status\?id=vo_/);
+    assert.match(payload.success_url, /^https:\/\/dropimus\.com\/outcomes\/status\?id=drp_/);
     assert.match(payload.success_url, /checkout_id=\{CHECKOUT_ID\}$/);
     assert.doesNotMatch(payload.success_url, /#/);
     assert.doesNotMatch(payload.cancel_url, /#|app\.dropimus/);
@@ -1412,4 +1434,88 @@ test("Bachs key prefix routes sandbox and live hosts; unknown prefix never calls
     assert.doesNotMatch(res.json.error, /mystery-key-value/);
     assert.equal(calls.length, beforeDesk, "unknown Desk key must not reach Bachs");
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test("buyer app shell routes, drp ids, confirmation email state, legacy compatibility", async () => {
+  const { env, db } = makeEnv();
+  // App host never serves marketing; marketing setup goes to app host.
+  for (const path of ["/outcomes", "/privacy", "/terms", "/contact", "/desk"]) {
+    const res = await worker.fetch(new Request(`https://app.dropimus.com${path}`), env);
+    assert.equal(res.status, 302, path);
+    assert.equal(res.headers.get("location"), "https://app.dropimus.com/");
+  }
+  const setupRedirect = await worker.fetch(new Request("https://dropimus.com/setup"), env);
+  assert.equal(setupRedirect.headers.get("location"), "https://app.dropimus.com/");
+
+  // Paid legacy vo_ order: confirmation email sent state is recorded and
+  // the payment-return payload stays minimal.
+  await seedOrder(db, { status: "awaiting_payment", payment_status: "Pending" });
+  const sent = [];
+  const originalFetch = globalThis.fetch;
+  env.BREVO_API_KEY = "test-key"; env.BREVO_SENDER_EMAIL = "hello@dropimus.com";
+  globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return Response.json({ messageId: "m1" }); };
+  try {
+    const raw = JSON.stringify({ id: "evt_drp", type: "collection.succeeded",
+      data: { checkout_id: "chk_1", reference: "vo_payref1", status: "SUCCEEDED", amount: "5000.00", currency: "NGN" } });
+    const timestamp = Math.floor(Date.now() / 1000);
+    const signature = await hmacHex(`${timestamp}.${raw}`, "test-webhook-secret");
+    const paid = await call(env, "/api/webhooks/bachs", { method: "POST", body: raw,
+      headers: { "X-Bachs-Signature-V2": `t=${timestamp},v1=${signature}` } });
+    assert.equal(paid.status, 200);
+  } finally { globalThis.fetch = originalFetch; }
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].textContent, /create your password, then log in at app\.dropimus\.com/i);
+  assert.match(sent[0].textContent, /Email only notifies/);
+  const tokenRow = db.prepare("SELECT email_sent_at, email_reason FROM buyer_setup_tokens ORDER BY created_at DESC LIMIT 1").get();
+  assert.ok(tokenRow.email_sent_at, "Brevo acceptance recorded");
+  assert.equal(tokenRow.email_reason, "sent");
+  const status = await call(env, "/api/outcomes/status?id=vo_abcdef0123456789&token=buyer-token");
+  assert.equal(status.status, 200, "legacy vo_ order lookup preserved");
+  assert.equal(status.json.accountSetup.confirmationEmailSent, true);
+  assert.equal(status.json.accountSetup.email, "buyer@example.com");
+  assert.equal(status.json.entry.batches, undefined);
+  assert.equal(status.json.entry.proof, undefined);
+
+  // Desk settings: custom saved prefix preserved, exact legacy defaults mapped.
+  const cookie = await adminCookie(env);
+  assert.match(cookie, /^dropimus_desk_session=/);
+  let r = await call(env, "/api/settings", { method: "PUT", headers: { Cookie: cookie },
+    body: { businessName: "Dropimus Studio", businessEmail: "desk@example.com", businessAddress: "1 Test Street",
+      invoicePrefix: "ABC", defaultCurrency: "NGN", paymentTerms: "14 days", defaultNotes: "Thanks" } });
+  assert.equal(r.status, 200);
+  r = await call(env, "/api/settings", { headers: { Cookie: cookie } });
+  assert.equal(r.json.settings.invoicePrefix, "ABC", "saved custom prefix preserved");
+  assert.equal(r.json.settings.businessName, "Dropimus Studio");
+  db.prepare("UPDATE business_settings SET business_name = 'VantorCo', invoice_prefix = 'VCO' WHERE id = 1").run();
+  r = await call(env, "/api/settings", { headers: { Cookie: cookie } });
+  assert.equal(r.json.settings.businessName, "DROPIMUS", "exact legacy business name corrected");
+  assert.equal(r.json.settings.invoicePrefix, "DRP", "exact legacy prefix corrected");
+  assert.equal(r.json.settings.businessEmail, "desk@example.com", "other saved settings untouched");
+
+  // Legacy desk header and cookie name still authenticate during transition.
+  r = await call(env, "/api/settings", { headers: { Cookie: cookie.replace("dropimus_desk_session", "vco_desk_session"), "x-dropimus-desk": "", "x-vantor-desk": "1" } });
+  assert.equal(r.status, 200, "legacy desk header and cookie accepted");
+
+  // New Desk invoice number and Bachs reference use drp/DRP.
+  r = await call(env, "/api/invoices", { method: "POST", headers: { Cookie: cookie },
+    body: { client: "Client One", email: "client@example.com", status: "Issued",
+      items: [{ name: "Work", quantity: 1, unitPrice: 100 }] } });
+  assert.equal(r.status, 200, r.text);
+  assert.match(r.json.number, /^DRP-\d{4}-/);
+  let reference = "";
+  globalThis.fetch = async (url, init) => { reference = JSON.parse(init.body).reference; return Response.json({ checkout_url: "https://pay.example.test/x", checkout_id: "chk_drp" }); };
+  try {
+    const checkout = await call(env, "/api/payments/checkout", { method: "POST", body: { token: r.json.token } });
+    assert.equal(checkout.status, 200, checkout.text);
+  } finally { globalThis.fetch = originalFetch; }
+  assert.match(reference, /^drp_/);
+
+  // Legacy agent credential prefix still authenticates.
+  const legacyToken = "vant_agent_legacytesttoken1234567890";
+  db.prepare("INSERT INTO agent_credentials (id, agent_id, name, role, token_hash) VALUES ('cred_legacy', 'legacy-agent', 'Legacy Agent', 'worker', ?)")
+    .run(await sha256Hex(legacyToken));
+  const beat = await mcp(env, "tools/call",
+    { name: "agent_heartbeat", arguments: { agent_id: "legacy-agent", agent_name: "Legacy Agent" } },
+    { Authorization: `Bearer ${legacyToken}` });
+  assert.equal(toolResult(beat).ok, true, "legacy vant_agent_ credential preserved");
 });

@@ -2,7 +2,7 @@ import { handleOutcomes, outcomesPaymentEvent, checkRateLimit, readJsonBody, MCP
 import { resolveBachsConfig, bachsHealth } from './bachs.js'
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...extra } })
 const SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com https://fonts.googleapis.com; font-src 'self' data: https://cdn.fontshare.com https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://vantor.ukovictor8.workers.dev; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' mailto:",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com https://fonts.googleapis.com; font-src 'self' data: https://cdn.fontshare.com https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' mailto:",
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -25,7 +25,7 @@ function corsFor(request, env) {
   const origin = request.headers.get('Origin') || ''
   const headers = {
     'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-vantor-desk, x-dropimus-buyer',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-dropimus-desk, x-vantor-desk, x-dropimus-buyer',
     Vary: 'Origin',
   }
   if (origin && allowed.has(origin)) {
@@ -39,11 +39,12 @@ function corsFor(request, env) {
 // API calls are not cookie-authenticated and skip this.
 function csrfBlocked(request, allowedOrigins) {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return false
-  const hasCookie = (request.headers.get('Cookie') || '').includes(`${cookieName}=`)
+  const cookieHeader = request.headers.get('Cookie') || ''
+  const hasCookie = cookieHeader.includes(`${cookieName}=`) || cookieHeader.includes(`${legacyCookieName}=`)
   if (!hasCookie) return false
   const origin = request.headers.get('Origin') || ''
   if (origin && !allowedOrigins.has(origin)) return true
-  if (request.headers.get('x-vantor-desk') !== '1') return true
+  if (request.headers.get('x-dropimus-desk') !== '1' && request.headers.get('x-vantor-desk') !== '1') return true // legacy header accepted during transition
   const contentType = request.headers.get('Content-Type') || ''
   if (!contentType.includes('application/json')) return true
   return false
@@ -56,7 +57,8 @@ const hmac = async (value, secret) => b64(await crypto.subtle.sign('HMAC', await
 const hmacHex = async (value, secret) => Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', bytes(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), bytes(value))), (byte) => byte.toString(16).padStart(2, '0')).join('')
 const equal = (a, b) => { if (!a || !b || a.length !== b.length) return false; let result = 0; for (let i = 0; i < a.length; i += 1) result |= a.charCodeAt(i) ^ b.charCodeAt(i); return result === 0 }
 const id = () => crypto.randomUUID()
-const cookieName = 'vco_desk_session'
+const cookieName = 'dropimus_desk_session'
+const legacyCookieName = 'vco_desk_session'
 const buildVersion = 'email-password-only-2026-12-27'
 const configuredValue = (value) => {
   const text = String(value ?? '').trim()
@@ -66,7 +68,7 @@ const moneyString = (minor) => (Number(minor) / 100).toFixed(2)
 const minorUnits = (value) => { const text = String(value ?? '0').trim(); const [whole, fraction = ''] = text.split('.'); return (Number(whole || 0) * 100) + Number((fraction + '00').slice(0, 2)) }
 
 async function sessionFor(request, env) {
-  const raw = request.headers.get('Cookie')?.match(new RegExp(`${cookieName}=([^;]+)`))?.[1]
+  const raw = request.headers.get('Cookie')?.match(new RegExp(`(?:${cookieName}|${legacyCookieName})=([^;]+)`))?.[1]
   if (!raw || !env.SESSION_SECRET) return null
   const [payload, signature] = raw.split('.')
   if (!payload || !equal(await hmac(payload, env.SESSION_SECRET), signature)) return null
@@ -192,7 +194,7 @@ async function checkout(request, env, origin, cors) {
   const invoice = await getPublicInvoice(env, body?.token)
   if (!invoice || invoice.status === 'Draft' || invoice.status === 'Cancelled') return json({ error: 'Invoice is not payable' }, 400, cors)
   const amount = Number(invoice.total_minor) - Number(invoice.paid_minor); if (amount <= 0) return json({ error: 'Invoice is already paid' }, 400, cors)
-  const reference = `vco_${id().replaceAll('-', '')}`
+  const reference = `drp_${id().replaceAll('-', '')}`
   let response
   try {
     response = await fetch(bachs.checkoutSessionsUrl, { method: 'POST', headers: { Authorization: `Bearer ${bachs.apiKey}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10000), body: JSON.stringify({ pricing: { currency: invoice.currency, amount: moneyString(amount) }, customer: invoice.client_email ? { email: invoice.client_email, name: invoice.client_name } : undefined, reference, metadata: { invoice_id: invoice.id }, success_url: `${origin}/invoice/${encodeURIComponent(body.token)}?checkout_id={CHECKOUT_ID}`, cancel_url: `${origin}/invoice/${encodeURIComponent(body.token)}` }) })
@@ -264,7 +266,11 @@ async function createInvoice(request, env) {
   const parsedBody = await readJsonBody(request, 65536); const body = parsedBody.error ? null : parsedBody.body; if (!body?.client || !Array.isArray(body.items) || !body.items.length) return json({ error: 'Client and line items are required' }, 400)
   const invoiceId = id(); const clientId = id(); const rawToken = id(); const tokenHash = await sha256(rawToken); const currency = body.currency || 'NGN'; const items = body.items.map((item) => { const quantity = String(item.quantity || 1); const unit = minorUnits(item.unitPrice ?? item.unit_price_minor / 100); return { name: String(item.name || '').trim(), description: item.description || '', quantity, unit, line: Math.round(Number(quantity) * unit) } }).filter((item) => item.name && item.unit > 0)
   if (!items.length) return json({ error: 'At least one priced item is required' }, 400)
-  const subtotal = items.reduce((sum, item) => sum + item.line, 0); const discount = minorUnits(body.discount || 0); const tax = minorUnits(body.tax || 0); const charges = minorUnits(body.charges || 0); const total = Math.max(0, subtotal - discount + tax + charges); const number = body.number || `VCO-${new Date(body.issueDate || Date.now()).getFullYear()}-${Date.now().toString().slice(-6)}`
+  const subtotal = items.reduce((sum, item) => sum + item.line, 0); const discount = minorUnits(body.discount || 0); const tax = minorUnits(body.tax || 0); const charges = minorUnits(body.charges || 0); const total = Math.max(0, subtotal - discount + tax + charges)
+  const savedSettings = await env.DB.prepare('SELECT invoice_prefix FROM business_settings WHERE id = 1').first().catch(() => null)
+  const savedPrefix = String(savedSettings?.invoice_prefix || '').trim().toUpperCase()
+  const invoicePrefix = /^[A-Z0-9-]{1,12}$/.test(savedPrefix) && savedPrefix !== 'VCO' ? savedPrefix : 'DRP'
+  const number = body.number || `${invoicePrefix}-${new Date(body.issueDate || Date.now()).getFullYear()}-${Date.now().toString().slice(-6)}`
   await env.DB.batch([
     env.DB.prepare('INSERT INTO clients (id, name, email) VALUES (?, ?, ?)').bind(clientId, body.client, body.email || null),
     env.DB.prepare('INSERT INTO invoices (id, invoice_number, client_id, public_token_hash, public_token, issue_date, due_date, currency, title, description, notes, subtotal_minor, discount_minor, tax_minor, charges_minor, total_minor, status) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(invoiceId, number, clientId, tokenHash, body.issueDate || new Date().toISOString().slice(0, 10), body.dueDate || new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10), currency, body.title || null, body.description || null, body.notes || null, subtotal, discount, tax, charges, total, body.status === 'Issued' ? 'Issued' : 'Draft'),
@@ -284,9 +290,14 @@ async function publicLink(request, env, invoiceId) {
 }
 
 function shapeSettings(row) {
+  const savedName = String(row?.business_name || '').trim()
+  const savedPrefix = String(row?.invoice_prefix || '').trim().toUpperCase()
   return {
-    businessName: row?.business_name || 'DROPIMUS', businessEmail: row?.email || '',
-    businessAddress: row?.address || '', invoicePrefix: row?.invoice_prefix || 'VCO',
+    // Exact inherited defaults are corrected for display and the next
+    // save. Any other saved Victor setting is preserved untouched.
+    businessName: !savedName || /^(vantor|vantorco)$/i.test(savedName) ? 'DROPIMUS' : savedName,
+    businessEmail: row?.email || '',
+    businessAddress: row?.address || '', invoicePrefix: !savedPrefix || savedPrefix === 'VCO' ? 'DRP' : savedPrefix,
     defaultCurrency: row?.default_currency || 'NGN', paymentTerms: row?.payment_terms || '14 days',
     defaultNotes: row?.default_notes || '',
   }
@@ -361,6 +372,15 @@ async function handleRequest(request, env) {
     if (url.hostname === 'app.dropimus.com' && (url.pathname === '/dashboard' || url.pathname === '/dashboard/')) {
       return Response.redirect(`${url.origin}/`, 302)
     }
+    // App host is a separate product surface, never the landing page:
+    // marketing paths canonicalise to the app root (hash routes such as
+    // #/setup?token=... are preserved by the browser across redirects).
+    if (url.hostname === 'app.dropimus.com' && ['/outcomes', '/outcomes/', '/privacy', '/terms', '/contact', '/desk', '/desk/'].includes(url.pathname)) {
+      return Response.redirect(`${url.origin}/`, 302)
+    }
+    if ((url.hostname === 'dropimus.com' || url.hostname === 'www.dropimus.com') && (url.pathname === '/setup' || url.pathname === '/setup/')) {
+      return Response.redirect('https://app.dropimus.com/', 302)
+    }
     const origin = (env.FRONTEND_ORIGIN || url.origin).replace(/\/$/, '')
     const { cors, allowedOrigins } = corsFor(request, env)
     if (request.method === 'OPTIONS' && (url.pathname.startsWith('/api/') || url.pathname === '/mcp')) return new Response(null, { status: 204, headers: cors })
@@ -368,7 +388,7 @@ async function handleRequest(request, env) {
     // without the desk header never reach a handler.
     if (csrfBlocked(request, allowedOrigins)) return json({ error: 'Cross-site request blocked.' }, 403, cors)
     // Buyer browser posts: an Origin header, when present, must be ours.
-    if (request.method === 'POST' && ['/api/outcomes/checkout', '/api/outcomes/checkout/resume', '/api/outcomes/promo/validate', '/api/outcomes/approve', '/api/payments/checkout', '/api/auth/login'].includes(url.pathname)) {
+    if (request.method === 'POST' && ['/api/outcomes/checkout', '/api/outcomes/checkout/resume', '/api/outcomes/promo/validate', '/api/payments/checkout', '/api/auth/login'].includes(url.pathname)) {
       const requestOrigin = request.headers.get('Origin') || ''
       if (requestOrigin && !allowedOrigins.has(requestOrigin)) return json({ error: 'Cross-site request blocked.' }, 403, cors)
     }
@@ -403,7 +423,10 @@ async function handleRequest(request, env) {
       try {
         if (env.DB && session?.jti) await env.DB.prepare('UPDATE admin_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE jti = ?').bind(session.jti).run()
       } catch { /* pre-0013 */ }
-      return json({ ok: true }, 200, { ...cors, 'Set-Cookie': `${cookieName}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0` })
+      const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors })
+      headers.append('Set-Cookie', `${cookieName}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`)
+      headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`)
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers })
     }
     if (url.pathname === '/api/auth/me' && request.method === 'GET') return json({ authenticated: Boolean(await sessionFor(request, env)) }, 200, cors)
     if (url.pathname.startsWith('/api/public/invoices/') && request.method === 'GET') {

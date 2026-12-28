@@ -1,14 +1,30 @@
 # Dropimus
 
-Consumer opportunity operator. Drop your CV or profile, an agent searches and applies daily inside your operating window, and every action lands in a ledger you can inspect.
+Consumer opportunity operator. Choose one of six outcomes, hire an
+operator for a 7-day window, approve anything sent in your name, and
+inspect activity, evidence and files in your dashboard.
 
-Cloned from the VantorCo codebase on 28 Dec 2026 and renamed to Dropimus. Consumer operators: job applications, scholarships, grants, visa. Pricing: NGN 5,000 per 7-day operating window, NGN 9,000 for 14 days, NGN 15,000 for 30 days.
+Surfaces:
 
-Notes before deploy:
-- API endpoint still points at vantor.ukovictor8.workers.dev until a Dropimus worker and D1 database are deployed. The x-vantor-desk header name is kept to match that live backend.
-- wrangler.toml names worker and database dropimus and frontend origin dropimus.pages.dev. Create those resources, set secrets in Cloudflare, apply migrations, then update API base URL.
-- Logo mark asset carried over unchanged, brand text is Dropimus. Victor eye needed on logo.
-- Contact email contact@dropimus.com unchanged.
-- No DNS change made. dropimus.com still serves the old site until Victor switches it.
+- `dropimus.com` marketing and checkout. Payment return only at
+  `/outcomes/status` for Bachs success/cancel and unpaid retry.
+- `app.dropimus.com` buyer dashboard app: create password, login,
+  approvals, evidence, files and tracking. Separate app shell, no
+  landing masthead or footer.
+- `desk.dropimus.com` admin Desk: invoices, outcomes queue, agents,
+  catalog and settings.
 
-Run: npm install, npm test, npm run build.
+After payment is verified, the buyer receives an order confirmation
+email with a create-password link, creates a password, then logs in at
+app.dropimus.com. Email only notifies; proof lives in the dashboard.
+
+New order IDs and payment references use the `drp_` prefix. Legacy
+`vo_` orders and references remain readable and payable by webhook.
+Desk invoice numbers default to the `DRP` prefix; a saved custom
+prefix in Desk settings is preserved.
+
+Run: `npm install`, `npm test`, `npm run build`.
+Deploy: `npm run deploy:cloudflare` applies D1 migrations before the
+Worker deploy. Do not deploy the Worker ahead of migration 0017 and
+then apply it later; the Worker also adds the confirmation-email
+columns defensively, which would make a later plain ALTER fail.

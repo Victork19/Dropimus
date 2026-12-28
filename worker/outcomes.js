@@ -6,7 +6,7 @@
 // webhook marks the order paid.
 // Storage: existing D1 binding env.DB, tables from migrations/0005_outcomes.sql.
 // Operator auth (security hardening 27 Dec 2026, migration 0013): each
-// agent holds its own scoped credential (vant_agent_ token, hash stored,
+// agent holds its own scoped credential (drp_agent_ token, hash stored,
 // role worker or top, identity bound to the credential). The old shared
 // explicit break-glass; it is never handed out in a connection pack.
 // Catalog and invoice changes additionally need a single-use approval
@@ -252,7 +252,8 @@ async function authenticateOperator(request, env, controlRoomAdmin = false) {
   if (controlRoomAdmin) return { kind: "admin", role: "top", agentId: null, name: "Victor (Desk)" };
   const token = bearerToken(request);
   if (!token) return null;
-  if (token.startsWith("vant_agent_")) {
+  // Legacy vant_agent_ credentials still authenticate; new ones use drp_agent_.
+  if (token.startsWith("drp_agent_") || token.startsWith("vant_agent_")) {
     if (!env.DB) return null;
     try {
       const row = await env.DB.prepare(
@@ -581,7 +582,7 @@ async function batchesFor(env, orderId) {
 }
 
 async function getOrder(env, id) {
-  if (!env.DB || !/^vo_[a-z0-9]{8,32}$/.test(id || "")) return null;
+  if (!env.DB || !/^(?:drp|vo)_[a-z0-9]{8,32}$/.test(id || "")) return null; // vo_ is legacy order compatibility only
   return env.DB.prepare("SELECT * FROM outcome_orders WHERE id = ?").bind(id).first();
 }
 async function proofFor(env, orderId) {
@@ -810,7 +811,7 @@ async function releasePromo(env, orderId) {
 async function createCheckout(env, order, origin, statusToken) {
   const bachs = resolveBachsConfig(env);
   if (!bachs.ok) return { error: `${bachs.error} Your order is saved, nothing was charged.`, code: bachs.code, status: bachs.status };
-  const reference = "vo_" + crypto.randomUUID().replaceAll("-", "");
+  const reference = "drp_" + crypto.randomUUID().replaceAll("-", "");
   const amount = (order.deposit_minor / 100).toFixed(2);
   const success = `${origin}/outcomes/status?id=${encodeURIComponent(order.id)}&token=${encodeURIComponent(statusToken)}&checkout_id={CHECKOUT_ID}`;
   let response;
@@ -904,7 +905,7 @@ export async function outcomesPaymentEvent(env, body, event) {
     // re-email a setup link, or re-redeem the promo.
     if (!paid?.meta?.changes) return;
     await autoAssign(env, order.id);
-    try { await issueSetupLink(env, order, env.FRONTEND_ORIGIN || env.PUBLIC_ORIGIN || "https://dropimus.com"); } catch { /* status page fallback */ }
+    try { await issueSetupLink(env, order, env.FRONTEND_ORIGIN || env.PUBLIC_ORIGIN || "https://dropimus.com"); } catch { /* payment return page explains email-code login */ }
     try {
       await env.DB.prepare("UPDATE promo_redemptions SET status = 'redeemed', redeemed_at = CURRENT_TIMESTAMP WHERE order_id = ? AND status = 'reserved'")
         .bind(order.id).run();
@@ -1140,7 +1141,10 @@ async function createInvoiceMcp(env, args, identity) {
   const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(args.due_date || "")
     ? args.due_date
     : new Date(today.getTime() + 14 * 86400000).toISOString().slice(0, 10);
-  const number = `VCO-${issueDate.slice(0, 4)}-${randomHex(3).toUpperCase()}`;
+  const savedPrefix = await env.DB.prepare("SELECT invoice_prefix FROM business_settings WHERE id = 1").first().catch(() => null);
+  const invoicePrefix = /^[A-Z0-9-]{1,12}$/.test(String(savedPrefix?.invoice_prefix || "").toUpperCase()) && String(savedPrefix.invoice_prefix).toUpperCase() !== "VCO"
+    ? String(savedPrefix.invoice_prefix).toUpperCase() : "DRP";
+  const number = `${invoicePrefix}-${issueDate.slice(0, 4)}-${randomHex(3).toUpperCase()}`;
   const title = String(args.title || items[0].name).trim().slice(0, 200);
   const notes = [
     `Terms agreed: ${terms}`,
@@ -1512,6 +1516,13 @@ async function ensureBuyerTables(env) {
       if (!(cols.results || []).some((c) => c.name === "account_id")) {
         await env.DB.prepare("ALTER TABLE outcome_orders ADD COLUMN account_id TEXT").run();
       }
+      const setupCols = await env.DB.prepare("PRAGMA table_info(buyer_setup_tokens)").all();
+      if (!(setupCols.results || []).some((c) => c.name === "email_sent_at")) {
+        await env.DB.prepare("ALTER TABLE buyer_setup_tokens ADD COLUMN email_sent_at TEXT").run();
+      }
+      if (!(setupCols.results || []).some((c) => c.name === "email_reason")) {
+        await env.DB.prepare("ALTER TABLE buyer_setup_tokens ADD COLUMN email_reason TEXT").run();
+      }
     })().catch((e) => { buyerTablesReady = undefined; buyerTablesFor = undefined; throw e; });
   }
   await buyerTablesReady;
@@ -1532,13 +1543,14 @@ function confirmationEmail(order, setupUrl) {
     `Your payment is confirmed and your operator is queued.`,
     `Outcome: ${order.offer_name}`,
     `Order: ${order.id}`, "",
-    `Create your password to open your dashboard, where you approve batches and see evidence:`,
+    `Next step: create your password, then log in at app.dropimus.com with this email address and that password.`,
     setupUrl, "",
-    `This link works once and expires in 72 hours. After that, use your order status link or contact contact@dropimus.com.`,
+    `Your dashboard at app.dropimus.com is where operator activity, approvals, evidence, files and tracking live. Email only notifies you; proof is not sent by email.`,
+    `This create-password link works once and expires in 72 hours. After that, log in at app.dropimus.com with an email code.`,
     `Nothing sends in your name without your approval.`, "",
     `Dropimus`,
   ].join("\n");
-  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#fff;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Order confirmed.</h1><p>Hello ${String(order.name || "there").replace(/[<>&]/g, "")}, your payment is confirmed and your operator is queued.</p><p><b>Outcome:</b> ${String(order.offer_name).replace(/[<>&]/g, "")}<br><b>Order:</b> ${order.id}</p><p>Create your password to open your dashboard, where you approve batches and see evidence.</p><p><a href="${setupUrl}" style="display:inline-block;background:#4055E8;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold">Create password and open dashboard</a></p><p style="color:#555">This link works once and expires in 72 hours. Nothing sends in your name without your approval.</p></div></div>`;
+  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#fff;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Order confirmed.</h1><p>Hello ${String(order.name || "there").replace(/[<>&]/g, "")}, your payment is confirmed and your operator is queued.</p><p><b>Outcome:</b> ${String(order.offer_name).replace(/[<>&]/g, "")}<br><b>Order:</b> ${order.id}</p><p><b>Next step:</b> create your password, then log in at <b>app.dropimus.com</b> with this email address and that password. Operator activity, approvals, evidence, files and tracking live in that dashboard. Email only notifies you; proof is not sent by email.</p><p><a href="${setupUrl}" style="display:inline-block;background:#4055E8;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold">Create password and open dashboard</a></p><p style="color:#555">This create-password link works once and expires in 72 hours. After that, log in at app.dropimus.com with an email code. Nothing sends in your name without your approval.</p></div></div>`;
   return { subject, text, html };
 }
 // Brevo transactional email (Victor decision, 28 Dec 2026: free plan,
@@ -1628,6 +1640,8 @@ async function issueSetupLink(env, order, origin) {
     .bind(await sha256Hex(token), order.id, String(order.email || "").toLowerCase(), expires).run();
   const setupUrl = `https://app.dropimus.com/#/setup?token=${encodeURIComponent(token)}`;
   const email = await sendConfirmationEmail(env, order, setupUrl);
+  await env.DB.prepare("UPDATE buyer_setup_tokens SET email_sent_at = ?, email_reason = ? WHERE token_hash = ?")
+    .bind(email.sent ? new Date().toISOString() : null, email.reason, await sha256Hex(token)).run().catch(() => {});
   return { setupUrl, emailSent: email.sent, emailReason: email.reason, expiresAt: expires };
 }
 async function createBuyerSession(env, accountId) {
@@ -1826,7 +1840,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const depositDisplay = evaluated.code
         ? (checkoutCurrency === "NGN" ? ngnFormat(depositMinor / 100) : "$" + (depositMinor / 100).toFixed(2))
         : priced.depositDisplay;
-      const id = "vo_" + randomHex(12);
+      const id = "drp_" + randomHex(12);
       const statusToken = randomToken(32);
       if (evaluated.code && !(await reservePromo(env, evaluated, id, email, checkoutCurrency))) {
         return json({ ok: false, error: PROMO_GENERIC }, 400, cors);
@@ -1854,7 +1868,8 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
             depositMinor, checkoutCurrency, isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid", await sha256Hex(statusToken)).run();
       }
       const order = await getOrder(env, id);
-      if (isFree) { await autoAssign(env, id); try { await issueSetupLink(env, order, origin); } catch { /* status fallback */ } }
+      let setupEmail = null;
+      if (isFree) { await autoAssign(env, id); try { setupEmail = await issueSetupLink(env, order, origin); } catch { /* payment return page explains email-code login */ } }
       const checkout = isFree ? { checkout_url: null } : await createCheckout(env, order, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), statusToken);
       if (!checkout.checkout_url && evaluated.code) await releasePromo(env, id);
       return json({
@@ -1865,22 +1880,26 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         checkout_url: checkout.checkout_url || null,
         checkout_error: checkout.error || null,
         checkout_code: checkout.code || null,
+        confirmationEmailSent: setupEmail ? setupEmail.emailSent : null,
+        buyerEmail: email,
         next: isFree
-          ? "Free outcome queued. An agent will claim it, prepare the work, and nothing sends in your name until you approve the first batch."
+          ? setupEmail?.emailSent
+            ? `Order confirmed. We sent your confirmation email to ${email} with a create-password link. Create your password, then log in at app.dropimus.com. Operator activity, approvals and evidence live in that dashboard; email only notifies you.`
+            : `Order confirmed. Check ${email} for your create-password link, then log in at app.dropimus.com. If it does not arrive, use an email code there. Operator activity, approvals and evidence live in that dashboard; email only notifies you.`
           : checkout.checkout_url
-          ? "Pay by direct checkout. Your operator enters the queue the moment payment is verified. Nothing sends in your name until you approve the first batch."
-          : "Your place is saved. Open your order status page to pay when checkout is ready.",
+          ? `Pay by direct checkout. After payment is verified, we will send your order confirmation email to ${email} with a create-password link. Create your password, then log in at app.dropimus.com for operator activity, approvals and evidence. Email only notifies you.`
+          : "Your order is saved and unpaid. Retry checkout to finish payment.",
       }, isFree || checkout.checkout_url ? 200 : 202, cors);
     }
 
     if (path === "/api/outcomes/checkout/resume" && request.method === "POST") {
       if (!(await checkRateLimit(env, "checkout-resume", clientIp(request), 20, 3600))) return rateLimited(cors);
       const parsedResume = await readJsonBody(request, 16384);
-      if (parsedResume.error) return json({ ok: false, error: "Order not found. Check your status link." }, 404, cors);
+      if (parsedResume.error) return json({ ok: false, error: "Order not found. Check your payment link." }, 404, cors);
       const body = parsedResume.body;
       const row = await getOrder(env, body.id);
       if (!row || !timingSafeEqual(await sha256Hex(String(body.token || "")), row.token_hash)) {
-        return json({ ok: false, error: "Order not found. Check your status link." }, 404, cors);
+        return json({ ok: false, error: "Order not found. Check your payment link." }, 404, cors);
       }
       if (["Successful", "Free"].includes(row.payment_status)) return json({ ok: false, error: "Payment already verified. Your operator is in the queue." }, 409, cors);
       // A released or expired promo reservation must not keep honouring
@@ -1905,40 +1924,29 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const row = await getOrder(env, url.searchParams.get("id"));
       const token = url.searchParams.get("token") || "";
       if (!row || !timingSafeEqual(await sha256Hex(token), row.token_hash)) {
-        return json({ ok: false, error: "Order not found. Check your status link." }, 404, cors);
+        return json({ ok: false, error: "Order not found. Check your payment link." }, 404, cors);
       }
       await ensureBuyerTables(env).catch(() => {});
       const account = env.DB ? await env.DB.prepare("SELECT id FROM buyer_accounts WHERE email = ?").bind(String(row.email || "").toLowerCase()).first().catch(() => null) : null;
-      return json({ ok: true, entry: shapeOrder(row, await proofFor(env, row.id), false, await batchesFor(env, row.id)),
-        accountSetup: { needed: ["Successful", "Free"].includes(row.payment_status) && !account, hasAccount: Boolean(account), email: row.email } }, 200, cors);
+      const setup = env.DB ? await env.DB.prepare("SELECT email_sent_at, email_reason, expires_at FROM buyer_setup_tokens WHERE order_id = ? ORDER BY created_at DESC LIMIT 1").bind(row.id).first().catch(() => null) : null;
+      // Payment return only. Activity, approvals, batches, evidence and
+      // files are dashboard-only and are never shaped into this payload.
+      return json({ ok: true,
+        entry: { id: row.id, offerName: row.offer_name, status: row.status,
+          statusLabel: STATUS_LABELS[row.status] || row.status,
+          paymentStatus: row.payment_status, depositDisplay: row.deposit_display,
+          pilotDisplay: row.pilot_display },
+        accountSetup: { needed: ["Successful", "Free"].includes(row.payment_status) && !account,
+          hasAccount: Boolean(account), email: row.email,
+          confirmationEmailSent: Boolean(setup?.email_sent_at),
+          confirmationEmailKnown: Boolean(setup),
+          emailConfigured: emailConfigured(env) } }, 200, cors);
     }
 
     if (path === "/api/outcomes/approve" && request.method === "POST") {
-      if (!(await checkRateLimit(env, "buyer-approve", clientIp(request), 30, 3600))) return rateLimited(cors);
-      const parsedApprove = await readJsonBody(request, 16384);
-      if (parsedApprove.error) return json({ ok: false, error: "Order not found. Check your status link." }, 404, cors);
-      const body = parsedApprove.body;
-      if (body.decision !== "approve" && body.decision !== "reject") {
-        return json({ ok: false, error: "Decision must be approve or reject." }, 400, cors);
-      }
-      const row = await getOrder(env, body.id);
-      if (!row || !timingSafeEqual(await sha256Hex(String(body.token || "")), row.token_hash)) {
-        return json({ ok: false, error: "Order not found. Check your status link." }, 404, cors);
-      }
-      if (row.status !== "awaiting_approval") {
-        return json({ ok: false, error: "Nothing is waiting for your approval right now. Current status: " + (STATUS_LABELS[row.status] || row.status) }, 409, cors);
-      }
-      const next = body.decision === "reject" ? "rejected_by_user" : "approved";
-      const decided = await env.DB.prepare("UPDATE outcome_orders SET status = ?, decided_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'awaiting_approval'").bind(next, row.id).run();
-      if (!decided?.meta?.changes) {
-        return json({ ok: false, error: "Nothing is waiting for your approval right now." }, 409, cors);
-      }
-      await ensureAgentRegistry(env);
-      await env.DB.prepare(`UPDATE outcome_batches SET status = ?, decided_at = ?
-        WHERE id = (SELECT id FROM outcome_batches WHERE order_id = ? ORDER BY seq DESC LIMIT 1)`)
-        .bind(next, new Date().toISOString(), row.id).run();
-      const fresh = await getOrder(env, row.id);
-      return json({ ok: true, entry: shapeOrder(fresh, await proofFor(env, row.id), false, await batchesFor(env, row.id)) }, 200, cors);
+      // Removed duplicate: approvals happen only in the buyer dashboard
+      // session at app.dropimus.com, never from a payment-return token.
+      return json({ ok: false, error: "Approvals live in your dashboard. Log in at app.dropimus.com to approve or reject this batch." }, 410, cors);
     }
 
     if (path === "/api/outcomes/operator-decide" && request.method === "POST") {
@@ -1974,7 +1982,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         const tokenHash = await sha256Hex(String(body.token || ""));
         const setup = await env.DB.prepare("SELECT * FROM buyer_setup_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
           .bind(tokenHash, new Date().toISOString()).first();
-        if (!setup) return json({ ok: false, error: "Link invalid, used or expired. Use your order status link to create a password." }, 400, cors);
+        if (!setup) return json({ ok: false, error: "This create-password link is invalid, used or expired. Log in at app.dropimus.com with an email code instead." }, 400, cors);
         const order = await getOrder(env, setup.order_id);
         const account = await setupAccount(env, setup.email, order?.name || "", body.password);
         await env.DB.prepare("UPDATE buyer_setup_tokens SET used_at = CURRENT_TIMESTAMP WHERE token_hash = ?").bind(tokenHash).run();
@@ -1989,15 +1997,14 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         const body = parsed.body;
         if (!passwordOk(body.password)) return json({ ok: false, error: "Password must be at least 10 characters." }, 400, cors);
         const row = await getOrder(env, body.id);
-        if (!row || !timingSafeEqual(await sha256Hex(String(body.token || "")), row.token_hash)) return json({ ok: false, error: "Order not found. Check your status link." }, 404, cors);
+        if (!row || !timingSafeEqual(await sha256Hex(String(body.token || "")), row.token_hash)) return json({ ok: false, error: "Order not found. Check your payment link." }, 404, cors);
         if (!["Successful", "Free"].includes(row.payment_status)) return json({ ok: false, error: "Create your password after payment is confirmed." }, 409, cors);
         // Account takeover guard (deep audit 28 Dec 2026): a status
         // token proves payment for one order, not ownership of the
         // email on it. Anyone can pay with someone else's email.
         // Password creation requires the emailed setup link or a login
-        // code sent to that email. Until email sending is configured,
-        // the status page itself remains the buyer's proof home.
-        return json({ ok: false, error: "For your security, create your password from the link or login code emailed to " + row.email + ". Your order, approvals and evidence stay available on this status page." }, 403, cors);
+        // code sent to that email. The dashboard is the only proof home.
+        return json({ ok: false, error: "For your security, create your password from the confirmation link emailed to " + row.email + ", then log in at app.dropimus.com. You can also log in there with an email code." }, 403, cors);
       }
       if (path === "/api/outcomes/account/login" && request.method === "POST") {
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
@@ -2089,7 +2096,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
     if (path === "/api/outcomes/email-template/confirmation" && request.method === "GET") {
       const auth = await authenticateOperator(request, env, controlRoomAdmin);
       if (!isTop(auth)) return json({ ok: false, error: "Desk only." }, 403, cors);
-      const mail = confirmationEmail({ id: "vo_preview", name: "Buyer", offer_name: "Job Application Operator" }, `${origin}/outcomes/#/setup?token=PREVIEW`);
+      const mail = confirmationEmail({ id: "drp_preview", name: "Buyer", offer_name: "Job Application Operator" }, `${origin}/outcomes/#/setup?token=PREVIEW`);
       return new Response(mail.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", ...cors } });
     }
 
@@ -2138,7 +2145,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const role = body.role === "top" ? "top" : "worker";
       if (!agentId || agentId.length < 3) return json({ ok: false, error: "agent_id is required (at least 3 characters)." }, 400, cors);
       if (name.length < 2) return json({ ok: false, error: "Agent name is required." }, 400, cors);
-      const token = "vant_agent_" + randomToken(32);
+      const token = "drp_agent_" + randomToken(32);
       const tokenHash = await sha256Hex(token);
       await ensureAgentRegistry(env);
       const now = new Date().toISOString();
