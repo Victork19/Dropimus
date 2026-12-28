@@ -196,23 +196,29 @@ const json = (data, status = 200, extra = {}) => Response.json(data, { status, h
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e || "");
 const emailEscape = (value) => String(value ?? "").replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
 export async function sendBrevoTransactional(env, { to, name, subject, text, html }) {
-  if (!env.BREVO_API_KEY || !env.BREVO_FROM_EMAIL) return { sent: false, skipped: true };
+  const zeptoToken = String(env.ZEPTO_MAIL_TOKEN || "").trim();
+  const fromEmail = String(env.ZEPTO_FROM_EMAIL || env.BREVO_FROM_EMAIL || "").trim();
+  if (!zeptoToken && (!env.BREVO_API_KEY || !fromEmail)) return { sent: false, skipped: true };
   try {
-    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    const useZepto = Boolean(zeptoToken);
+    const response = await fetch(useZepto
+      ? `${String(env.ZEPTO_API_URL || "https://cpaas.zoho.com").replace(/\/$/, "")}/v1.1/email`
+      : "https://api.brevo.com/v3/smtp/email", {
       method: "POST",
-      headers: { accept: "application/json", "api-key": env.BREVO_API_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        sender: { name: env.BREVO_FROM_NAME || "Dropimus", email: env.BREVO_FROM_EMAIL },
-        to: [{ email: to, name: name || undefined }], subject, textContent: text, htmlContent: html,
-      }),
+      headers: useZepto
+        ? { accept: "application/json", Authorization: `Zoho-enczapikey ${zeptoToken}`, "Content-Type": "application/json" }
+        : { accept: "application/json", "api-key": env.BREVO_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify(useZepto
+        ? { from: { address: fromEmail, name: env.ZEPTO_FROM_NAME || "Dropimus" }, to: [{ email_address: { address: to, name: name || undefined } }], subject, htmlbody: html || `<pre>${emailEscape(text)}</pre>` }
+        : { sender: { name: env.BREVO_FROM_NAME || "Dropimus", email: fromEmail }, to: [{ email: to, name: name || undefined }], subject, textContent: text, htmlContent: html }),
     });
     if (!response.ok) {
-      console.log(`Brevo email failed: ${response.status}`);
+      console.log(`${useZepto ? "Zoho CPaaS" : "Brevo"} email failed: ${response.status}`);
       return { sent: false, skipped: false };
     }
     return { sent: true, skipped: false };
   } catch (error) {
-    console.log(`Brevo email request failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    console.log(`${zeptoToken ? "Zoho CPaaS" : "Brevo"} email request failed: ${error instanceof Error ? error.message : "unknown error"}`);
     return { sent: false, skipped: false };
   }
 }
