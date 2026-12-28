@@ -63,6 +63,13 @@ function useMotion(hash: string) {
       gsap.to('.guardrail-giant', { xPercent: -18, ease: 'none', scrollTrigger: { trigger: '.outcome-guardrail', start: 'top bottom', end: 'bottom top', scrub: 1 } })
       const hero=document.querySelector<HTMLElement>('.outcome-hero'); const onMove=(e:PointerEvent)=>{ if(!hero) return; const r=hero.getBoundingClientRect(); hero.style.setProperty('--mx',String((e.clientX-r.left)/r.width-.5)); hero.style.setProperty('--my',String((e.clientY-r.top)/r.height-.5)) }; hero?.addEventListener('pointermove',onMove); cleanupPointer=()=>hero?.removeEventListener('pointermove',onMove)
       gsap.to('.scroll-progress i', { scaleX: 1, ease: 'none', scrollTrigger: { start: 0, end: 'max', scrub: .3 } })
+      gsap.from('.storefront-hero > div', { y: 70, opacity: 0, duration: 1.05, stagger: .16, ease: 'power3.out', scrollTrigger: { trigger: '.storefront-hero', start: 'top 80%' } })
+      gsap.to('.storefront-proof', { yPercent: -18, ease: 'none', scrollTrigger: { trigger: '.storefront-hero', start: 'top top', end: 'bottom top', scrub: 1 } })
+      gsap.utils.toArray<HTMLElement>('.operator-card').forEach((card, index) => {
+        gsap.from(card, { y: 80 + index * 18, opacity: 0, rotate: index === 1 ? 0 : index ? 1.2 : -1.2, duration: .9, ease: 'power3.out', scrollTrigger: { trigger: card, start: 'top 88%' } })
+        gsap.to(card.querySelector('.operator-card-art'), { yPercent: -10, ease: 'none', scrollTrigger: { trigger: card, start: 'top bottom', end: 'bottom top', scrub: 1 } })
+      })
+      gsap.from('.storefront-loop-grid > div', { x: 48, opacity: 0, duration: .8, stagger: .12, ease: 'power3.out', scrollTrigger: { trigger: '.storefront-loop-grid', start: 'top 78%' } })
     })
     return () => { cleanupPointer?.(); ctx.revert() }
   }, [hash])
@@ -141,7 +148,7 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
       <a className="nav-cta" href={appPath('/outcomes/')}>Choose an outcome</a>
     </header>
     {children}
-    <footer className="outcomes-footer"><a className="brand" href="/"><Mark /><span>Dropimus</span></a><span>BUY THE OUTCOME · APPROVE THE WORK · SEE THE PROOF</span><a href="mailto:bigvik.dev@gmail.com">Contact</a></footer>
+    <footer className="outcomes-footer"><a className="brand" href={publicHome}><Mark /><span>Dropimus</span></a><span>BUY THE OUTCOME · APPROVE THE WORK · SEE THE PROOF</span><a href="mailto:contact@dropimus.com">Contact</a></footer>
   </div>
 }
 
@@ -171,14 +178,14 @@ export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactN
   else if (path === '/operator') content = <OperatorPage />
   else if (path.startsWith('/start/')) { const slug = path.split('/')[2]; const offer = slug === 'school-bundle' ? { ...offers[0], ...bundle, slug: 'school-bundle' } : offers.find((o) => o.slug === slug); content = offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={navigate} /> : <CatalogPage offers={offers} bundle={bundle} onNavigate={navigate} /> }
   else if (selected) content = <DetailPage offer={selected} bundle={bundle} currencyNote={currencyNote} onNavigate={navigate} />
-  else content = mode === 'landing' ? <LandingPage proof={proof} /> : <CatalogPage offers={offers} bundle={bundle} onNavigate={navigate} />
+  else content = mode === 'landing' ? <StorefrontLanding proof={proof} /> : <CatalogPage offers={offers} bundle={bundle} onNavigate={navigate} />
   return <OutcomeShell>{content}</OutcomeShell>
 }
 
 function StorefrontLanding({ proof }: { proof?: React.ReactNode }) {
   return <main className="service-storefront">
     <section className="storefront-hero">
-      <div><span className="eyebrow">DROPIMUS / SERVICE MARKETPLACE</span><h1>What do you want us to <em>handle?</em></h1><p>Choose an operator. Tell us what you are pursuing. We do the research, preparation and execution, then bring the important decisions back to you.</p><div className="outcome-actions"><a className="button button-dark" href="/outcomes/#outcomes">Choose an operator</a><a className="outcome-text-link" href="mailto:bigvik.dev@gmail.com">Ask us what fits</a></div></div>
+      <div><span className="eyebrow">DROPIMUS / SERVICE MARKETPLACE</span><h1>What do you want us to <em>handle?</em></h1><p>Choose an operator. Tell us what you are pursuing. We do the research, preparation and execution, then bring the important decisions back to you.</p><div className="outcome-actions"><a className="button button-dark" href="/outcomes/#outcomes">Choose an operator</a><a className="outcome-text-link" href="mailto:contact@dropimus.com">Ask us what fits</a></div></div>
       <div className="storefront-proof"><span>THE DROPIMUS PROMISE</span><strong>You buy execution.<br /><em>We show the work.</em></strong><small>Approval before anything is sent in your name.</small></div>
     </section>
     <section className="storefront-intro" id="outcomes"><div><span className="eyebrow">START WITHOUT AN ACCOUNT</span><h2>Pick the work you want moved.</h2></div><p>Browse first. Pay when you know what you are buying. Your dashboard appears after checkout, with your operator, next action and evidence in one place.</p></section>
@@ -188,8 +195,14 @@ function StorefrontLanding({ proof }: { proof?: React.ReactNode }) {
   </main>
 }
 
+function OperatorIcon({ kind }: { kind: number }) {
+  if (kind === 1) return <svg className="operator-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M8 16h32v24H8zM15 16v-5h18v5M8 25h32M21 25v5h6v-5" /></svg>
+  if (kind === 2) return <svg className="operator-icon" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15" /><path d="m29 19-4 10-10 4 4-10 10-4ZM24 9v5M39 24h-5M24 39v-5M9 24h5" /></svg>
+  return <svg className="operator-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 7 28 20l13 4-13 4-4 13-4-13-13-4 13-4 4-13Z" /><path d="m38 8 1 4 4 1-4 1-1 4-1-4-4-1 4-1 1-4Z" /></svg>
+}
+
 function OperatorCards({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
-  return <div className="operator-cards">{offers.map((offer, index) => <article className="operator-card" key={offer.slug}><div className={`operator-card-art operator-art-${index + 1}`}><span>DROPIMUS</span><b>{String(index + 1).padStart(2, '0')}</b></div><div className="operator-card-body"><span className="eyebrow">OPERATOR</span><h3>{offer.name}</h3><p>{offer.outcome}</p><div className="operator-card-foot"><strong>{offer.pilotDisplay}</strong><span>{offer.scope}</span></div><button className="button button-dark" onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>See how it works <span aria-hidden="true">↗</span></button></div></article>)}</div>
+  return <div className="operator-cards">{offers.map((offer, index) => <article className="operator-card" key={offer.slug}><div className={`operator-card-art operator-art-${index + 1}`}><OperatorIcon kind={index + 1} /><span>DROPIMUS</span><b>{String(index + 1).padStart(2, '0')}</b></div><div className="operator-card-body"><span className="eyebrow">OPERATOR</span><h3>{offer.name}</h3><p>{offer.outcome}</p><div className="operator-card-foot"><strong>{offer.pilotDisplay}</strong><span>{offer.scope}</span></div><button className="button button-dark" onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>See how it works <span aria-hidden="true">↗</span></button></div></article>)}</div>
 }
 
 function OperatorCatalogPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {

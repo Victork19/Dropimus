@@ -1844,6 +1844,6 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
 
     return json({ ok: false, error: "Unknown outcomes route." }, 404, cors);
   } catch (err) {
-    return json({ ok: false, error: "Something failed on our side. If you paid, payment is verified by webhook before work starts. Email bigvik.dev@gmail.com with your order id." }, 500, cors);
+    return json({ ok: false, error: "Something failed on our side. If you paid, payment is verified by webhook before work starts. Email contact@dropimus.com with your order id." }, 500, cors);
   }
 }

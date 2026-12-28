@@ -88,7 +88,7 @@ function ProofSections() {
 
           <h2>Tell us where work <em>gets stuck.</em></h2>
           <p>Not sure which outcome fits? Describe the list sitting on your desk and we will point you to the right pilot, or say plainly if none fits.</p>
-          <a className="button button-light" href="mailto:bigvik.dev@gmail.com">bigvik.dev@gmail.com</a>
+          <a className="button button-light" href="mailto:contact@dropimus.com">contact@dropimus.com</a>
         </div>
         <div className="contact-foot">
           <span>Built by Victor Uko · Founder &amp; Full-Stack Engineer, Dropimus.</span>
@@ -105,7 +105,7 @@ function ProofSections() {
 function DropimusContact() {
   return <section className="contact-section" id="contact">
     <div className="contact-top"><Mark /><span>Dropimus</span></div>
-    <div className="contact-content"><h2>Tell us where work <em>gets stuck.</em></h2><p>Not sure which operator fits? Describe what you are pursuing and we will point you to the right operating window.</p><a className="button button-light" href="mailto:bigvik.dev@gmail.com">bigvik.dev@gmail.com</a></div>
+    <div className="contact-content"><h2>Tell us where work <em>gets stuck.</em></h2><p>Not sure which operator fits? Describe what you are pursuing and we will point you to the right operating window.</p><a className="button button-light" href="mailto:contact@dropimus.com">contact@dropimus.com</a></div>
     <div className="contact-foot"><span>Dropimus · Execution, with evidence.</span><div><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div></div>
   </section>
 }
@@ -144,7 +144,7 @@ function ContactPage() {
 
         <h1>Tell us where your<br /><em>business gets stuck.</em></h1>
         <p className="route-intro">We would like to understand how your business operates, what is creating unnecessary friction and where better systems could make a difference.</p>
-        <form className="contact-form" action="mailto:bigvik.dev@gmail.com" method="post" encType="text/plain">
+        <form className="contact-form" action="mailto:contact@dropimus.com" method="post" encType="text/plain">
           <label>Full name<input name="full_name" required /></label>
           <label>Business name<input name="business_name" required /></label>
           <label>Work email<input type="email" name="email" required /></label>
@@ -187,7 +187,7 @@ function ItradeXPage() {
         <div className="case-study-footer">
           <span>Founder &amp; Full-Stack Engineer</span>
           <span>Private codebase · Case study available</span>
-          <a className="button button-dark" href="mailto:bigvik.dev@gmail.com?subject=iTradeX%20case%20study">Request the case study</a>
+          <a className="button button-dark" href="mailto:contact@dropimus.com?subject=iTradeX%20case%20study">Request the case study</a>
         </div>
       </main>
     </RouteShell>
@@ -210,7 +210,7 @@ function LegalPage({ type }: { type: 'privacy' | 'terms' }) {
           <h2>{privacy ? 'How we handle it' : 'Our services'}</h2>
           <p>We minimise access to enquiry information and do not sell it. Any future service engagement will be governed by separate written terms that set out scope, ownership, confidentiality and responsibilities.</p>
           <h2>{privacy ? 'Questions' : 'Contact'}</h2>
-          <p>For questions about this page, contact <a href="mailto:bigvik.dev@gmail.com">bigvik.dev@gmail.com</a>.</p>
+          <p>For questions about this page, contact <a href="mailto:contact@dropimus.com">contact@dropimus.com</a>.</p>
         </div>
       </main>
     </RouteShell>
