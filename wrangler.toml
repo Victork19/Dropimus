@@ -5,8 +5,7 @@ workers_dev = true
 keep_vars = true
 
 [vars]
-FRONTEND_ORIGIN = "https://app.dropimus.com"
-PUBLIC_ORIGIN = "https://dropimus.com"
+FRONTEND_ORIGIN = "https://dropimus.pages.dev"
 DESK_ORIGIN = "https://desk.dropimus.com"
 
 
@@ -18,5 +17,11 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "dropimus"
-database_id = "d8e356d4-7b7f-4475-ac64-8b985b77de1a"
+database_id = "966e39f9-1e57-4ed3-aca6-586ab582622b"
 
+
+# Desk root login. Add dropimus.com and www only after Victor eye
+# approval and the D1 database id is replaced. Do not deploy before then.
+routes = [
+  { pattern = "desk.dropimus.com", custom_domain = true }
+]

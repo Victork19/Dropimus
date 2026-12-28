@@ -125,7 +125,7 @@ function useMotion(hash: string) {
         scrollTrigger: { trigger: '.approval-scene', start: 'top bottom', end: 'bottom top', scrub: 1 } })
       if (document.querySelector('.guardrail-giant')) gsap.to('.guardrail-giant', { xPercent: -18, ease: 'none',
         scrollTrigger: { trigger: '.outcome-guardrail', start: 'top bottom', end: 'bottom top', scrub: 1 } })
-      gsap.utils.toArray<HTMLElement>('.work-row,.client-row').forEach((row, i) => {
+      gsap.utils.toArray<HTMLElement>('.outcome-tile').forEach((row, i) => {
         gsap.from(row, { y: 36, opacity: 0, duration: .8, delay: (i % 5) * .06, ease: 'power3.out',
           scrollTrigger: { trigger: row, start: 'top 94%' } })
       })
@@ -144,13 +144,16 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
   }, [])
   return <div className="outcomes-shell"><div className="scroll-progress" aria-hidden="true"><span /></div>
     <header className={`nav outcomes-nav ${menuOpen ? 'nav-open' : ''}`}>
-      <a className="brand" href="/" aria-label="Dropimus home"><Mark /><span>Dropimus</span></a>
-      <button className="nav-menu-btn" aria-expanded={menuOpen} aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}>{menuOpen ? 'Close' : 'Menu'}</button>
-      <nav className="nav-links" aria-label="Main navigation" onClick={() => setMenuOpen(false)}>
-        <a href="/outcomes/">Operators</a>
-        <a href="/#how">How it works</a>
-        <a href="/outcomes/#/status">My operator</a>
-        <a className="nav-cta" href="/outcomes/">Hire an operator</a>
+      <a className="brand" href="/" aria-label="Dropimus home"><Mark /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
+      <div className="masthead-actions">
+        <a className="masthead-cta" href="/outcomes/">Hire an operator</a>
+        <button className="nav-menu-btn" aria-expanded={menuOpen} aria-controls="masthead-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}><span className="menu-word">{menuOpen ? 'CLOSE' : 'MENU'}</span><span className="menu-lines" aria-hidden="true"><i /><i /></span></button>
+      </div>
+      <nav className="nav-links" id="masthead-menu" aria-label="Main navigation" aria-hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
+        <a href="/outcomes/" tabIndex={menuOpen ? 0 : -1}><small>01</small>Operators</a>
+        <a href="/#how" tabIndex={menuOpen ? 0 : -1}><small>02</small>How it works</a>
+        <a href="/outcomes/#/status" tabIndex={menuOpen ? 0 : -1}><small>03</small>My operator</a>
+        <a className="nav-cta" href="/outcomes/" tabIndex={menuOpen ? 0 : -1}><small>04</small>Hire an operator</a>
       </nav>
     </header>
     {children}
@@ -160,7 +163,7 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
 
 function path0(hash: string) { const p = hash.replace(/^#/, '').split('?')[0] || '/'; return p.startsWith('/outcome/') || p.startsWith('/start/') || p === '/status' || p === '/operator' ? p : 'home' }
 
-export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactNode; mode?: 'landing' | 'catalog' } = {}) {
+export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog' } = {}) {
   const [hash, setHash] = useState(window.location.hash || '#/')
   const [offers, setOffers] = useState([...CONSUMER_OFFERS, ...MARKETED_OFFERS, ...OFFERS].map(normalizeOffer))
   const [bundle, setBundle] = useState(BUNDLE)
@@ -171,7 +174,7 @@ export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactN
   const motionKey = path0(hash)
   useMotion(motionKey)
   useEffect(() => {
-    const section = hash.match(/#(outcomes|how|work|clients|contact|demo|story|start)$/)?.[1]
+    const section = hash.match(/#(outcomes|how|contact|demo|story|start)$/)?.[1]
     if (!section) return
     const timer = window.setTimeout(() => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
     return () => window.clearTimeout(timer)
@@ -184,7 +187,7 @@ export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactN
   else if (path === '/operator') content = <OperatorPage />
   else if (path.startsWith('/start/')) { const slug = path.split('/')[2]; const offer = slug === 'school-bundle' ? { ...offers[0], ...bundle, slug: 'school-bundle' } : offers.find((o) => o.slug === slug); content = offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={navigate} /> : <CatalogPage offers={offers} bundle={bundle} onNavigate={navigate} /> }
   else if (selected) content = <DetailPage offer={selected} bundle={bundle} currencyNote={currencyNote} onNavigate={navigate} />
-  else content = mode === 'landing' ? <LandingPage proof={proof} offers={offers} onNavigate={navigate} /> : <CatalogPage offers={offers} bundle={bundle} onNavigate={navigate} />
+  else content = mode === 'landing' ? <LandingPage offers={offers} onNavigate={navigate} /> : <CatalogPage offers={offers} bundle={bundle} onNavigate={navigate} />
   return <OutcomeShell>{content}</OutcomeShell>
 }
 
@@ -309,7 +312,7 @@ function OperatorGrid({ offers, onNavigate }: { offers: Offer[]; onNavigate: (ha
   </div>
 }
 
-function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; offers: Offer[]; onNavigate: (hash: string) => void }) {
+function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
   return <main>
     <section className="outcome-hero">
       <SilkCanvas />
@@ -385,7 +388,6 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
         <a className="button button-dark" href="mailto:contact@dropimus.com">contact@dropimus.com</a>
       </div>
     </section>
-    {proof}
   </main>
 }
 
@@ -412,22 +414,6 @@ function OfferAccordions({ offer }: { offer: Offer }) {
     <Accordion title="What we never do"><ul className="negative">{offer.notIncluded.map((item) => <li key={item}>{item}</li>)}</ul></Accordion>
     <Accordion title="What you supply"><p>{offer.youSupply}</p></Accordion>
   </div>
-}
-
-function FlagshipCard({ offer, onNavigate, flagship = false }: { offer: Offer; onNavigate: (hash: string) => void; flagship?: boolean }) {
-  const r = RELIEF[offer.slug] || { pain: offer.pain, relief: offer.outcome }
-  return <article className={`flag-card ${flagship ? 'is-flagship' : ''}`}>
-    <div className="flag-top"><span className="flag-tag">{flagship ? 'Flagship · For schools' : 'For schools'}</span><span className="flag-scope">{offer.scope}</span></div>
-    <h3>{offer.name.replace(' Pilot', '')}</h3>
-    <p className="flag-pain">{r.pain}</p>
-    <p className="flag-relief">{r.relief}</p>
-    <div className="flag-price"><div><span>Pilot</span><strong>{offer.pilotDisplay}</strong></div><div><span>Deposit to start</span><b>{offer.depositDisplay}</b></div><div><span>Balance</span><b>On proof</b></div></div>
-    <div className="flag-actions">
-      <a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Start this pilot</a>
-      <a className="outcome-text-link" href="https://wa.me/2347041146044?text=Hello%20Dropimus%2C%20the%20manual%20work%20stuck%20on%20my%20desk%20is%3A%20" target="_blank" rel="noreferrer">Talk on WhatsApp</a>
-    </div>
-    <OfferAccordions offer={offer} />
-  </article>
 }
 
 function CatalogPage({ offers, bundle, onNavigate }: { offers: Offer[]; bundle: typeof BUNDLE; onNavigate: (hash: string) => void }) {
@@ -530,7 +516,7 @@ function StartPage({ offer, currencyNote, onNavigate }: { offer: Offer; currency
   useEffect(() => { if (promoCode) void applyPromo(promoCode) }, [])
   const update = (key: keyof typeof form, value: string | boolean) => setForm((current) => ({ ...current, [key]: value }))
   const submit = async (event: FormEvent) => { event.preventDefault(); setState({ type: 'loading', message: 'Opening secure checkout…' }); try { const response = await fetch(api('/api/outcomes/checkout'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: offer.slug, ...form, promoCode: promo.type === 'applied' ? promoCode : undefined }) }); const data = await response.json(); if (!response.ok || !data.ok) throw new Error(data.error || 'Checkout could not be started.'); sessionStorage.setItem('vo_status', JSON.stringify({ id: data.id, token: data.statusToken })); if (data.checkout_url) { window.location.assign(data.checkout_url); return } setState({ type: 'success', message: `${data.next} Your place is saved.` }) } catch (error) { setState({ type: 'error', message: error instanceof Error ? error.message : 'Checkout could not be started.' }) } }
-  return <main className="outcome-page"><div className="outcome-page-inner"><a className="outcome-back" href={`#/outcome/${offer.slug === 'school-bundle' ? 'admissions' : offer.slug}`} onClick={() => onNavigate(`#/outcome/${offer.slug === 'school-bundle' ? 'admissions' : offer.slug}`)}>Back to the outcome</a><div className="outcome-detail-head start-head"><h1>Start the<br /><em>{offer.name}.</em></h1><p>{offer.pilotDisplay === 'Free' ? 'Free. No checkout. An agent claims it from the queue.' : `${offer.pilotDisplay} pilot · ${offer.depositDisplay} deposit to start · balance on proof pack delivery.`}</p></div><form className="outcome-intake" onSubmit={submit}><div className="intake-intro"><span>01</span><h2>Tell us about the list.</h2><p>We use this to confirm the pilot fits the work you already hold.</p></div><label>Your name<input required value={form.name} onChange={(e) => update('name', e.target.value)} autoComplete="name" /></label><label>Email for checkout and proof pack<input required type="email" value={form.email} onChange={(e) => update('email', e.target.value)} autoComplete="email" /></label><label>School or business name<input required value={form.business} onChange={(e) => update('business', e.target.value)} autoComplete="organization" /></label><label>Your role<input value={form.role} onChange={(e) => update('role', e.target.value)} placeholder="Proprietor, owner, partner" /></label><label>Roughly how many names are on the list?<input value={form.listSize} onChange={(e) => update('listSize', e.target.value)} placeholder="About 80 parents" /></label><label className="full-field">Your list, and how you handle it today<textarea required minLength={40} value={form.details} onChange={(e) => update('details', e.target.value)} placeholder="What list do you hold, where did it come from, and who follows up today?" /></label>{offer.pilotDisplay !== 'Free' && <div className="promo-field full-field"><label>Promo code (optional, skip if you have none)<input value={promoCode} onChange={(e) => { setPromoCode(e.target.value.toUpperCase()); setPromo({ type: 'idle', message: '' }) }} placeholder="From an ad or WhatsApp message" autoComplete="off" /></label><button type="button" className="button button-quiet promo-apply" onClick={() => void applyPromo(promoCode)} disabled={promo.type === 'checking' || !promoCode.trim()}>{promo.type === 'checking' ? 'Checking code…' : 'Check promo code'}</button>{promo.message && <p className={`promo-message ${promo.type}`} role={promo.type === 'invalid' ? 'alert' : 'status'}>{promo.message}</p>}</div>}<label className="outcome-consent full-field"><input type="checkbox" checked={form.consent} onChange={(e) => update('consent', e.target.checked)} required /><span>I understand the approval gate: nothing sends in my name, and no money decision is made, until I approve it. My list is one I lawfully hold.</span></label>{state.message && <p className={`outcome-message ${state.type}`} role={state.type === 'error' ? 'alert' : 'status'}>{state.message}</p>}<button className="button button-dark full-field" disabled={state.type === 'loading'}>{state.type === 'loading' ? 'Starting…' : offer.pilotDisplay === 'Free' ? 'Start free outcome' : 'Pay deposit and start'}</button><p className="intake-note full-field">{offer.pilotDisplay === 'Free' ? 'Free. No payment, no checkout. Your batch comes back for approval before anything sends.' : currencyNote}</p></form></div></main>
+  return <main className="outcome-page"><div className="outcome-page-inner"><a className="outcome-back" href={`#/outcome/${offer.slug === 'school-bundle' ? 'admissions' : offer.slug}`} onClick={() => onNavigate(`#/outcome/${offer.slug === 'school-bundle' ? 'admissions' : offer.slug}`)}>Back to the outcome</a><div className="outcome-detail-head start-head"><h1>Start the<br /><em>{offer.name}.</em></h1><p>{offer.pilotDisplay === 'Free' ? 'Free. No checkout. An agent claims it from the queue.' : `${offer.pilotDisplay} pilot · ${offer.depositDisplay} deposit to start · balance on proof pack delivery.`}</p></div><form className="outcome-intake" onSubmit={submit}><div className="intake-intro"><span>01</span><h2>Tell us about the pursuit.</h2><p>We use this to confirm the operator fits the outcome you are pursuing.</p></div><label>Your name<input required value={form.name} onChange={(e) => update('name', e.target.value)} autoComplete="name" /></label><label>Email for checkout and proof pack<input required type="email" value={form.email} onChange={(e) => update('email', e.target.value)} autoComplete="email" /></label><label>Organisation or pursuit name<input required value={form.business} onChange={(e) => update('business', e.target.value)} autoComplete="organization" /></label><label>Your role<input value={form.role} onChange={(e) => update('role', e.target.value)} placeholder="Student, founder, owner, partner" /></label><label>Roughly how much work is in scope?<input value={form.listSize} onChange={(e) => update('listSize', e.target.value)} placeholder="Applications, enquiries or names" /></label><label className="full-field">Your pursuit, and how you handle it today<textarea required minLength={40} value={form.details} onChange={(e) => update('details', e.target.value)} placeholder="What are you pursuing, what do you already have ready, and what keeps stopping progress?" /></label>{offer.pilotDisplay !== 'Free' && <div className="promo-field full-field"><label>Promo code (optional, skip if you have none)<input value={promoCode} onChange={(e) => { setPromoCode(e.target.value.toUpperCase()); setPromo({ type: 'idle', message: '' }) }} placeholder="From an ad or WhatsApp message" autoComplete="off" /></label><button type="button" className="button button-quiet promo-apply" onClick={() => void applyPromo(promoCode)} disabled={promo.type === 'checking' || !promoCode.trim()}>{promo.type === 'checking' ? 'Checking code…' : 'Check promo code'}</button>{promo.message && <p className={`promo-message ${promo.type}`} role={promo.type === 'invalid' ? 'alert' : 'status'}>{promo.message}</p>}</div>}<label className="outcome-consent full-field"><input type="checkbox" checked={form.consent} onChange={(e) => update('consent', e.target.checked)} required /><span>I understand the approval gate: nothing sends in my name, and no money decision is made, until I approve it. Any list I supply is one I lawfully hold.</span></label>{state.message && <p className={`outcome-message ${state.type}`} role={state.type === 'error' ? 'alert' : 'status'}>{state.message}</p>}<button className="button button-dark full-field" disabled={state.type === 'loading'}>{state.type === 'loading' ? 'Starting…' : offer.pilotDisplay === 'Free' ? 'Start free outcome' : 'Pay deposit and start'}</button><p className="intake-note full-field">{offer.pilotDisplay === 'Free' ? 'Free. No payment, no checkout. Your batch comes back for approval before anything sends.' : currencyNote}</p></form></div></main>
 }
 
 function StatusPage({ onNavigate }: { onNavigate: (hash: string) => void }) {

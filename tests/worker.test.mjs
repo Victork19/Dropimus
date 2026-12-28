@@ -143,8 +143,9 @@ async function seedOrder(db, overrides = {}) {
   return row;
 }
 
-// Authentication and health checks run first against the complete fresh-install
-// baseline used by the consolidated migration.
+// Declared first on purpose: exercises the lazy-create/extend path with a
+// database that has only reached migration 0007, i.e. Worker deployed
+// before 0008 runs. Later tests use the full migration set.
 test("login uses email and password only", async () => {
   const { env } = makeEnv();
   const ok = await call(env, "/api/auth/login", { method: "POST", body: { email: "admin@example.com", password: "correct-horse-battery" } });
@@ -1040,4 +1041,32 @@ test("adversarial: MCP batch cap and approval bound to another agent", async () 
   } }));
   assert.equal(made.ok, false);
   assert.match(made.error, /different agent/);
+});
+
+test("desk host routing: root login, /desk redirects, login path preserved", async () => {
+  const { env } = makeEnv();
+  const main = await worker.fetch(new Request("https://dropimus.com/desk"), env);
+  assert.equal(main.status, 302);
+  assert.equal(main.headers.get("location"), "https://desk.dropimus.com/");
+  const deskPath = await worker.fetch(new Request("https://desk.dropimus.com/desk"), env);
+  assert.equal(deskPath.status, 302);
+  assert.equal(deskPath.headers.get("location"), "https://desk.dropimus.com/");
+  const deskRoot = await worker.fetch(new Request("https://desk.dropimus.com/"), env);
+  assert.notEqual(deskRoot.status, 302, "desk root serves the app, login renders there");
+  const preview = await worker.fetch(new Request("https://worker.test/desk"), env);
+  assert.notEqual(preview.status, 302, "preview /desk stays testable");
+  // Login from the desk origin is allowlisted, foreign origin still blocked.
+  const login = await worker.fetch(new Request("https://desk.dropimus.com/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "https://desk.dropimus.com", "x-vantor-desk": "1" },
+    body: JSON.stringify({ email: "admin@example.com", password: "correct-horse-battery" }),
+  }), env);
+  assert.equal(login.status, 200);
+  assert.match(login.headers.get("set-cookie") || "", /HttpOnly; Secure; SameSite=None/);
+  const foreign = await worker.fetch(new Request("https://desk.dropimus.com/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "https://evil.example", "x-vantor-desk": "1" },
+    body: JSON.stringify({ email: "admin@example.com", password: "correct-horse-battery" }),
+  }), env);
+  assert.equal(foreign.status, 403);
 });
