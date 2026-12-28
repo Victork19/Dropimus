@@ -89,15 +89,16 @@ export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactN
   return <OutcomeShell>{content}</OutcomeShell>
 }
 
-const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; word: string; title: React.ReactNode }[] = [
-  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Careers', word: 'JOBS', title: <>Job Application Operator</> },
-  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Funding', word: 'FUNDING', title: <>Grant &amp; Scholarship Hunter</> },
-  { slug: 'grant-hunter-operator', variant: 'opportunity', tag: '03 · Discovery', word: 'DISCOVERY', title: <>Opportunity Hunter</> },
+const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; word: string; img: string; title: React.ReactNode }[] = [
+  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Careers', word: 'JOBS', img: '/img/jobs.webp', title: <>Job Application Operator</> },
+  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Funding', word: 'FUNDING', img: '/img/funding.webp', title: <>Grant &amp; Scholarship Hunter</> },
+  { slug: 'grant-hunter-operator', variant: 'opportunity', tag: '03 · Discovery', word: 'DISCOVERY', img: '/img/discovery.webp', title: <>Opportunity Hunter</> },
 ]
 
 function OperatorCard({ offer, focus, onNavigate }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void }) {
   return <article className={`op-row op-${focus.variant} scroll-reveal`}>
     <div className="op-evidence" aria-label={`${offer.name} evidence structure`}>
+      <div className="op-photo"><img src={focus.img} alt="" loading="lazy" /><span className="op-word" aria-hidden="true">{focus.word}</span></div>
       <div className="op-ev-head"><span>{focus.tag}</span><span>Evidence you keep</span></div>
       {offer.proof.map((item, i) => <div className="op-ev-row" key={item}><span className="op-ev-no">{String(i + 1).padStart(2, '0')}</span><span>{item}</span><span className="op-ev-state">{i === offer.proof.length - 1 ? 'Tracked' : 'Shown'}</span></div>)}
       <div className="op-ev-foot"><span>Approval gate</span><strong>Nothing sends without you</strong></div>
@@ -140,8 +141,9 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
   const price=offers.find(o=>o.slug===q.slug)?.pilotDisplay
   return <main>
     <section className="outcome-hero">
+      <div className="hero-photo" aria-hidden="true"><img src="/img/kingfisher.webp" alt="" fetchPriority="high" /></div>
       <div className="outcome-hero-copy">
-        <h1>Choose an<br />outcome.</h1>
+        <h1>Choose an<br /><em>outcome.</em></h1>
         <p className="outcome-lede">Tell us what you are pursuing. An operator researches, prepares and executes for a full operating window. You approve anything sent in your name.</p>
         <div className="outcome-actions">
           <a className="button button-dark" href="/outcomes/">Hire an operator</a>
@@ -155,7 +157,7 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
       <div className="hero-stage">
         <div className={`gate ${released ? 'is-released' : ''}`} aria-label="Approval gate demonstration">
           <div className="gate-head"><span>Unsent batch</span><span className="gate-state">{released ? 'Released by you' : 'Held for your approval'}</span></div>
-          <div className="gate-channel" aria-hidden="true"><span className="gate-flow" /><span className="gate-latch" /></div>
+          <div className="gate-progress" aria-hidden="true"><span className="gate-flow" /></div>
           <div className="gate-rows">
             {q.rows.map(([a,b,c])=><div className="queue-row" key={a}><div><strong>{a}</strong><span>{b}</span></div><em className={c==='Approve' && !released ? 'is-approve' : ''}>{c==='Approve' && released ? 'Approved' : c}</em></div>)}
           </div>
