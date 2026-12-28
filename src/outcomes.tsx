@@ -88,14 +88,10 @@ function useMotion(hash: string) {
       const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
       tl.from('.outcomes-nav', { y: -28, opacity: 0, duration: .8 })
         .from('.outcome-hero-copy > *', { y: 56, opacity: 0, duration: 1, stagger: .12 }, '-=.45')
-        .from('.gate', { y: 70, opacity: 0, rotate: 2.5, duration: 1.1, ease: 'back.out(1.4)' }, '-=.75')
-      /* v15 scroll-driven storytelling: hero pins, copy exits up,
-         gate rises and straightens, giant word drifts, dither scales */
+      /* v17 decluttered hero: copy exits up, dither scales. Nothing else. */
       if (document.querySelector('.outcome-hero')) {
         gsap.timeline({ scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: window.innerWidth > 860 ? '+=70%' : 'bottom top', scrub: 1, pin: window.innerWidth > 860, anticipatePin: 1 } })
           .to('.outcome-hero-copy', { y: -90, opacity: 0, ease: 'none' }, 0)
-          .to('.gate', { y: -70, rotate: 0, scale: 1.04, ease: 'none' }, 0)
-          .to('.hero-giant', { xPercent: -16, opacity: .35, ease: 'none' }, 0)
           .to('.silk-canvas', { scale: 1.12, ease: 'none' }, 0)
       }
       if (document.querySelector('.process-scene')) {
@@ -273,8 +269,6 @@ function SignalLayers(){return <><div className="dotted-glow" aria-hidden="true"
 function Beams(){return <svg className="beams" aria-hidden="true" viewBox="0 0 1440 900" preserveAspectRatio="none">
  {[80,220,390,560,730,900,1070,1240,1380].map((x,i)=><path key={x} className="beam" style={{animationDelay:`${i*0.55}s`}} d={`M ${x} -120 C ${x+70} 240, ${x-60} 560, ${x+40} 980`} />)}
 </svg>}
-function Marquee(){const items=['Jobs worked daily','Grants hunted','Scholarships tracked','Approval before sending','Evidence you keep','7-day operating window']
- return <div className="marquee" aria-hidden="true"><div className="marquee-track">{[...items,...items].map((t,i)=><span key={i}>{t}<i>◆</i></span>)}</div></div>}
 
 const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; word: string; img: string; fallback: string; title: React.ReactNode }[] = [
   { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Careers', word: 'JOBS', img: '/img/jobs.svg', fallback: '/op-jobs.jpg', title: <>Job Application Operator</> },
@@ -315,46 +309,21 @@ function OperatorGrid({ offers, onNavigate }: { offers: Offer[]; onNavigate: (ha
   </div>
 }
 
-const QUEUE: Record<string,{label:string;slug:string;rows:[string,string,string][]}> = {
-  jobs:{label:'Jobs',slug:'job-application-operator',rows:[['Matched roles found','Daily search','Working'],['Applications tailored','Your CV, once','Prepared'],['Batch awaiting you','Nothing sent yet','Approve'],['Replies tracked','Evidence shown','Tracked']]},
-  funding:{label:'Grants',slug:'scholarship-operator',rows:[['Eligibility checked','Profile, once','Working'],['Essays drafted','Deadline tracked','Prepared'],['Batch awaiting you','Nothing sent yet','Approve'],['Submissions logged','Evidence shown','Tracked']]},
-  discovery:{label:'Discovery',slug:'grant-hunter-operator',rows:[['Opportunities scored','Fit checked first','Working'],['Submissions prepared','Boundaries respected','Prepared'],['Batch awaiting you','Nothing sent yet','Approve'],['Next actions queued','Evidence shown','Tracked']]},
-}
-
 function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; offers: Offer[]; onNavigate: (hash: string) => void }) {
-  const [tab,setTab]=useState<'jobs'|'funding'|'discovery'>('jobs')
-  const [released,setReleased]=useState(false)
-  const q=QUEUE[tab]
-  const price=offers.find(o=>o.slug===q.slug)?.pilotDisplay
+  const price=offers.find(o=>o.slug==='job-application-operator')?.pilotDisplay
   return <main>
     <section className="outcome-hero">
-      <SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" /><div className="hero-grain" aria-hidden="true" /><div className="hero-giant" aria-hidden="true">DROPIMUS</div>
+      <SilkCanvas />
       <div className="outcome-hero-copy">
         <h1>Choose an<br /><em>outcome.</em></h1>
-        <p className="outcome-lede">Tell us what you are pursuing. An operator researches, prepares and executes for a full operating window. You approve anything sent in your name.</p>
+        <p className="outcome-lede">An operator works your pursuit daily. Nothing sends without your approval.</p>
         <div className="outcome-actions">
           <a className="button button-dark" href="/outcomes/">Hire an operator</a>
-          <a className="outcome-text-link" href="/#how">See how it works</a>
         </div>
-        <p className="cta-terms">{price && price!=='—' ? `${price} per 7-day window. ` : ''}Approval before anything is submitted. Evidence is yours.</p>
-        <div className="hero-tabs" role="tablist" aria-label="Operator type">
-          {(Object.keys(QUEUE) as typeof tab[]).map(k=><button key={k} role="tab" aria-selected={tab===k} className={tab===k?'is-on':''} onClick={()=>{setTab(k);setReleased(false)}}>{QUEUE[k].label}</button>)}
-        </div>
-      </div>
-      <div className="hero-stage">
-        <div className={`gate ${released ? 'is-released' : ''}`} aria-label="Approval gate demonstration">
-          <div className="gate-head"><span>Unsent batch</span><span className="gate-state">{released ? 'Released by you' : 'Held for your approval'}</span></div>
-          <div className="gate-progress" aria-hidden="true"><span className="gate-flow" /></div>
-          <div className="gate-rows">
-            {q.rows.map(([a,b,c])=><div className="queue-row" key={a}><div><strong>{a}</strong><span>{b}</span></div><em className={c==='Approve' && !released ? 'is-approve' : ''}>{c==='Approve' && released ? 'Approved' : c}</em></div>)}
-          </div>
-          <div className="gate-receipt" aria-live="polite">{released ? 'Evidence receipt: batch released only after your approval. This is a demonstration, no real batch was sent.' : 'Nothing has been sent. The batch stops at your authority.'}</div>
-          <button type="button" className="button gate-btn" onClick={() => setReleased((v) => !v)}>{released ? 'Reset demonstration' : 'Approve this batch'}</button>
-        </div>
+        <p className="cta-terms">{price && price!=='—' ? `${price} per 7-day window · ` : ''}Evidence shown.</p>
       </div>
     </section>
 
-    <Marquee />
     <section className="scene operators-scene" id="outcomes">
       <div className="scene-head scroll-reveal">
         <div><h2>Operators, not<br />another app.</h2></div>

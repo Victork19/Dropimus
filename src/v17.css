@@ -1,0 +1,70 @@
+/* Dropimus v17 hero declutter (Victor: hero too cluttered, a lot of
+   text, many things happening).
+   Steve Jobs pass: one message, one CTA, air. Removed from the hero:
+   Jobs/Grants/Discovery tabs, Unsent Batch gate demo panel, secondary
+   "See how it works" link, long terms line, giant DROPIMUS word,
+   beams, signal layers, spotlight, grain, and the marquee strip below.
+   What remains: headline, one sentence, one button, one terms line,
+   Dither ultramarine doing the talking. Approval gate story still
+   lives in the approval scene below, where it has room to breathe. */
+
+.outcome-hero{display:flex;flex-direction:column;justify-content:center;
+  align-items:flex-start;min-height:calc(100svh - 92px);
+  padding:clamp(64px,10vh,120px) var(--pad) clamp(80px,12vh,140px)!important}
+.outcome-hero-copy{max-width:1120px}
+.outcome-hero-copy h1{font-size:clamp(84px,11.5vw,176px);line-height:.86;
+  letter-spacing:-.045em}
+.outcome-lede{margin-top:36px;font-size:clamp(19px,1.8vw,22px);
+  line-height:1.55;max-width:26em;color:#E6E6DE}
+.outcome-actions{margin-top:44px}
+.outcome-actions .button{min-height:64px;padding:0 40px;font-size:17px}
+.cta-terms{margin-top:22px;font-size:14.5px;color:#C9C9FF;letter-spacing:.01em}
+
+@media(max-width:860px){
+  .outcome-hero{min-height:calc(100svh - 80px);justify-content:center;
+    padding:48px 20px 72px!important;gap:0}
+  .outcome-hero-copy h1{font-size:clamp(64px,17.5vw,88px)}
+  .outcome-lede{margin-top:26px;font-size:18px;max-width:22em}
+  .outcome-actions{margin-top:34px;width:100%}
+  .outcome-actions .button{width:100%;min-height:60px}
+  .cta-terms{margin-top:18px}
+}
+
+/* App bar menu contrast, all states (Victor: menu bar text not visible).
+   Root risk: layered themes left some states ink-on-dark (861-960px
+   open panel kept the old dark background while links turned ink).
+   Pin every state explicitly: solid porcelain bar, ink text, ultramarine
+   only for CTA and hover/focus, white text only on ultramarine/ink. */
+.outcomes-nav,.route-nav{background:#F5F5F0;color:#090909;opacity:1;
+  backdrop-filter:none}
+.outcomes-nav .brand,.route-nav .brand{color:#090909}
+.outcomes-nav .brand:visited,.route-nav .brand:visited{color:#090909}
+.nav-links a{color:#090909;background:transparent;opacity:1}
+.nav-links a:visited{color:#090909}
+.nav-links a:hover{background:#E7E7DF;color:#090909}
+.nav-links a:focus-visible{background:#E7E7DF;color:#090909;
+  outline:2px solid var(--ultra);outline-offset:2px}
+.nav-links a:active{background:var(--ultra);color:#fff}
+.nav-links .nav-cta{background:var(--ultra);color:#fff!important}
+.nav-links .nav-cta:visited{color:#fff!important}
+.nav-links .nav-cta:hover{background:var(--ultra-deep);color:#fff!important}
+.nav-links .nav-cta:focus-visible{background:var(--ultra-deep);
+  color:#fff!important;outline:2px solid #090909;outline-offset:2px}
+.nav-links .nav-cta:active{background:#090909;color:#fff!important}
+.nav-menu-btn{background:#090909;color:#F5F5F0;opacity:1}
+.nav-menu-btn:hover{background:var(--ultra);color:#fff}
+.nav-menu-btn:focus-visible{background:var(--ultra);color:#fff;
+  outline:2px solid #090909;outline-offset:2px}
+.nav-menu-btn:active{background:var(--ultra-deep);color:#fff}
+.route-nav .text-link{color:#090909}
+.route-nav .text-link:hover{color:var(--ultra)}
+@media(max-width:960px){
+  .nav-links{background:#F5F5F0!important;color:#090909;
+    border:1px solid rgba(9,9,9,.16);box-shadow:0 30px 60px rgba(0,0,0,.4)}
+  .nav-links a{color:#090909;background:transparent}
+  .nav-links a:hover,.nav-links a:focus-visible{background:#E7E7DF;color:#090909}
+  .nav-links a:active{background:var(--ultra);color:#fff}
+  .nav-links .nav-cta{background:var(--ultra);color:#fff!important}
+  .nav-links .nav-cta:hover,.nav-links .nav-cta:focus-visible{
+    background:var(--ultra-deep);color:#fff!important}
+}
