@@ -36,89 +36,26 @@ function useMotion(hash: string) {
   },[hash])
 }
 
-/* Adaptive app bar contrast, Victor 27 Dec: white background behind the bar
-   means black text, dark background means white text, always visible. The bar
-   samples what is actually behind it on scroll and flips its theme. */
-function useNavContrast() {
-  const [onLight, setOnLight] = useState(false)
-  useEffect(() => {
-    let frame = 0
-    const luminance = (color: string) => {
-      const parts = color.match(/[\d.]+/g)?.map(Number) || []
-      if (parts.length < 3 || (parts[3] !== undefined && parts[3] < 0.55)) return null
-      const [r, g, b] = parts.slice(0, 3).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4) })
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b
-    }
-    const sample = (x: number, y: number, nav: Element) => {
-      for (const el of document.elementsFromPoint(x, y)) {
-        if (nav.contains(el) || el.classList.contains('scroll-progress')) continue
-        let node: Element | null = el
-        while (node && node !== document.body) {
-          const style = getComputedStyle(node)
-          const lum = luminance(style.backgroundColor)
-          if (lum !== null) return lum > 0.32
-          /* Gradient sections (paper catalog) carry no background-color;
-             read the gradient stops instead of falling through to the shell. */
-          const stops = (style.backgroundImage.match(/rgba?\([^)]+\)/g) || [])
-            .map(luminance).filter((v) => v !== null) as number[]
-          if (stops.length) return stops.reduce((a, b) => a + b, 0) / stops.length > 0.32
-          node = node.parentElement
-        }
-        return null
-      }
-      return null
-    }
-    const check = () => {
-      frame = 0
-      const nav = document.querySelector('.outcomes-nav')
-      if (!nav) return
-      const rect = nav.getBoundingClientRect()
-      const y = rect.top + rect.height / 2
-      const votes = [rect.left + 90, rect.left + rect.width / 2, rect.right - 90]
-        .map((x) => sample(x, y, nav)).filter((v) => v !== null) as boolean[]
-      if (votes.length) setOnLight(votes.filter(Boolean).length > votes.length / 2)
-    }
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(check) }
-    check()
-    const timers = [120, 600].map((ms) => window.setTimeout(check, ms))
-    window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule)
-    window.addEventListener('hashchange', schedule)
-    return () => {
-      if (frame) cancelAnimationFrame(frame)
-      timers.forEach((t) => window.clearTimeout(t))
-      window.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', schedule)
-      window.removeEventListener('hashchange', schedule)
-    }
-  }, [])
-  return onLight
-}
-
-
-
 function OutcomeShell({ children }: { children: React.ReactNode }) {
-  const navOnLight = useNavContrast()
-  const [scrolled, setScrolled] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 40)
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [])
-  return <div className="outcomes-shell"><div className="scroll-progress" aria-hidden="true"><i /></div>
-    <header className={`nav outcomes-nav ${navOnLight ? 'nav-on-light' : 'nav-on-dark'} ${scrolled ? 'nav-scrolled' : ''} ${menuOpen ? 'nav-open' : ''}`}>
+  return <div className="outcomes-shell">
+    <header className={`nav outcomes-nav ${menuOpen ? 'nav-open' : ''}`}>
       <a className="brand" href="/" aria-label="Dropimus home"><Mark /><span>Dropimus</span></a>
-      <button className="nav-menu-btn" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>{menuOpen ? 'Close' : 'Menu'}</button>
-      <nav className="nav-links" aria-label="Outcomes navigation" onClick={() => setMenuOpen(false)}>
+      <button className="nav-menu-btn" aria-expanded={menuOpen} aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}>{menuOpen ? 'Close' : 'Menu'}</button>
+      <nav className="nav-links" aria-label="Main navigation" onClick={() => setMenuOpen(false)}>
         <a href="/outcomes/">Operators</a>
         <a href="/#how">How it works</a>
         <a href="/outcomes/#/status">My operator</a>
+        <a className="nav-cta" href="/outcomes/">Hire an operator</a>
       </nav>
     </header>
     {children}
-    <footer className="outcomes-footer"><a className="brand" href="/"><Mark /><span>Dropimus</span></a><span>YOU BUY EXECUTION · WE SHOW THE WORK</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:bigvik.dev@gmail.com">Contact</a></footer>
+    <footer className="outcomes-footer"><a className="brand" href="/"><Mark /><span>Dropimus</span></a><span>You buy execution. We show the work.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:bigvik.dev@gmail.com">Contact</a></footer>
   </div>
 }
 
@@ -159,11 +96,12 @@ const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity';
 ]
 
 function OperatorCard({ offer, focus, onNavigate }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void }) {
-  const img = focus.variant === 'jobs' ? 'https://images.pexels.com/photos/6650001/pexels-photo-6650001.jpeg?auto=compress&cs=tinysrgb&w=1200' : focus.variant === 'grant' ? 'https://images.pexels.com/photos/7944064/pexels-photo-7944064.jpeg?auto=compress&cs=tinysrgb&w=1200' : 'https://images.pexels.com/photos/3597374/pexels-photo-3597374.jpeg?auto=compress&cs=tinysrgb&w=1200'
-  return <article className="op-row scroll-reveal">
-    <a className="op-row-media" href={`#/outcome/${offer.slug}`} onClick={() => onNavigate(`#/outcome/${offer.slug}`)} aria-label={`${offer.name} details`}>
-      <img src={img} alt="" width="1200" height="800" loading="lazy" decoding="async" />
-    </a>
+  return <article className={`op-row op-${focus.variant} scroll-reveal`}>
+    <div className="op-evidence" aria-label={`${offer.name} evidence structure`}>
+      <div className="op-ev-head"><span>{focus.tag}</span><span>Evidence you keep</span></div>
+      {offer.proof.map((item, i) => <div className="op-ev-row" key={item}><span className="op-ev-no">{String(i + 1).padStart(2, '0')}</span><span>{item}</span><span className="op-ev-state">{i === offer.proof.length - 1 ? 'Tracked' : 'Shown'}</span></div>)}
+      <div className="op-ev-foot"><span>Approval gate</span><strong>Nothing sends without you</strong></div>
+    </div>
     <div className="op-row-copy">
       <span className="op-index">{focus.tag}</span>
       <h3>{focus.title}</h3>
@@ -172,7 +110,7 @@ function OperatorCard({ offer, focus, onNavigate }: { offer: Offer; focus: typeo
       <div className="op-row-foot">
         <div className="op-price"><strong>{offer.pilotDisplay}</strong><span>{offer.scope}</span></div>
         <div className="op-row-actions">
-          <a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Start this outcome</a>
+          <a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire this operator</a>
           <a className="outcome-text-link" href={`#/outcome/${offer.slug}`} onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>Details</a>
         </div>
       </div>
@@ -197,12 +135,13 @@ const QUEUE: Record<string,{label:string;slug:string;rows:[string,string,string]
 
 function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; offers: Offer[]; onNavigate: (hash: string) => void }) {
   const [tab,setTab]=useState<'jobs'|'funding'|'discovery'>('jobs')
+  const [released,setReleased]=useState(false)
   const q=QUEUE[tab]
   const price=offers.find(o=>o.slug===q.slug)?.pilotDisplay
   return <main>
     <section className="outcome-hero">
       <div className="outcome-hero-copy">
-        <h1>Choose an<br /><span className="hero-fire">outcome.</span></h1>
+        <h1>Choose an<br />outcome.</h1>
         <p className="outcome-lede">Tell us what you are pursuing. An operator researches, prepares and executes for a full operating window. You approve anything sent in your name.</p>
         <div className="outcome-actions">
           <a className="button button-dark" href="/outcomes/">Hire an operator</a>
@@ -210,14 +149,18 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
         </div>
         <p className="cta-terms">{price && price!=='—' ? `${price} per 7-day window. ` : ''}Approval before anything is submitted. Evidence is yours.</p>
         <div className="hero-tabs" role="tablist" aria-label="Operator type">
-          {(Object.keys(QUEUE) as typeof tab[]).map(k=><button key={k} role="tab" aria-selected={tab===k} className={tab===k?'is-on':''} onClick={()=>setTab(k)}>{QUEUE[k].label}</button>)}
+          {(Object.keys(QUEUE) as typeof tab[]).map(k=><button key={k} role="tab" aria-selected={tab===k} className={tab===k?'is-on':''} onClick={()=>{setTab(k);setReleased(false)}}>{QUEUE[k].label}</button>)}
         </div>
       </div>
       <div className="hero-stage">
-        <img className="hero-art" src="https://images.pexels.com/photos/28400414/pexels-photo-28400414.jpeg?auto=compress&cs=tinysrgb&w=1400" alt="Kingfisher perched on a mossy branch" width="1312" height="1067" fetchPriority="high" decoding="async" />
-        <div className="queue-panel" aria-label="Example operator run structure">
-          <div className="queue-head"><span>Operator run</span><span className="queue-state">Example structure</span></div>
-          {q.rows.map(([a,b,c])=><div className="queue-row" key={a}><div><strong>{a}</strong><span>{b}</span></div><em className={c==='Approve'?'is-approve':''}>{c}</em></div>)}
+        <div className={`gate ${released ? 'is-released' : ''}`} aria-label="Approval gate demonstration">
+          <div className="gate-head"><span>Unsent batch</span><span className="gate-state">{released ? 'Released by you' : 'Held for your approval'}</span></div>
+          <div className="gate-channel" aria-hidden="true"><span className="gate-flow" /><span className="gate-latch" /></div>
+          <div className="gate-rows">
+            {q.rows.map(([a,b,c])=><div className="queue-row" key={a}><div><strong>{a}</strong><span>{b}</span></div><em className={c==='Approve' && !released ? 'is-approve' : ''}>{c==='Approve' && released ? 'Approved' : c}</em></div>)}
+          </div>
+          <div className="gate-receipt" aria-live="polite">{released ? 'Evidence receipt: batch released only after your approval. This is a demonstration, no real batch was sent.' : 'Nothing has been sent. The batch stops at your authority.'}</div>
+          <button type="button" className="button gate-btn" onClick={() => setReleased((v) => !v)}>{released ? 'Reset demonstration' : 'Approve this batch'}</button>
         </div>
       </div>
     </section>
@@ -281,7 +224,7 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
       <div className="final-copy scroll-reveal">
         <h2>Tell us where work gets stuck.</h2>
         <p>Not sure which operator fits? Describe what you are pursuing and we will point you to the right operator.</p>
-        <a className="button button-fire" href="mailto:bigvik.dev@gmail.com">bigvik.dev@gmail.com</a>
+        <a className="button button-dark" href="mailto:bigvik.dev@gmail.com">bigvik.dev@gmail.com</a>
       </div>
     </section>
     {proof}
