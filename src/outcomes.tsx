@@ -90,9 +90,9 @@ export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactN
 }
 
 
-/* Original silk-aurora shader, lineage: React Bits Silk/Aurora, Aceternity
-   Aurora/Beams, Magic UI Light Rays, 21st.dev aurora/spotlight concepts.
-   No library code copied. Zero deps, DPR capped, paused offscreen. */
+/* v12 monochrome CRT static shader. Exact resources docs/background-resources-v12.md:
+   React Bits CRT Warp + Faulty Terminal, 21st Old Television Shader concept,
+   Aceternity Noise, Magic UI Noise/Flickering/Dither. Original code, zero deps. */
 function SilkCanvas(){
   const ref=useRef<HTMLCanvasElement>(null)
   useEffect(()=>{
@@ -107,23 +107,24 @@ function SilkCanvas(){
       return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
     float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.03+vec2(17.3,9.1);a*=.5;}return v;}
     void main(){vec2 uv=(gl_FragCoord.xy-.5*r)/r.y;
-      vec2 q=uv*1.6; float tt=t*.045;
-      vec2 warp=vec2(fbm(q+tt),fbm(q+vec2(5.2,1.3)-tt));
-      float silk=fbm(q+2.4*warp+vec2(tt*1.4,-tt));
-      float bands=pow(.5+.5*sin((uv.x*2.2+uv.y*3.4+silk*7.0)*3.14159),3.0);
-      float glow=exp(-2.6*length(uv-m*vec2(.9,.55)));
-      vec3 ink=vec3(.016,.035,.043);
-      vec3 teal=vec3(.0,.62,.68);
-      vec3 deep=vec3(.0,.16,.22);
-      vec3 orange=vec3(1.,.32,.02);
-      vec3 col=mix(ink,deep,smoothstep(.25,.85,silk));
-      col=mix(col,teal*1.9,bands*1.0*smoothstep(-.4,.9,uv.x+.7));
-      col+=orange*pow(bands,3.)*1.7*smoothstep(.1,1.,uv.x+.35);
-      col+=teal*glow*.28+orange*glow*.10;
-      col*= .82+.36*smoothstep(-.7,.9,uv.y);
-      float vig=smoothstep(1.35,.35,length(uv*vec2(.78,1.05)));
-      col*=mix(.55,1.,vig);
-      gl_FragColor=vec4(col,1.);}`
+      float curve=dot(uv,uv); vec2 cuv=uv*(1.0+curve*.18);
+      float tt=t*.06;
+      float waves=fbm(cuv*2.2+vec2(tt*1.7,-tt));
+      float signal=.5+.5*sin((cuv.x*2.4+cuv.y*4.2+waves*8.0)*3.14159);
+      signal=pow(signal,3.0);
+      float snow=hash(floor(gl_FragCoord.xy/2.0)+floor(t*18.0)*17.0);
+      float snow2=hash(floor(gl_FragCoord.xy/5.0)-floor(t*9.0)*31.0);
+      float scan=.82+.18*sin(gl_FragCoord.y*3.14159);
+      float hum=smoothstep(.18,.0,abs(fract(cuv.y*.55-t*.045)-.5));
+      float glitch=step(.997,hash(vec2(floor(cuv.y*42.0),floor(t*2.0))))*.55;
+      float cursor=exp(-3.2*length(uv-m*vec2(.9,.55)));
+      float dither=step(.72,hash(floor(gl_FragCoord.xy/4.0)+floor(waves*4.0)))*.16;
+      float v=.035+waves*.16+signal*.68+snow*.30+snow2*.10+hum*.16+glitch+cursor*.18+dither;
+      v*=scan;
+      float vig=smoothstep(1.45,.30,length(uv*vec2(.76,1.04)));
+      v*=mix(.38,1.08,vig);
+      v*= .96+.04*sin(t*23.0);
+      gl_FragColor=vec4(vec3(clamp(v,0.,1.)),1.);}`
     const sh=(ty:number,src:string)=>{const o=gl.createShader(ty)!;gl.shaderSource(o,src);gl.compileShader(o);return o}
     const pr=gl.createProgram()!;gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr)
     const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
@@ -152,8 +153,16 @@ function SilkCanvas(){
    Aceternity Background Beams + Spotlight, Magic UI Marquee + Border Beam
    + Animated Shiny Text (MIT), React Bits Aurora/Silk/BlurText
    (MIT+Commons, own product), 21st.dev aurora/spotlight concepts. */
+
+/* Magic UI Noise Texture adapted, MIT, Copyright Magic UI, credit @chishiyac.
+   Source retrieved https://magicui.design/r/noise-texture.json Docs https://magicui.design/docs/components/noise-texture */
+function NoiseTexture(){const id='dropimus-noise';return <svg className="noise-texture" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><filter id={id}><feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="4" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="0.55"/><feFuncG type="linear" slope="0.55"/><feFuncB type="linear" slope="0.55"/></feComponentTransfer></filter><rect width="100%" height="100%" filter={`url(#${id})`} opacity="0.5"/></svg>}
+/* Combined library-derived layers: Aceternity Dotted Glow + Beams Collision,
+   Magic UI Flickering Grid + Retro Grid + Dither, React Bits Letter Glitch. */
+function SignalLayers(){return <><div className="dotted-glow" aria-hidden="true"/><div className="flicker-grid" aria-hidden="true"/><div className="retro-floor" aria-hidden="true"/><div className="crt-vignette" aria-hidden="true"/><NoiseTexture/></>}
+
 function Beams(){return <svg className="beams" aria-hidden="true" viewBox="0 0 1440 900" preserveAspectRatio="none">
- {[-240,-80,90,260,430,610,790,980,1170,1380].map((x,i)=><path key={x} className="beam" style={{animationDelay:`${i*0.7}s`}} d={`M ${x} -80 C ${x+180} 260, ${x-140} 560, ${x+260} 980`} />)}
+ {[80,220,390,560,730,900,1070,1240,1380].map((x,i)=><path key={x} className="beam" style={{animationDelay:`${i*0.55}s`}} d={`M ${x} -120 C ${x+70} 240, ${x-60} 560, ${x+40} 980`} />)}
 </svg>}
 function Marquee(){const items=['Jobs worked daily','Grants hunted','Scholarships tracked','Approval before sending','Evidence you keep','7-day operating window']
  return <div className="marquee" aria-hidden="true"><div className="marquee-track">{[...items,...items].map((t,i)=><span key={i}>{t}<i>◆</i></span>)}</div></div>}
@@ -210,7 +219,7 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
   const price=offers.find(o=>o.slug===q.slug)?.pilotDisplay
   return <main>
     <section className="outcome-hero">
-      <SilkCanvas /><Beams /><div className="hero-spotlight" aria-hidden="true" /><div className="hero-grain" aria-hidden="true" />
+      <SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" /><div className="hero-grain" aria-hidden="true" /><div className="channel-tag" aria-hidden="true">CH 03 · SIGNAL HELD</div>
       <div className="outcome-hero-copy">
         <h1>Choose an<br /><em>outcome.</em></h1>
         <p className="outcome-lede">Tell us what you are pursuing. An operator researches, prepares and executes for a full operating window. You approve anything sent in your name.</p>
@@ -348,7 +357,7 @@ function CatalogPage({ offers, bundle, onNavigate }: { offers: Offer[]; bundle: 
   const focusSlugs = OPERATOR_FOCUS.map((f) => f.slug)
   const rest = offers.filter((o) => !focusSlugs.includes(o.slug))
   return <main className="catalog-page">
-    <section className="catalog-hero"><SilkCanvas /><Beams /><div className="hero-spotlight" aria-hidden="true" />
+    <section className="catalog-hero"><SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" /><div className="channel-tag" aria-hidden="true">CH 03 · OPERATORS</div>
             <div className="catalog-hero-copy">
         
         <h1><span className="hero-line"><span>Choose an outcome.</span></span><span className="hero-line"><span>We show <em>the work.</em></span></span></h1>

@@ -1,0 +1,18 @@
+# Dropimus v12 background resources manifest
+Date checked: 28 Dec 2026. Kingfisher, orange, teal, cyan dropped. Monochrome old TV static system, multiple library-derived effects combined. No source copied where licence or account gate blocks it; original implementation in src/outcomes.tsx and src/studio.css. One source actually retrieved: Magic UI Noise Texture registry JSON, adapted with MIT notice in code comment.
+
+## Exact effects used
+1. React Bits CRT Warp, curved CRT scanlines phosphor mask afterglow power-on. https://www.reactbits.dev/backgrounds/crt-warp Install: npx shadcn@latest add @react-bits/CRTWarp-TS-TW Licence MIT + Commons Clause, use in own product, do not sell or redistribute components. https://github.com/DavidHDev/react-bits/blob/main/LICENSE.md Derived: shader scanlines, vignette, hum bar, flicker, cursor interference.
+2. React Bits Faulty Terminal, flickering CRT glyphs phosphor trails glitches. https://reactbits.dev/backgrounds/faulty-terminal Install: npx shadcn@latest add @react-bits/FaultyTerminal-TS-TW Licence MIT + Commons Clause. Derived: glyph/static field in operator evidence, glitch slice.
+3. React Bits backgrounds index, Dither, Letter Glitch, Pixel Blast concepts. https://www.reactbits.dev/c/backgrounds Licence MIT + Commons Clause. Derived: Bayer-like dither dots, letter glitch marquee.
+4. 21st.dev Old Television Shader by Jatin Yadav, black white gradient waves mouse responsive canvas noise. https://21st.dev/@jatin-yadav05/components/old-television-shader Source account-gated, no blanket licence verified, concept only, no code copied. Derived: monochrome signal waves plus noise.
+5. Aceternity Noise Background. https://ui.aceternity.com/components/noise-background Install: npx shadcn@latest add @aceternity/noise-background Licence free personal commercial, no resell or redistribute components, https://ui.aceternity.com/licence Derived: animated monochrome gradient layers under noise.
+6. Aceternity Dotted Glow Background. https://ui.aceternity.com/components/dotted-glow-background Licence as above. Derived: pulsing dotted glow layer, white only.
+7. Aceternity Background Beams With Collision. https://ui.aceternity.com/components/background-beams-with-collision Install: npx shadcn@latest add @aceternity/background-beams-with-collision Licence as above. Derived: falling white beams with collision glow at gate.
+8. Aceternity Background Lines. https://ui.aceternity.com/components/background-lines Install: npx shadcn@latest add @aceternity/background-lines Licence as above. Derived: wave SVG signal lines, monochrome.
+9. Magic UI Noise Texture, SVG feTurbulence desaturation contrast. Docs https://magicui.design/docs/components/noise-texture Registry source retrieved https://magicui.design/r/noise-texture.json Install: pnpm dlx shadcn@latest add @magicui/noise-texture Licence MIT, credit @chishiyac, Copyright Magic UI. Adapted in NoiseTexture component.
+10. Magic UI Flickering Grid, Retro Grid, Dither, Dot Pattern. Index https://magicui.design/llms.txt Component docs linked there: https://magicui.design/docs/components/flickering-grid https://magicui.design/docs/components/retro-grid https://magicui.design/docs/components/dither https://magicui.design/docs/components/dot-pattern Licence MIT. Derived: flickering squares, perspective retro floor, dither dots.
+11. Aceternity background category index. https://ui.aceternity.com/categories/background
+
+## Saved proof
+This manifest in repo docs/background-resources-v12.md and workspace copy. Screenshots in workspace vantorco/dropimus-redesign-v12-shots. Implementation files src/outcomes.tsx, src/studio.css.
