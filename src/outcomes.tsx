@@ -434,7 +434,7 @@ function Beams(){return <svg className="beams" aria-hidden="true" viewBox="0 0 1
 </svg>}
 
 const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; image?: string; alt?: string; record: string[]; title: React.ReactNode }[] = [
-  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Career applications', image: '/img/job-briefcase-cv.svg', alt: 'Blue briefcase beside a CV under a magnifying glass', record: ['Role matched', 'CV tailored', 'Approval first'], title: <>Career Applications Operator</> },
+  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Career applications', image: '/img/career-application.svg', alt: 'Career application checklist, briefcase, magnifying glass and rising chart', record: ['Role matched', 'CV tailored', 'Approval first'], title: <>Career Applications Operator</> },
   { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Personal education funding', image: '/img/scholarship-checklist.svg', alt: 'Graduation cap, books, diploma and scholarship checklist', record: ['Documents once', 'Multiple scholarships', 'Deadline tracked'], title: <>Scholarship Operator</> },
   { slug: 'grant-hunter-operator', variant: 'grant', tag: '03 · Project and business funding', image: '/img/grant-proposal.svg', alt: 'Grant proposal document with coins, approval seal and rising arrow', record: ['Fit checked', 'Budget prepared', 'Approval first'], title: <>Grant Operator</> },
   { slug: 'client-acquisition-operator', variant: 'opportunity', tag: '04 · Client pipeline', image: '/img/client-pipeline.svg', alt: 'Client funnel, prospect checklist and rising pipeline chart', record: ['Prospect researched', 'Outreach approved', 'Reply worked'], title: <>Client Pipeline Operator</> },

@@ -1663,6 +1663,7 @@ test("revised taxonomy: exact five, stable slugs/prices, scholarship distinct, o
     assert.ok(!app.includes(oldName), `${oldName} absent from legal copy`);
     assert.ok(!workerSource.includes(oldName), `${oldName} absent from worker`);
   }
+  assert.match(outcomes, /slug: 'job-application-operator'[^\n]*image: '\/img\/career-application\.svg'/);
   assert.match(outcomes, /slug: 'grant-hunter-operator'[^\n]*image: '\/img\/grant-proposal\.svg'/);
   assert.match(outcomes, /slug: 'scholarship-operator'[^\n]*image: '\/img\/scholarship-checklist\.svg'/);
   assert.match(outcomes, /slug: 'client-acquisition-operator'[^\n]*image: '\/img\/client-pipeline\.svg'/);
@@ -1686,7 +1687,7 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
   assert.match(source, /scholarship-checklist/);
   assert.match(source, /client-pipeline/);
   assert.match(source, /airdrop-wallet/);
-  assert.match(source, /job-briefcase-cv/);
+  assert.match(source, /career-application/);
     assert.ok(!source.includes("hero-supplied-images"), "supplied images stay out of the hero");
   assert.equal((source.match(/showSuppliedImages \/>/g) || []).length, 1, "supplied images enabled in exactly one section");
   assert.match(source, /<OperatorGrid offers=\{offers\} onNavigate=\{onNavigate\} showSuppliedImages \/>/);
