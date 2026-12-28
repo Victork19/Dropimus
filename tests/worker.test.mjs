@@ -1633,7 +1633,7 @@ test("revised taxonomy: exact five, stable slugs/prices, scholarship distinct, o
     ["scholarship-operator", "Scholarship Operator", "₦5,000"],
     ["grant-hunter-operator", "Grant Operator", "₦5,000"],
     ["client-acquisition-operator", "Client Pipeline Operator", "₦5,000"],
-    ["airdrop-hunting-operator", "Airdrop Rewards Operator", "₦5,000"],
+    ["airdrop-hunting-operator", "Airdrop Operator", "₦5,000"],
   ]);
   const scholarship = r.json.offers[1];
   assert.match(scholarship.outcome, /profile and documents once/i);
@@ -1658,13 +1658,16 @@ test("revised taxonomy: exact five, stable slugs/prices, scholarship distinct, o
   const outcomes = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const workerSource = readFileSync(new URL("../worker/outcomes.js", import.meta.url), "utf8");
-  for (const oldName of ["Job Application Operator", "Grant Hunter", "Client Acquisition Operator", "Visa Application Operator", "Scholarship Application Operator", "Airdrop Hunting Operator", "Airdrop Claims Operator"]) {
+  for (const oldName of ["Job Application Operator", "Grant Hunter", "Client Acquisition Operator", "Visa Application Operator", "Scholarship Application Operator", "Airdrop Hunting Operator", "Airdrop Claims Operator", "Airdrop Rewards Operator"]) {
     assert.ok(!outcomes.includes(oldName), `${oldName} absent from frontend`);
     assert.ok(!app.includes(oldName), `${oldName} absent from legal copy`);
     assert.ok(!workerSource.includes(oldName), `${oldName} absent from worker`);
   }
-  assert.match(outcomes, /slug: 'grant-hunter-operator'[^\n]*image: '\/img\/grant-bank-coins\.svg'/);
-  assert.ok(!/slug: 'scholarship-operator'[^\n]*grant-bank-coins/.test(outcomes), "scholarship never uses grant image");
+  assert.match(outcomes, /slug: 'grant-hunter-operator'[^\n]*image: '\/img\/grant-proposal\.svg'/);
+  assert.match(outcomes, /slug: 'scholarship-operator'[^\n]*image: '\/img\/scholarship-checklist\.svg'/);
+  assert.match(outcomes, /slug: 'client-acquisition-operator'[^\n]*image: '\/img\/client-pipeline\.svg'/);
+  assert.match(outcomes, /slug: 'airdrop-hunting-operator'[^\n]*image: '\/img\/airdrop-wallet\.svg'/);
+  assert.ok(!/slug: 'scholarship-operator'[^\n]*grant-proposal/.test(outcomes), "scholarship never uses grant image");
   assert.equal((outcomes.match(/showSuppliedImages \/>/g) || []).length, 1, "supplied images only in landing outcome descriptions");
   assert.match(workerSource, /Never collapse Scholarship and Grant/);
   assert.ok(!r.json.offers.some((o) => o.slug === "visa-operator"), "Visa not marketed");
@@ -1679,10 +1682,12 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
   assert.ok(!source.includes("img: '/img/jobs.svg'"));
   assert.ok(!source.includes("fallback: '/op-jobs.jpg'"));
   assert.match(source, /op-supplied-visual/);
-  assert.match(source, /grant-bank-coins/);
+  assert.match(source, /grant-proposal/);
+  assert.match(source, /scholarship-checklist/);
+  assert.match(source, /client-pipeline/);
+  assert.match(source, /airdrop-wallet/);
   assert.match(source, /job-briefcase-cv/);
-  assert.match(source, /airdrop-parachute/);
-  assert.ok(!source.includes("hero-supplied-images"), "supplied images stay out of the hero");
+    assert.ok(!source.includes("hero-supplied-images"), "supplied images stay out of the hero");
   assert.equal((source.match(/showSuppliedImages \/>/g) || []).length, 1, "supplied images enabled in exactly one section");
   assert.match(source, /<OperatorGrid offers=\{offers\} onNavigate=\{onNavigate\} showSuppliedImages \/>/);
   assert.match(source, /Illustrative operating window/);

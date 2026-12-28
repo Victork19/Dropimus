@@ -90,7 +90,7 @@ function ContactPage() {
 
 const TERMS_SECTIONS: [string, string[]][] = [
   ['What Dropimus sells', [
-    'Dropimus sells operator execution over a paid operating window, not software access and not a guaranteed result. The five operators are Career Applications Operator, Scholarship Operator, Grant Operator, Client Pipeline Operator and Airdrop Rewards Operator.',
+    'Dropimus sells operator execution over a paid operating window, not software access and not a guaranteed result. The five operators are Career Applications Operator, Scholarship Operator, Grant Operator, Client Pipeline Operator and Airdrop Operator.',
     'Scholarship Operator is personal education funding: you supply your profile and documents once, and multiple eligible scholarships can be prepared, approved, submitted and tracked. Grant Operator is project, business or nonprofit funding, not personal study funding.',
     'Each window is 7 days unless the checkout summary says otherwise. The price you pay is the price shown on the confirm screen before checkout: NGN 5,000 in Nigeria, or the USD anchor shown for other countries. Renewal is manual. We never auto-charge you.',
   ]],
@@ -105,7 +105,7 @@ const TERMS_SECTIONS: [string, string[]][] = [
   ]],
   ['Your responsibilities', [
     'Give true information and real documents. We will not invent experience, credentials, transcripts, traction, documents or history, and we will stop work that asks us to.',
-    'For Airdrop Rewards Operator, give a public wallet address only. Never give Dropimus, or anyone, your seed phrase or private key. We will never ask for them. No Sybil farming, no breaking programme rules, and nothing is signed or spent without your approval. Gas and any programme costs are yours and need your approval first.',
+    'For Airdrop Operator, give a public wallet address only. Never give Dropimus, or anyone, your seed phrase or private key. We will never ask for them. No Sybil farming, no breaking programme rules, and nothing is signed or spent without your approval. Gas and any programme costs are yours and need your approval first.',
     'For Client Pipeline Operator, one offer and one channel are worked per window. Outreach goes only to people with a real reason to hear from you, in batches you approve. No spam blasts, no bought lists.',
     'External fees are never included: application fees, exam fees, gas and similar costs are paid by you, only with your approval.',
   ]],
@@ -128,7 +128,7 @@ const TERMS_SECTIONS: [string, string[]][] = [
 
 const PRIVACY_SECTIONS: [string, string[]][] = [
   ['What we collect', [
-    'Intake answers: your name, email, the outcome you are pursuing, your starting point, pace and anything you tell the operator. Scholarship work may use the profile and documents you supply once across multiple applications you approve. Grant work may use your project or business profile and budgets. Airdrop Rewards work uses a public wallet address only. Order records: operator, price, payment status and order id. Dashboard records: batches prepared, your approvals and rejections, evidence and files, action tracking.',
+    'Intake answers: your name, email, the outcome you are pursuing, your starting point, pace and anything you tell the operator. Scholarship work may use the profile and documents you supply once across multiple applications you approve. Grant work may use your project or business profile and budgets. Airdrop work uses a public wallet address only. Order records: operator, price, payment status and order id. Dashboard records: batches prepared, your approvals and rejections, evidence and files, action tracking.',
     'Account records: your email, a salted hash of your password (never the password itself), login sessions and login codes stored as hashes. Payment card details are never collected by Dropimus; Bachs handles checkout.',
     'Technical records: IP address for rate limiting and security, browser storage for your promo code and, in the same tab only, your order status token.',
   ]],
