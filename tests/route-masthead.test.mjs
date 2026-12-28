@@ -17,7 +17,7 @@ test('legal and contact routes use landing MENU access panel, not legacy route n
 })
 
 test('route masthead responsive panel is scoped and imported last', () => {
-  assert.match(main, /v44\.css'\nimport '\.\/v45\.css'/)
+  assert.match(main, /v44\.css'\nimport '\.\/v45\.css'\nimport '\.\/v46\.css'/)
   assert.match(css, /\.route-shell \.route-masthead\{/)
   assert.match(css, /@media\(max-width:1080px\)/)
   assert.match(css, /@media\(max-width:760px\)/)
