@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { PasswordInput } from './password-input'
-import { GridBackground, LibraryMetricCard, RecordComposition } from './library-components'
+import { GridBackground, LibraryMetricCard } from './library-components'
 
 const PlasmaOrb = lazy(() => import('./vendor/horizonx/plasma-orb'))
 import { Mark } from './logo'
@@ -1108,12 +1108,8 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     </div>
     {error && <p role="alert" className="buyer-error">{error}</p>}
     {page === 'overview' && <section className="cmd-summary" aria-label="Workspace records">
-      <LibraryMetricCard label="Approvals" value={pendingCount} context={pendingCount ? 'waiting for your word' : 'nothing waiting'} icon={<CmdIcon name="shield" />} hot={Boolean(pendingCount)}>
-        <em style={{ width: pendingCount ? '100%' : '12%' }} />
-      </LibraryMetricCard>
-      <LibraryMetricCard label="Batches" value={batchCount} context="prepared records" icon={<CmdIcon name="stack" />}>
-        <span className="cmd-ticks" aria-hidden="true">{[0,1,2,3,4].map((n) => <em key={n} className={n < Math.min(batchCount, 5) ? 'on' : ''} />)}</span>
-      </LibraryMetricCard>
+      <LibraryMetricCard label="Approvals" value={pendingCount} context={pendingCount ? 'waiting for your word' : 'nothing waiting'} icon={<CmdIcon name="shield" />} hot={Boolean(pendingCount)} />
+      <LibraryMetricCard label="Batches" value={batchCount} context="prepared records" icon={<CmdIcon name="stack" />} />
       <LibraryMetricCard label="Proof" value={evidenceCount} context="proof files in your dashboard" icon={<CmdIcon name="doc" />} />
     </section>}
     {page === 'marketplace' ? (marketplaceRoute.kind === 'status'

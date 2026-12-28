@@ -25,3 +25,10 @@ test('pursuit page: responsive containment and strict palette layer', () => {
   assert.match(css, /#4055E8/)
   assert.ok(!/#[0-9a-f]{6}/i.test(css.replaceAll('#4055E8','').replaceAll('#090A0D','').replaceAll('#FFFFFF','').replaceAll('#444444','').replaceAll('#555555','').replaceAll('#666666','')))
 })
+
+test('dashboard metric cards: no unexplained decorative UI under the number', () => {
+  const library = readFileSync(new URL('../src/library-components.tsx', import.meta.url), 'utf8')
+  assert.ok(!library.includes('{children && <footer>'), 'metric card footer slot removed at root')
+  assert.ok(!outcomes.includes('cmd-ticks'), 'batch tick decoration removed')
+  assert.ok(!outcomes.includes("<em style={{ width: pendingCount"), 'approvals bar decoration removed')
+})

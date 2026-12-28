@@ -67,16 +67,15 @@ export function useCountUp(target: number, duration = 320) {
 }
 
 /* Arc UI MetricCard anatomy: label row, measured value, context.
-   BoardUI footer-band idea carries the real record visual underneath. */
-export function LibraryMetricCard({ label, value, context, icon, hot, children }: {
-  label: string; value: number; context: string; icon: ReactNode; hot?: boolean; children?: ReactNode
+   No decorative footer: Victor killed unexplained metric UI under the number. */
+export function LibraryMetricCard({ label, value, context, icon, hot }: {
+  label: string; value: number; context: string; icon: ReactNode; hot?: boolean
 }) {
   const shown = useCountUp(value)
   return <article className={`arc-metric-card${hot ? ' is-hot' : ''}`} aria-label={`${label}: ${value}. ${context}`}>
     <div className="arc-metric-top"><span>{label}</span><i aria-hidden="true">{icon}</i></div>
     <b aria-hidden="true">{shown}</b>
     <p>{context}</p>
-    {children && <footer>{children}</footer>}
   </article>
 }
 
