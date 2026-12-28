@@ -16,3 +16,4 @@ createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictM
 import './v22.css'
 import './v23.css'
 import './v24.css'
+import './v25.css'

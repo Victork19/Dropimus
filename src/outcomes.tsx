@@ -114,24 +114,44 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  // Cross-domain navigation (Victor, 28 Dec 2026): on app.dropimus.com
+  // relative links stay trapped in dashboard mode, because the app host
+  // renders the dashboard for every path. Marketing links must be
+  // absolute to dropimus.com; dashboard links absolute to the app host.
+  // Local preview keeps relative links so it stays testable.
+  const host = window.location.hostname
+  const onDropimus = host === 'dropimus.com' || host.endsWith('.dropimus.com')
+  const site = onDropimus ? 'https://dropimus.com' : ''
+  const app = onDropimus ? 'https://app.dropimus.com' : ''
+  const onDashboard = host === 'app.dropimus.com' || window.location.hash.startsWith('#/dashboard')
+  const logout = async () => {
+    try { await fetch(api('/api/outcomes/account/logout'), { method: 'POST', credentials: 'include', headers: { 'x-dropimus-buyer': '1' } }) } catch { /* still leave */ }
+    window.location.assign(`${app}/`)
+  }
+  const item = (href: string, num: string, label: string, cta = false) => (
+    <a key={label} className={cta ? 'nav-cta' : undefined} href={href} tabIndex={menuOpen ? 0 : -1}><small>{num}</small>{label}</a>
+  )
   return <div className="outcomes-shell"><div className="scroll-progress" aria-hidden="true"><span /></div>
     <header className={`nav outcomes-nav ${menuOpen ? 'nav-open' : ''}`}>
-      <a className="brand" href="/" aria-label="Dropimus home"><Mark /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
+      <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
       <div className="masthead-actions">
-        <a className="masthead-cta" href="/outcomes/">Hire an operator</a>
+        <a className="masthead-cta" href={`${site}/outcomes/`}>Hire an operator</a>
         <button className="nav-menu-btn" aria-expanded={menuOpen} aria-controls="masthead-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}><span className="menu-word">{menuOpen ? 'CLOSE' : 'MENU'}</span><span className="menu-lines" aria-hidden="true"><i /><i /></span></button>
       </div>
       <nav className="nav-links" id="masthead-menu" aria-label="Main navigation" aria-hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
-        <a href="/outcomes/" tabIndex={menuOpen ? 0 : -1}><small>01</small>Operators</a>
-        <a href="/#how" tabIndex={menuOpen ? 0 : -1}><small>02</small>How it works</a>
-        <a href="https://app.dropimus.com/" tabIndex={menuOpen ? 0 : -1}><small>03</small>Dashboard</a>
-        <a className="nav-cta" href="/outcomes/" tabIndex={menuOpen ? 0 : -1}><small>04</small>Hire an operator</a>
-        <a href="/privacy" tabIndex={menuOpen ? 0 : -1}><small>05</small>Privacy</a>
-        <a href="/terms" tabIndex={menuOpen ? 0 : -1}><small>06</small>Terms</a>
+        {item(`${site}/`, '01', 'Home')}
+        {item(`${site}/outcomes/`, '02', 'Operators')}
+        {item(`${site}/#how`, '03', 'How it works')}
+        {item(`${app}/`, '04', 'Dashboard')}
+        {item(`${site}/outcomes/`, '05', 'Hire an operator', true)}
+        {item(`${site}/contact`, '06', 'Contact')}
+        {item(`${site}/privacy`, '07', 'Privacy')}
+        {item(`${site}/terms`, '08', 'Terms')}
+        {onDashboard && <button type="button" className="nav-logout" tabIndex={menuOpen ? 0 : -1} onClick={(e) => { e.stopPropagation(); void logout() }}><small>09</small>Logout</button>}
       </nav>
     </header>
     {children}
-    <footer className="outcomes-footer"><a className="brand" href="/"><Mark tone="light" /><span>Dropimus</span></a><span>You buy execution. We show the work.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:contact@dropimus.com">contact@dropimus.com</a></footer>
+    <footer className="outcomes-footer"><a className="brand" href={`${site}/`}><Mark tone="light" /><span>Dropimus</span></a><span>You buy execution. We show the work.</span><a href={`${site}/contact`}>Contact</a><a href={`${site}/privacy`}>Privacy</a><a href={`${site}/terms`}>Terms</a><a href="mailto:contact@dropimus.com">contact@dropimus.com</a></footer>
   </div>
 }
 
