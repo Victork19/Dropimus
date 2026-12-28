@@ -194,6 +194,28 @@ async function pricing(request, env) {
 
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...extra } });
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e || "");
+const emailEscape = (value) => String(value ?? "").replace(/[&<>'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char]));
+export async function sendBrevoTransactional(env, { to, name, subject, text, html }) {
+  if (!env.BREVO_API_KEY || !env.BREVO_FROM_EMAIL) return { sent: false, skipped: true };
+  try {
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { accept: "application/json", "api-key": env.BREVO_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sender: { name: env.BREVO_FROM_NAME || "Dropimus", email: env.BREVO_FROM_EMAIL },
+        to: [{ email: to, name: name || undefined }], subject, textContent: text, htmlContent: html,
+      }),
+    });
+    if (!response.ok) {
+      console.log(`Brevo email failed: ${response.status}`);
+      return { sent: false, skipped: false };
+    }
+    return { sent: true, skipped: false };
+  } catch (error) {
+    console.log(`Brevo email request failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    return { sent: false, skipped: false };
+  }
+}
 const safeProofLink = (value) => {
   try {
     const url = new URL(String(value || ""));
@@ -799,7 +821,8 @@ async function createCheckout(env, order, origin, statusToken) {
   const reference = "vo_" + crypto.randomUUID().replaceAll("-", "");
   const amount = (order.deposit_minor / 100).toFixed(2);
   const success = `${origin}/outcomes/#/status?id=${encodeURIComponent(order.id)}&token=${encodeURIComponent(statusToken)}&checkout_id={CHECKOUT_ID}`;
-  const response = await fetch("https://api.bachs.io/v1/checkout-sessions", {
+  const bachsBaseUrl = String(env.BACHS_API_BASE_URL || "https://api.bachs.io").replace(/\/$/, "");
+  const response = await fetch(`${bachsBaseUrl}/v1/checkout-sessions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${env.BACHS_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -852,6 +875,7 @@ export async function outcomesPaymentEvent(env, body, event) {
   if (body.type === "collection.succeeded" && event.status === "SUCCEEDED"
     && Math.round(Number(event.amount) * 100) === expectedMinor
     && event.currency === expectedCurrency) {
+    const newlyPaid = order.payment_status !== "Successful";
     if (session) {
       await env.DB.prepare("UPDATE outcome_checkout_sessions SET status = 'Successful', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(session.id).run();
@@ -859,6 +883,14 @@ export async function outcomesPaymentEvent(env, body, event) {
     await env.DB.prepare("UPDATE outcome_orders SET payment_status = 'Successful', status = 'queued', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status != 'Successful'")
       .bind(order.id).run();
     await autoAssign(env, order.id);
+    if (newlyPaid) {
+      await sendBrevoTransactional(env, {
+        to: order.email, name: order.name,
+        subject: `Dropimus · payment confirmed for ${order.offer_name}`,
+        text: `Hi ${order.name},\n\nYour deposit for ${order.offer_name} has been confirmed. Your operator is now in the Dropimus queue.\n\nOpen your dashboard from your original confirmation email to follow progress.\n\nDropimus`,
+        html: `<div style="font-family:Arial,sans-serif;max-width:620px;color:#171917"><p style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#686b62">DROPIMUS / PAYMENT CONFIRMED</p><h1 style="font-size:42px;line-height:.95;font-weight:500">Your operator is in the queue.</h1><p>Hi ${emailEscape(order.name)}, your deposit for <strong>${emailEscape(order.offer_name)}</strong> has been verified.</p><p>Your operator can now begin preparing the first batch. You will approve anything sent in your name from the dashboard.</p><p style="color:#686b62">Use the private dashboard link from your order confirmation email to follow progress.</p><p>Dropimus</p></div>`,
+      });
+    }
     try {
       await env.DB.prepare("UPDATE promo_redemptions SET status = 'redeemed', redeemed_at = CURRENT_TIMESTAMP WHERE order_id = ? AND status = 'reserved'")
         .bind(order.id).run();
@@ -1581,6 +1613,16 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const order = await getOrder(env, id);
       const checkout = isFree ? { checkout_url: null } : await createCheckout(env, order, origin, statusToken);
       if (!checkout.checkout_url && evaluated.code) await releasePromo(env, id);
+      const dashboardUrl = `${origin}/outcomes/#/status?id=${encodeURIComponent(id)}&token=${encodeURIComponent(statusToken)}`;
+      const paymentLine = checkout.checkout_url
+        ? `Pay your deposit here: ${checkout.checkout_url}`
+        : isFree ? "This outcome is free, so no payment is required." : "Your order is saved. Open the dashboard to continue payment when checkout is available.";
+      await sendBrevoTransactional(env, {
+        to: email, name,
+        subject: `Dropimus · ${chosen.name} is ready`,
+        text: `Hi ${name},\n\nYour ${chosen.name} operating window is ready.\n\n${paymentLine}\n\nOpen your private Dropimus dashboard: ${dashboardUrl}\n\nNothing is sent in your name until you approve the work.\n\nDropimus`,
+        html: `<div style="font-family:Arial,sans-serif;max-width:620px;color:#171917"><p style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#686b62">DROPIMUS / ORDER CONFIRMATION</p><h1 style="font-size:42px;line-height:.95;font-weight:500">Your operating window is ready.</h1><p>Hi ${emailEscape(name)}, your <strong>${emailEscape(chosen.name)}</strong> operating window has been created.</p><p>${emailEscape(paymentLine)}</p><p><a href="${emailEscape(dashboardUrl)}" style="display:inline-block;padding:14px 20px;background:#171917;color:#f7f4ed;text-decoration:none">Open your dashboard</a></p><p style="color:#686b62">Nothing is sent in your name until you approve the work.</p><p>Dropimus</p></div>`,
+      });
       return json({
         ok: true, stored: true, id, statusToken,
         status: isFree ? "queued" : "awaiting_payment", statusLabel: isFree ? STATUS_LABELS.queued : STATUS_LABELS.awaiting_payment,
