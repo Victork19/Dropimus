@@ -18,7 +18,7 @@
   line-height:1.55;max-width:26em;color:#E6E6DE}
 .outcome-actions{margin-top:44px}
 .outcome-actions .button{min-height:64px;padding:0 40px;font-size:17px}
-.cta-terms{margin-top:22px;font-size:14.5px;color:#C9C9FF;letter-spacing:.01em}
+.cta-terms{margin-top:22px;font-size:14.5px;color:#C5CFFF;letter-spacing:.01em}
 
 @media(max-width:860px){
   .outcome-hero{min-height:calc(100svh - 80px);justify-content:center;
@@ -35,34 +35,34 @@
    open panel kept the old dark background while links turned ink).
    Pin every state explicitly: solid porcelain bar, ink text, ultramarine
    only for CTA and hover/focus, white text only on ultramarine/ink. */
-.outcomes-nav,.route-nav{background:#F5F5F0;color:#090909;opacity:1;
+.outcomes-nav,.route-nav{background:#FFFFFF;color:#090A0D;opacity:1;
   backdrop-filter:none}
-.outcomes-nav .brand,.route-nav .brand{color:#090909}
-.outcomes-nav .brand:visited,.route-nav .brand:visited{color:#090909}
-.nav-links a{color:#090909;background:transparent;opacity:1}
-.nav-links a:visited{color:#090909}
-.nav-links a:hover{background:#E7E7DF;color:#090909}
-.nav-links a:focus-visible{background:#E7E7DF;color:#090909;
+.outcomes-nav .brand,.route-nav .brand{color:#090A0D}
+.outcomes-nav .brand:visited,.route-nav .brand:visited{color:#090A0D}
+.nav-links a{color:#090A0D;background:transparent;opacity:1}
+.nav-links a:visited{color:#090A0D}
+.nav-links a:hover{background:#E7E7DF;color:#090A0D}
+.nav-links a:focus-visible{background:#E7E7DF;color:#090A0D;
   outline:2px solid var(--ultra);outline-offset:2px}
 .nav-links a:active{background:var(--ultra);color:#fff}
 .nav-links .nav-cta{background:var(--ultra);color:#fff!important}
 .nav-links .nav-cta:visited{color:#fff!important}
 .nav-links .nav-cta:hover{background:var(--ultra-deep);color:#fff!important}
 .nav-links .nav-cta:focus-visible{background:var(--ultra-deep);
-  color:#fff!important;outline:2px solid #090909;outline-offset:2px}
-.nav-links .nav-cta:active{background:#090909;color:#fff!important}
-.nav-menu-btn{background:#090909;color:#F5F5F0;opacity:1}
+  color:#fff!important;outline:2px solid #090A0D;outline-offset:2px}
+.nav-links .nav-cta:active{background:#090A0D;color:#fff!important}
+.nav-menu-btn{background:#090A0D;color:#FFFFFF;opacity:1}
 .nav-menu-btn:hover{background:var(--ultra);color:#fff}
 .nav-menu-btn:focus-visible{background:var(--ultra);color:#fff;
-  outline:2px solid #090909;outline-offset:2px}
+  outline:2px solid #090A0D;outline-offset:2px}
 .nav-menu-btn:active{background:var(--ultra-deep);color:#fff}
-.route-nav .text-link{color:#090909}
+.route-nav .text-link{color:#090A0D}
 .route-nav .text-link:hover{color:var(--ultra)}
 @media(max-width:960px){
-  .nav-links{background:#F5F5F0!important;color:#090909;
-    border:1px solid rgba(9,9,9,.16);box-shadow:0 30px 60px rgba(0,0,0,.4)}
-  .nav-links a{color:#090909;background:transparent}
-  .nav-links a:hover,.nav-links a:focus-visible{background:#E7E7DF;color:#090909}
+  .nav-links{background:#FFFFFF!important;color:#090A0D;
+    border:1px solid rgba(9,10,13,.16);box-shadow:0 30px 60px rgba(0,0,0,.4)}
+  .nav-links a{color:#090A0D;background:transparent}
+  .nav-links a:hover,.nav-links a:focus-visible{background:#E7E7DF;color:#090A0D}
   .nav-links a:active{background:var(--ultra);color:#fff}
   .nav-links .nav-cta{background:var(--ultra);color:#fff!important}
   .nav-links .nav-cta:hover,.nav-links .nav-cta:focus-visible{

@@ -1,58 +1,93 @@
-/* v29 Obsidian Beam masthead (Victor chosen, 28 Dec 2026).
-   A precise obsidian band carved across the top of the dither hero:
-   exact white D, porcelain Access Panel, ultramarine divider, and a
-   narrow dither edge dissolving from the beam into the page below.
-   Opening expands the same black field downward; logo and panel stay
-   fixed in the sticky beam, so there is no layout shift. */
+/* v29 Dither Gate masthead (Victor decision, 28 Dec 2026).
+   Replaces the Obsidian Beam layer completely. The masthead is the
+   controlled top edge of the hero dither field: porcelain threshold,
+   density building left to right, ultramarine light behind the Access
+   Panel, and a signal cutline registering brand and menu. Opening
+   turns the panel obsidian and sends one dither sweep through the
+   field as navigation reveals. Scrolling compresses the field into a
+   calmer porcelain instrument without changing masthead height. */
 .outcomes-nav,.route-nav{
+  --gate-pad:clamp(24px,5vw,72px);
+  --gate-panel:149px;
   height:84px;
-  padding:0 clamp(24px,5vw,72px);
+  padding:0 var(--gate-pad);
   gap:32px;
-  color:#F5F5F0;
+  color:#090A0D;
   background:
-    radial-gradient(560px 132px at 88% -46%,rgba(52,56,201,.52),transparent 68%),
-    radial-gradient(420px 110px at 4% 130%,rgba(52,56,201,.24),transparent 70%),
-    linear-gradient(180deg,#15151B 0%,#0B0B0E 58%,#090909 100%);
-  border-bottom:1px solid rgba(245,245,240,.18);
-  box-shadow:0 18px 44px rgba(0,0,0,.30);
+    radial-gradient(520px 150px at calc(100% - 92px) 54%,rgba(64,85,232,.30),transparent 68%),
+    radial-gradient(420px 120px at 8% 118%,rgba(64,85,232,.13),transparent 70%),
+    linear-gradient(180deg,#FFFFFF 0%,#F4F6FF 48%,#E6EAFF 100%);
+  border-bottom:0;
+  box-shadow:0 1px 0 rgba(9,10,13,.08);
   isolation:isolate;
+  transition:background .34s cubic-bezier(.22,1,.36,1),box-shadow .34s cubic-bezier(.22,1,.36,1);
 }
-/* Fine dither inside the beam, denser at the lower edge. */
+/* Dither field: quiet at the brand, denser toward the panel, then
+   dissolving past the lower edge into the hero. */
 .outcomes-nav::before,.route-nav::before{
   content:"";
   position:absolute;
-  left:0;right:0;top:100%;
-  height:24px;
+  left:0;right:0;top:0;
+  height:calc(100% + 26px);
   pointer-events:none;
   z-index:0;
+  opacity:.92;
   background-image:
-    radial-gradient(rgba(245,245,240,.58) 1px,transparent 1.45px),
-    radial-gradient(rgba(143,147,255,.62) 1px,transparent 1.45px);
-  background-size:14px 14px,14px 14px;
-  background-position:0 0,7px 7px;
-  -webkit-mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.58) 42%,transparent 100%);
-  mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.58) 42%,transparent 100%);
+    radial-gradient(rgba(9,10,13,.24) 1px,transparent 1.45px),
+    radial-gradient(rgba(64,85,232,.52) 1.1px,transparent 1.65px);
+  background-size:13px 13px,17px 17px;
+  background-position:0 0,7px 8px;
+  -webkit-mask-image:
+    linear-gradient(90deg,rgba(0,0,0,.14) 0%,rgba(0,0,0,.48) 38%,#000 76%,#000 100%),
+    linear-gradient(180deg,rgba(0,0,0,.42) 0%,#000 54%,#000 76%,transparent 100%);
+  mask-image:
+    linear-gradient(90deg,rgba(0,0,0,.14) 0%,rgba(0,0,0,.48) 38%,#000 76%,#000 100%),
+    linear-gradient(180deg,rgba(0,0,0,.42) 0%,#000 54%,#000 76%,transparent 100%);
+  -webkit-mask-composite:source-in;
+  mask-composite:intersect;
+  transform-origin:50% 76%;
+  transition:opacity .34s cubic-bezier(.22,1,.36,1),transform .34s cubic-bezier(.22,1,.36,1),background-size .34s cubic-bezier(.22,1,.36,1);
 }
-/* Ultramarine registration segment under the brand alignment. */
+/* Signal cutline: strong under the brand, quiet across the grid, a
+   deliberate notch, then strong again beneath the Access Panel. */
 .outcomes-nav::after,.route-nav::after{
-  left:clamp(24px,5vw,72px);
-  bottom:-1px;
-  width:112px;
-  height:2px;
-  background:linear-gradient(90deg,#3438C9 0%,#8F93FF 72%,transparent 100%);
+  content:"";
+  position:absolute;
+  left:0;right:0;bottom:-1px;
+  width:auto;height:2px;
+  z-index:3;
+  pointer-events:none;
+  background:linear-gradient(90deg,
+    transparent 0 var(--gate-pad),
+    #4055E8 var(--gate-pad) calc(var(--gate-pad) + 112px),
+    rgba(9,10,13,.22) calc(var(--gate-pad) + 112px) calc(100% - var(--gate-pad) - var(--gate-panel) - 14px),
+    transparent calc(100% - var(--gate-pad) - var(--gate-panel) - 14px) calc(100% - var(--gate-pad) - var(--gate-panel)),
+    #4055E8 calc(100% - var(--gate-pad) - var(--gate-panel)) calc(100% - var(--gate-pad)),
+    transparent calc(100% - var(--gate-pad)) 100%);
+}
+.outcomes-nav.nav-scrolled,.route-nav.nav-scrolled{
+  background:
+    radial-gradient(460px 132px at calc(100% - 92px) 54%,rgba(64,85,232,.14),transparent 68%),
+    linear-gradient(180deg,#F8F8F3 0%,#FFFFFF 72%,#F4F6FF 100%);
+  box-shadow:0 12px 34px rgba(9,10,13,.13),0 1px 0 rgba(9,10,13,.10);
+}
+.outcomes-nav.nav-scrolled::before,.route-nav.nav-scrolled::before{
+  opacity:.34;
+  background-size:10px 10px,13px 13px;
+  transform:scaleY(.68);
 }
 .outcomes-nav .brand,.route-nav .brand{
   position:relative;
   z-index:2;
   gap:13px;
-  color:#F5F5F0;
+  color:#090A0D;
   font-size:26px;
   min-height:48px;
 }
-.outcomes-nav .brand:visited,.route-nav .brand:visited{color:#F5F5F0}
-.outcomes-nav .brand:hover,.route-nav .brand:hover{color:#fff}
+.outcomes-nav .brand:visited,.route-nav .brand:visited{color:#090A0D}
+.outcomes-nav .brand:hover,.route-nav .brand:hover{color:#2436A8}
 .outcomes-nav .brand:focus-visible,.route-nav .brand:focus-visible{
-  outline:2px solid #B9BBFF;
+  outline:2px solid #4055E8;
   outline-offset:4px;
 }
 .outcomes-nav .brand .mark,.route-nav .brand .mark{
@@ -66,147 +101,193 @@
   padding:0;
   filter:none;
 }
-.outcomes-nav .brand-word small,.route-nav .brand-word small{color:#B9BBFF}
+.outcomes-nav .brand-word small,.route-nav .brand-word small{color:#2E43C7}
 .masthead-actions{position:relative;z-index:2;gap:30px}
 .masthead-cta{
-  color:#F5F5F0;
-  border-bottom:2px solid #3438C9;
+  color:#090A0D;
+  border-bottom:2px solid #4055E8;
   padding:11px 2px;
 }
-.masthead-cta:visited{color:#F5F5F0}
-.masthead-cta:hover{color:#B9BBFF;border-bottom-color:#8F93FF}
+.masthead-cta:visited{color:#090A0D}
+.masthead-cta:hover{color:#2E43C7;border-bottom-color:#2E43C7}
 .masthead-cta:focus-visible{
-  color:#fff;
-  outline:2px solid #B9BBFF;
+  color:#090A0D;
+  outline:2px solid #4055E8;
   outline-offset:4px;
 }
-/* Access Panel: porcelain housing on obsidian, ultramarine divider. */
+/* Access Panel geometry is preserved. Hover wakes the dither inside
+   the housing; open state becomes obsidian. */
 .nav-menu-btn{
+  position:relative;
+  overflow:hidden;
   min-height:48px;
   padding:0 19px;
   gap:15px;
-  color:#F5F5F0;
-  background:rgba(245,245,240,.035);
-  border:1px solid rgba(245,245,240,.48);
+  color:#090A0D;
+  background:rgba(255,255,255,.72);
+  border:1px solid rgba(9,10,13,.42);
   border-radius:4px;
-  box-shadow:inset 0 1px 0 rgba(245,245,240,.10);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.72),0 10px 28px rgba(64,85,232,.14);
+  transition:background .22s cubic-bezier(.22,1,.36,1),color .22s cubic-bezier(.22,1,.36,1),border-color .22s cubic-bezier(.22,1,.36,1),box-shadow .22s cubic-bezier(.22,1,.36,1);
 }
+.nav-menu-btn::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  opacity:0;
+  background-image:
+    radial-gradient(rgba(64,85,232,.62) 1px,transparent 1.45px),
+    radial-gradient(rgba(9,10,13,.34) 1px,transparent 1.4px);
+  background-size:9px 9px,13px 13px;
+  background-position:0 0,5px 6px;
+  transform:translateX(-12px);
+  transition:opacity .22s cubic-bezier(.22,1,.36,1),transform .3s cubic-bezier(.22,1,.36,1);
+}
+.nav-menu-btn>*{position:relative;z-index:1}
 .nav-menu-btn .menu-divider{
   width:1px;
   height:22px;
-  background:#8F93FF;
+  background:rgba(9,10,13,.34);
   opacity:1;
+  transition:background .22s ease;
 }
-.nav-menu-btn:hover{
-  background:#F5F5F0;
-  color:#090909;
-  border-color:#F5F5F0;
+.nav-menu-btn:hover,.nav-menu-btn:focus-visible{
+  background:#FFFFFF;
+  color:#090A0D;
+  border-color:#4055E8;
+  box-shadow:inset 0 1px 0 #fff,0 12px 32px rgba(64,85,232,.22);
 }
-.nav-menu-btn:hover .menu-divider{background:#3438C9}
+.nav-menu-btn:hover::before,.nav-menu-btn:focus-visible::before{
+  opacity:1;
+  transform:translateX(0);
+}
+.nav-menu-btn:hover .menu-divider,.nav-menu-btn:focus-visible .menu-divider{background:#4055E8}
 .nav-menu-btn:focus-visible{
-  background:#F5F5F0;
-  color:#090909;
-  border-color:#F5F5F0;
-  outline:2px solid #B9BBFF;
+  outline:2px solid #4055E8;
   outline-offset:3px;
 }
-.nav-menu-btn:focus-visible .menu-divider{background:#3438C9}
-.nav-menu-btn:active{background:#3438C9;border-color:#3438C9;color:#fff}
-.nav-menu-btn:active .menu-divider{background:#D8D9FF}
+.nav-menu-btn:active{background:#4055E8;border-color:#4055E8;color:#fff}
+.nav-menu-btn:active .menu-divider{background:#DCE2FF}
 .nav-open .nav-menu-btn{
-  background:#F5F5F0;
-  color:#090909;
-  border-color:#F5F5F0;
+  background:#090A0D;
+  color:#FFFFFF;
+  border-color:#090A0D;
+  box-shadow:0 14px 34px rgba(9,10,13,.28);
 }
-.nav-open .nav-menu-btn .menu-divider{background:#3438C9}
-/* Open state: the beam expands into one mechanical navigation field. */
+.nav-open .nav-menu-btn::before{opacity:.28;transform:translateX(0)}
+.nav-open .nav-menu-btn .menu-divider{background:#8FA0FF}
+/* One sweep through the masthead field when the gate opens. */
+.outcomes-nav.nav-open::before{animation:gate-dither-sweep .58s cubic-bezier(.22,1,.36,1) 1}
+@keyframes gate-dither-sweep{
+  0%{background-position:0 0,7px 8px;opacity:.92}
+  45%{opacity:1}
+  100%{background-position:190px 0,197px 8px;opacity:.92}
+}
+/* Navigation reveal: obsidian operator field beneath the porcelain
+   gate, with its own restrained dither and signal edge. */
 .outcomes-nav .nav-links{
   z-index:1;
-  color:#F5F5F0;
+  overflow:hidden;
+  color:#FFFFFF;
   background:
-    radial-gradient(760px 300px at 92% -18%,rgba(52,56,201,.42),transparent 66%),
-    radial-gradient(rgba(245,245,240,.10) 1px,transparent 1.4px),
-    linear-gradient(180deg,#101016 0%,#090909 100%);
-  background-size:auto,20px 20px,auto;
-  border-bottom:1px solid rgba(245,245,240,.20);
-  box-shadow:0 34px 70px rgba(0,0,0,.42);
+    radial-gradient(760px 300px at 92% -18%,rgba(64,85,232,.46),transparent 66%),
+    radial-gradient(rgba(255,255,255,.11) 1px,transparent 1.4px),
+    linear-gradient(180deg,#0D1017 0%,#090A0D 100%);
+  background-size:auto,18px 18px,auto;
+  border-bottom:1px solid rgba(255,255,255,.20);
+  box-shadow:0 34px 70px rgba(0,0,0,.38);
 }
 .outcomes-nav .nav-links a,
 .outcomes-nav .nav-links .nav-logout{
-  color:#F5F5F0;
+  color:#FFFFFF;
   background:transparent;
-  border-left-color:rgba(245,245,240,.14);
+  border-left-color:rgba(255,255,255,.14);
 }
 .outcomes-nav .nav-links a small,
-.outcomes-nav .nav-links .nav-logout small{color:#B9BBFF}
-.outcomes-nav .nav-links a:visited{color:#F5F5F0}
+.outcomes-nav .nav-links .nav-logout small{color:#B7C2FF}
+.outcomes-nav .nav-links a:visited{color:#FFFFFF}
 .outcomes-nav .nav-links a:hover,
 .outcomes-nav .nav-links a:focus-visible,
 .outcomes-nav .nav-links .nav-logout:hover,
 .outcomes-nav .nav-links .nav-logout:focus-visible{
-  background:linear-gradient(180deg,rgba(52,56,201,.34),rgba(52,56,201,.16));
+  background:linear-gradient(180deg,rgba(64,85,232,.36),rgba(64,85,232,.16));
   color:#fff;
 }
 .outcomes-nav .nav-links a:focus-visible,
 .outcomes-nav .nav-links .nav-logout:focus-visible{
-  outline:2px solid #B9BBFF;
+  outline:2px solid #B7C2FF;
   outline-offset:-2px;
 }
-.outcomes-nav .nav-links a:active{background:#3438C9;color:#fff}
-.outcomes-nav .nav-links .nav-cta{background:#3438C9;color:#fff!important}
+.outcomes-nav .nav-links a:active{background:#4055E8;color:#fff}
+.outcomes-nav .nav-links .nav-cta{background:#4055E8;color:#fff!important}
 .outcomes-nav .nav-links .nav-cta:hover,
-.outcomes-nav .nav-links .nav-cta:focus-visible{background:#F5F5F0;color:#090909!important}
+.outcomes-nav .nav-links .nav-cta:focus-visible{background:#FFFFFF;color:#090A0D!important}
 .outcomes-nav .nav-links .nav-cta:hover small,
-.outcomes-nav .nav-links .nav-cta:focus-visible small{color:#3438C9}
+.outcomes-nav .nav-links .nav-cta:focus-visible small{color:#4055E8}
 .route-nav .text-link{
   position:relative;
   z-index:2;
-  color:#F5F5F0;
+  color:#090A0D;
   min-height:44px;
   display:inline-flex;
   align-items:center;
 }
-.route-nav .text-link:hover{color:#B9BBFF}
+.route-nav .text-link:hover{color:#2E43C7}
 .route-nav .text-link:focus-visible{
-  color:#fff;
-  outline:2px solid #B9BBFF;
+  color:#090A0D;
+  outline:2px solid #4055E8;
   outline-offset:4px;
 }
 @media(max-width:1100px){
   .masthead-cta{display:none}
 }
 @media(max-width:960px){
-  /* Override the old porcelain mobile drawer: the beam stays obsidian. */
   .outcomes-nav .nav-links{
+    overflow-x:hidden;
+    overflow-y:auto;
     background:
-      radial-gradient(560px 280px at 96% -12%,rgba(52,56,201,.44),transparent 66%),
-      radial-gradient(rgba(245,245,240,.10) 1px,transparent 1.4px),
-      linear-gradient(180deg,#101016 0%,#090909 100%)!important;
-    background-size:auto,20px 20px,auto!important;
-    color:#F5F5F0;
+      radial-gradient(560px 280px at 96% -12%,rgba(64,85,232,.46),transparent 66%),
+      radial-gradient(rgba(255,255,255,.11) 1px,transparent 1.4px),
+      linear-gradient(180deg,#0D1017 0%,#090A0D 100%)!important;
+    background-size:auto,18px 18px,auto!important;
+    color:#FFFFFF;
     border:0;
-    border-bottom:1px solid rgba(245,245,240,.20);
-    box-shadow:0 34px 70px rgba(0,0,0,.42);
+    border-bottom:1px solid rgba(255,255,255,.20);
+    box-shadow:0 34px 70px rgba(0,0,0,.38);
   }
   .outcomes-nav .nav-links a,
-  .outcomes-nav .nav-links .nav-logout{color:#F5F5F0;background:transparent}
+  .outcomes-nav .nav-links .nav-logout{color:#FFFFFF;background:transparent}
   .outcomes-nav .nav-links a:hover,
   .outcomes-nav .nav-links a:focus-visible,
   .outcomes-nav .nav-links .nav-logout:hover,
   .outcomes-nav .nav-links .nav-logout:focus-visible{
-    background:linear-gradient(180deg,rgba(52,56,201,.34),rgba(52,56,201,.16));
+    background:linear-gradient(180deg,rgba(64,85,232,.36),rgba(64,85,232,.16));
     color:#fff;
   }
 }
 @media(max-width:860px){
   .outcomes-nav,.route-nav{
+    --gate-pad:24px;
+    --gate-panel:121px;
     height:68px;
-    padding:0 24px;
+    padding:0 var(--gate-pad);
     gap:14px;
-    box-shadow:0 14px 34px rgba(0,0,0,.30);
   }
-  .outcomes-nav::before,.route-nav::before{height:16px;background-size:12px 12px,12px 12px}
-  .outcomes-nav::after,.route-nav::after{left:24px;width:76px}
+  .outcomes-nav::before,.route-nav::before{
+    height:calc(100% + 18px);
+    background-size:11px 11px,15px 15px;
+  }
+  .outcomes-nav.nav-scrolled::before,.route-nav.nav-scrolled::before{background-size:9px 9px,12px 12px}
+  .outcomes-nav::after,.route-nav::after{
+    background:linear-gradient(90deg,
+      transparent 0 var(--gate-pad),
+      #4055E8 var(--gate-pad) calc(var(--gate-pad) + 76px),
+      rgba(9,10,13,.22) calc(var(--gate-pad) + 76px) calc(100% - var(--gate-pad) - var(--gate-panel) - 10px),
+      transparent calc(100% - var(--gate-pad) - var(--gate-panel) - 10px) calc(100% - var(--gate-pad) - var(--gate-panel)),
+      #4055E8 calc(100% - var(--gate-pad) - var(--gate-panel)) calc(100% - var(--gate-pad)),
+      transparent calc(100% - var(--gate-pad)) 100%);
+  }
   .outcomes-nav .brand,.route-nav .brand{gap:10px;font-size:21px;min-height:44px}
   .outcomes-nav .brand .mark,.route-nav .brand .mark{height:36px}
   .outcomes-nav .brand-word small,.route-nav .brand-word small{
@@ -230,14 +311,18 @@
   .outcomes-nav .nav-links{max-height:calc(100svh - 68px)}
   .outcomes-nav .nav-links a,
   .outcomes-nav .nav-links .nav-logout{
-    border-top-color:rgba(245,245,240,.14);
+    border-top-color:rgba(255,255,255,.14);
     padding:17px 20px;
     font-size:23px;
   }
   .route-nav .text-link{font-size:14px}
 }
 @media(prefers-reduced-motion:reduce){
+  .outcomes-nav,.route-nav,
+  .outcomes-nav::before,.route-nav::before,
   .outcomes-nav .nav-links,
-  .nav-menu-btn,
-  .menu-lines i{transition:none!important}
+  .nav-menu-btn,.nav-menu-btn::before,.menu-lines i{
+    transition:none!important;
+    animation:none!important;
+  }
 }

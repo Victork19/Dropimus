@@ -1155,16 +1155,16 @@ test("buyer dashboard: paid order setup link, password, login session, approvals
   assert.match(r.text, /Create password and open dashboard/);
 });
 
-test("email code login via ZeptoMail: expiry, attempts, single use; guided intake brief", async () => {
+test("email code login via Brevo: expiry, attempts, single use; guided intake brief", async () => {
   const { env, db } = makeEnv();
   await seedOrder(db);
   const buyer = { "x-dropimus-buyer": "1" };
   const originalFetch = globalThis.fetch;
   let sentCode = "";
-  env.ZEPTOMAIL_SEND_MAIL_TOKEN = "test"; env.ZEPTOMAIL_SENDER_EMAIL = "hello@example.test";
+  env.BREVO_API_KEY = "test-key"; env.BREVO_SENDER_EMAIL = "hello@dropimus.com";
   globalThis.fetch = async (url, init) => {
     const body = JSON.parse(init.body);
-    assert.equal(String(url), "https://api.zeptomail.com/v1.1/email"); assert.match(init.headers.Authorization, /^Zoho-enczapikey .+/); assert.ok(body.from.address.includes("@")); assert.equal(body.to[0].email_address.address, "buyer@example.com"); sentCode = (body.textbody.match(/\b(\d{6})\b/) || [])[1] || "";
+    assert.equal(String(url), "https://api.brevo.com/v3/smtp/email"); assert.equal(init.headers["api-key"], "test-key"); assert.equal(body.sender.email, "hello@dropimus.com"); assert.equal(body.sender.name, "Dropimus"); assert.equal(body.to[0].email, "buyer@example.com"); sentCode = (body.textContent.match(/\b(\d{6})\b/) || [])[1] || "";
     return Response.json({ messageId: "1" });
   };
   try {
@@ -1182,7 +1182,7 @@ test("email code login via ZeptoMail: expiry, attempts, single use; guided intak
     r = await call(env, "/api/outcomes/account/code/request", { method: "POST", headers: buyer, body: { email: "nobody@example.com" } });
     assert.equal(r.json.ok, true);
     assert.equal(db.prepare("SELECT count(*) AS c FROM buyer_login_codes WHERE email = 'nobody@example.com'").get().c, 0);
-  } finally { globalThis.fetch = originalFetch; delete env.ZEPTOMAIL_SEND_MAIL_TOKEN; }
+  } finally { globalThis.fetch = originalFetch; delete env.BREVO_API_KEY; delete env.BREVO_SENDER_EMAIL; }
   // Guided structured intake is authoritative, no third-party parsing:
   // even with a stray key in env, no external call is made.
   let externalCalls = 0;
@@ -1218,7 +1218,7 @@ test("dashboard proof home: batch and proof email only notifies with dashboard l
   await seedOrder(db);
   await agentHeaders(env, "jacky-main");
   env.FRONTEND_ORIGIN = "https://app.dropimus.com";
-  env.ZEPTOMAIL_SEND_MAIL_TOKEN = "test"; env.ZEPTOMAIL_SENDER_EMAIL = "hello@example.test";
+  env.BREVO_API_KEY = "test-key"; env.BREVO_SENDER_EMAIL = "hello@dropimus.com";
   const sent = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return Response.json({ messageId: "1" }); };
@@ -1231,9 +1231,9 @@ test("dashboard proof home: batch and proof email only notifies with dashboard l
     assert.equal(prepared.notification.sent, true);
     assert.equal(sent.length, 1);
     assert.match(sent[0].subject, /approval is needed/);
-    assert.match(sent[0].textbody, /https:\/\/app\.dropimus\.com\//);
-    assert.doesNotMatch(sent[0].textbody + sent[0].htmlbody, /Secret batch/);
-    assert.equal(sent[0].attachment, undefined, "no proof attachment in email");
+    assert.match(sent[0].textContent, /https:\/\/app\.dropimus\.com\//);
+    assert.doesNotMatch(sent[0].textContent + sent[0].htmlContent, /Secret batch/);
+    assert.equal(sent[0].attachment, undefined, "no proof attachment in email"); assert.equal(sent[0].sender.email, "hello@dropimus.com");
     const approved = await call(env, "/api/outcomes/approve", {
       method: "POST", headers: { Origin: "https://app.dropimus.com" },
       body: { id: "vo_abcdef0123456789", token: "buyer-token", decision: "approve" },
@@ -1247,13 +1247,22 @@ test("dashboard proof home: batch and proof email only notifies with dashboard l
     assert.equal(proof.notification.sent, true);
     assert.equal(sent.length, 2);
     assert.match(sent[1].subject, /new evidence in your dashboard/);
-    assert.match(sent[1].textbody, /https:\/\/app\.dropimus\.com\//);
-    assert.doesNotMatch(sent[1].textbody + sent[1].htmlbody, /Secret proof|secret-proof-file/);
+    assert.match(sent[1].textContent, /https:\/\/app\.dropimus\.com\//);
+    assert.doesNotMatch(sent[1].textContent + sent[1].htmlContent, /Secret proof|secret-proof-file/);
     assert.equal(sent[1].attachment, undefined);
     // The proof itself is in the dashboard data, downloadable there.
     assert.equal(proof.entry.proof[0].title, "Secret proof title");
     assert.equal(proof.entry.batches[0].summary, "Secret batch summary detail");
-  } finally { globalThis.fetch = originalFetch; delete env.ZEPTOMAIL_SEND_MAIL_TOKEN; }
+    // Brevo failure is reported honestly and never leaks proof by email.
+    globalThis.fetch = async () => Response.json({ code: "unauthorized" }, { status: 401 });
+    const failed = await tool("upload_proof", {
+      id: "vo_abcdef0123456789", title: "Second secret proof",
+      detail: "Second secret detail", link: "https://example.test/second-secret",
+    });
+    assert.equal(failed.notification.sent, false);
+    assert.equal(failed.notification.reason, "brevo-401");
+    assert.equal(sent.length, 2, "failed Brevo send adds no email payload");
+  } finally { globalThis.fetch = originalFetch; delete env.BREVO_API_KEY; delete env.BREVO_SENDER_EMAIL; }
 });
 
 test("deep audit: agent cannot self-approve, USD full price, Desk-only gates", async () => {

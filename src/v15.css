@@ -8,9 +8,9 @@
 .outcome-hero-copy h1{font-size:clamp(76px,10.5vw,164px);line-height:.86}
 .outcome-lede{font-size:20px;max-width:26em;margin-top:28px}
 .outcome-actions{margin-top:36px}
-.cta-terms{margin-top:18px;color:#c9c9ff}
+.cta-terms{margin-top:18px;color:#C5CFFF}
 .hero-tabs{margin-top:44px;opacity:.92}
-.gate{box-shadow:28px 28px 0 rgba(52,56,201,.95),0 60px 120px rgba(0,0,0,.55)}
+.gate{box-shadow:28px 28px 0 rgba(64,85,232,.95),0 60px 120px rgba(0,0,0,.55)}
 .hero-giant{opacity:.8}
 .silk-canvas{will-change:transform}
 
@@ -29,7 +29,7 @@
 .op-row:hover .op-photo img{
   filter:grayscale(1) sepia(1) hue-rotate(205deg) saturate(3.6) contrast(1.18) brightness(.94)}
 .op-photo:after{background:linear-gradient(0deg,rgba(18,20,90,.72),transparent 55%),
-  repeating-linear-gradient(0deg,transparent 0 3px,rgba(245,245,240,.07) 3px 4px)}
+  repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,255,255,.07) 3px 4px)}
 .op-evidence{background:#10122e}
 .op-word{color:#fff}
 

@@ -28,14 +28,14 @@ h1 em,h2 em{font-size:1.04em}
   transition:transform .35s cubic-bezier(.18,1,.32,1)}
 .nav-links a:not(.nav-cta):hover:after{transform:scaleX(1)}
 .button{transition:transform .3s cubic-bezier(.18,1,.32,1),background .25s,box-shadow .3s}
-.button:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(52,56,201,.35)}
+.button:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(64,85,232,.35)}
 .button:active{transform:translateY(0) scale(.98)}
 
 /* Hero: cropped giant word, parallax layer, less bland */
 .outcome-hero{overflow:hidden}
 .hero-giant{position:absolute;left:-1vw;bottom:-.16em;z-index:0;pointer-events:none;
   font-size:clamp(120px,17vw,280px);font-weight:780;letter-spacing:-.05em;line-height:.8;
-  color:transparent;-webkit-text-stroke:1.5px rgba(245,245,240,.20);white-space:nowrap}
+  color:transparent;-webkit-text-stroke:1.5px rgba(255,255,255,.20);white-space:nowrap}
 .outcome-hero-copy,.hero-stage{position:relative;z-index:2}
 .channel-tag{z-index:2}
 

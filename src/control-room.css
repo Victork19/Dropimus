@@ -3,10 +3,10 @@
    Acid is rationed: active nav, live presence, batches awaiting approval. */
 
 .desk-shell, .desk-login, .desk-loading, .desk-error-screen, .public-shell {
-  --ink: #171917;
+  --ink: #090A0D;
   --paper: #f7f4ed;
   --paper-raised: #fffdf8;
-  --acid: #d9ff58;
+  --acid: #D7E64B;
   --muted: #66695f;
   --faint: #8a8d82;
   --line: #ddd9cf;
@@ -396,7 +396,7 @@
 .connect-copied{margin:16px 0 0;padding:12px 14px;border-radius:10px;background:rgba(217,255,88,.35);font-size:13px;font-weight:600}
 
 /* Desk logo is the landing logo: straight paper bars, acid third bar. */
-.desk-brand .mark{display:inline-flex;align-items:flex-end;justify-content:center;gap:3px;padding-bottom:11px;box-sizing:border-box;width:44px;height:44px;border-radius:14px;background:var(--ink);color:var(--paper);flex:none;box-shadow:0 10px 28px rgba(23,25,23,.22)}
+.desk-brand .mark{display:inline-flex;align-items:flex-end;justify-content:center;gap:3px;padding-bottom:11px;box-sizing:border-box;width:44px;height:44px;border-radius:14px;background:var(--ink);color:var(--paper);flex:none;box-shadow:0 10px 28px rgba(9,10,13,.22)}
 .desk-brand .mark i{display:block;width:6px;height:22px;background:currentColor;transform:none;border-radius:1px}
 .desk-brand .mark i:nth-child(2){height:16px}
 .desk-brand .mark i:nth-child(3){height:10px;background:var(--acid)}
@@ -404,14 +404,14 @@
 .public-header .desk-brand .mark,.desk-login-card .desk-brand .mark{background:var(--ink);color:var(--paper)}
 
 /* Custom toast: save feedback Victor can actually see. */
-.dropimus-toast{position:fixed;right:24px;bottom:24px;z-index:200;display:flex;gap:14px;align-items:flex-start;max-width:min(420px,calc(100vw - 32px));padding:18px 18px 18px 16px;border-radius:20px;background:var(--ink);color:var(--paper);border:1px solid rgba(247,244,237,.18);box-shadow:0 30px 80px rgba(23,25,23,.38),inset 0 1px 0 rgba(247,244,237,.16);animation:dropimusToastIn .45s cubic-bezier(.22,1,.36,1) both}
+.dropimus-toast{position:fixed;right:24px;bottom:24px;z-index:200;display:flex;gap:14px;align-items:flex-start;max-width:min(420px,calc(100vw - 32px));padding:18px 18px 18px 16px;border-radius:20px;background:var(--ink);color:var(--paper);border:1px solid rgba(247,244,237,.18);box-shadow:0 30px 80px rgba(9,10,13,.38),inset 0 1px 0 rgba(247,244,237,.16);animation:dropimusToastIn .45s cubic-bezier(.22,1,.36,1) both}
 .dropimus-toast strong{font-family:var(--display);font-size:17px;letter-spacing:-.02em}
 .dropimus-toast p{margin:3px 0 0;color:#c9c6ba;font-size:13.5px;line-height:1.45}
 .dropimus-toast>button{margin-left:auto;border:0;background:transparent;color:#a6a89b;font-size:20px;line-height:1;padding:2px 4px}
 .dropimus-toast>button:hover{color:var(--paper)}
 .dropimus-toast-mark{flex:none;width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:var(--acid);color:var(--ink);font-weight:800;font-size:17px}
 .dropimus-toast.error .dropimus-toast-mark{background:#e8b4a0;color:#6e2b1a}
-.dropimus-spinner{width:17px;height:17px;border-radius:50%;border:2.5px solid rgba(23,25,23,.25);border-top-color:var(--ink);animation:dropimusSpin .7s linear infinite}
+.dropimus-spinner{width:17px;height:17px;border-radius:50%;border:2.5px solid rgba(9,10,13,.25);border-top-color:var(--ink);animation:dropimusSpin .7s linear infinite}
 @keyframes dropimusSpin{to{transform:rotate(360deg)}}
 @keyframes dropimusToastIn{from{opacity:0;transform:translateY(22px) scale(.97)}to{opacity:1;transform:none}}
 @media(max-width:620px){.dropimus-toast{right:16px;bottom:16px;left:16px;max-width:none}}
@@ -450,7 +450,7 @@
 .work-state{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(217,255,88,.08);font-size:14px}
 .work-state.done{background:rgba(80,220,140,.12)}
 .work-indicator{display:inline-flex;gap:3px;align-items:center;justify-content:center;min-width:22px}
-.work-state.working .work-indicator i{width:5px;height:14px;border-radius:3px;background:#d9ff58;animation:workbar 1s ease-in-out infinite}
+.work-state.working .work-indicator i{width:5px;height:14px;border-radius:3px;background:#D7E64B;animation:workbar 1s ease-in-out infinite}
 .work-state.working .work-indicator i:nth-child(2){animation-delay:.15s}.work-state.working .work-indicator i:nth-child(3){animation-delay:.3s}
 @keyframes workbar{0%,100%{transform:scaleY(.4)}50%{transform:scaleY(1)}}
 .work-state.waiting .work-indicator{animation:workpulse 1.6s ease-in-out infinite}

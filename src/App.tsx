@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { DeskRouter } from './desk'
 import { OutcomesPage } from './outcomes'
 import { Mark } from './logo'
@@ -31,10 +31,27 @@ function NotFoundPage() {
 }
 
 function RouteShell({ children }: { children: ReactNode }) {
+  const [mastheadScrolled, setMastheadScrolled] = useState(false)
+  useEffect(() => {
+    let frame = 0
+    const onScroll = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(() => {
+        frame = 0
+        setMastheadScrolled(window.scrollY > 28)
+      })
+    }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', onScroll)
+    }
+  }, [])
   return (
     <div className="route-shell">
-      <header className="route-nav">
-        <a className="brand" href="/"><Mark tone="light" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
+      <header className={`route-nav ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
+        <a className="brand" href="/"><Mark tone="dark" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
         <a className="text-link" href="/">Back to home</a>
       </header>
       {children}
@@ -91,7 +108,7 @@ const TERMS_SECTIONS: [string, string[]][] = [
     'Refund requests: contact@dropimus.com with your order id. Approved refunds go back through Bachs to the original payment method. A chargeback pauses your window while it is resolved.',
   ]],
   ['Your dashboard account', [
-    'After payment, a create-password link is emailed to the address you paid with. Keep that email account secure: it controls password creation and login codes. Tell us immediately if you think someone else has access.',
+    'After payment, a create-password link is emailed through Brevo to the address you paid with. Keep that email account secure: it controls password creation and login codes. Tell us immediately if you think someone else has access.',
     'You can stop future batches at any time by rejecting them or emailing us. Stopping does not undo work already approved and sent.',
   ]],
   ['Limits and changes', [
@@ -112,7 +129,7 @@ const PRIVACY_SECTIONS: [string, string[]][] = [
     'To secure accounts, prevent fraud and abuse, verify payments, and keep records we are legally required to keep. We do not sell your information. We do not use it for advertising.',
   ]],
   ['Who processes it', [
-    'Bachs processes payments. ZeptoMail sends transactional email: order confirmation, create-password link, login codes and dashboard notifications. Cloudflare hosts the site, worker and database.',
+    'Bachs processes payments. Brevo sends transactional email: order confirmation, create-password link, login codes and dashboard notifications. Cloudflare hosts the site, worker and database.',
     'Intake answers stay with Dropimus: the guided intake builds your operator brief directly and you confirm the summary before paying. No third-party service parses your intake. Do not put seed phrases, private keys, passwords or card details in intake answers. We never need them.',
     'Operators and agents working your window see the brief and evidence they need for your order, under the approval gate. Nothing is shared with employers, funders, schools, embassies or prospects except what you approve in a batch.',
   ]],

@@ -1,0 +1,326 @@
+/* v30 Dropimus colour architecture (Victor, 28 Dec 2026).
+   Black #090A0D, white #FFFFFF and ultramarine #4055E8 dominate.
+   Acid citron #D7E64B is rare punctuation only: a notch, a selected
+   indicator, a numbered marker on hover, a CTA detail, a live dot.
+   Removing citron must leave the identity intact. */
+:root,.desk-shell,.desk-login,.desk-loading,.desk-error-screen,.public-shell{
+  --black:#090A0D;
+  --white:#FFFFFF;
+  --ultra:#4055E8;
+  --citron:#D7E64B;
+  --ink:#090A0D;
+  --paper:#FFFFFF;
+  --paper-raised:#FFFFFF;
+  --ultra-deep:#2436A8;
+  --ultra-strong:#2E43C7;
+  --ultra-soft:#8FA0FF;
+  --ultra-pale:#DCE2FF;
+  --ultra-wash:#EEF1FF;
+  --muted:#525B6B;
+  --faint:#7A8496;
+  --line:#DCE2F2;
+  --line-soft:#E8ECF5;
+  --acid:#D7E64B;
+}
+html{background:var(--white)}
+body{background:var(--white);color:var(--black)}
+::selection{background:var(--ultra);color:var(--white)}
+:focus-visible{outline:2px solid var(--ultra);outline-offset:3px}
+
+/* Structure: black and white carry the product, ultramarine carries
+   identity and action. Light scenes stay white with ultramarine depth,
+   never citron fields. */
+.operators-scene,.approval-scene,.outcome-catalog,.outcome-page,.route-shell,.catalog-page .outcome-how{
+  background:
+    radial-gradient(1100px 620px at 88% -8%,rgba(64,85,232,.30),transparent 62%),
+    radial-gradient(900px 560px at -12% 108%,rgba(64,85,232,.20),transparent 64%),
+    radial-gradient(700px 420px at 50% 42%,rgba(255,255,255,.88),transparent 70%),
+    radial-gradient(rgba(9,10,13,.11) 1.1px,transparent 1.7px),
+    linear-gradient(180deg,#EEF1FF 0%,#E2E7FF 34%,#FFFFFF 68%,#E6EAFF 100%);
+  background-size:auto,auto,auto,16px 16px,auto;
+  color:var(--black);
+}
+.process-scene,.outcome-how,.faq-scene,.outcome-guardrail{
+  background:
+    radial-gradient(1000px 560px at 12% -10%,rgba(64,85,232,.42),transparent 62%),
+    radial-gradient(rgba(255,255,255,.13) 1.1px,transparent 1.7px),
+    linear-gradient(165deg,#11172E 0%,#090A0D 58%,#2436A8 138%);
+  background-size:auto,16px 16px,auto;
+  color:var(--white);
+}
+.final-scene{
+  background:
+    radial-gradient(900px 540px at 86% -10%,rgba(255,255,255,.22),transparent 60%),
+    radial-gradient(rgba(255,255,255,.13) 1px,transparent 1.4px),
+    linear-gradient(155deg,#4055E8 0%,#2E43C7 58%,#2436A8 100%);
+  background-size:auto,18px 18px,auto;
+  color:var(--white);
+}
+.outcome-hero,.catalog-hero{background:var(--black);color:var(--white)}
+.outcome-hero:before,.catalog-hero:before{
+  background:radial-gradient(900px 620px at 18% 42%,rgba(64,85,232,.24),transparent 62%),
+  linear-gradient(90deg,rgba(9,10,13,.78),rgba(9,10,13,.30) 56%,rgba(9,10,13,.10)),
+  linear-gradient(0deg,rgba(9,10,13,.92),transparent 46%);
+}
+.hero-line-a{color:var(--white)}
+.hero-line-b{color:var(--white)}
+.outcome-lede{color:#EEF1FF}
+.outcome-lede span:last-child{color:var(--ultra-pale)}
+.catalog-hero h1 em,.outcome-hero-copy h1 em{color:var(--ultra-soft)}
+.catalog-hero:before{
+  background:radial-gradient(900px 620px at 18% 42%,rgba(64,85,232,.20),transparent 62%),
+  linear-gradient(90deg,rgba(9,10,13,.86),rgba(9,10,13,.48) 58%,rgba(9,10,13,.14)),
+  linear-gradient(0deg,rgba(9,10,13,.92),transparent 46%);
+}
+.catalog-hero-copy p{text-shadow:0 1px 18px rgba(9,10,13,.72)}
+
+/* Buttons: ultramarine or black fills only. Citron appears as a
+   three-pixel detail on interaction, never as the button itself. */
+.button,.desk-primary{
+  background:var(--ultra);
+  color:var(--white);
+  border-color:var(--ultra);
+  box-shadow:inset 0 -3px 0 rgba(9,10,13,.22);
+}
+.button:hover,.button:focus-visible,.desk-primary:hover,.desk-primary:focus-visible{
+  background:var(--black);
+  color:var(--white);
+  border-color:var(--black);
+  box-shadow:inset 0 -3px 0 var(--citron);
+}
+.button-dark{background:var(--black);color:var(--white);border-color:var(--black)}
+.button-dark:hover,.button-dark:focus-visible{background:var(--ultra);border-color:var(--ultra);box-shadow:inset 0 -3px 0 var(--citron)}
+.outcome-actions .button,.final-copy .button{background:var(--ultra);color:var(--white);border-color:var(--ultra)}
+.outcome-actions .button:hover,.outcome-actions .button:focus-visible,
+.final-copy .button:hover,.final-copy .button:focus-visible{background:var(--black);border-color:var(--black);box-shadow:inset 0 -3px 0 var(--citron)}
+.button-quiet,.desk-secondary{background:var(--white);color:var(--black);border:1px solid #C8CFE0}
+.button-quiet:hover,.button-quiet:focus-visible,.desk-secondary:hover,.desk-secondary:focus-visible{
+  background:var(--ultra-wash);color:var(--ultra-deep);border-color:var(--ultra);
+}
+a{color:inherit}
+.outcome-text-link,.dashboard-file-actions a,.promo-details summary,.detail-meta span,.confirm-kicker{color:var(--ultra-deep)}
+
+/* Dither Gate refinement: white threshold, black structure,
+   ultramarine field. Citron is only the signal notch and the open
+   divider, two tiny active marks. */
+.outcomes-nav,.route-nav{
+  color:var(--black);
+  background:
+    radial-gradient(520px 150px at calc(100% - 92px) 54%,rgba(64,85,232,.34),transparent 68%),
+    radial-gradient(420px 120px at 8% 118%,rgba(64,85,232,.14),transparent 70%),
+    linear-gradient(180deg,#FFFFFF 0%,#F4F6FF 52%,#E2E7FF 100%);
+}
+.outcomes-nav::before,.route-nav::before{
+  background-image:
+    radial-gradient(rgba(9,10,13,.24) 1px,transparent 1.45px),
+    radial-gradient(rgba(64,85,232,.56) 1.1px,transparent 1.65px);
+}
+.outcomes-nav::after,.route-nav::after{
+  background:linear-gradient(90deg,
+    transparent 0 var(--gate-pad),
+    #4055E8 var(--gate-pad) calc(var(--gate-pad) + 112px),
+    rgba(9,10,13,.22) calc(var(--gate-pad) + 112px) calc(100% - var(--gate-pad) - var(--gate-panel) - 14px),
+    #D7E64B calc(100% - var(--gate-pad) - var(--gate-panel) - 14px) calc(100% - var(--gate-pad) - var(--gate-panel) - 4px),
+    transparent calc(100% - var(--gate-pad) - var(--gate-panel) - 4px) calc(100% - var(--gate-pad) - var(--gate-panel)),
+    #4055E8 calc(100% - var(--gate-pad) - var(--gate-panel)) calc(100% - var(--gate-pad)),
+    transparent calc(100% - var(--gate-pad)) 100%);
+}
+.outcomes-nav.nav-scrolled,.route-nav.nav-scrolled{
+  background:
+    radial-gradient(460px 132px at calc(100% - 92px) 54%,rgba(64,85,232,.15),transparent 68%),
+    linear-gradient(180deg,#FFFFFF 0%,#FFFFFF 72%,#F4F6FF 100%);
+}
+.outcomes-nav.nav-scrolled::before,.route-nav.nav-scrolled::before{
+  opacity:.34;
+  background-size:10px 10px,13px 13px;
+  transform:scaleY(.68);
+}
+.outcomes-nav .brand,.route-nav .brand,.outcomes-nav .brand:visited,.route-nav .brand:visited{color:var(--black)}
+.outcomes-nav .brand:hover,.route-nav .brand:hover{color:var(--ultra-deep)}
+.outcomes-nav .brand-word small,.route-nav .brand-word small{color:var(--ultra-strong)}
+.masthead-cta{color:var(--black);border-bottom-color:var(--ultra)}
+.masthead-cta:visited{color:var(--black)}
+.masthead-cta:hover{color:var(--ultra-deep);border-bottom-color:var(--ultra-deep)}
+.nav-menu-btn{
+  color:var(--black);
+  background:rgba(255,255,255,.78);
+  border-color:rgba(9,10,13,.42);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 10px 28px rgba(64,85,232,.16);
+}
+.nav-menu-btn::before{
+  background-image:
+    radial-gradient(rgba(64,85,232,.62) 1px,transparent 1.45px),
+    radial-gradient(rgba(9,10,13,.34) 1px,transparent 1.4px),
+    radial-gradient(rgba(215,230,75,.9) 1px,transparent 1.5px);
+  background-size:9px 9px,13px 13px,43px 43px;
+  background-position:0 0,5px 6px,31px 9px;
+}
+.nav-menu-btn:hover,.nav-menu-btn:focus-visible{border-color:var(--ultra);box-shadow:inset 0 1px 0 #fff,0 12px 32px rgba(64,85,232,.24)}
+.nav-menu-btn:hover .menu-divider,.nav-menu-btn:focus-visible .menu-divider{background:var(--ultra)}
+.nav-menu-btn:active{background:var(--ultra);border-color:var(--ultra);color:var(--white)}
+.nav-open .nav-menu-btn{background:var(--black);color:var(--white);border-color:var(--black)}
+.nav-open .nav-menu-btn .menu-divider{background:var(--citron)}
+.outcomes-nav .nav-links{
+  background:
+    radial-gradient(760px 300px at 92% -18%,rgba(64,85,232,.50),transparent 66%),
+    radial-gradient(rgba(255,255,255,.11) 1px,transparent 1.4px),
+    linear-gradient(180deg,#0D1017 0%,#090A0D 100%);
+  background-size:auto,18px 18px,auto;
+  color:var(--white);
+}
+.outcomes-nav .nav-links a,.outcomes-nav .nav-links .nav-logout{color:var(--white);border-left-color:rgba(255,255,255,.14)}
+.outcomes-nav .nav-links a small,.outcomes-nav .nav-links .nav-logout small{color:var(--ultra-soft)}
+.outcomes-nav .nav-links a:hover small,.outcomes-nav .nav-links a:focus-visible small,
+.outcomes-nav .nav-links .nav-logout:hover small,.outcomes-nav .nav-links .nav-logout:focus-visible small{color:var(--citron)}
+.outcomes-nav .nav-links a:hover,.outcomes-nav .nav-links a:focus-visible,
+.outcomes-nav .nav-links .nav-logout:hover,.outcomes-nav .nav-links .nav-logout:focus-visible{
+  background:linear-gradient(180deg,rgba(64,85,232,.42),rgba(64,85,232,.18));color:var(--white);
+}
+.outcomes-nav .nav-links .nav-cta{background:var(--ultra);color:var(--white)!important}
+.outcomes-nav .nav-links .nav-cta:hover,.outcomes-nav .nav-links .nav-cta:focus-visible{background:var(--white);color:var(--black)!important}
+.scroll-progress span{background:var(--ultra);box-shadow:3px 0 0 var(--citron)}
+
+/* Cards and evidence: white or black structure, ultramarine identity.
+   Citron only as a short hover indicator on the active card. */
+.outcome-tile,.approval-doc,.outcome-state,.chat-intake,.dashboard-order,.buyer-auth,.outcome-buybox,.outcome-intake,.status-callout{
+  background:linear-gradient(165deg,#FFFFFF 0%,#F4F6FF 100%);
+  color:var(--black);
+  border-color:#C8CFE0;
+}
+.outcome-tile:hover,.outcome-tile:focus-within{
+  background:linear-gradient(165deg,#FFFFFF,#E6EAFF);
+  box-shadow:inset 0 3px 0 var(--ultra),inset 34px 3px 0 -31px var(--citron);
+}
+.outcome-tile .tile-no{color:var(--ultra-deep)}
+.outcome-tile .outcome-text-link{color:var(--black);text-decoration-color:var(--ultra)}
+.op-evidence,.detail-evidence{
+  background:linear-gradient(165deg,#11141B 0%,#090A0D 65%,#2436A8 140%);
+  color:var(--white);
+}
+.op-evidence .op-ev-no{color:var(--ultra-soft)}
+.op-photo img{
+  filter:grayscale(1) sepia(1) hue-rotate(222deg) saturate(2.45) contrast(1.16) brightness(.84)!important;
+}
+.op-row:hover .op-photo img{
+  filter:grayscale(1) sepia(1) hue-rotate(222deg) saturate(2.9) contrast(1.18) brightness(.92)!important;
+}
+.approval-doc-head{color:var(--ultra-deep)}
+.approval-doc-lines div{background:#12172B;color:var(--white)}
+.status-pill{background:var(--ultra);color:var(--white)}
+
+/* Intake and selection: selected means ultramarine, citron is the
+   narrow edge that marks the choice. */
+.chat-intake{box-shadow:18px 18px 0 var(--ultra);border-color:#C8CFE0}
+.chat-progress{background:#DCE2F2}
+.chat-progress i{background:var(--ultra);box-shadow:3px 0 0 var(--citron)}
+.chat-choice{background:var(--white);color:var(--black);border-color:var(--black)}
+.chat-choice:hover,.chat-choice:focus-visible{
+  background:var(--ultra);color:var(--white);border-color:var(--ultra);
+  box-shadow:inset 4px 0 0 var(--citron);
+}
+.chat-summary{background:var(--black);color:var(--white)}
+.login-tabs button{background:var(--white);color:var(--black);border-color:var(--black)}
+.login-tabs button[aria-selected="true"]{
+  background:var(--ultra);color:var(--white);border-color:var(--ultra);
+  box-shadow:inset 0 -3px 0 var(--citron);
+}
+.confirm-next{background:var(--ultra-wash);color:var(--black);border-left-color:var(--ultra)}
+.confirm-brief{background:#12172B;color:var(--white)!important}
+.confirm-operator span,.confirm-brief span,.confirm-summary dt{color:var(--ultra-soft)}
+input,textarea,select{background:var(--white);color:var(--black);border-color:#C8CFE0}
+input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px solid rgba(64,85,232,.24)}
+
+/* Footer: black ledger, ultramarine light, one citron underline
+   segment and citron numbers only while a link is active. */
+.ledger-footer{
+  background:
+    radial-gradient(900px 480px at 12% -10%,rgba(64,85,232,.40),transparent 60%),
+    radial-gradient(700px 420px at 96% 110%,rgba(64,85,232,.24),transparent 62%),
+    linear-gradient(180deg,#0D1017 0%,#090A0D 55%,#060709 100%);
+  color:var(--white);
+  border-top-color:rgba(255,255,255,.14);
+}
+.ledger-brand .brand{color:var(--white)}
+.ledger-brand .brand-word small{color:var(--ultra-soft)}
+.ledger-statement em{
+  color:var(--ultra-soft);
+  background-image:linear-gradient(var(--citron),var(--citron)),linear-gradient(rgba(64,85,232,.55),rgba(64,85,232,.55));
+  background-size:34px .11em,100% .11em;
+  background-position:0 100%,0 100%;
+  background-repeat:no-repeat;
+}
+.ledger-sub,.ledger-note p{color:#DCE2F2}
+.ledger-cta{background:var(--ultra);color:var(--white)}
+.ledger-cta:hover,.ledger-cta:focus-visible{background:var(--white);color:var(--black);box-shadow:inset 0 -3px 0 var(--citron)}
+.ledger-index a{color:var(--white);border-top-color:rgba(255,255,255,.16)}
+.ledger-index a:last-child{border-bottom-color:rgba(255,255,255,.16)}
+.ledger-index a small{color:var(--ultra-soft)}
+.ledger-index a:hover,.ledger-index a:focus-visible{color:var(--ultra-pale)}
+.ledger-index a:hover small,.ledger-index a:focus-visible small{color:var(--citron)}
+.ledger-note-label{color:var(--ultra-soft)}
+.ledger-note a{color:var(--white);border-bottom-color:var(--ultra)}
+.ledger-wordmark{-webkit-text-stroke-color:rgba(255,255,255,.42)}
+.ledger-legal{color:#B9C2D8}
+.ledger-legal a{color:#DCE2F2}
+
+/* Desk and dashboard: same architecture. Active navigation is black
+   with ultramarine structure and a citron edge, never a citron slab.
+   The live dot is the one animated citron indicator. */
+.desk-shell,.public-shell{background:var(--white);color:var(--black)}
+.desk-sidebar{
+  background-color:var(--black);color:var(--white);
+  background-image:radial-gradient(rgba(255,255,255,.14) 1px,transparent 1.4px),
+    radial-gradient(rgba(64,85,232,.62) 1px,transparent 1.6px);
+}
+.desk-brand{color:var(--white)}
+.desk-brand small,.desk-side-bottom{color:#B9C2D8}
+.desk-nav button{color:#DCE2F2}
+.desk-nav button:hover{background:rgba(255,255,255,.08);color:var(--white)}
+.desk-nav button.active{
+  background:rgba(64,85,232,.24);color:var(--white);
+  box-shadow:inset 3px 0 0 var(--citron);
+}
+.desk-nav button.active span,.desk-nav button.active b{color:var(--white)}
+.desk-live i{background:#7A8496}
+.desk-live i.live{background:var(--citron);box-shadow:0 0 0 3px rgba(215,230,75,.18)}
+.desk-main{background:linear-gradient(180deg,#FFFFFF,#F4F6FF)}
+.desk-header{background:var(--white);border-bottom-color:var(--line)}
+.desk-panel,.catalog-list,.agent-card,.outcome-card,.stat-card,.invoice-table-wrap,.settings-card,.invoice-paper{
+  background:var(--white);border-color:var(--line);color:var(--black);
+}
+.desk-welcome{background-color:var(--black);color:var(--white)}
+.desk-login{
+  background-color:var(--black);color:var(--white);
+  background-image:radial-gradient(rgba(255,255,255,.15) 1px,transparent 1.4px),
+    radial-gradient(rgba(64,85,232,.62) 1px,transparent 1.6px);
+}
+.desk-login-card{background:var(--white);color:var(--black);border-top-color:var(--ultra)}
+.status-awaiting{background:var(--ultra);color:var(--white)}
+.status-paid{background:var(--black);color:var(--white)}
+.status-issued{background:var(--ultra-wash);color:var(--ultra-deep)}
+.status-idle,.status-partially-paid{background:#EEF1F6;color:#454E5E}
+.dropimus-toast-mark{background:var(--ultra);color:var(--white)}
+.desk-admin>span{background:var(--ultra);color:var(--white)}
+.desk-welcome:after{color:rgba(143,160,255,.30)}
+.agent-tokens strong{color:var(--ultra-deep)}
+.metric-card.green .metric-top i{background:var(--ultra);border-color:var(--ultra)}
+.metric-card.yellow .metric-top i{background:var(--ultra-soft);border-color:var(--ultra-soft)}
+.provider-note>span:first-child{color:var(--ultra)}
+.work-state.working .work-indicator i{background:var(--citron)}
+
+@media(max-width:860px){
+  .outcomes-nav::after,.route-nav::after{
+    background:linear-gradient(90deg,
+      transparent 0 var(--gate-pad),
+      #4055E8 var(--gate-pad) calc(var(--gate-pad) + 76px),
+      rgba(9,10,13,.22) calc(var(--gate-pad) + 76px) calc(100% - var(--gate-pad) - var(--gate-panel) - 10px),
+      #D7E64B calc(100% - var(--gate-pad) - var(--gate-panel) - 10px) calc(100% - var(--gate-pad) - var(--gate-panel) - 3px),
+      transparent calc(100% - var(--gate-pad) - var(--gate-panel) - 3px) calc(100% - var(--gate-pad) - var(--gate-panel)),
+      #4055E8 calc(100% - var(--gate-pad) - var(--gate-panel)) calc(100% - var(--gate-pad)),
+      transparent calc(100% - var(--gate-pad)) 100%);
+  }
+  .chat-intake{box-shadow:8px 8px 0 var(--ultra)}
+}
+@media(prefers-reduced-motion:reduce){
+  .button,.desk-primary,.chat-choice,.ledger-index a{transition:none!important}
+}

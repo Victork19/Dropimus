@@ -1,6 +1,6 @@
 # Dropimus Outcomes marketplace
 
-Live page: `/outcomes/` on the `app.dropimus.com` frontend. Outcomes is a first-class React
+Live page: `/outcomes/` on the Pages frontend. Outcomes is a first-class React
 surface inside the main Dropimus app, using the same app bar, design tokens and
 Worker API as the rest of the product. All outcomes API and MCP calls go to
 the existing desk Worker, never to a separate deployment. One marketplace,
@@ -55,10 +55,11 @@ MCP agents heartbeat on every authenticated MCP call and appear in the
 Agents view with presence (connected within 5 minutes, idle to 30, then
 offline, computed on read so stale agents expire), current order and batch,
 and batches/proofs counters. The registry is stored in D1 by
-the consolidated D1 baseline, which includes presence columns, batch history
-and login throttling. The Worker
+`migrations/0006_control_room_agents.sql`, extended with presence columns,
+batch history and login throttling by
+`migrations/0008_agent_presence_batches_login_throttle.sql`. The Worker
 lazy-creates the batch table and heartbeats into the older agent columns
-until the baseline runs, so deploying the Worker before the migration degrades
+until 0008 runs, so deploying the Worker before the migration degrades
 presence detail instead of breaking work. Agents should pass the same `agent_id` on every call
 for a durable named presence.
 
@@ -71,7 +72,7 @@ copies the endpoint, config JSON and a working prompt in one pack. The agent
 heartbeats first, then appears in the Desk, which refreshes every 15 seconds. MCP runs the queue, batch
 preparation and proof. It never creates invoices or checkout sessions.
 
-Multi-agent claiming (included in the consolidated D1 baseline):
+Multi-agent claiming (`migrations/0009_outcome_order_claiming.sql`):
 `claim_next` atomically claims the oldest unclaimed paid order with work
 to do, `claim_order` claims a specific order (409 naming the holder when
 another agent has it, idempotent for the holder), and `release_order`
@@ -80,7 +81,7 @@ agent may `prepare_batch` or `upload_proof` for it, so agents must pass
 the same stable `agent_id` on every call. Queue entries expose
 `assignment` / `assignedAgentId` / `assignedAgentName` / `claimedAt`, and
 `agents_list` shows each agent's claimed order ids beside its presence.
-Deploying the Worker before the baseline is safe: claiming answers a clear 503
+Deploying the Worker before 0009 is safe: claiming answers a clear 503
 and queue, prepare and proof keep working unclaimed.
 
 ## Secrets
@@ -89,21 +90,25 @@ and queue, prepare and proof keep working unclaimed.
   workers.dev Worker that already holds the Bachs secrets), not on Pages.
   Until set, operator dashboard and MCP honestly return not-configured.
 - `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`: already set on that desk Worker
-  and reused as-is. If
-  `BACHS_API_KEY` is missing, intake is still stored and checkout reports
-  not-configured instead of faking payment.
+  and reused as-is. If `BACHS_API_KEY` is missing, intake is still stored
+  and checkout reports not-configured instead of faking payment.
+- `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`: required Worker secrets for
+  transactional email through Brevo (free plan, 300 emails per day).
+  `BREVO_SENDER_EMAIL` must be a verified Brevo sender. Optional:
+  `BREVO_SENDER_NAME` (defaults to Dropimus). Email only notifies;
+  proof, evidence and files stay in the buyer dashboard.
 
 ## Deploy
 
 Push to `main`. Cloudflare Workers Builds runs `npm run build` then
-`npm run deploy:cloudflare`, which applies the D1 baseline before `wrangler deploy`.
-Desk, invoices, admin auth
+`npm run deploy:cloudflare`, which applies D1 migrations (including
+`0005_outcomes.sql`) before `wrangler deploy`. Desk, invoices, admin auth
 and existing Bachs invoice checkout are preserved; only an Outcomes nav
 link, outcomes route dispatch and the webhook payment-event hook were added.
 
-Verify after deploy: `/outcomes/` renders on the app domain, and on the desk Worker
+Verify after deploy: `/outcomes/` renders on Pages, and on the desk Worker
 host `<VITE_API_BASE_URL>/api/outcomes/health` shows database connected and
 checkout bachs-direct, `<VITE_API_BASE_URL>/api/outcomes/locale` shows naira
 pricing from Nigeria, MCP `tools/list` answers with the per-agent credential.
-A 200 HTML response from the app or desk domain at `/api/...` is the SPA fallback
+A 200 HTML response from dropimus.pages.dev/api/... is the Pages SPA
 fallback, not the API. Do not report that as API proof.

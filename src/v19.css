@@ -1,11 +1,11 @@
 /* Dropimus v19: Desk matches the entire app identity (Victor, 28 Dec 2026).
-   Obsidian #090909, porcelain #F5F5F0, ultramarine #3438C9.
+   Obsidian #090A0D, porcelain #FFFFFF, ultramarine #4055E8.
    Clash Display headings, General Sans interface, IBM Plex Mono metadata.
    Acid/paper desk palette retired. Dither material as dot field on
    obsidian surfaces only, quiet around work. */
 .desk-shell,.desk-login,.desk-loading,.desk-error-screen,.public-shell{
-  --ink:#090909;--paper:#F5F5F0;--paper-raised:#FFFFFF;--acid:#3438C9;
-  --ultra:#3438C9;--muted:#5C5C57;--faint:#858585;--line:#D5D5D0;
+  --ink:#090A0D;--paper:#FFFFFF;--paper-raised:#FFFFFF;--acid:#4055E8;
+  --ultra:#4055E8;--muted:#525B6B;--faint:#858585;--line:#DCE2F2;
   --line-soft:#E4E4DE;--danger:#9C2B1B;
   --display:"Clash Display","General Sans",system-ui,sans-serif;
   --work:"General Sans",system-ui,sans-serif;
@@ -19,25 +19,25 @@
 .desk-login button,.desk-login input{font-family:var(--work);border-radius:2px}
 
 /* Sidebar: obsidian with quiet dither dot field, porcelain type. */
-.desk-sidebar{background-color:#090909;color:#F5F5F0;border-right:0;
-  background-image:radial-gradient(rgba(245,245,240,.14) 1px,transparent 1.4px),
-    radial-gradient(rgba(52,56,201,.55) 1px,transparent 1.6px);
+.desk-sidebar{background-color:#090A0D;color:#FFFFFF;border-right:0;
+  background-image:radial-gradient(rgba(255,255,255,.14) 1px,transparent 1.4px),
+    radial-gradient(rgba(64,85,232,.55) 1px,transparent 1.6px);
   background-size:14px 14px,22px 22px;background-position:0 0,7px 9px}
-.desk-brand{color:#F5F5F0;font-family:var(--display);font-weight:600}
+.desk-brand{color:#FFFFFF;font-family:var(--display);font-weight:600}
 .desk-brand small{color:#B9B9B2;font-family:var(--work)}
 .desk-brand .mark,.public-header .desk-brand .mark,
-.desk-login-card .desk-brand .mark{background:transparent;color:#F5F5F0}
-.desk-brand .mark i:nth-child(1),.desk-brand .mark i:nth-child(3){background:#F5F5F0}
-.desk-nav button{color:#D8D8D2;border-radius:2px}
+.desk-login-card .desk-brand .mark{background:transparent;color:#FFFFFF}
+.desk-brand .mark i:nth-child(1),.desk-brand .mark i:nth-child(3){background:#FFFFFF}
+.desk-nav button{color:#DCE2F2;border-radius:2px}
 .desk-nav button span{color:#9A9A94}
-.desk-nav button:hover{background:rgba(245,245,240,.08);color:#fff}
+.desk-nav button:hover{background:rgba(255,255,255,.08);color:#fff}
 .desk-nav button.active{background:var(--ultra);color:#fff}
 .desk-nav button.active span,.desk-nav button.active b{color:#fff}
 .desk-nav button b{color:#9A9A94;font-variant-numeric:tabular-nums}
 .desk-side-bottom{color:#B9B9B2}
-.desk-admin{border-top:1px solid rgba(245,245,240,.18)}
+.desk-admin{border-top:1px solid rgba(255,255,255,.18)}
 .desk-admin>span{background:var(--ultra);color:#fff;border-radius:2px}
-.desk-admin strong{color:#F5F5F0}.desk-admin small{color:#B9B9B2}
+.desk-admin strong{color:#FFFFFF}.desk-admin small{color:#B9B9B2}
 .desk-side-bottom>a{color:#B9B9B2}.desk-side-bottom>a:hover{color:#fff}
 
 /* Header and surfaces: porcelain, hairlines, sharp edges. */
@@ -47,21 +47,21 @@
 .desk-live i{background:var(--ultra)}
 .desk-panel,.catalog-list,.agent-card,.outcome-card,.stat-card,
 .invoice-table-wrap,.settings-card{background:#fff;border:1px solid var(--line);border-radius:2px;box-shadow:none}
-.desk-welcome{background:#090909;color:#F5F5F0;border-radius:2px;
-  background-image:radial-gradient(rgba(245,245,240,.16) 1px,transparent 1.4px),
-    radial-gradient(rgba(52,56,201,.6) 1px,transparent 1.6px);
+.desk-welcome{background:#090A0D;color:#FFFFFF;border-radius:2px;
+  background-image:radial-gradient(rgba(255,255,255,.16) 1px,transparent 1.4px),
+    radial-gradient(rgba(64,85,232,.6) 1px,transparent 1.6px);
   background-size:14px 14px,22px 22px}
-.desk-welcome:after{content:'D';color:rgba(52,56,201,.35);font-family:var(--display)}
-.desk-welcome p{color:#D8D8D2}.desk-welcome h2 em{color:#fff}
-.desk-quiet-action{color:#F5F5F0;border-bottom-color:var(--ultra)}
+.desk-welcome:after{content:'D';color:rgba(64,85,232,.35);font-family:var(--display)}
+.desk-welcome p{color:#DCE2F2}.desk-welcome h2 em{color:#fff}
+.desk-quiet-action{color:#FFFFFF;border-bottom-color:var(--ultra)}
 
 /* Actions: ultramarine means act or approve. */
 .desk-primary{background:var(--ultra);color:#fff;border-radius:2px;font-weight:600}
-.desk-primary:hover{background:#2A2EA8}
+.desk-primary:hover{background:#2E43C7}
 .desk-primary:disabled{opacity:.45}
 .desk-secondary{background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:2px}
 .desk-secondary:hover{border-color:var(--ink)}
-.desk-toast{background:#090909;color:#F5F5F0;border-left:3px solid var(--ultra);border-radius:2px}
+.desk-toast{background:#090A0D;color:#FFFFFF;border-left:3px solid var(--ultra);border-radius:2px}
 .dropimus-toast-mark{background:var(--ultra);color:#fff;border-radius:2px}
 .agent-tokens strong{color:var(--ultra)}
 .work-state.working .work-indicator i{background:var(--ultra)}
@@ -69,16 +69,16 @@
 /* Status: words first, ultramarine only when a decision waits. */
 .status{border-radius:2px;font-family:var(--mono);font-size:11px}
 .status-awaiting{background:var(--ultra);color:#fff}
-.status-paid{background:#090909;color:#F5F5F0}
-.status-issued{background:#E7E8FA;color:#2A2EA8}
-.status-idle,.status-partially-paid{background:#EFEFE9;color:#5C5C57}
+.status-paid{background:#090A0D;color:#FFFFFF}
+.status-issued{background:#E7E8FA;color:#2E43C7}
+.status-idle,.status-partially-paid{background:#EFEFE9;color:#525B6B}
 .status-overdue{background:#F6E3DA;color:var(--danger)}
 .status-draft,.status-cancelled{background:#EFEFE9;color:var(--muted)}
 
 /* Login: desk.dropimus.com root. Obsidian dither stage, porcelain card. */
-.desk-login{background-color:#090909;color:#F5F5F0;padding:24px;
-  background-image:radial-gradient(rgba(245,245,240,.15) 1px,transparent 1.4px),
-    radial-gradient(rgba(52,56,201,.55) 1px,transparent 1.6px);
+.desk-login{background-color:#090A0D;color:#FFFFFF;padding:24px;
+  background-image:radial-gradient(rgba(255,255,255,.15) 1px,transparent 1.4px),
+    radial-gradient(rgba(64,85,232,.55) 1px,transparent 1.6px);
   background-size:14px 14px,22px 22px;background-position:0 0,7px 9px}
 .desk-login-card{background:var(--paper);color:var(--ink);border-radius:2px;
   border-top:4px solid var(--ultra);box-shadow:0 32px 80px rgba(0,0,0,.45)}
@@ -88,12 +88,12 @@
 .desk-login-card h1{font-size:36px}
 .desk-login-card>p{color:var(--muted)}
 .desk-login-card input{background:#fff;border:1px solid var(--line);border-radius:2px}
-.desk-login-card input:focus{border-color:var(--ultra);outline:2px solid rgba(52,56,201,.25)}
-.desk-loading,.desk-error-screen{background:#090909;color:#F5F5F0}
-.desk-error-screen p{color:#D8D8D2}
+.desk-login-card input:focus{border-color:var(--ultra);outline:2px solid rgba(64,85,232,.25)}
+.desk-loading,.desk-error-screen{background:#090A0D;color:#FFFFFF}
+.desk-error-screen p{color:#DCE2F2}
 
 /* Modals and public invoice inherit the same identity. */
-.modal-backdrop{background:rgba(9,9,9,.62)}
+.modal-backdrop{background:rgba(9,10,13,.62)}
 .invoice-form-modal{background:var(--paper);border-radius:2px;border-top:4px solid var(--ultra)}
 .public-shell{background:var(--paper)}
 .public-header .desk-brand{color:var(--ink)}
@@ -112,31 +112,31 @@
    fine boundary. Authority, intelligence, independence, engineered. */
 .outcomes-nav,.route-nav{position:sticky;top:0;z-index:90;height:92px;margin:0;
   padding:0 clamp(20px,4vw,56px);display:flex;align-items:center;gap:32px;
-  background:#F5F5F0;color:#090909;border:0;border-bottom:1px solid rgba(9,9,9,.18);
+  background:#FFFFFF;color:#090A0D;border:0;border-bottom:1px solid rgba(9,10,13,.18);
   border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;opacity:1}
 .outcomes-nav .brand,.route-nav .brand{display:flex;align-items:center;gap:14px;
-  color:#090909;font-family:var(--display);font-size:27px;font-weight:600;
+  color:#090A0D;font-family:var(--display);font-size:27px;font-weight:600;
   letter-spacing:-.02em;line-height:1;text-decoration:none;opacity:1}
-.outcomes-nav .brand:visited,.route-nav .brand:visited{color:#090909}
+.outcomes-nav .brand:visited,.route-nav .brand:visited{color:#090A0D}
 .outcomes-nav .brand .mark,.route-nav .brand .mark{width:auto;height:48px;
   object-fit:contain;background:transparent;border:0;border-radius:0;
   box-shadow:none;padding:0;filter:none}
 .brand-word{display:flex;flex-direction:column;gap:3px}
 .brand-word small{font-family:var(--mono);font-size:9px;font-weight:500;
-  letter-spacing:.32em;color:#3438C9}
+  letter-spacing:.32em;color:#4055E8}
 .masthead-actions{margin-left:auto;display:flex;align-items:center;gap:28px}
-.masthead-cta{color:#090909;font-family:var(--sans);font-size:15px;font-weight:600;
-  text-decoration:none;padding:10px 2px;border-bottom:2px solid #3438C9;opacity:1}
-.masthead-cta:visited{color:#090909}
-.masthead-cta:hover,.masthead-cta:focus-visible{color:#3438C9}
-.masthead-cta:focus-visible{outline:2px solid #3438C9;outline-offset:3px}
+.masthead-cta{color:#090A0D;font-family:var(--sans);font-size:15px;font-weight:600;
+  text-decoration:none;padding:10px 2px;border-bottom:2px solid #4055E8;opacity:1}
+.masthead-cta:visited{color:#090A0D}
+.masthead-cta:hover,.masthead-cta:focus-visible{color:#4055E8}
+.masthead-cta:focus-visible{outline:2px solid #4055E8;outline-offset:3px}
 .nav-menu-btn{display:flex;align-items:center;gap:14px;background:transparent;
-  color:#090909;border:0;border-left:1px solid rgba(9,9,9,.18);border-radius:0;
+  color:#090A0D;border:0;border-left:1px solid rgba(9,10,13,.18);border-radius:0;
   padding:12px 2px 12px 26px;cursor:pointer;opacity:1;font-family:var(--mono)}
-.nav-menu-btn:hover{background:transparent;color:#3438C9}
-.nav-menu-btn:focus-visible{background:transparent;color:#3438C9;
-  outline:2px solid #3438C9;outline-offset:3px}
-.nav-menu-btn:active{background:transparent;color:#090909}
+.nav-menu-btn:hover{background:transparent;color:#4055E8}
+.nav-menu-btn:focus-visible{background:transparent;color:#4055E8;
+  outline:2px solid #4055E8;outline-offset:3px}
+.nav-menu-btn:active{background:transparent;color:#090A0D}
 .menu-word{font-size:12px;font-weight:500;letter-spacing:.34em;color:inherit}
 .menu-lines{position:relative;width:30px;height:16px;flex:none}
 .menu-lines i{position:absolute;left:0;height:2px;background:currentColor;
@@ -148,7 +148,7 @@
 /* Controlled reveal: extension of the masthead, not a floating card. */
 .outcomes-nav .nav-links{position:absolute;top:100%;left:0;right:0;margin:0;
   display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding:0;
-  background:#F5F5F0;color:#090909;border-bottom:1px solid rgba(9,9,9,.18);
+  background:#FFFFFF;color:#090A0D;border-bottom:1px solid rgba(9,10,13,.18);
   border-radius:0;box-shadow:none;opacity:0;visibility:hidden;
   transform:translateY(-10px);clip-path:inset(0 0 100% 0);
   transition:opacity .34s cubic-bezier(.22,1,.36,1),transform .34s cubic-bezier(.22,1,.36,1),
@@ -156,24 +156,24 @@
 .outcomes-nav.nav-open .nav-links{opacity:1;visibility:visible;transform:none;
   clip-path:inset(0 0 0 0);transition-delay:0s}
 .outcomes-nav .nav-links a{display:flex;flex-direction:column;gap:34px;
-  padding:30px clamp(20px,3vw,44px) 34px;color:#090909;background:transparent;
-  border-left:1px solid rgba(9,9,9,.12);border-radius:0;text-decoration:none;
+  padding:30px clamp(20px,3vw,44px) 34px;color:#090A0D;background:transparent;
+  border-left:1px solid rgba(9,10,13,.12);border-radius:0;text-decoration:none;
   font-family:var(--display);font-size:clamp(24px,2.4vw,34px);font-weight:600;
   letter-spacing:-.02em;opacity:1}
 .outcomes-nav .nav-links a:first-child{border-left:0}
 .outcomes-nav .nav-links a small{font-family:var(--mono);font-size:10px;
-  font-weight:500;letter-spacing:.28em;color:#3438C9}
-.outcomes-nav .nav-links a:visited{color:#090909}
+  font-weight:500;letter-spacing:.28em;color:#4055E8}
+.outcomes-nav .nav-links a:visited{color:#090A0D}
 .outcomes-nav .nav-links a:hover,.outcomes-nav .nav-links a:focus-visible{
-  background:#090909;color:#F5F5F0}
-.outcomes-nav .nav-links a:focus-visible{outline:2px solid #3438C9;outline-offset:-2px}
-.outcomes-nav .nav-links a:active{background:#3438C9;color:#fff}
-.outcomes-nav .nav-links .nav-cta{background:#3438C9;color:#fff!important}
-.outcomes-nav .nav-links .nav-cta small{color:#D8D9FF}
+  background:#090A0D;color:#FFFFFF}
+.outcomes-nav .nav-links a:focus-visible{outline:2px solid #4055E8;outline-offset:-2px}
+.outcomes-nav .nav-links a:active{background:#4055E8;color:#fff}
+.outcomes-nav .nav-links .nav-cta{background:#4055E8;color:#fff!important}
+.outcomes-nav .nav-links .nav-cta small{color:#DCE2FF}
 .outcomes-nav .nav-links .nav-cta:hover,
-.outcomes-nav .nav-links .nav-cta:focus-visible{background:#090909;color:#fff!important}
-.route-nav .text-link{margin-left:auto;color:#090909;font-weight:600;opacity:1}
-.route-nav .text-link:hover,.route-nav .text-link:focus-visible{color:#3438C9}
+.outcomes-nav .nav-links .nav-cta:focus-visible{background:#090A0D;color:#fff!important}
+.route-nav .text-link{margin-left:auto;color:#090A0D;font-weight:600;opacity:1}
+.route-nav .text-link:hover,.route-nav .text-link:focus-visible{color:#4055E8}
 @media(max-width:860px){
   .outcomes-nav,.route-nav{height:76px;padding:0 20px;gap:18px}
   .outcomes-nav .brand,.route-nav .brand{font-size:23px;gap:11px}
@@ -183,7 +183,7 @@
   .nav-menu-btn{padding-left:18px;gap:11px}
   .outcomes-nav .nav-links{grid-template-columns:1fr}
   .outcomes-nav .nav-links a{flex-direction:row;align-items:baseline;gap:18px;
-    padding:20px;border-left:0;border-top:1px solid rgba(9,9,9,.12);font-size:26px}
+    padding:20px;border-left:0;border-top:1px solid rgba(9,10,13,.12);font-size:26px}
   .outcomes-nav .nav-links a:first-child{border-top:0}
 }
 @media(prefers-reduced-motion:reduce){
@@ -201,48 +201,48 @@
    so contrast holds: light tints stay light, dark fields stay dark. */
 .operators-scene,.approval-scene,.outcome-catalog,.outcome-page,.route-shell{
   background:
-    radial-gradient(900px 520px at 88% -8%,rgba(52,56,201,.13),transparent 62%),
-    radial-gradient(760px 560px at -12% 108%,rgba(52,56,201,.08),transparent 64%),
-    radial-gradient(rgba(9,9,9,.05) 1px,transparent 1.4px),
-    linear-gradient(180deg,#F5F5F0 0%,#EDEDE6 52%,#F5F5F0 100%);
-  background-size:auto,auto,18px 18px,auto;color:#090909}
+    radial-gradient(900px 520px at 88% -8%,rgba(64,85,232,.13),transparent 62%),
+    radial-gradient(760px 560px at -12% 108%,rgba(64,85,232,.08),transparent 64%),
+    radial-gradient(rgba(9,10,13,.05) 1px,transparent 1.4px),
+    linear-gradient(180deg,#FFFFFF 0%,#EDEDE6 52%,#FFFFFF 100%);
+  background-size:auto,auto,18px 18px,auto;color:#090A0D}
 .process-scene,.faq-scene,.outcome-how,.outcome-guardrail{
   background:
-    radial-gradient(980px 560px at 92% -12%,rgba(52,56,201,.34),transparent 62%),
-    radial-gradient(820px 600px at -14% 112%,rgba(245,245,240,.09),transparent 64%),
-    radial-gradient(rgba(245,245,240,.07) 1px,transparent 1.4px),
-    linear-gradient(180deg,#101010 0%,#090909 55%,#0D0D12 100%);
-  background-size:auto,auto,18px 18px,auto;color:#F5F5F0}
+    radial-gradient(980px 560px at 92% -12%,rgba(64,85,232,.34),transparent 62%),
+    radial-gradient(820px 600px at -14% 112%,rgba(255,255,255,.09),transparent 64%),
+    radial-gradient(rgba(255,255,255,.07) 1px,transparent 1.4px),
+    linear-gradient(180deg,#0D1017 0%,#090A0D 55%,#0D0D12 100%);
+  background-size:auto,auto,18px 18px,auto;color:#FFFFFF}
 .final-scene{
   background:
-    radial-gradient(900px 540px at 86% -10%,rgba(245,245,240,.22),transparent 60%),
-    radial-gradient(rgba(245,245,240,.12) 1px,transparent 1.4px),
-    linear-gradient(155deg,#3438C9 0%,#2A2EA8 58%,#1E2180 100%);
+    radial-gradient(900px 540px at 86% -10%,rgba(255,255,255,.22),transparent 60%),
+    radial-gradient(rgba(255,255,255,.12) 1px,transparent 1.4px),
+    linear-gradient(155deg,#4055E8 0%,#2E43C7 58%,#2436A8 100%);
   background-size:auto,18px 18px,auto;color:#fff}
 .outcome-tile,.op-evidence,.approval-doc,.outcome-buybox,.outcome-intake,
 .status-callout{
-  background:linear-gradient(165deg,#FFFFFF 0%,#F1F1EA 100%)}
-.detail-evidence{background:linear-gradient(165deg,#171717 0%,#090909 70%,#1E2180 130%);color:#F5F5F0}
+  background:linear-gradient(165deg,#FFFFFF 0%,#F4F6FF 100%)}
+.detail-evidence{background:linear-gradient(165deg,#11141B 0%,#090A0D 70%,#2436A8 130%);color:#FFFFFF}
 .op-row-copy,.acc{background:transparent}
 .outcomes-footer{
   background:
-    radial-gradient(720px 420px at 8% -20%,rgba(52,56,201,.30),transparent 62%),
-    linear-gradient(180deg,#101010,#090909);color:#F5F5F0}
+    radial-gradient(720px 420px at 8% -20%,rgba(64,85,232,.30),transparent 62%),
+    linear-gradient(180deg,#0D1017,#090A0D);color:#FFFFFF}
 /* Desk work surface gets the same depth, quieter. */
 .desk-main{
   background:
-    radial-gradient(860px 500px at 94% -10%,rgba(52,56,201,.10),transparent 62%),
-    radial-gradient(720px 540px at -12% 110%,rgba(52,56,201,.06),transparent 64%),
-    linear-gradient(180deg,#F5F5F0 0%,#ECECE4 100%)}
-.desk-header{background:linear-gradient(180deg,#F5F5F0,#EFEFE8)}
+    radial-gradient(860px 500px at 94% -10%,rgba(64,85,232,.10),transparent 62%),
+    radial-gradient(720px 540px at -12% 110%,rgba(64,85,232,.06),transparent 64%),
+    linear-gradient(180deg,#FFFFFF 0%,#ECECE4 100%)}
+.desk-header{background:linear-gradient(180deg,#FFFFFF,#F4F6FF)}
 
-.desk-brand{text-decoration:none}.desk-brand small{color:#5C5C57}
+.desk-brand{text-decoration:none}.desk-brand small{color:#525B6B}
 .desk-sidebar .desk-brand small{color:#B9B9B2}
 .operators-scene,.approval-scene,.outcome-catalog,.outcome-page,.route-shell{
   background:
-    radial-gradient(900px 520px at 88% -8%,rgba(52,56,201,.20),transparent 62%),
-    radial-gradient(760px 560px at -12% 108%,rgba(52,56,201,.13),transparent 64%),
-    radial-gradient(rgba(9,9,9,.07) 1px,transparent 1.4px),
-    linear-gradient(180deg,#F5F5F0 0%,#E7E7DE 52%,#F5F5F0 100%);
+    radial-gradient(900px 520px at 88% -8%,rgba(64,85,232,.20),transparent 62%),
+    radial-gradient(760px 560px at -12% 108%,rgba(64,85,232,.13),transparent 64%),
+    radial-gradient(rgba(9,10,13,.07) 1px,transparent 1.4px),
+    linear-gradient(180deg,#FFFFFF 0%,#E7E7DE 52%,#FFFFFF 100%);
   background-size:auto,auto,18px 18px,auto}
 .contact-section,.legal-section{background:transparent}

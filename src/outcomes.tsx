@@ -109,10 +109,25 @@ function useMotion(hash: string) {
 
 function OutcomeShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [mastheadScrolled, setMastheadScrolled] = useState(false)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    let frame = 0
+    const onScroll = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(() => {
+        frame = 0
+        setMastheadScrolled(window.scrollY > 28)
+      })
+    }
+    onScroll()
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('scroll', onScroll)
+    }
   }, [])
   // Cross-domain navigation (Victor, 28 Dec 2026): on app.dropimus.com
   // relative links stay trapped in dashboard mode, because the app host
@@ -132,8 +147,8 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
     <a key={label} className={cta ? 'nav-cta' : undefined} href={href} tabIndex={menuOpen ? 0 : -1}><small>{num}</small>{label}</a>
   )
   return <div className="outcomes-shell"><div className="scroll-progress" aria-hidden="true"><span /></div>
-    <header className={`nav outcomes-nav ${menuOpen ? 'nav-open' : ''}`}>
-      <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
+    <header className={`nav outcomes-nav ${menuOpen ? 'nav-open' : ''} ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
+      <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="dark" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
       <div className="masthead-actions">
         <a className="masthead-cta" href={`${site}/outcomes/`}>Hire an operator</a>
         <button className="nav-menu-btn" aria-expanded={menuOpen} aria-controls="masthead-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}><span className="menu-word">{menuOpen ? 'CLOSE' : 'MENU'}</span><span className="menu-divider" aria-hidden="true" /><span className="menu-lines" aria-hidden="true"><i /><i /></span></button>

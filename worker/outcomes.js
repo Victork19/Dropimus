@@ -1509,37 +1509,52 @@ function confirmationEmail(order, setupUrl) {
     `Nothing sends in your name without your approval.`, "",
     `Dropimus`,
   ].join("\n");
-  const html = `<div style="font-family:Arial,sans-serif;background:#F5F5F0;padding:32px"><div style="max-width:560px;margin:auto;background:#fff;padding:32px;border-top:6px solid #3438C9"><p style="letter-spacing:2px;font-size:12px;color:#3438C9">DROPIMUS</p><h1 style="font-size:28px;color:#090909">Order confirmed.</h1><p>Hello ${String(order.name || "there").replace(/[<>&]/g, "")}, your payment is confirmed and your operator is queued.</p><p><b>Outcome:</b> ${String(order.offer_name).replace(/[<>&]/g, "")}<br><b>Order:</b> ${order.id}</p><p>Create your password to open your dashboard, where you approve batches and see evidence.</p><p><a href="${setupUrl}" style="display:inline-block;background:#3438C9;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold">Create password and open dashboard</a></p><p style="color:#555">This link works once and expires in 72 hours. Nothing sends in your name without your approval.</p></div></div>`;
+  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#fff;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Order confirmed.</h1><p>Hello ${String(order.name || "there").replace(/[<>&]/g, "")}, your payment is confirmed and your operator is queued.</p><p><b>Outcome:</b> ${String(order.offer_name).replace(/[<>&]/g, "")}<br><b>Order:</b> ${order.id}</p><p>Create your password to open your dashboard, where you approve batches and see evidence.</p><p><a href="${setupUrl}" style="display:inline-block;background:#4055E8;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold">Create password and open dashboard</a></p><p style="color:#555">This link works once and expires in 72 hours. Nothing sends in your name without your approval.</p></div></div>`;
   return { subject, text, html };
 }
-// ZeptoMail transactional email (Victor correction, 28 Dec 2026).
-// Worker secrets Victor adds: ZEPTOMAIL_SEND_MAIL_TOKEN (the Mail Agent
-// Send Mail Token), ZEPTOMAIL_SENDER_EMAIL (verified-domain sender).
-// Optional: ZEPTOMAIL_SENDER_NAME, ZEPTOMAIL_API_URL for the account
-// region shown in ZeptoMail (default https://api.zeptomail.com/v1.1/email).
-// Email only notifies; proof and files live in the dashboard.
-const ZEPTO_HOSTS = new Set(["api.zeptomail.com","api.zeptomail.eu","api.zeptomail.in","api.zeptomail.com.au","api.zeptomail.jp","cpaas.zoho.com","cpaas.zoho.eu","cpaas.zoho.in","cpaas.zoho.com.au","cpaas.zoho.jp","zeptomail.zoho.com","zeptomail.zoho.eu","zeptomail.zoho.in"]);
-function emailConfigured(env) { return Boolean(env.ZEPTOMAIL_SEND_MAIL_TOKEN && env.ZEPTOMAIL_SENDER_EMAIL); }
+// Brevo transactional email (Victor decision, 28 Dec 2026: free plan,
+// 300 emails per day). Worker secrets Victor adds: BREVO_API_KEY and
+// BREVO_SENDER_EMAIL (a verified Brevo sender). Optional:
+// BREVO_SENDER_NAME. Email only notifies; proof and files live in the
+// dashboard, never in email. No retry: a retry could duplicate a
+// create-password link or login code, so failures report a reason and
+// the dashboard or status link remains the fallback.
+const BREVO_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
+function emailConfigured(env) {
+  return Boolean(String(env.BREVO_API_KEY || "").trim() && String(env.BREVO_SENDER_EMAIL || "").trim());
+}
 async function sendTransactionalEmail(env, { toEmail, toName, subject, text, html }) {
   if (!emailConfigured(env)) return { sent: false, reason: "email-not-configured" };
-  let endpoint;
-  try { endpoint = new URL(env.ZEPTOMAIL_API_URL || "https://api.zeptomail.com/v1.1/email"); }
-  catch { return { sent: false, reason: "zeptomail-bad-endpoint" }; }
-  if (endpoint.protocol !== "https:" || !ZEPTO_HOSTS.has(endpoint.hostname) || endpoint.pathname !== "/v1.1/email")
-    return { sent: false, reason: "zeptomail-bad-endpoint" };
-  const token = String(env.ZEPTOMAIL_SEND_MAIL_TOKEN).replace(/^Zoho-enczapikey\s+/i, "").trim();
+  const senderEmail = String(env.BREVO_SENDER_EMAIL).trim();
+  const recipientEmail = String(toEmail || "").trim();
+  if (!senderEmail.includes("@") || !recipientEmail.includes("@"))
+    return { sent: false, reason: "brevo-invalid-address" };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
   try {
-    const response = await fetch(endpoint.toString(), {
+    const response = await fetch(BREVO_ENDPOINT, {
       method: "POST",
-      headers: { Authorization: `Zoho-enczapikey ${token}`, "content-type": "application/json", accept: "application/json" },
+      signal: controller.signal,
+      headers: {
+        "api-key": String(env.BREVO_API_KEY).trim(),
+        "content-type": "application/json",
+        accept: "application/json",
+      },
       body: JSON.stringify({
-        from: { address: env.ZEPTOMAIL_SENDER_EMAIL, name: env.ZEPTOMAIL_SENDER_NAME || "Dropimus" },
-        to: [{ email_address: { address: toEmail, ...(toName ? { name: toName } : {}) } }],
-        subject, textbody: text, htmlbody: html,
+        sender: { name: String(env.BREVO_SENDER_NAME || "Dropimus").trim() || "Dropimus", email: senderEmail },
+        to: [{ email: recipientEmail, ...(toName ? { name: String(toName) } : {}) }],
+        subject,
+        textContent: text,
+        htmlContent: html,
       }),
     });
-    return { sent: response.ok, reason: response.ok ? "sent" : `zeptomail-${response.status}` };
-  } catch { return { sent: false, reason: "zeptomail-unreachable" }; }
+    if (!response.ok) return { sent: false, reason: `brevo-${response.status}` };
+    return { sent: true, reason: "sent" };
+  } catch (error) {
+    return { sent: false, reason: error?.name === "AbortError" ? "brevo-timeout" : "brevo-unreachable" };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 async function sendConfirmationEmail(env, order, setupUrl) {
   const mail = confirmationEmail(order, setupUrl);
@@ -1566,7 +1581,7 @@ function dashboardNotificationEmail(order, kind, url) {
     "", `Dropimus`,
   ].join("\n");
   const esc = (v) => String(v || "").replace(/[<>&"]/g, "");
-  const html = `<div style="font-family:Arial,sans-serif;background:#F5F5F0;padding:32px"><div style="max-width:560px;margin:auto;background:#fff;padding:32px;border-top:6px solid #3438C9"><p style="letter-spacing:2px;font-size:12px;color:#3438C9">DROPIMUS</p><h1 style="font-size:28px;color:#090909">${approval ? "Your approval is needed." : "New evidence is ready."}</h1><p>Hello ${esc(order.name || "there")}, ${line}</p><p><b>Outcome:</b> ${esc(order.offer_name)}<br><b>Order:</b> ${esc(order.id)}</p><p><a href="${url}" style="display:inline-block;background:#3438C9;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold">Open your dashboard</a></p><p style="color:#555">Proof, evidence and downloadable files live in your dashboard, not in email.</p></div></div>`;
+  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#fff;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">${approval ? "Your approval is needed." : "New evidence is ready."}</h1><p>Hello ${esc(order.name || "there")}, ${line}</p><p><b>Outcome:</b> ${esc(order.offer_name)}<br><b>Order:</b> ${esc(order.id)}</p><p><a href="${url}" style="display:inline-block;background:#4055E8;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold">Open your dashboard</a></p><p style="color:#555">Proof, evidence and downloadable files live in your dashboard, not in email.</p></div></div>`;
   return { subject, text, html };
 }
 async function sendDashboardNotification(env, order, kind) {
@@ -1637,7 +1652,7 @@ async function sendLoginCodeEmail(env, email, code) {
   return sendTransactionalEmail(env, { toEmail: email,
     subject: "Your Dropimus login code",
     text: `Your Dropimus login code is ${code}. It expires in 10 minutes and works once. If you did not ask for it, ignore this email.`,
-    html: `<div style="font-family:Arial,sans-serif;background:#F5F5F0;padding:32px"><div style="max-width:480px;margin:auto;background:#fff;padding:32px;border-top:6px solid #3438C9"><p style="letter-spacing:2px;font-size:12px;color:#3438C9">DROPIMUS</p><h1 style="color:#090909">Your login code</h1><p style="font-size:36px;letter-spacing:8px;font-weight:bold;color:#090909">${code}</p><p style="color:#444">Expires in 10 minutes. Works once. If you did not ask for it, ignore this email.</p></div></div>` });
+    html: `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:480px;margin:auto;background:#fff;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="color:#090A0D">Your login code</h1><p style="font-size:36px;letter-spacing:8px;font-weight:bold;color:#090A0D">${code}</p><p style="color:#444">Expires in 10 minutes. Works once. If you did not ask for it, ignore this email.</p></div></div>` });
 }
 
 export async function handleOutcomes(request, env, url, cors, controlRoomAdmin = false) {
@@ -1969,7 +1984,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         if (!(await checkRateLimit(env, "buyer-code", clientIp(request) + "|" + email, 5, 3600))) return rateLimited(cors);
         const account = emailOk(email) ? await env.DB.prepare("SELECT id FROM buyer_accounts WHERE email = ?").bind(email).first() : null;
         const paid = emailOk(email) ? await env.DB.prepare("SELECT id FROM outcome_orders WHERE lower(email) = ? AND payment_status IN ('Successful','Free') LIMIT 1").bind(email).first() : null;
-        let emailConfigured = Boolean(env.ZEPTOMAIL_SEND_MAIL_TOKEN && env.ZEPTOMAIL_SENDER_EMAIL);
+        const configured = emailConfigured(env);
         if (account || paid) {
           const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
           await env.DB.prepare("UPDATE buyer_login_codes SET used_at = CURRENT_TIMESTAMP WHERE email = ? AND used_at IS NULL").bind(email).run();
@@ -1977,7 +1992,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
             .bind("code_" + randomHex(12), email, await codeHash(env, email, code), new Date(Date.now() + 10 * 60 * 1000).toISOString()).run();
           await sendLoginCodeEmail(env, email, code);
         }
-        return json({ ok: true, emailConfigured, message: "If that email has a paid order, a code is on its way. It expires in 10 minutes." }, 200, cors);
+        return json({ ok: true, emailConfigured: configured, message: "If that email has a paid order, a code is on its way. It expires in 10 minutes." }, 200, cors);
       }
       if (path === "/api/outcomes/account/code/verify" && request.method === "POST") {
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
