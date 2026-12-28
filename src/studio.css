@@ -481,3 +481,37 @@ input:focus,textarea:focus{outline:2px solid var(--orange);outline-offset:1px}
 .catalog-hero:after{z-index:1}
 @keyframes aurora-sway{from{transform:translate3d(-2.5%,-1.5%,0) rotate(-2deg) scale(1)}to{transform:translate3d(2.5%,2%,0) rotate(3deg) scale(1.08)}}
 @media(prefers-reduced-motion:reduce){.outcome-hero:after,.catalog-hero:after{animation:none}}
+
+/* v11 jaw-drop pass: Beams, Spotlight, Marquee, Border Beam, Shiny Text */
+.hero-photo{display:none!important}
+.outcome-hero{padding-top:clamp(70px,10vh,130px)!important}
+.beams{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;opacity:.85}
+.beam{fill:none;stroke:url(#none);stroke:rgba(0,210,220,.34);stroke-width:1.6;stroke-dasharray:180 620;animation:beam-flow 7s linear infinite;filter:drop-shadow(0 0 12px rgba(0,210,220,.65))}
+.beam:nth-child(3n){stroke:rgba(255,90,0,.5);filter:drop-shadow(0 0 14px rgba(255,90,0,.7))}
+@keyframes beam-flow{to{stroke-dashoffset:-800}}
+.hero-spotlight{position:absolute;inset:0;z-index:1;pointer-events:none;background:
+ radial-gradient(720px 420px at 78% 8%,rgba(255,140,40,.42),transparent 62%),
+ radial-gradient(900px 560px at 8% 92%,rgba(0,200,210,.34),transparent 64%),
+ radial-gradient(520px 340px at 52% 48%,rgba(255,255,255,.10),transparent 66%)}
+.outcome-hero-copy h1{letter-spacing:-.045em;line-height:.88}
+.outcome-hero-copy h1 em{background-size:220% 100%;animation:shiny 5s ease-in-out infinite}
+@keyframes shiny{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.gate{position:relative;overflow:hidden}
+.gate:before{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;pointer-events:none;
+ background:conic-gradient(from var(--a,0deg),transparent 0 72%,#FF5A00 84%,#00C8D2 92%,transparent 100%);
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
+ animation:border-beam 4.5s linear infinite}
+@property --a{syntax:'<angle>';initial-value:0deg;inherits:false}
+@keyframes border-beam{to{--a:360deg}}
+.marquee{overflow:hidden;background:#FF5A00;color:#160B04;padding:18px 0;transform:rotate(-1.2deg) scale(1.02);box-shadow:0 30px 80px rgba(255,90,0,.28)}
+.marquee-track{display:flex;gap:0;width:max-content;animation:marquee 26s linear infinite;font-weight:900;letter-spacing:-.02em;font-size:clamp(22px,3vw,38px);white-space:nowrap}
+.marquee-track span{display:flex;align-items:center;gap:28px;padding-right:28px}
+.marquee-track i{font-style:normal;font-size:.55em}
+@keyframes marquee{to{transform:translateX(-50%)}}
+.button{transition:transform .35s cubic-bezier(.18,1,.32,1),box-shadow .35s}
+.button:hover{transform:translateY(-3px) scale(1.02)}
+.op-row{transition:transform .6s cubic-bezier(.18,1,.32,1)}
+.op-evidence{position:relative;overflow:hidden}
+.op-evidence:after{content:"";position:absolute;inset:0;background:radial-gradient(420px 260px at var(--mx,70%) var(--my,20%),rgba(255,255,255,.22),transparent 62%);pointer-events:none}
+@media(max-width:960px){.outcome-hero{padding-top:56px!important}.marquee{transform:rotate(-1.2deg) scale(1.04)}}
+@media(prefers-reduced-motion:reduce){.beam,.marquee-track,.gate:before,.outcome-hero-copy h1 em{animation:none!important}}

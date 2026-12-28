@@ -113,12 +113,12 @@ function SilkCanvas(){
       float bands=pow(.5+.5*sin((uv.x*2.2+uv.y*3.4+silk*7.0)*3.14159),3.0);
       float glow=exp(-2.6*length(uv-m*vec2(.9,.55)));
       vec3 ink=vec3(.016,.035,.043);
-      vec3 teal=vec3(.02,.42,.47);
+      vec3 teal=vec3(.0,.62,.68);
       vec3 deep=vec3(.0,.16,.22);
       vec3 orange=vec3(1.,.32,.02);
       vec3 col=mix(ink,deep,smoothstep(.25,.85,silk));
-      col=mix(col,teal*1.5,bands*.8*smoothstep(-.4,.9,uv.x+.7));
-      col+=orange*pow(bands,4.)*1.1*smoothstep(.1,1.,uv.x+.35);
+      col=mix(col,teal*1.9,bands*1.0*smoothstep(-.4,.9,uv.x+.7));
+      col+=orange*pow(bands,3.)*1.7*smoothstep(.1,1.,uv.x+.35);
       col+=teal*glow*.28+orange*glow*.10;
       col*= .82+.36*smoothstep(-.7,.9,uv.y);
       float vig=smoothstep(1.35,.35,length(uv*vec2(.78,1.05)));
@@ -146,6 +146,17 @@ function SilkCanvas(){
   },[])
   return <canvas ref={ref} className="silk-canvas" aria-hidden="true" />
 }
+
+
+/* v11 library-derived elements, original code, licences in report:
+   Aceternity Background Beams + Spotlight, Magic UI Marquee + Border Beam
+   + Animated Shiny Text (MIT), React Bits Aurora/Silk/BlurText
+   (MIT+Commons, own product), 21st.dev aurora/spotlight concepts. */
+function Beams(){return <svg className="beams" aria-hidden="true" viewBox="0 0 1440 900" preserveAspectRatio="none">
+ {[-240,-80,90,260,430,610,790,980,1170,1380].map((x,i)=><path key={x} className="beam" style={{animationDelay:`${i*0.7}s`}} d={`M ${x} -80 C ${x+180} 260, ${x-140} 560, ${x+260} 980`} />)}
+</svg>}
+function Marquee(){const items=['Jobs worked daily','Grants hunted','Scholarships tracked','Approval before sending','Evidence you keep','7-day operating window']
+ return <div className="marquee" aria-hidden="true"><div className="marquee-track">{[...items,...items].map((t,i)=><span key={i}>{t}<i>◆</i></span>)}</div></div>}
 
 const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; word: string; img: string; title: React.ReactNode }[] = [
   { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Careers', word: 'JOBS', img: '/img/jobs.webp', title: <>Job Application Operator</> },
@@ -199,7 +210,7 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
   const price=offers.find(o=>o.slug===q.slug)?.pilotDisplay
   return <main>
     <section className="outcome-hero">
-      <SilkCanvas /><div className="hero-photo" aria-hidden="true"><img src="/img/kingfisher.webp" alt="" fetchPriority="high" /></div><div className="hero-grain" aria-hidden="true" />
+      <SilkCanvas /><Beams /><div className="hero-spotlight" aria-hidden="true" /><div className="hero-grain" aria-hidden="true" />
       <div className="outcome-hero-copy">
         <h1>Choose an<br /><em>outcome.</em></h1>
         <p className="outcome-lede">Tell us what you are pursuing. An operator researches, prepares and executes for a full operating window. You approve anything sent in your name.</p>
@@ -225,6 +236,7 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
       </div>
     </section>
 
+    <Marquee />
     <section className="scene operators-scene" id="outcomes">
       <div className="scene-head scroll-reveal">
         <div><h2>Operators, not<br />another app.</h2></div>
@@ -336,7 +348,7 @@ function CatalogPage({ offers, bundle, onNavigate }: { offers: Offer[]; bundle: 
   const focusSlugs = OPERATOR_FOCUS.map((f) => f.slug)
   const rest = offers.filter((o) => !focusSlugs.includes(o.slug))
   return <main className="catalog-page">
-    <section className="catalog-hero"><SilkCanvas />
+    <section className="catalog-hero"><SilkCanvas /><Beams /><div className="hero-spotlight" aria-hidden="true" />
             <div className="catalog-hero-copy">
         
         <h1><span className="hero-line"><span>Choose an outcome.</span></span><span className="hero-line"><span>We show <em>the work.</em></span></span></h1>
