@@ -1,0 +1,108 @@
+/* v36: one home per fact, generous consistent dashboard spacing. */
+.cmd-page{
+  --cmd-gap:24px;
+  --cmd-card-pad:28px;
+  display:grid;
+  align-content:start;
+  gap:var(--cmd-gap);
+  padding:32px clamp(20px,4vw,56px) 56px;
+}
+.cmd-head{margin:0;padding:32px}
+.cmd-summary{gap:var(--cmd-gap);margin:0}
+.cmd-summary>article,.cmd-summary .arc-metric{padding:var(--cmd-card-pad)}
+.cmd-order{gap:var(--cmd-gap);margin:0}
+.cmd-order--overview,.cmd-order--approvals,.cmd-order--evidence,.cmd-order--activity{grid-template-columns:minmax(0,1fr)}
+.cmd-stream{display:grid;align-content:start;gap:var(--cmd-gap);min-width:0}
+.cmd-dossier{gap:var(--cmd-gap);padding:var(--cmd-card-pad)}
+.cmd-decision,.cmd-ledger,.cmd-account,.cmd-empty-state{margin:0;padding:var(--cmd-card-pad)}
+.cmd-overview-next{
+  display:grid;
+  grid-template-columns:minmax(280px,.9fr) minmax(0,1.2fr) auto;
+  align-items:center;
+  gap:var(--cmd-gap);
+  padding:var(--cmd-card-pad);
+  border:1px solid var(--v35-line);
+  border-radius:24px;
+  background:#fff;
+  box-shadow:0 18px 44px rgba(9,10,13,.07);
+}
+.cmd-overview-next p{margin:0 0 8px;color:var(--v35-ultra-ink);font-size:11px;font-weight:850;letter-spacing:.12em;text-transform:uppercase}
+.cmd-overview-next h3{margin:0 0 8px;font-size:30px;letter-spacing:-.04em;line-height:1.05}
+.cmd-overview-next span{color:var(--v35-soft);line-height:1.55}
+.cmd-overview-next .cmd-approve{text-align:center;text-decoration:none;white-space:nowrap}
+.cmd-pursuit-detail{display:grid;gap:var(--cmd-gap)}
+.cmd-pursuit-card{
+  padding:var(--cmd-card-pad);
+  border:1px solid var(--v35-line);
+  border-radius:24px;
+  background:#fff;
+  box-shadow:0 18px 44px rgba(9,10,13,.06);
+}
+.cmd-pursuit-card>small{display:block;margin-bottom:16px;color:var(--v35-ultra-ink);font-size:11px;font-weight:850;letter-spacing:.12em;text-transform:uppercase}
+.cmd-pursuit-card>p{margin:0;font-size:17px;line-height:1.65}
+.cmd-facts{gap:14px}
+.cmd-evidence-grid{gap:var(--cmd-gap)}
+.cmd-evidence-doc{padding:0}
+.cmd-doc-body{display:grid;gap:14px;padding:24px}
+.cmd-doc-meta{gap:12px}
+.cmd-file-actions{gap:12px;margin-top:4px}
+.cmd-ledger header{margin-bottom:20px}
+.cmd-row{gap:20px;padding:22px 0}
+.cmd-timeline{gap:8px}
+.cmd-timeline li{gap:18px;padding:18px 0}
+.cmd-account{display:grid;gap:var(--cmd-gap)}
+.cmd-account-payments{display:grid;gap:var(--cmd-gap)}
+.cmd-account-payments>div{display:grid;gap:16px}
+.cmd-paywindow,.cmd-renewal,.cmd-help{margin:0;padding:var(--cmd-card-pad)}
+.cmd-account-actions{gap:16px}
+.cmd-decision-preview,.cmd-authority{gap:16px;margin-top:22px}
+.cmd-decision-actions{gap:16px;margin-top:24px}
+@media(max-width:980px){
+  .cmd-overview-next{grid-template-columns:1fr}
+  .cmd-overview-next .cmd-approve{justify-self:start}
+  .cmd-order--pursuit{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:760px){
+  .cmd-page{--cmd-gap:16px;--cmd-card-pad:20px;padding:20px 16px 112px}
+  .cmd-head{padding:24px 20px}
+  .cmd-summary{gap:16px}
+  .cmd-doc-body{padding:20px}
+  .cmd-row{gap:14px;padding:18px 0}
+}
+
+/* Dark-surface contrast: explicit light text, never inherited ink. */
+.buyer-app .cmd-account .cmd-renewal{color:#FFFFFF}
+.buyer-app .cmd-account .cmd-renewal p{color:#C7D0FF}
+.buyer-app .cmd-account .cmd-renewal h3{color:#FFFFFF}
+.buyer-app .cmd-account .cmd-renewal span{color:#F4F6FF}
+.buyer-app .cmd-account .cmd-renewal-action strong{color:#FFFFFF}
+.buyer-app .cmd-account .cmd-help{color:#F4F6FF}
+.buyer-app .cmd-account .cmd-help h3{color:#FFFFFF}
+.buyer-app .cmd-account .cmd-help p{color:#E6EAF7}
+.cmd-decision,.cmd-decision.dark,.cmd-identity,.cmd-operator-indicator,.login-identity,.hero-record,.op-evidence,.op-record-visual{color:#FFFFFF}
+.cmd-decision p,.cmd-decision.dark p,.cmd-decision .cmd-record-note{color:#E6EAF7}
+.cmd-decision h3,.cmd-decision.dark h3,.cmd-identity h2,.login-identity h1,.hero-record h2{color:#FFFFFF}
+.cmd-decision .cmd-decision-label,.cmd-decision.dark .cmd-decision-label,.cmd-identity-top p,.login-kicker,.hero-record-copy p{color:#C7D0FF}
+.cmd-identity .cmd-pursuit,.login-identity-copy,.hero-record-rows small,.op-evidence .op-ev-head,.op-evidence .op-ev-foot,.op-evidence .op-ev-state{color:#E6EAF7}
+.cmd-head .cmd-kicker{color:#C7D0FF}
+.cmd-page--approvals .cmd-head .cmd-kicker,.cmd-page--activity .cmd-head .cmd-kicker{color:#22339F}
+/* Account composition: payment and renewal full width, actions last. */
+.cmd-account{grid-template-columns:minmax(0,1fr)}
+.cmd-account-payments{width:100%}
+.cmd-account-payments>div{grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr);align-items:stretch}
+.cmd-account-payment-title{grid-column:1/-1}
+.cmd-paywindow,.cmd-renewal{height:100%}
+.cmd-help,.cmd-account-actions{width:100%}
+@media(max-width:980px){.cmd-account-payments>div{grid-template-columns:minmax(0,1fr)}}
+.cmd-evidence-doc{grid-template-columns:180px minmax(0,1fr);gap:24px;padding:24px}
+.cmd-doc-preview{min-height:180px}
+.cmd-doc-preview.has-thumbnail{aspect-ratio:auto}
+@media(max-width:760px){
+  .cmd-evidence-doc{grid-template-columns:minmax(0,1fr);gap:16px;padding:20px}
+  .cmd-doc-preview{min-height:140px}
+  .cmd-doc-preview.has-thumbnail{aspect-ratio:16/10}
+}
+.op-record-visual{transform:none!important}
+.op-record-visual strong{padding-left:28px}
+.cmd-doc-preview.has-thumbnail{background:linear-gradient(155deg,#18266F,#090A0D)}
+.cmd-doc-preview.has-thumbnail img{color:#fff}

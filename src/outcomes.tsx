@@ -1067,7 +1067,7 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
   const windowLabel = (entry: any) => entry.window?.state === 'active' ? `Day ${entry.window.day} of 7` : entry.window?.state === 'ended' ? 'Window ended' : 'Starts after payment'
   const moneyLabel = (entry: any) => entry.payment?.display || entry.depositDisplay || entry.pilotDisplay || 'Recorded at checkout'
   const pageCopy: Record<DashboardPageId, { kicker: string; title: string; sub: string }> = {
-    overview: { kicker: 'Operating workspace', title: primary ? primary.offerName : 'Your operator workspace', sub: primary ? `${primary.business || 'Your pursuit'} · ${windowLabel(primary)}${primary.window?.endsAt ? ` · ends ${fmtDate(primary.window.endsAt)}` : ''}` : 'Approvals, evidence and activity will live here.' },
+    overview: { kicker: 'Operating workspace', title: 'Overview', sub: pendingCount ? 'A decision is waiting. Everything else is in its own page.' : 'What needs you now, and nothing repeated from the other pages.' },
     pursuit: { kicker: 'Full pursuit record', title: 'Pursuit', sub: 'Your brief, record mix and operator detail, kept off Overview so the working page stays short.' },
     approvals: { kicker: 'Your word first', title: 'Approvals', sub: pendingCount ? `${pendingCount} batch${pendingCount === 1 ? '' : 'es'} waiting for your decision. Nothing sends before you approve.` : 'No batch is waiting. Prepared work will appear here before anything sends.' },
     evidence: { kicker: 'Proof home', title: 'Evidence', sub: evidenceCount ? `${evidenceCount} evidence record${evidenceCount === 1 ? '' : 's'} in your dashboard, ready to inspect and download.` : 'Evidence lands here as work is done. Never by email.' },
@@ -1099,39 +1099,22 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
       </LibraryMetricCard>
     </section>}
     {orders.length && page !== 'account' ? orders.map((entry) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
-      {(page === 'overview' || page === 'pursuit') && <aside className={`cmd-dossier cmd-dossier--${page}`} aria-label="Pursuit record">
+      {page === 'pursuit' && <aside className={`cmd-dossier cmd-dossier--${page}`} aria-label="Pursuit record">
         <div className="cmd-identity">
           <div className="cmd-identity-top"><p>Pursuit record</p><span className="cmd-identity-state">{humanStatus(entry.status)}</span></div>
           <h2>{entry.offerName}</h2>
           <p className="cmd-pursuit">{entry.business}</p>
           <div className="cmd-identity-meta"><span>{windowLabel(entry)}</span><span className="cmd-mono">{entry.id}</span></div>
         </div>
-        {page === 'pursuit' && entry.detailsPreview && <div className="cmd-brief"><small>Your brief</small><p>{entry.detailsPreview}{entry.detailsPreview.length >= 240 ? '…' : ''}</p></div>}
-        {page === 'pursuit' && <dl className="cmd-facts">
-          <div><dt>Order</dt><dd className="cmd-mono">{entry.id}</dd></div>
-          <div><dt>Created</dt><dd>{fmtDate(entry.createdAt) || 'Not recorded'}</dd></div>
-          {entry.country && <div><dt>Country</dt><dd>{entry.country}</dd></div>}
-          {entry.role && <div><dt>Role</dt><dd>{entry.role}</dd></div>}
-        </dl>}
-        {page === 'pursuit' && <RecordComposition columns={[
-          { label: 'Batches', segments: [
-            { label: 'waiting', value: (entry.batches || []).filter((b: any) => b.status === 'awaiting_approval').length, tone: 'waiting' },
-            { label: 'decided', value: (entry.batches || []).filter((b: any) => b.status !== 'awaiting_approval').length, tone: 'decided' },
-          ] },
-          { label: 'Evidence', segments: [
-            { label: 'source linked', value: (entry.proof || []).filter((p: any) => p.link).length, tone: 'linked' },
-            { label: 'dashboard record', value: (entry.proof || []).filter((p: any) => !p.link).length, tone: 'record' },
-          ] },
-          { label: 'Window', segments: [
-            { label: 'days elapsed', value: Math.min(7, Math.max(0, entry.window?.day || 0)), tone: 'event' },
-            { label: 'days left', value: Math.max(0, 7 - Math.min(7, Math.max(0, entry.window?.day || 0))), tone: 'record' },
-          ] },
-        ]} />}
         <OperatorIndicator entry={entry} />
-        {page === 'overview' && <a className="cmd-pursuit-link" href="#/dashboard/pursuit">Open full pursuit record<span>Brief, facts and record mix</span></a>}
       </aside>}
       <div className="cmd-stream">
-        {(page === 'overview' || page === 'approvals') && (entry.status === 'awaiting_approval' ? <section className="cmd-decision t-panel-slide" role="alert" aria-label="Approval needed">
+        {page === 'overview' && <section className="cmd-overview-next" aria-label="Next step">
+          <OperatorIndicator entry={entry} />
+          <div><p>{entry.status === 'awaiting_approval' ? 'Approval needed' : entry.status === 'needs_info' ? 'Needed from you' : 'Next step'}</p><h3>{entry.status === 'awaiting_approval' ? (entry.preparedBatch?.title || 'Review the prepared batch') : entry.status === 'needs_info' ? 'Your operator needs one thing' : entry.status === 'proof_ready' ? 'Review the evidence record' : 'Open your pursuit record'}</h3><span>{entry.status === 'awaiting_approval' ? 'The full batch and decision live in Approvals.' : entry.status === 'proof_ready' ? 'Files and source receipts live in Evidence.' : 'Pursuit details live in Pursuit. Approvals and evidence have their own pages.'}</span></div>
+          <a className="cmd-approve" href={entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? '#/dashboard/approvals' : entry.status === 'proof_ready' ? '#/dashboard/evidence' : '#/dashboard/pursuit'}>{entry.status === 'awaiting_approval' ? 'Review approval' : entry.status === 'proof_ready' ? 'Open evidence' : 'Open pursuit'}</a>
+        </section>}
+        {page === 'approvals' && entry.status !== 'awaiting_approval' && entry.status !== 'needs_info' ? null : page === 'approvals' && (entry.status === 'awaiting_approval' ? <section className="cmd-decision t-panel-slide" role="alert" aria-label="Approval needed">
           <div className="cmd-decision-top"><p className="cmd-decision-label">Approval needed</p>{entry.preparedBatch?.count != null && <span className="cmd-count-chip">{entry.preparedBatch.count} items</span>}</div>
           <h3>{entry.preparedBatch?.title || 'Approve or reject this batch'}</h3>
           <p>{entry.preparedBatch?.summary || 'Your operator prepared work for your decision.'}</p>
@@ -1148,7 +1131,6 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
             <div><dt>Approving authorises</dt><dd>This batch only, exactly as prepared.</dd></div>
             <div><dt>Before approval</dt><dd>Nothing sends in your name.</dd></div>
             <div><dt>Rejecting</dt><dd>Sends the batch back for revision.</dd></div>
-            {entry.currentBatch?.preparedAt && <div><dt>Prepared</dt><dd>{fmtDate(entry.currentBatch.preparedAt)}</dd></div>}
           </dl>
           <div className="cmd-decision-actions">
             <button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'approve')}>{deciding === entry.id + 'approve' ? 'Approving' : 'Approve this batch'}</button>
@@ -1163,17 +1145,31 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
           <p className="cmd-decision-label">Next operator action</p>
           <h3>{entry.status === 'proof_ready' ? 'Review the evidence record' : entry.agentActivity?.doing || 'Working your window'}</h3>
           <p>{entry.agentActivity?.updatedAt ? `Last record update ${fmtDate(entry.agentActivity.updatedAt)}. ` : ''}Email only notifies you when a decision is needed or evidence lands.</p>
-          <dl className="cmd-authority">
-            <div><dt>Approval gate</dt><dd>Every batch waits here before anything sends.</dd></div>
-            <div><dt>Evidence home</dt><dd>Files and proof stay in this dashboard.</dd></div>
-          </dl>
         </section>)}
-        {page === 'pursuit' && <section className="cmd-pursuit-summary" aria-label="Pursuit records">
-          <a href="#/dashboard/approvals"><CmdIcon name="shield" /><span><b>{entry.batches?.length || 0} batches</b><small>Approval records</small></span></a>
-          <a href="#/dashboard/evidence"><CmdIcon name="doc" /><span><b>{entry.proof?.length || 0} evidence</b><small>Files and source receipts</small></span></a>
-          <a href="#/dashboard/activity"><CmdIcon name="activity" /><span><b>{actionTimeline(entry).length} events</b><small>Activity in order</small></span></a>
-          <a href="#/dashboard/account"><CmdIcon name="receipt" /><span><b>{windowLabel(entry)}</b><small>Payment and renewal</small></span></a>
-        </section>}
+        {page === 'pursuit' && <div className="cmd-pursuit-detail">
+          {entry.detailsPreview && <section className="cmd-pursuit-card"><small>Your brief</small><p>{entry.detailsPreview}{entry.detailsPreview.length >= 240 ? '…' : ''}</p></section>}
+          <section className="cmd-pursuit-card"><small>Pursuit facts</small><dl className="cmd-facts">
+            <div><dt>Order</dt><dd className="cmd-mono">{entry.id}</dd></div>
+            <div><dt>Created</dt><dd>{fmtDate(entry.createdAt) || 'Not recorded'}</dd></div>
+            {entry.country && <div><dt>Country</dt><dd>{entry.country}</dd></div>}
+            {entry.role && <div><dt>Role</dt><dd>{entry.role}</dd></div>}
+            <div><dt>Window</dt><dd>{windowLabel(entry)}</dd></div>
+          </dl></section>
+          <section className="cmd-pursuit-card"><RecordComposition columns={[
+            { label: 'Batches', segments: [
+              { label: 'waiting', value: (entry.batches || []).filter((b: any) => b.status === 'awaiting_approval').length, tone: 'waiting' },
+              { label: 'decided', value: (entry.batches || []).filter((b: any) => b.status !== 'awaiting_approval').length, tone: 'decided' },
+            ] },
+            { label: 'Evidence', segments: [
+              { label: 'source linked', value: (entry.proof || []).filter((p: any) => p.link).length, tone: 'linked' },
+              { label: 'dashboard record', value: (entry.proof || []).filter((p: any) => !p.link).length, tone: 'record' },
+            ] },
+            { label: 'Window', segments: [
+              { label: 'days elapsed', value: Math.min(7, Math.max(0, entry.window?.day || 0)), tone: 'event' },
+              { label: 'days left', value: Math.max(0, 7 - Math.min(7, Math.max(0, entry.window?.day || 0))), tone: 'record' },
+            ] },
+          ]} /></section>
+        </div>}
         {page === 'approvals' && <section className="cmd-ledger cmd-ledger--batches" aria-label="Batch records">
           <header><span>01</span><h3>Batch records</h3><b>{entry.batches?.length || 0}</b></header>
           {entry.batches?.length ? entry.batches.map((b: any) => <article className="cmd-row t-row-flash" key={b.seq}>
@@ -1191,7 +1187,7 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
               {meta.isImage ? <img src={meta.thumbnailUrl} alt={`Evidence thumbnail: ${proof.title}`} loading="lazy" /> : <><span className="cmd-doc-icon"><CmdIcon name="doc" /></span><span className="cmd-doc-type">{meta.type}</span><span className="cmd-doc-number">Evidence {String(i + 1).padStart(2, '0')}</span></>}
             </div>
             <div className="cmd-doc-body"><p className="cmd-doc-state">{proof.link ? 'Source attached' : 'Dashboard record'}</p><h4>{proof.title}</h4>{proof.detail && <p>{proof.detail}</p>}
-            {meta.fileName && <p className="cmd-doc-file">{meta.fileName}{meta.size ? ` · ${meta.size}` : ''}</p>}
+            {meta.fileName && <p className="cmd-doc-file">{meta.fileName}</p>}
             <dl className="cmd-doc-meta">
               <div><dt>Type</dt><dd>{meta.type}{meta.mimeType ? ` · ${meta.mimeType}` : ''}</dd></div>
               {meta.size && <div><dt>Size</dt><dd>{meta.size}</dd></div>}
@@ -1240,8 +1236,7 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
       {renewError && <p role="alert" className="buyer-error">{renewError}</p>}
       <div className="cmd-help">
         <h3>Help</h3>
-        <p>Proof and files live in Evidence. Email only notifies you when a decision is needed or evidence lands.</p>
-        <p>Anything sent in your name waits in Approvals first.</p>
+        <p>Email only notifies you. Decisions, proof and activity stay in this dashboard.</p>
       </div>
       <div className="cmd-account-actions">
         <a href="https://dropimus.com/contact">Get help</a>

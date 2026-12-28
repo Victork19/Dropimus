@@ -1633,7 +1633,7 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
   assert.match(source, /Illustrative operating window/);
   assert.match(source, /Structure only, not a buyer result/);
   assert.match(source, /id: 'pursuit', label: 'Pursuit'/);
-  assert.match(source, /Open full pursuit record/);
+  assert.match(source, /cmd-overview-next/);
   assert.match(source, /Source receipt/);
   assert.match(source, /Renew for 7 days/);
   assert.match(css, /grid-template-columns:repeat\(6,1fr\)/);
@@ -1679,4 +1679,15 @@ test("desk auth: stale legacy cookie cannot shadow valid session; login clears l
   const deskSource = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
   assert.match(deskSource, /Login did not stick in this browser/);
   assert.match(deskSource, /error\.status === 401/);
+});
+
+test("dashboard dedupe: pursuit facts live on Pursuit, spacing layer present", () => {
+  const source = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/v36.css", import.meta.url), "utf8");
+  assert.match(source, /title: 'Overview'/);
+  assert.ok(!source.includes("page === 'overview' || page === 'pursuit') && <aside"));
+  assert.ok(!source.includes('cmd-pursuit-summary'));
+  assert.match(source, /cmd-pursuit-detail/);
+  assert.match(css, /--cmd-gap:24px/);
+  assert.match(css, /--cmd-gap:16px/);
 });
