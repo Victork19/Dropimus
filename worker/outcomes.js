@@ -1451,6 +1451,10 @@ async function ensureBuyerTables(env) {
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS buyer_setup_tokens (
         token_hash TEXT PRIMARY KEY, order_id TEXT NOT NULL, email TEXT NOT NULL,
         expires_at TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS buyer_login_codes (
+        id TEXT PRIMARY KEY, email TEXT NOT NULL, code_hash TEXT NOT NULL,
+        expires_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, used_at TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
       const cols = await env.DB.prepare("PRAGMA table_info(outcome_orders)").all();
       if (!(cols.results || []).some((c) => c.name === "account_id")) {
         await env.DB.prepare("ALTER TABLE outcome_orders ADD COLUMN account_id TEXT").run();
@@ -1554,6 +1558,21 @@ async function setupAccount(env, email, name, password) {
   return account;
 }
 
+async function sendLoginCodeEmail(env, email, code) {
+  if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL) return { sent: false, reason: "email-not-configured" };
+  try {
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ sender: { email: env.BREVO_SENDER_EMAIL, name: "Dropimus" }, to: [{ email }],
+        subject: "Your Dropimus login code",
+        textContent: `Your Dropimus login code is ${code}. It expires in 10 minutes and works once. If you did not ask for it, ignore this email.`,
+        htmlContent: `<div style="font-family:Arial,sans-serif;background:#F5F5F0;padding:32px"><div style="max-width:480px;margin:auto;background:#fff;padding:32px;border-top:6px solid #3438C9"><p style="letter-spacing:2px;font-size:12px;color:#3438C9">DROPIMUS</p><h1 style="color:#090909">Your login code</h1><p style="font-size:36px;letter-spacing:8px;font-weight:bold;color:#090909">${code}</p><p style="color:#444">Expires in 10 minutes. Works once. If you did not ask for it, ignore this email.</p></div></div>` }),
+    });
+    return { sent: response.ok, reason: response.ok ? "sent" : `brevo-${response.status}` };
+  } catch { return { sent: false, reason: "brevo-unreachable" }; }
+}
+
 export async function handleOutcomes(request, env, url, cors, controlRoomAdmin = false) {
   const path = url.pathname;
   const origin = env.FRONTEND_ORIGIN || url.origin;
@@ -1585,6 +1604,52 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const offers = await catalogOffers(env);
       const p = await pricing(request, env);
       return json({ ok: true, currency: p.currency, note: p.note, offers: offers.map((o, i) => ({ ...o, ...p.offers[i] })) }, 200, cors);
+    }
+
+
+    if (path === "/api/outcomes/intake/parse" && request.method === "POST") {
+      if (!(await checkRateLimit(env, "intake-parse", clientIp(request), 30, 3600))) return rateLimited(cors);
+      const parsed = await readJsonBody(request, 32768); if (parsed.error) return json({ ok: false, error: "Could not read intake." }, 400, cors);
+      const body = parsed.body;
+      const answers = (body.answers && typeof body.answers === "object") ? body.answers : {};
+      const clean = (v, n = 500) => String(v || "").trim().slice(0, n);
+      const fallback = {
+        goal: clean(answers.goal), readiness: clean(answers.readiness), volume: clean(answers.volume),
+        notes: clean(answers.notes, 2000), name: clean(answers.name, 120),
+        email: clean(answers.email, 200).toLowerCase(),
+        summary: [answers.goal, answers.readiness, answers.volume, answers.notes].filter(Boolean).join(". "),
+        source: "guided-fallback",
+      };
+      // Groq free API later: Victor provides GROQ_API_KEY as a Worker
+      // secret. Until then the guided fallback above is authoritative and
+      // no key is required. With a key, Groq extracts the exact brief
+      // for background agents; buyer still confirms the summary.
+      if (!env.GROQ_API_KEY) return json({ ok: true, brief: fallback }, 200, cors);
+      try {
+        const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${env.GROQ_API_KEY}`, "content-type": "application/json" },
+          body: JSON.stringify({
+            model: env.GROQ_MODEL || "llama-3.3-70b-versatile",
+            temperature: 0,
+            response_format: { type: "json_object" },
+            messages: [
+              { role: "system", content: "Extract a buyer brief for an operator service. Return JSON only with keys goal, readiness, volume, notes, name, email, summary. Use only facts the buyer gave. Never invent. summary is one plain sentence the buyer can confirm." },
+              { role: "user", content: JSON.stringify({ slug: clean(body.slug, 80), answers }) },
+            ],
+          }),
+        });
+        if (!response.ok) return json({ ok: true, brief: fallback }, 200, cors);
+        const data = await response.json();
+        const extracted = JSON.parse(data.choices?.[0]?.message?.content || "{}");
+        const brief = { ...fallback };
+        for (const key of ["goal", "readiness", "volume", "notes", "name", "email", "summary"]) {
+          if (typeof extracted[key] === "string" && extracted[key].trim()) brief[key] = clean(extracted[key], key === "notes" ? 2000 : 500);
+        }
+        brief.email = brief.email.toLowerCase();
+        brief.source = "groq";
+        return json({ ok: true, brief }, 200, cors);
+      } catch { return json({ ok: true, brief: fallback }, 200, cors); }
     }
 
     if (path === "/api/outcomes/promo/validate" && request.method === "POST") {
@@ -1658,8 +1723,8 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const details = String(body.details || "").trim().slice(0, 4000);
       if (name.length < 2) return json({ ok: false, error: "Your name is needed so we know who approves the work." }, 400, cors);
       if (!emailOk(email)) return json({ ok: false, error: "A working email is needed for checkout and your proof pack." }, 400, cors);
-      if (business.length < 2) return json({ ok: false, error: "Your school or business name is needed." }, 400, cors);
-      if (details.length < 40) return json({ ok: false, error: "Tell us a little more: what list you hold, roughly how many names, and how you handle it today. 40 characters minimum." }, 400, cors);
+      const businessFinal = business.length >= 2 ? business : `${name} pursuit`;
+      if (details.length < 20) return json({ ok: false, error: "Pick a goal above or tell us a little more about your pursuit." }, 400, cors);
       if (body.consent !== true) return json({ ok: false, error: "Approval gate consent is required: nothing sends in your name until you approve it." }, 400, cors);
       const p = await pricing(request, env);
       const priced = p.offers[offers.indexOf(offer)];
@@ -1686,7 +1751,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
            pilot_display, deposit_display, deposit_minor, checkout_currency, status, payment_status, token_hash,
            promo_code, promo_discount_minor, deposit_before_promo_minor)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-          .bind(id, body.slug, chosen.name, name, email, business,
+          .bind(id, body.slug, chosen.name, name, email, businessFinal,
             String(body.role || "").slice(0, 120), String(body.listSize || "").slice(0, 80), details,
             p.country, p.currency, priced.pilotDisplay, depositDisplay,
             depositMinor, checkoutCurrency, isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid", await sha256Hex(statusToken),
@@ -1696,13 +1761,13 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
           (id, slug, offer_name, name, email, business, role, list_size, details, country, currency,
            pilot_display, deposit_display, deposit_minor, checkout_currency, status, payment_status, token_hash)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-          .bind(id, body.slug, chosen.name, name, email, business,
+          .bind(id, body.slug, chosen.name, name, email, businessFinal,
             String(body.role || "").slice(0, 120), String(body.listSize || "").slice(0, 80), details,
             p.country, p.currency, priced.pilotDisplay, depositDisplay,
             depositMinor, checkoutCurrency, isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid", await sha256Hex(statusToken)).run();
       }
-      if (isFree) { await autoAssign(env, id); try { await issueSetupLink(env, order, origin); } catch { /* status fallback */ } }
       const order = await getOrder(env, id);
+      if (isFree) { await autoAssign(env, id); try { await issueSetupLink(env, order, origin); } catch { /* status fallback */ } }
       const checkout = isFree ? { checkout_url: null } : await createCheckout(env, order, origin, statusToken);
       if (!checkout.checkout_url && evaluated.code) await releasePromo(env, id);
       return json({
@@ -1838,6 +1903,47 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         const account = await env.DB.prepare("SELECT * FROM buyer_accounts WHERE email = ?").bind(String(body.email || "").trim().toLowerCase()).first();
         const candidate = account ? (await hashPassword(String(body.password || ""), account.password_salt)).hash : "";
         if (!account || !timingSafeEqual(candidate, account.password_hash)) return json({ ok: false, error: "Invalid email or password." }, 401, cors);
+        const session = await createBuyerSession(env, account.id);
+        return json({ ok: true, account: { email: account.email, name: account.name }, orders: await accountOrders(env, account) }, 200, { ...cors, "Set-Cookie": buyerCookie(session.token, session.expires) });
+      }
+
+      if (path === "/api/outcomes/account/code/request" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: true, message: "If that email has a paid order, a code is on its way." }, 200, cors);
+        const email = String(parsed.body.email || "").trim().toLowerCase();
+        if (!(await checkRateLimit(env, "buyer-code", clientIp(request) + "|" + email, 5, 3600))) return rateLimited(cors);
+        const account = emailOk(email) ? await env.DB.prepare("SELECT id FROM buyer_accounts WHERE email = ?").bind(email).first() : null;
+        const paid = emailOk(email) ? await env.DB.prepare("SELECT id FROM outcome_orders WHERE lower(email) = ? AND payment_status IN ('Successful','Free') LIMIT 1").bind(email).first() : null;
+        let emailConfigured = Boolean(env.BREVO_API_KEY && env.BREVO_SENDER_EMAIL);
+        if (account || paid) {
+          const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+          await env.DB.prepare("UPDATE buyer_login_codes SET used_at = CURRENT_TIMESTAMP WHERE email = ? AND used_at IS NULL").bind(email).run();
+          await env.DB.prepare("INSERT INTO buyer_login_codes (id, email, code_hash, expires_at) VALUES (?, ?, ?, ?)")
+            .bind("code_" + randomHex(12), email, await sha256Hex(email + ":" + code), new Date(Date.now() + 10 * 60 * 1000).toISOString()).run();
+          await sendLoginCodeEmail(env, email, code);
+        }
+        return json({ ok: true, emailConfigured, message: "If that email has a paid order, a code is on its way. It expires in 10 minutes." }, 200, cors);
+      }
+      if (path === "/api/outcomes/account/code/verify" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        if (!(await checkRateLimit(env, "buyer-code-verify", clientIp(request), 20, 3600))) return rateLimited(cors);
+        const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: false, error: "Code invalid or expired." }, 401, cors);
+        const email = String(parsed.body.email || "").trim().toLowerCase();
+        const code = String(parsed.body.code || "").trim();
+        const row = await env.DB.prepare("SELECT * FROM buyer_login_codes WHERE email = ? AND used_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(email).first();
+        if (!row || row.expires_at <= new Date().toISOString() || Number(row.attempts) >= 5) return json({ ok: false, error: "Code invalid or expired. Request a new code." }, 401, cors);
+        if (!timingSafeEqual(await sha256Hex(email + ":" + code), row.code_hash)) {
+          await env.DB.prepare("UPDATE buyer_login_codes SET attempts = attempts + 1 WHERE id = ?").bind(row.id).run();
+          return json({ ok: false, error: "Code invalid or expired. Request a new code." }, 401, cors);
+        }
+        await env.DB.prepare("UPDATE buyer_login_codes SET used_at = CURRENT_TIMESTAMP WHERE id = ?").bind(row.id).run();
+        let account = await env.DB.prepare("SELECT * FROM buyer_accounts WHERE email = ?").bind(email).first();
+        if (!account) {
+          const order = await env.DB.prepare("SELECT name FROM outcome_orders WHERE lower(email) = ? ORDER BY created_at DESC LIMIT 1").bind(email).first();
+          account = { id: "buyer_" + randomHex(12), email, name: order?.name || "" };
+          await env.DB.prepare("INSERT INTO buyer_accounts (id, email, name, password_hash, password_salt) VALUES (?, ?, ?, '', '')")
+            .bind(account.id, account.email, account.name).run();
+        }
         const session = await createBuyerSession(env, account.id);
         return json({ ok: true, account: { email: account.email, name: account.name }, orders: await accountOrders(env, account) }, 200, { ...cors, "Set-Cookie": buyerCookie(session.token, session.expires) });
       }
@@ -2057,6 +2163,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
 
     return json({ ok: false, error: "Unknown outcomes route." }, 404, cors);
   } catch (err) {
+    console.error("outcomes route failed", path, err && err.message);
     return json({ ok: false, error: "Something failed on our side. If you paid, payment is verified by webhook before work starts. Email contact@dropimus.com with your order id." }, 500, cors);
   }
 }

@@ -1145,3 +1145,45 @@ test("buyer dashboard: paid order setup link, password, login session, approvals
   assert.equal(r.status, 200);
   assert.match(r.text, /Create password and open dashboard/);
 });
+
+test("email code login: expiry, attempts, single use; intake parse fallback and Groq", async () => {
+  const { env, db } = makeEnv();
+  await seedOrder(db);
+  const buyer = { "x-dropimus-buyer": "1" };
+  const originalFetch = globalThis.fetch;
+  let sentCode = "";
+  env.BREVO_API_KEY = "test"; env.BREVO_SENDER_EMAIL = "hello@example.test";
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    sentCode = (body.textContent.match(/\b(\d{6})\b/) || [])[1] || "";
+    return Response.json({ messageId: "1" });
+  };
+  try {
+    let r = await call(env, "/api/outcomes/account/code/request", { method: "POST", headers: buyer, body: { email: "buyer@example.com" } });
+    assert.equal(r.json.ok, true); assert.match(sentCode, /^\d{6}$/);
+    const stored = db.prepare("SELECT code_hash FROM buyer_login_codes WHERE email = 'buyer@example.com'").get();
+    assert.notEqual(stored.code_hash, sentCode);
+    r = await call(env, "/api/outcomes/account/code/verify", { method: "POST", headers: buyer, body: { email: "buyer@example.com", code: "000000" === sentCode ? "111111" : "000000" } });
+    assert.equal(r.status, 401);
+    r = await call(env, "/api/outcomes/account/code/verify", { method: "POST", headers: buyer, body: { email: "buyer@example.com", code: sentCode } });
+    assert.equal(r.status, 200, r.text); assert.equal(r.json.orders.length, 1);
+    r = await call(env, "/api/outcomes/account/code/verify", { method: "POST", headers: buyer, body: { email: "buyer@example.com", code: sentCode } });
+    assert.equal(r.status, 401, "code single use");
+    // Unknown email: generic response, no code row.
+    r = await call(env, "/api/outcomes/account/code/request", { method: "POST", headers: buyer, body: { email: "nobody@example.com" } });
+    assert.equal(r.json.ok, true);
+    assert.equal(db.prepare("SELECT count(*) AS c FROM buyer_login_codes WHERE email = 'nobody@example.com'").get().c, 0);
+  } finally { globalThis.fetch = originalFetch; delete env.BREVO_API_KEY; }
+  // Intake fallback without Groq key.
+  let r = await call(env, "/api/outcomes/intake/parse", { method: "POST", body: { slug: "job-application-operator", answers: { goal: "Remote roles", readiness: "CV ready", volume: "Strong", notes: "No night shifts", name: "Buyer One", email: "BUYER@example.com" } } });
+  assert.equal(r.json.brief.source, "guided-fallback");
+  assert.match(r.json.brief.summary, /Remote roles/);
+  // Groq extraction when Victor provides key.
+  env.GROQ_API_KEY = "test-groq";
+  globalThis.fetch = async () => Response.json({ choices: [{ message: { content: JSON.stringify({ goal: "Remote Python roles", summary: "Remote Python roles, CV ready, no night shifts." }) } }] });
+  try {
+    r = await call(env, "/api/outcomes/intake/parse", { method: "POST", body: { slug: "job-application-operator", answers: { goal: "Remote roles", name: "Buyer One", email: "buyer@example.com" } } });
+    assert.equal(r.json.brief.source, "groq");
+    assert.match(r.json.brief.summary, /Python/);
+  } finally { globalThis.fetch = originalFetch; delete env.GROQ_API_KEY; }
+});

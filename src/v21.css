@@ -1,0 +1,55 @@
+/* v21 Victor fixes: card text visible every state, stronger depth after
+   hero, conversational intake. Explicit colours, no inherited white. */
+.outcome-tile{background:linear-gradient(165deg,#FFFFFF 0%,#EFEFE6 100%);color:#090909;border:1px solid #B9B9AE}
+.outcome-tile h3,.outcome-tile .tile-pain,.outcome-tile .tile-price strong{color:#090909}
+.outcome-tile .tile-relief{color:#2E2E2A}
+.outcome-tile .tile-scope,.outcome-tile .tile-price span{color:#3F3F3A}
+.outcome-tile .tile-no{color:#23268F;font-weight:700}
+.outcome-tile:hover,.outcome-tile:focus-within{background:linear-gradient(165deg,#FFFFFF,#E4E6FF);color:#090909}
+.outcome-tile .outcome-text-link{color:#090909;text-decoration:underline;text-decoration-color:#3438C9;text-underline-offset:4px}
+.op-evidence{background:linear-gradient(165deg,#171717 0%,#090909 65%,#23268F 140%);color:#F5F5F0}
+.op-evidence .op-ev-head,.op-evidence .op-ev-foot{color:#D8D8D2}
+.op-evidence .op-ev-row{color:#FFFFFF}
+.op-evidence .op-ev-no{color:#B9BCFF}
+.op-evidence .op-ev-state{color:#D8D8D2}
+.op-row-copy{color:#090909}.op-row-copy h3{color:#090909}.op-row-copy p{color:#2E2E2A}.op-row-copy li{color:#1D1D1A}
+.outcome-buybox,.outcome-intake,.status-callout,.approval-doc,.dashboard-order{color:#090909}
+.outcome-buybox p,.outcome-intake p,.status-callout p{color:#2E2E2A}
+.detail-evidence{background:linear-gradient(165deg,#171717,#090909 65%,#23268F 140%);color:#F5F5F0}
+.detail-evidence h2,.detail-evidence strong{color:#FFFFFF}
+/* Stronger material after hero: layered ultramarine light, dither dots,
+   vignette, alternating depth. No flat white sections. */
+.operators-scene,.approval-scene,.outcome-catalog,.outcome-page,.route-shell,.catalog-page .outcome-how{
+  background:
+    radial-gradient(1100px 620px at 88% -8%,rgba(52,56,201,.42),transparent 62%),
+    radial-gradient(900px 560px at -12% 108%,rgba(52,56,201,.30),transparent 64%),
+    radial-gradient(700px 420px at 50% 42%,rgba(255,255,255,.75),transparent 70%),
+    radial-gradient(rgba(9,9,9,.13) 1.1px,transparent 1.7px),
+    linear-gradient(180deg,#E9EAF6 0%,#D9DBEF 34%,#F0EFE7 68%,#DFE1F2 100%);
+  background-size:auto,auto,auto,16px 16px,auto}
+.process-scene,.outcome-how{
+  background:
+    radial-gradient(1000px 560px at 12% -10%,rgba(52,56,201,.38),transparent 62%),
+    radial-gradient(rgba(245,245,240,.14) 1.1px,transparent 1.7px),
+    linear-gradient(165deg,#14142E 0%,#090909 58%,#1E2180 135%);
+  background-size:auto,16px 16px,auto;color:#F5F5F0}
+.process-scene h2,.process-scene h3,.outcome-how h2,.outcome-how h3{color:#FFFFFF}
+.process-scene p,.outcome-how p{color:#E3E3DC}
+.process-scene .outcome-step,.outcome-how .outcome-step{background:rgba(245,245,240,.07);border:1px solid rgba(245,245,240,.28);color:#F5F5F0;padding:26px}
+.process-scene .outcome-step p,.outcome-how .outcome-step p{color:#E3E3DC}
+.scene-head h2,.also-head h2{color:#090909}.scene-head p,.also-head p{color:#26261F}
+/* Conversational intake */
+.chat-intake{max-width:760px;background:linear-gradient(165deg,#FFFFFF,#EFEFE6);color:#090909;padding:34px;box-shadow:18px 18px 0 #3438C9;border:1px solid #B9B9AE}
+.chat-progress{height:8px;background:#D9D9D2;margin-bottom:26px}.chat-progress i{display:block;height:100%;background:#3438C9;transition:width .35s}
+.chat-q{font-size:clamp(26px,3.4vw,40px);line-height:1.05;color:#090909;margin:0 0 12px}
+.chat-help{color:#33332E;margin:0 0 24px}
+.chat-choices{display:grid;gap:12px}
+.chat-choice{text-align:left;padding:18px 20px;background:#FFFFFF;color:#090909;border:2px solid #090909;font:inherit;font-weight:650;cursor:pointer}
+.chat-choice:hover,.chat-choice:focus-visible{background:#3438C9;color:#FFFFFF;outline:none}
+.chat-choice small{display:block;font-weight:500;color:inherit;opacity:.82;margin-top:4px}
+.chat-input{display:grid;gap:12px}.chat-input input,.chat-input textarea{padding:16px;border:2px solid #090909;background:#fff;color:#090909;font:inherit}
+.chat-nav{display:flex;gap:14px;flex-wrap:wrap;margin-top:24px}
+.chat-summary{background:#090909;color:#F5F5F0;padding:24px}.chat-summary h3{color:#fff}.chat-summary p{color:#E3E3DC}
+.login-tabs{display:flex;gap:10px;margin-bottom:18px}.login-tabs button{padding:12px 18px;border:2px solid #090909;background:#fff;color:#090909;font:inherit;font-weight:700;cursor:pointer}
+.login-tabs button[aria-selected="true"]{background:#3438C9;color:#fff;border-color:#3438C9}
+@media(max-width:640px){.chat-intake{padding:22px;box-shadow:8px 8px 0 #3438C9}}
