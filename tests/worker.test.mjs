@@ -1667,7 +1667,7 @@ test("revised taxonomy: exact five, stable slugs/prices, scholarship distinct, o
   assert.match(outcomes, /slug: 'grant-hunter-operator'[^\n]*image: '\/img\/grant-proposal\.svg'/);
   assert.match(outcomes, /slug: 'scholarship-operator'[^\n]*image: '\/img\/scholarship-checklist\.svg'/);
   assert.match(outcomes, /slug: 'client-acquisition-operator'[^\n]*image: '\/img\/client-pipeline\.svg'/);
-  assert.match(outcomes, /slug: 'airdrop-hunting-operator'[^\n]*image: '\/img\/airdrop-wallet\.svg'/);
+  assert.match(outcomes, /slug: 'airdrop-hunting-operator'[^\n]*image: '\/img\/airdrop-wallet-v2\.svg'/);
   assert.ok(!/slug: 'scholarship-operator'[^\n]*grant-proposal/.test(outcomes), "scholarship never uses grant image");
   assert.equal((outcomes.match(/showSuppliedImages \/>/g) || []).length, 1, "supplied images only in landing outcome descriptions");
   assert.match(workerSource, /Never collapse Scholarship and Grant/);

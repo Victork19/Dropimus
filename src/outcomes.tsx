@@ -83,10 +83,8 @@ function useMotion(hash: string) {
         gsap.from(el, { y: 64, opacity: 0, duration: 1.05, ease: 'power3.out',
           scrollTrigger: { trigger: el, start: 'top 88%' } })
       })
-      gsap.utils.toArray<HTMLElement>('.op-supplied-visual img').forEach(img => {
-        gsap.fromTo(img, { yPercent: -7, scale: 1.16 }, { yPercent: 7, scale: 1.16, ease: 'none',
-          scrollTrigger: { trigger: img.closest('.op-row'), start: 'top bottom', end: 'bottom top', scrub: 1 } })
-      })
+      /* Supplied outcome images stay untransformed. Parallax scale cropped
+         the Airdrop parachute on Victor's phone despite object-fit contain. */
       gsap.utils.toArray<HTMLElement>('.op-word').forEach(word => {
         gsap.from(word, { x: -70, opacity: 0, duration: 1, ease: 'power3.out',
           scrollTrigger: { trigger: word.closest('.op-row'), start: 'top 72%' } })
@@ -158,7 +156,6 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
         <a href={`${app}/`}>Dashboard</a>
       </nav>
       <div className="masthead-actions">
-        <a className="masthead-cta" href={`${site}/outcomes/`}>Hire an operator</a>
         <button className="nav-menu-btn" aria-expanded={menuOpen} aria-controls="masthead-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}><span className="menu-word">{menuOpen ? 'CLOSE' : 'MENU'}</span><span className="menu-divider" aria-hidden="true" /><span className="menu-lines" aria-hidden="true"><i /><i /></span></button>
       </div>
       <nav className="nav-links" id="masthead-menu" aria-label="Main navigation" aria-hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
@@ -166,11 +163,10 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
         {item(`${site}/outcomes/`, '02', 'Operators')}
         {item(`${site}/#how`, '03', 'How it works')}
         {item(`${app}/`, '04', 'Dashboard')}
-        {item(`${site}/outcomes/`, '05', 'Hire an operator', true)}
-        {item(`${site}/contact`, '06', 'Contact')}
-        {item(`${site}/privacy`, '07', 'Privacy')}
-        {item(`${site}/terms`, '08', 'Terms')}
-        {onDashboard && <button type="button" className="nav-logout" tabIndex={menuOpen ? 0 : -1} onClick={(e) => { e.stopPropagation(); void logout() }}><small>09</small>Logout</button>}
+        {item(`${site}/contact`, '05', 'Contact')}
+        {item(`${site}/privacy`, '06', 'Privacy')}
+        {item(`${site}/terms`, '07', 'Terms')}
+        {onDashboard && <button type="button" className="nav-logout" tabIndex={menuOpen ? 0 : -1} onClick={(e) => { e.stopPropagation(); void logout() }}><small>08</small>Logout</button>}
       </nav>
     </header>
     {children}
@@ -180,7 +176,6 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
           <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
           <p className="ledger-statement">Nothing moves<br />without your <em>approval.</em></p>
           <p className="ledger-sub">You buy execution. We show the work, in your dashboard, before anything sends in your name.</p>
-          <a className="button ledger-cta" href={`${site}/outcomes/`}>Hire an operator</a>
         </div>
         <nav className="ledger-index" aria-label="Footer">
           {[[`${site}/`, '01', 'Home'], [`${site}/outcomes/`, '02', 'Operators'], [`${site}/#how`, '03', 'How it works'], [`${app}/`, '04', 'Dashboard'], [`${site}/contact`, '05', 'Contact'], [`${site}/privacy`, '06', 'Privacy'], [`${site}/terms`, '07', 'Terms']].map(([href, num, label]) => (
@@ -438,13 +433,13 @@ const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity';
   { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Personal education funding', image: '/img/scholarship-checklist.svg', alt: 'Graduation cap, books, diploma and scholarship checklist', record: ['Documents once', 'Multiple scholarships', 'Deadline tracked'], title: <>Scholarship Operator</> },
   { slug: 'grant-hunter-operator', variant: 'grant', tag: '03 · Project and business funding', image: '/img/grant-proposal.svg', alt: 'Grant proposal document with coins, approval seal and rising arrow', record: ['Fit checked', 'Budget prepared', 'Approval first'], title: <>Grant Operator</> },
   { slug: 'client-acquisition-operator', variant: 'opportunity', tag: '04 · Client pipeline', image: '/img/client-pipeline.svg', alt: 'Client funnel, prospect checklist and rising pipeline chart', record: ['Prospect researched', 'Outreach approved', 'Reply worked'], title: <>Client Pipeline Operator</> },
-  { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '05 · Eligible programmes and rewards', image: '/img/airdrop-wallet.svg', alt: 'Airdrop parachutes, wallet and eligibility checklist', record: ['Eligibility checked', 'Task approved', 'Claim tracked'], title: <>Airdrop Operator</> },
+  { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '05 · Eligible programmes and rewards', image: '/img/airdrop-wallet-v2.svg', alt: 'Airdrop parachutes, wallet and eligibility checklist', record: ['Eligibility checked', 'Task approved', 'Claim tracked'], title: <>Airdrop Operator</> },
 ]
 
 function OperatorCard({ offer, focus, onNavigate, showSuppliedImage = false }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void; showSuppliedImage?: boolean }) {
   return <article className={`op-row op-${focus.variant} scroll-reveal`} onPointerMove={(e)=>{const r=e.currentTarget.getBoundingClientRect();e.currentTarget.style.setProperty('--rx',String(-((e.clientY-r.top)/r.height-.5)*5));e.currentTarget.style.setProperty('--ry',String(((e.clientX-r.left)/r.width-.5)*7))}} onPointerLeave={(e)=>{e.currentTarget.style.setProperty('--rx','0');e.currentTarget.style.setProperty('--ry','0')}}>
     <div className="op-evidence" aria-label={`${offer.name} evidence structure`}>
-      {showSuppliedImage && focus.image && <div className="op-supplied-visual">
+      {showSuppliedImage && focus.image && <div className={`op-supplied-visual op-supplied-${focus.slug}`}>
         <img src={focus.image} alt={focus.alt} loading="lazy" />
         <span className="op-record-lines">{focus.record.map((line, i) => <span key={line}><b>{String(i + 1).padStart(2, '0')}</b>{line}</span>)}</span>
       </div>}
@@ -461,7 +456,7 @@ function OperatorCard({ offer, focus, onNavigate, showSuppliedImage = false }: {
         <div className="op-price"><strong>{offer.pilotDisplay}</strong><span>{offer.scope}</span></div>
         <div className="op-row-actions">
           <a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire this operator</a>
-          <a className="outcome-text-link" href={`#/outcome/${offer.slug}`} onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>See details</a>
+          
         </div>
       </div>
     </div>
@@ -592,41 +587,50 @@ function OfferAccordions({ offer }: { offer: Offer }) {
 }
 
 function CatalogPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
-  return <main className="catalog-page">
-    <section className="catalog-hero"><SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" />
-            <div className="catalog-hero-copy">
-        
-        <h1><span className="hero-line"><span>Hire an operator.</span></span><span className="hero-line"><span>We show <em>the work.</em></span></span></h1>
-        <p className="outcome-lede">Buy an operating window. Your operator researches, prepares and executes. You approve anything sent in your name, and the evidence is yours.</p>
+  const focusBySlug = Object.fromEntries(OPERATOR_FOCUS.map((focus) => [focus.slug, focus]))
+  return <main className="catalog-page catalog-v2">
+    <section className="catalog-intro">
+      <GridBackground size={52} speed={0} direction="diagonal" fade={78} className="catalog-grid" />
+      <div className="catalog-intro-copy">
+        <p className="catalog-kicker">Five operators · 7-day windows</p>
+        <h1>Choose the pursuit.<br /><em>We work it daily.</em></h1>
+        <p>One operator, one clear job. You approve anything sent in your name. Every action and evidence file lands in your dashboard.</p>
       </div>
+      <aside className="catalog-rule" aria-label="How every operator window works">
+        <div><span>Price</span><strong>₦5,000</strong><small>per operator</small></div>
+        <div><span>Window</span><strong>7 days</strong><small>renewable</small></div>
+        <div><span>Approval</span><strong>Yours</strong><small>before anything sends</small></div>
+        <div><span>Proof</span><strong>Dashboard</strong><small>evidence you keep</small></div>
+      </aside>
     </section>
-    <section className="outcome-catalog" id="outcomes">
-      <div className="also-head"><h2>All five <em>operators.</em></h2><p>Five distinct pursuits. Same approval gate, same evidence. Scholarship is personal education funding; Grant is project or business funding.</p></div>
-      <div className="all-outcomes" aria-label="All marketed outcomes">
-        {offers.map((offer, i) => { const r = RELIEF[offer.slug] || { pain: offer.pain, relief: offer.outcome }; return <article className="outcome-tile" key={offer.slug}>
-          <div className="tile-top"><span className="tile-no">{String(i + 1).padStart(2, '0')}</span><span className="tile-scope">{offer.scope}</span></div>
-          <h3>{offer.name.replace(' Pilot', '')}</h3>
-          <p className="tile-pain">{r.pain}</p>
-          <p className="tile-relief">{r.relief}</p>
-          <div className="tile-foot"><div className="tile-price"><strong>{offer.pilotDisplay}</strong><span>full 7-day window</span></div>
-          <div className="tile-actions"><a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire this operator</a><a className="outcome-text-link" href={`#/outcome/${offer.slug}`} onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>See details</a></div></div>
-        </article> })}
-      </div>
+    <section className="catalog-list" id="outcomes" aria-label="All five operators">
+      {offers.map((offer, i) => {
+        const focus = focusBySlug[offer.slug]
+        const price = offer.pilotDisplay && offer.pilotDisplay !== '—' ? offer.pilotDisplay : '₦5,000'
+        return <article className={`catalog-operator catalog-operator-${i + 1}`} key={offer.slug}>
+          <div className="catalog-operator-head">
+            <span>{String(i + 1).padStart(2, '0')}</span>
+            <small>{focus?.tag.split('· ')[1] || offer.scope}</small>
+          </div>
+          <h2>{offer.name}</h2>
+          <p className="catalog-operator-outcome">{RELIEF[offer.slug]?.relief || offer.outcome}</p>
+          <div className="catalog-proof" aria-label="Proof you will see">
+            {offer.proof.slice(0, 2).map((item) => <span key={item}>{item}</span>)}
+          </div>
+          <div className="catalog-window" aria-label="Seven day operating window">
+            {Array.from({ length: 7 }, (_, day) => <i key={day} />)}
+          </div>
+          <div className="catalog-operator-foot">
+            <p><strong>{price}</strong><span>7 days · approval first</span></p>
+            <a className="button catalog-hire" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire this operator</a>
+          </div>
+        </article>
+      })}
     </section>
-    <section className="outcome-how" id="how">
-      <div className="outcome-how-head scroll-reveal">
-        
-        <h2>Set up. Worked.<br /><em>Proven.</em></h2>
-        <p>You buy execution from Dropimus. We are accountable for the work, whoever or whatever executes it. Your input and your evidence stay yours.</p>
-      </div>
-      <div className="process-progress" aria-hidden="true"><span /></div>
-      <div className="outcome-steps"><div className="how-progress" aria-hidden="true"><i /></div>
-        <article className="outcome-step"><span className="stage-number">01</span><h3>We set up your <em>operator.</em></h3><p>Your pursuit, profile and boundaries, explained once.</p></article>
-        <article className="outcome-step"><span className="stage-number">02</span><h3>Your operator <em>works.</em></h3><p>Nothing sends in your name until you approve the batch.</p></article>
-        <article className="outcome-step"><span className="stage-number">03</span><h3>You see the <em>evidence.</em></h3><p>Submitted, replied, booked, tracked. Yours to inspect and keep.</p></article>
-      </div>
+    <section className="catalog-close">
+      <h2>No guarantees.<br /><em>Visible work.</em></h2>
+      <p>No job, award, client or reward is guaranteed. The promise is a properly worked pursuit, your approval on every batch, and evidence you own.</p>
     </section>
-    <section className="outcome-guardrail"><div className="guardrail-giant" aria-hidden="true">PROOF</div><div className="scroll-reveal"><h2>No guarantees.<br /><em>Just visible work.</em></h2></div><p>No job, award or outcome is guaranteed. What is guaranteed is a properly worked pursuit, your approval on every batch, and evidence you own.</p></section>
   </main>
 }
 

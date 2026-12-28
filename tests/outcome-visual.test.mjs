@@ -4,6 +4,8 @@ import { readFileSync, existsSync } from 'node:fs'
 
 const css = readFileSync(new URL('../src/v41.css', import.meta.url), 'utf8')
 const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
+const v42 = readFileSync(new URL('../src/v42.css', import.meta.url), 'utf8')
+const outcomes = readFileSync(new URL('../src/outcomes.tsx', import.meta.url), 'utf8')
 
 test('outcome chips inset safely from every graphic edge', () => {
   assert.match(css, /left:28px!important;right:28px!important;bottom:26px!important/)
@@ -22,4 +24,30 @@ test('supplied outcome images fully contained, never cropped', () => {
 
 test('v41 loads after v40', () => {
   assert.ok(main.indexOf("v41.css") > main.indexOf("v40.css"))
+})
+
+test('Airdrop mobile parachute has explicit top clearance and no transform crop', () => {
+  assert.match(v42, /transform:none!important/)
+  assert.match(v42, /op-supplied-airdrop-hunting-operator img/)
+  assert.match(v42, /top:36px!important/)
+  assert.match(v42, /width:calc\(100% - 72px\)!important/)
+  assert.match(v42, /height:calc\(100% - 148px\)!important/)
+  assert.match(outcomes, /airdrop-wallet-v2\.svg/)
+  assert.doesNotMatch(outcomes, /op-supplied-visual img.*scale: 1\.16/s)
+  assert.ok(existsSync(new URL('../public/img/airdrop-wallet-v2.svg', import.meta.url)))
+  assert.ok(main.indexOf('v42.css') > main.indexOf('v41.css'))
+})
+
+test('catalog one hire action per operator, no supplied images, resource language present', () => {
+  const catalog = outcomes.slice(outcomes.indexOf('function CatalogPage'), outcomes.indexOf('function DetailPage'))
+  assert.equal((catalog.match(/Hire this operator/g) || []).length, 1)
+  assert.doesNotMatch(catalog, /See details|op-supplied-visual|airdrop-wallet|career-application/)
+  assert.match(catalog, /GridBackground/)
+  assert.match(catalog, /₦5,000/)
+  assert.match(catalog, /approval first/)
+  assert.doesNotMatch(outcomes, /masthead-cta|ledger-cta/)
+  const v43 = readFileSync(new URL('../src/v43.css', import.meta.url), 'utf8')
+  assert.match(v43, /#4055E8/)
+  assert.match(v43, /grainient-bluerays-01/)
+  assert.ok(main.indexOf('v43.css') > main.indexOf('v42.css'))
 })
