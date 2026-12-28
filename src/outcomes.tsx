@@ -20,18 +20,15 @@ const OFFERS: Offer[] = [
   { slug: 'dead-list-revival', rank: 5, name: 'Dead List Revival', outcome: 'You already paid for these enquiries. We wake the list up and put booked calls back on the calendar.', buyer: 'Real estate, tours, clinics, training, and other high-ticket services', pain: 'Months of enquiries sit cold because the team is busy with today.', scope: '14 days · one dead list · up to 200 enquiries', pilotDisplay: '₦15,000', depositDisplay: '₦7,500', subDisplay: '₦50,000 to ₦100,000', subNote: 'per month for ongoing revival', included: ['List checked for consent and duplicates', 'Leads segmented by age and value', 'Personal revival message per lead', 'Replies triaged and calls booked'], notIncluded: ['Scraped or bought lists', 'Promising sales', 'Discounting in your name without approval'], proof: ['Messages sent with dates', 'Replies received', 'Calls booked', 'Warm list with next action'], youSupply: 'Your dead list: name, contact, original enquiry, and date.', alternative: 'Appointment setters charge ₦250,000 a month and up, or ₦15,000 to ₦60,000 per booked call. This pilot wakes 200 old enquiries at a fixed ₦15,000.', bundle: false },
 ]
 
-const BUNDLE = { slug: 'school-bundle', name: 'School bundle', outcome: 'Admissions in season. Fees in term. One operating rhythm across the year.', pilotDisplay: '₦15,000', depositDisplay: '₦7,500', subDisplay: '₦150,000 to ₦200,000', subNote: 'per month across the year' }
-const OPERATOR_SLUGS = new Set(['job-application-operator', 'grant-hunter-operator', 'opportunity-hunter-operator'])
-const STORE_OFFERS: Offer[] = [
-  { slug: 'job-application-operator', rank: 1, name: 'Job Application Operator', outcome: 'We find relevant jobs, prepare applications and submit with your approval.', buyer: 'Job seekers', pain: 'The right jobs are scattered across job boards, and applications take too much time to tailor and track.', scope: '7-day operating window', pilotDisplay: 'â‚¦15,000', depositDisplay: 'â‚¦15,000', subDisplay: 'â‚¦15,000', subNote: 'per operating window', included: ['Relevant opportunities found', 'Applications prepared for your review', 'Approved applications submitted', 'Replies and next actions tracked'], notIncluded: ['Guaranteed interviews or offers', 'Inventing experience or credentials', 'Submitting without your approval'], proof: ['Matched opportunities', 'Applications submitted', 'Replies received', 'Interview or next-action ledger'], youSupply: 'Your CV or profile, target roles, locations and working preferences.', bundle: false },
-  { slug: 'grant-hunter-operator', rank: 2, name: 'Grant & Scholarship Hunter', outcome: 'We discover opportunities, evaluate eligibility and prepare applications.', buyer: 'Students, researchers and founders', pain: 'Funding opportunities are easy to miss, and eligibility checks plus application preparation consume the time you need for the work itself.', scope: '7-day operating window', pilotDisplay: 'â‚¦15,000', depositDisplay: 'â‚¦15,000', subDisplay: 'â‚¦15,000', subNote: 'per operating window', included: ['Relevant grants and scholarships found', 'Eligibility screened against your profile', 'Application drafts prepared', 'Approved submissions and deadlines tracked'], notIncluded: ['Guaranteed funding', 'Misrepresenting eligibility', 'Submitting without your approval'], proof: ['Opportunities matched', 'Eligibility notes', 'Applications prepared', 'Deadlines and submission ledger'], youSupply: 'Your profile, CV, study or venture details, eligibility constraints and documents.', bundle: false },
-  { slug: 'opportunity-hunter-operator', rank: 3, name: 'Opportunity Hunter', outcome: 'We discover fellowships, hackathons, bounties and funding opportunities.', buyer: 'Builders, creators and early-stage teams', pain: 'The opportunities that could move your work forward are spread across communities, newsletters and application pages.', scope: '7-day operating window', pilotDisplay: 'â‚¦15,000', depositDisplay: 'â‚¦15,000', subDisplay: 'â‚¦15,000', subNote: 'per operating window', included: ['Opportunity research across relevant sources', 'Fit and deadline notes', 'Shortlist prioritized around your goals', 'Approved applications or submissions prepared'], notIncluded: ['Guaranteed selection', 'Mass applications', 'Submitting without your approval'], proof: ['Shortlisted opportunities', 'Fit notes', 'Deadlines', 'Submission and follow-up ledger'], youSupply: 'Your work, goals, links, portfolio or profile and the kinds of opportunities you want.', bundle: false },
+
+const CONSUMER_OFFERS: Offer[] = [
+  { slug: 'job-application-operator', rank: 0, name: 'Job Application Operator', outcome: 'Give your CV once. Your operator searches daily, tailors and applies, and tracks replies for the full operating window.', buyer: 'Job seekers who want volume without the daily grind', pain: 'Everyone applying manually stops. Forms eat hours, deadlines pass, momentum dies.', scope: '7 days operating window', pilotDisplay: '—', depositDisplay: '—', subDisplay: '—', subNote: 'per 7 day window, renew anytime', included: ['CV and profile set up once', 'Daily search matched to your target roles', 'Applications tailored and submitted in approved batches', 'Replies and interview invites tracked', 'Evidence of every submission'], notIncluded: ['Inventing experience or credentials', 'Applying outside your agreed target', 'Guaranteeing interviews or offers'], proof: ['Roles found and matched', 'Applications submitted with dates', 'Replies received', 'Interviews booked'], youSupply: 'Your CV, target roles, locations you accept, and anything an application must never claim.', bundle: false },
+  { slug: 'scholarship-operator', rank: 0, name: 'Grant & Scholarship Hunter', outcome: 'Give your profile once. Your operator hunts grants and scholarships, checks eligibility, drafts and submits approved applications.', buyer: 'Students and founders chasing funded opportunities', pain: 'The money exists. Finding it, checking eligibility and finishing essays before deadlines is the whole job.', scope: '7 days operating window', pilotDisplay: '—', depositDisplay: '—', subDisplay: '—', subNote: 'per 7 day window, renew anytime', included: ['Profile and eligibility set up once', 'Daily hunt across grants, scholarships and fellowships', 'Essays and forms drafted for your approval', 'Deadlines tracked so nothing lapses', 'Evidence of every submission'], notIncluded: ['Applying where you are not eligible', 'Fabricating documents or results', 'Guaranteeing an award'], proof: ['Opportunities matched to your profile', 'Applications submitted with dates', 'Deadlines met', 'Responses received'], youSupply: 'Your profile, transcripts or company details where relevant, and the fields you want funded.', bundle: false },
+  { slug: 'grant-hunter-operator', rank: 0, name: 'Opportunity Hunter', outcome: 'Give your objective once. Your operator hunts opportunities daily, evaluates fit, and executes approved submissions.', buyer: 'Anyone pursuing a goal that rewards persistence', pain: 'Opportunities reward the person who keeps showing up. Most people stop after the third form.', scope: '7 days operating window', pilotDisplay: '—', depositDisplay: '—', subDisplay: '—', subNote: 'per 7 day window, renew anytime', included: ['Objective and criteria set up once', 'Daily search across your opportunity field', 'Fit checked before anything is prepared', 'Approved submissions executed for you', 'Evidence of every action'], notIncluded: ['Spam applications with no fit', 'Spending your money without approval', 'Guaranteeing outcomes'], proof: ['Opportunities found and scored', 'Submissions made with dates', 'Responses received', 'Next actions queued'], youSupply: 'Your objective, your profile, and the boundaries your operator must respect.', bundle: false },
 ]
+
+const BUNDLE = { slug: 'school-bundle', name: 'School bundle', outcome: 'Admissions in season. Fees in term. One operating rhythm across the year.', pilotDisplay: '₦15,000', depositDisplay: '₦7,500', subDisplay: '₦150,000 to ₦200,000', subNote: 'per month across the year' }
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '')
-const APP_ORIGIN = window.location.hostname === 'dropimus.com' || window.location.hostname === 'www.dropimus.com' ? 'https://app.dropimus.com' : ''
-const appPath = (path: string) => `${APP_ORIGIN}${path}`
-const publicHome = window.location.hostname === 'dropimus.com' || window.location.hostname === 'www.dropimus.com' ? '/' : 'https://dropimus.com/'
-const appOutcomes = window.location.hostname === 'dropimus.com' || window.location.hostname === 'www.dropimus.com' ? 'https://app.dropimus.com/outcomes/' : '/outcomes/'
 const api = (path: string) => API_BASE + path
 
 function useMotion(hash: string) {
@@ -63,13 +60,6 @@ function useMotion(hash: string) {
       gsap.to('.guardrail-giant', { xPercent: -18, ease: 'none', scrollTrigger: { trigger: '.outcome-guardrail', start: 'top bottom', end: 'bottom top', scrub: 1 } })
       const hero=document.querySelector<HTMLElement>('.outcome-hero'); const onMove=(e:PointerEvent)=>{ if(!hero) return; const r=hero.getBoundingClientRect(); hero.style.setProperty('--mx',String((e.clientX-r.left)/r.width-.5)); hero.style.setProperty('--my',String((e.clientY-r.top)/r.height-.5)) }; hero?.addEventListener('pointermove',onMove); cleanupPointer=()=>hero?.removeEventListener('pointermove',onMove)
       gsap.to('.scroll-progress i', { scaleX: 1, ease: 'none', scrollTrigger: { start: 0, end: 'max', scrub: .3 } })
-      gsap.from('.storefront-hero > div', { y: 70, opacity: 0, duration: 1.05, stagger: .16, ease: 'power3.out', scrollTrigger: { trigger: '.storefront-hero', start: 'top 80%' } })
-      gsap.to('.storefront-proof', { yPercent: -18, ease: 'none', scrollTrigger: { trigger: '.storefront-hero', start: 'top top', end: 'bottom top', scrub: 1 } })
-      gsap.utils.toArray<HTMLElement>('.operator-card').forEach((card, index) => {
-        gsap.from(card, { y: 80 + index * 18, opacity: 0, rotate: index === 1 ? 0 : index ? 1.2 : -1.2, duration: .9, ease: 'power3.out', scrollTrigger: { trigger: card, start: 'top 88%' } })
-        gsap.to(card.querySelector('.operator-card-art'), { yPercent: -10, ease: 'none', scrollTrigger: { trigger: card, start: 'top bottom', end: 'bottom top', scrub: 1 } })
-      })
-      gsap.from('.storefront-loop-grid > div', { x: 48, opacity: 0, duration: .8, stagger: .12, ease: 'power3.out', scrollTrigger: { trigger: '.storefront-loop-grid', start: 'top 78%' } })
     })
     return () => { cleanupPointer?.(); ctx.revert() }
   }, [hash])
@@ -136,19 +126,28 @@ function useNavContrast() {
 
 function OutcomeShell({ children }: { children: React.ReactNode }) {
   const navOnLight = useNavContrast()
+  const [scrolled, setScrolled] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 40)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
   return <div className="outcomes-shell"><div className="scroll-progress" aria-hidden="true"><i /></div>
-    <header className={`nav outcomes-nav ${navOnLight ? 'nav-on-light' : 'nav-on-dark'}`}>
-      <a className="brand" href={publicHome} aria-label="Dropimus home"><Mark /><span>Dropimus</span></a>
-      <nav className="nav-links" aria-label="Outcomes navigation">
-        <a href={appOutcomes}>Outcomes</a>
-        <a href={`${appOutcomes}#how`}>How it works</a>
-        <a href="https://dropimus.com/#contact">Contact</a>
-        <a href={appPath('/outcomes/#/status')}>My pilot</a>
+    <header className={`nav outcomes-nav ${navOnLight ? 'nav-on-light' : 'nav-on-dark'} ${scrolled ? 'nav-scrolled' : ''} ${menuOpen ? 'nav-open' : ''}`}>
+      <a className="brand" href="/" aria-label="Dropimus home"><Mark /><span>Dropimus</span></a>
+      <button className="nav-menu-btn" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>{menuOpen ? 'Close' : 'Menu'}</button>
+      <nav className="nav-links" aria-label="Outcomes navigation" onClick={() => setMenuOpen(false)}>
+        <a href="/outcomes/">Operators</a>
+        <a href="/#how">How it works</a>
+        <a href="/#work">Work</a>
+        <a href="/outcomes/#/status">My operator</a>
       </nav>
-      <a className="nav-cta" href={appPath('/outcomes/')}>Choose an outcome</a>
+      <a className="nav-cta" href="/outcomes/">Choose an outcome</a>
     </header>
     {children}
-    <footer className="outcomes-footer"><a className="brand" href={publicHome}><Mark /><span>Dropimus</span></a><span>BUY THE OUTCOME · APPROVE THE WORK · SEE THE PROOF</span><a href="mailto:contact@dropimus.com">Contact</a></footer>
+    <footer className="outcomes-footer"><a className="brand" href="/"><Mark /><span>Dropimus</span></a><span>YOU BUY EXECUTION · WE SHOW THE WORK</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:bigvik.dev@gmail.com">Contact</a></footer>
   </div>
 }
 
@@ -156,12 +155,12 @@ function path0(hash: string) { const p = hash.replace(/^#/, '').split('?')[0] ||
 
 export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactNode; mode?: 'landing' | 'catalog' } = {}) {
   const [hash, setHash] = useState(window.location.hash || '#/')
-  const [offers, setOffers] = useState(OFFERS)
+  const [offers, setOffers] = useState([...CONSUMER_OFFERS, ...OFFERS])
   const [bundle, setBundle] = useState(BUNDLE)
   const [currencyNote, setCurrencyNote] = useState('Prices in naira. Deposit is paid by direct checkout. Balance is due when your proof pack is delivered.')
   useEffect(() => { try { const promo = new URLSearchParams(window.location.search).get('promo') || new URLSearchParams(window.location.hash.split('?')[1] || '').get('promo'); if (promo) localStorage.setItem('vo_promo', promo.trim().toUpperCase().slice(0, 32)) } catch { /* storage unavailable */ } }, [])
   useEffect(() => { const onHash = () => setHash(window.location.hash || '#/'); window.addEventListener('hashchange', onHash); return () => window.removeEventListener('hashchange', onHash) }, [])
-  useEffect(() => { fetch(api('/api/outcomes/offers')).then((r) => r.ok ? r.json() : null).then((data) => { if (!data) return; setCurrencyNote(data.note); if (Array.isArray(data.offers) && data.offers.length) setOffers((current) => { const incoming = data.offers as Partial<Offer>[]; const merged = current.map((offer) => ({ ...offer, ...(incoming.find((item) => item.slug === offer.slug) || {}) })); return [...merged, ...incoming.filter((item) => !current.some((offer) => offer.slug === item.slug)) as Offer[]] }); setBundle((current) => ({ ...current, ...(data.bundle || {}) })) }).catch(() => undefined) }, [])
+  useEffect(() => { fetch(api('/api/outcomes/offers')).then((r) => r.ok ? r.json() : null).then((data) => { if (!data) return; setCurrencyNote(data.note); if (Array.isArray(data.offers) && data.offers.length) setOffers((current) => { const incoming = data.offers as Partial<Offer>[]; const merged = current.map((offer) => { const inc = incoming.find((item) => item.slug === offer.slug) || {}; const clean = Object.fromEntries(Object.entries(inc).filter(([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length))); return { ...offer, ...clean } }); return [...merged, ...incoming.filter((item) => !current.some((offer) => offer.slug === item.slug)) as Offer[]] }); setBundle((current) => ({ ...current, ...(data.bundle || {}) })) }).catch(() => undefined) }, [])
   const motionKey = path0(hash)
   useMotion(motionKey)
   useEffect(() => {
@@ -178,78 +177,210 @@ export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactN
   else if (path === '/operator') content = <OperatorPage />
   else if (path.startsWith('/start/')) { const slug = path.split('/')[2]; const offer = slug === 'school-bundle' ? { ...offers[0], ...bundle, slug: 'school-bundle' } : offers.find((o) => o.slug === slug); content = offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={navigate} /> : <CatalogPage offers={offers} bundle={bundle} onNavigate={navigate} /> }
   else if (selected) content = <DetailPage offer={selected} bundle={bundle} currencyNote={currencyNote} onNavigate={navigate} />
-  else content = mode === 'landing' ? <StorefrontLanding proof={proof} /> : <CatalogPage offers={offers} bundle={bundle} onNavigate={navigate} />
+  else content = mode === 'landing' ? <LandingPage proof={proof} offers={offers} onNavigate={navigate} /> : <CatalogPage offers={offers} bundle={bundle} onNavigate={navigate} />
   return <OutcomeShell>{content}</OutcomeShell>
 }
 
-function StorefrontLanding({ proof }: { proof?: React.ReactNode }) {
-  return <main className="service-storefront">
-    <section className="storefront-hero">
-      <div><span className="eyebrow">DROPIMUS / SERVICE MARKETPLACE</span><h1>What do you want us to <em>handle?</em></h1><p>Choose an operator. Tell us what you are pursuing. We do the research, preparation and execution, then bring the important decisions back to you.</p><div className="outcome-actions"><a className="button button-dark" href="/outcomes/#outcomes">Choose an operator</a><a className="outcome-text-link" href="mailto:contact@dropimus.com">Ask us what fits</a></div></div>
-      <div className="storefront-proof"><span>THE DROPIMUS PROMISE</span><strong>You buy execution.<br /><em>We show the work.</em></strong><small>Approval before anything is sent in your name.</small></div>
-    </section>
-    <section className="storefront-intro" id="outcomes"><div><span className="eyebrow">START WITHOUT AN ACCOUNT</span><h2>Pick the work you want moved.</h2></div><p>Browse first. Pay when you know what you are buying. Your dashboard appears after checkout, with your operator, next action and evidence in one place.</p></section>
-    <OperatorCards offers={STORE_OFFERS} onNavigate={(hash) => { window.location.hash = hash }} />
-    <section className="storefront-loop"><span className="eyebrow">AFTER CHECKOUT</span><h2>The storefront sells the promise.<br /><em>The dashboard proves it.</em></h2><div className="storefront-loop-grid"><div><b>01</b><strong>We set up your operator</strong><p>Share your profile, documents and target. No software training required.</p></div><div><b>02</b><strong>Your operator works</strong><p>Research, preparation and submissions move through an approval gate.</p></div><div><b>03</b><strong>You see the evidence</strong><p>Open My Dropimus for the current stage, activity and proof as it lands.</p></div></div></section>
-    {proof}
-  </main>
+/* Deterministic geometric artwork, Kingfisher palette. No stock, no bird,
+   no generated imagery: layered architectural forms, incomplete to complete. */
+function HeroSculpture() {
+  return <svg className="hero-sculpture" viewBox="0 0 560 440" role="img" aria-label="Abstract layered structure moving from incomplete to complete">
+    <defs>
+      <linearGradient id="hs-teal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#168B91" /><stop offset="1" stopColor="#0d4a4e" /></linearGradient>
+      <linearGradient id="hs-burnt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#e8764f" /><stop offset="1" stopColor="#D65A35" /></linearGradient>
+      <linearGradient id="hs-chalk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#F1EFE8" /><stop offset="1" stopColor="#c9c5b8" /></linearGradient>
+    </defs>
+    <circle cx="430" cy="96" r="58" fill="none" stroke="#82C9C1" strokeWidth="1.5" opacity=".7" />
+    <circle cx="430" cy="96" r="34" fill="none" stroke="#82C9C1" strokeWidth="1" opacity=".45" />
+    <polygon points="70,400 250,400 190,250 70,250" fill="url(#hs-teal)" opacity=".92" />
+    <polygon points="190,250 250,400 330,400 280,250" fill="#0d4a4e" />
+    <polygon points="70,250 190,250 280,250 160,150 70,150" fill="url(#hs-chalk)" />
+    <polygon points="160,150 280,250 380,250 270,110" fill="url(#hs-burnt)" />
+    <polygon points="270,110 380,250 470,250 360,110" fill="#111719" stroke="rgba(241,239,232,.35)" />
+    <polygon points="360,110 470,250 520,190 430,60" fill="url(#hs-teal)" />
+    <rect x="70" y="400" width="450" height="3" fill="#D65A35" />
+    <rect x="70" y="416" width="180" height="2" fill="rgba(241,239,232,.35)" />
+    <circle cx="430" cy="96" r="7" fill="#D65A35" />
+  </svg>
 }
 
-function OperatorIcon({ kind }: { kind: number }) {
-  if (kind === 1) return <svg className="operator-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M8 16h32v24H8zM15 16v-5h18v5M8 25h32M21 25v5h6v-5" /></svg>
-  if (kind === 2) return <svg className="operator-icon" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15" /><path d="m29 19-4 10-10 4 4-10 10-4ZM24 9v5M39 24h-5M24 39v-5M9 24h5" /></svg>
-  return <svg className="operator-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 7 28 20l13 4-13 4-4 13-4-13-13-4 13-4 4-13Z" /><path d="m38 8 1 4 4 1-4 1-1 4-1-4-4-1 4-1 1-4Z" /></svg>
+function OperatorArt({ variant }: { variant: 'jobs' | 'grant' | 'opportunity' }) {
+  if (variant === 'jobs') return <svg viewBox="0 0 480 360" role="img" aria-label="Layered application documents forming an ascending structure">
+    <rect width="480" height="360" fill="#111719" />
+    <circle cx="398" cy="64" r="42" fill="none" stroke="#82C9C1" opacity=".6" />
+    <polygon points="70,300 250,300 210,150 70,150" fill="#F1EFE8" />
+    <polygon points="210,150 250,300 330,300 300,150" fill="#c9c5b8" />
+    <polygon points="120,150 300,150 360,84 190,84" fill="#168B91" />
+    <polygon points="300,150 360,84 420,150 330,300" fill="#D65A35" opacity=".94" />
+    <g stroke="#090B0D" strokeWidth="5" opacity=".75"><line x1="98" y1="196" x2="196" y2="196" /><line x1="98" y1="226" x2="210" y2="226" /><line x1="98" y1="256" x2="176" y2="256" /></g>
+    <rect x="70" y="300" width="350" height="3" fill="#D65A35" />
+  </svg>
+  if (variant === 'grant') return <svg viewBox="0 0 480 360" role="img" aria-label="Sculptural arch representing access to funded opportunity">
+    <rect width="480" height="360" fill="#0d4a4e" />
+    <path d="M120 320 V190 A120 120 0 0 1 360 190 V320 H300 V190 A60 60 0 0 0 180 190 V320 Z" fill="#F1EFE8" />
+    <path d="M180 320 V190 A60 60 0 0 1 300 190 V320 Z" fill="#111719" />
+    <polygon points="240,96 330,150 240,204 150,150" fill="#D65A35" />
+    <circle cx="240" cy="262" r="17" fill="#82C9C1" />
+    <rect x="70" y="320" width="340" height="3" fill="#D65A35" />
+    <g stroke="rgba(241,239,232,.4)"><line x1="70" y1="60" x2="150" y2="60" /><line x1="330" y1="60" x2="410" y2="60" /></g>
+  </svg>
+  return <svg viewBox="0 0 480 360" role="img" aria-label="Precision compass sculpture representing discovery">
+    <rect width="480" height="360" fill="#111719" />
+    <circle cx="240" cy="180" r="128" fill="none" stroke="rgba(241,239,232,.35)" strokeWidth="1.5" />
+    <circle cx="240" cy="180" r="92" fill="none" stroke="#168B91" strokeWidth="2" />
+    <polygon points="240,62 272,180 240,298 208,180" fill="#D65A35" />
+    <polygon points="122,180 240,148 358,180 240,212" fill="#F1EFE8" opacity=".92" />
+    <circle cx="240" cy="180" r="15" fill="#090B0D" stroke="#82C9C1" strokeWidth="3" />
+    <g fill="#82C9C1"><circle cx="240" cy="40" r="4" /><circle cx="380" cy="180" r="4" /><circle cx="240" cy="320" r="4" /><circle cx="100" cy="180" r="4" /></g>
+  </svg>
 }
 
-function OperatorCards({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
-  return <div className="operator-cards">{offers.map((offer, index) => <article className="operator-card" key={offer.slug}><div className={`operator-card-art operator-art-${index + 1}`}><OperatorIcon kind={index + 1} /><span>DROPIMUS</span><b>{String(index + 1).padStart(2, '0')}</b></div><div className="operator-card-body"><span className="eyebrow">OPERATOR</span><h3>{offer.name}</h3><p>{offer.outcome}</p><div className="operator-card-foot"><strong>{offer.pilotDisplay}</strong><span>{offer.scope}</span></div><button className="button button-dark" onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>See how it works <span aria-hidden="true">↗</span></button></div></article>)}</div>
+const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; title: React.ReactNode }[] = [
+  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Careers', title: <>Job Application <em>Operator</em></> },
+  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Funding', title: <>Grant &amp; Scholarship <em>Hunter</em></> },
+  { slug: 'grant-hunter-operator', variant: 'opportunity', tag: '03 · Discovery', title: <>Opportunity <em>Hunter</em></> },
+]
+
+function OperatorCard({ offer, focus, onNavigate }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void }) {
+  const tilt = (e: React.PointerEvent<HTMLElement>) => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const r = e.currentTarget.getBoundingClientRect()
+    const x = (e.clientX - r.left) / r.width - .5
+    const y = (e.clientY - r.top) / r.height - .5
+    e.currentTarget.style.transform = `perspective(1100px) rotateY(${x * 5}deg) rotateX(${-y * 5}deg) translateY(-4px)`
+  }
+  const untilt = (e: React.PointerEvent<HTMLElement>) => { e.currentTarget.style.transform = '' }
+  return <article className="outcome-card" onPointerMove={tilt} onPointerLeave={untilt}>
+    <div className="outcome-card-art"><OperatorArt variant={focus.variant} /><span className="outcome-card-index">{focus.tag.split(' ')[0]}</span></div>
+    <div className="outcome-card-body">
+      <span className="outcome-card-tag">{focus.tag}</span>
+      <h3>{focus.title}</h3>
+      <p className="outcome-card-pain">{offer.pain}</p>
+      <p className="outcome-card-relief">{offer.outcome}</p>
+      <div className="outcome-card-price">
+        <div><span>Operating window</span><strong>{offer.pilotDisplay}</strong></div>
+        <small>{offer.scope}<br />{offer.subNote}</small>
+      </div>
+      <div className="outcome-card-actions">
+        <a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Start this operator</a>
+        <a className="outcome-text-link" href={`#/outcome/${offer.slug}`} onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>Details</a>
+        <span className="outcome-card-arrow" aria-hidden="true">→</span>
+      </div>
+    </div>
+  </article>
 }
 
-function OperatorCatalogPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
-  return <main className="catalog-page service-catalog"><section className="catalog-hero"><div className="catalog-hero-copy"><span className="eyebrow">THE DROPIMUS CATALOG</span><h1>Operators for the work you keep putting off.</h1><p className="outcome-lede">Each operator is a bounded service window. You provide the context, we do the work, and you approve anything that goes out in your name.</p></div></section><section className="outcome-catalog" id="outcomes"><div className="storefront-intro"><div><span className="eyebrow">CHOOSE YOUR OPERATOR</span><h2>Start with one window.</h2></div><p>There is no subscription to learn and no dashboard to configure before you buy. The dashboard is where you see progress after the work begins.</p></div><OperatorCards offers={offers} onNavigate={onNavigate} /></section><section className="storefront-loop"><span className="eyebrow">ONE ACCOUNT, MANY OPERATORS</span><h2>Buy another operator<br /><em>without starting over.</em></h2><p>Your profile and documents can carry across future operating windows. Choose another operator when a different kind of work needs moving.</p></section></main>
+function OperatorGrid({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
+  return <div className="operator-grid">
+    {OPERATOR_FOCUS.map((focus) => {
+      const offer = offers.find((o) => o.slug === focus.slug)
+      return offer ? <OperatorCard key={focus.slug} offer={offer} focus={focus} onNavigate={onNavigate} /> : null
+    })}
+  </div>
 }
 
-function LandingPage({ proof }: { proof?: React.ReactNode }) {
+function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; offers: Offer[]; onNavigate: (hash: string) => void }) {
   return <main>
     <section className="outcome-hero">
       <div className="hero-orb hero-orb-a" aria-hidden="true" />
       <div className="hero-orb hero-orb-b" aria-hidden="true" />
       <div className="hero-grid" aria-hidden="true" />
-      <div className="hero-giant" aria-hidden="true">OUTCOMES</div>
+      <div className="hero-giant" aria-hidden="true">EXECUTION</div>
       <div className="outcome-hero-copy">
-        <h1><span className="hero-line"><span>Buy the outcome.</span></span><span className="hero-line"><span><em>Approve the work.</em></span></span></h1>
-        <p className="outcome-lede">We work your list. You approve every batch. Proof lands.</p>
+        <p className="hero-kicker">Dropimus · Execution marketplace</p>
+        <h1><span className="hero-line"><span>Choose an outcome.</span></span><span className="hero-line"><span>What do you want</span></span><span className="hero-line"><span>us to <em>handle?</em></span></span></h1>
+        <p className="outcome-lede">You buy execution, not software. Pick an operator, explain what you are pursuing, buy an operating window. We research, prepare and execute. You approve anything sent in your name.</p>
         <div className="outcome-actions">
-          <a className="button button-dark" href={appPath('/outcomes/')}>See the outcomes</a>
-          <a className="outcome-text-link" href="https://wa.me/2347041146044?text=Hello%20Dropimus%2C%20the%20manual%20work%20stuck%20on%20my%20desk%20is%3A%20" target="_blank" rel="noreferrer">Talk on WhatsApp</a>
+          <a className="button button-dark" href="/outcomes/">Choose your operator →</a>
+          <a className="outcome-text-link" href="#how">How it works</a>
+        </div>
+        <ul className="outcome-hero-points">
+          <li><b>Input once</b>CV, profile or objective</li>
+          <li><b>Works daily</b>For your full window</li>
+          <li><b>You approve</b>Before anything sends</li>
+          <li><b>Evidence</b>Every action shown</li>
+        </ul>
+      </div>
+      <div className="hero-art">
+        <HeroSculpture />
+        <aside className="hero-console" aria-label="How an operator window moves">
+          <div className="console-head"><span>Operating window</span><span>Approval gated</span></div>
+          <div className="console-title">The pursuit becomes<br /><em>movement.</em></div>
+          <div className="console-rows">
+            <div className="console-row"><b>01</b><div><strong>Operator set up</strong><span>Your profile, your criteria, your boundaries</span></div><em>Queued</em></div>
+            <div className="console-row active"><b>02</b><div><strong>Batch prepared</strong><span>Nothing sends in your name yet</span></div><em>Approve</em></div>
+            <div className="console-row"><b>03</b><div><strong>Evidence shown</strong><span>Submitted, replied, booked, tracked</span></div><em>Inspect</em></div>
+          </div>
+          <div className="console-foot"><span className="console-agent">Operator working</span><span>Proof</span></div>
+        </aside>
+      </div>
+    </section>
+    <div className="outcome-ticker" aria-hidden="true"><div><span>Jobs</span><span>Scholarships</span><span>Grants</span><span>Opportunities</span><span>Approval before sending</span><span>Evidence every step</span><span>Jobs</span><span>Scholarships</span><span>Grants</span><span>Opportunities</span><span>Approval before sending</span><span>Evidence every step</span></div></div>
+
+    <section className="scene operators-scene" id="outcomes">
+      <div className="scene-head scroll-reveal">
+        <div><p className="scene-marker">Scene 02 · The operators</p><h2>Operators, sold<br />like <em>products.</em></h2></div>
+        <p>Three ways to stop doing the repetitive work yourself. Each operator runs for a paid operating window, then you renew if the evidence earns it.</p>
+      </div>
+      <OperatorGrid offers={offers} onNavigate={onNavigate} />
+    </section>
+
+    <section className="scene process-scene" id="how">
+      <div className="scene-head scroll-reveal">
+        <div><p className="scene-marker">Scene 03 · The process</p><h2>Set up. Worked.<br /><em>Proven.</em></h2></div>
+        <p>The storefront sells the promise. Your status page proves it: operator, current stage, next action, activity and evidence.</p>
+      </div>
+      <div className="outcome-steps"><div className="how-progress" aria-hidden="true"><i /></div>
+        <article className="outcome-step"><span className="stage-number">01</span><h3>We set up your <em>operator.</em></h3><p>You explain the pursuit once: CV, profile or objective, plus the boundaries we must respect.</p></article>
+        <article className="outcome-step"><span className="stage-number">02</span><h3>Your operator <em>works.</em></h3><p>Daily search, eligibility checks, preparation and execution across your operating window.</p></article>
+        <article className="outcome-step"><span className="stage-number">03</span><h3>You see the <em>evidence.</em></h3><p>Every submission, reply and next action shown on your status page. Yours to inspect and keep.</p></article>
+      </div>
+    </section>
+
+    <section className="scene approval-scene" id="demo">
+      <div className="approval-grid">
+        <div className="approval-copy scroll-reveal">
+          <p className="scene-marker">Scene 04 · The promise in practice</p>
+          <h2>Approval before anything is sent <em>in your name.</em></h2>
+          <p>Your operator prepares the batch. You review it. Nothing is submitted, sent or spent until you approve. That gate is the product, not a feature.</p>
+          <div className="outcome-actions"><a className="button button-light" href="/outcomes/">Pick an operator</a><a className="outcome-text-link" href="/outcomes/#/status">See your status page</a></div>
+        </div>
+        <div className="approval-doc scroll-reveal" aria-label="Example approval batch structure">
+          <div className="approval-doc-head"><span>Prepared batch</span><span>Awaiting you</span></div>
+          <h3>Ready for your review</h3>
+          <div className="approval-doc-lines">
+            <div><span>What was found</span><b>Matched</b></div>
+            <div><span>What was prepared</span><b>Drafted</b></div>
+            <div><span>What sends next</span><b>Only if approved</b></div>
+            <div><span>Evidence after</span><b>Shown to you</b></div>
+          </div>
+          <span className="approval-stamp">Your approval first</span>
         </div>
       </div>
-      <aside className="hero-console" aria-label="How an outcome pilot moves">
-        <div className="console-head"><span>Work loop</span><span>Approval gated</span></div>
-        <div className="console-title">The list becomes<br /><em>movement.</em></div>
-        <div className="console-rows">
-          <div className="console-row"><b>01</b><div><strong>List received</strong><span>The list you already hold</span></div><em>Queued</em></div>
-          <div className="console-row active"><b>02</b><div><strong>Batch prepared</strong><span>Nothing sends in your name yet</span></div><em>Approve</em></div>
-          <div className="console-row"><b>03</b><div><strong>Proof uploaded</strong><span>Sent, replied, booked, matched</span></div><em>Inspect</em></div>
+    </section>
+
+    <section className="scene faq-scene" id="story">
+      <div className="scene-head scroll-reveal">
+        <div><p className="scene-marker">Questions</p><h2>Before you<br /><em>hand it over.</em></h2></div>
+        <p>Straight answers. If an operator does not fit your pursuit, we say so plainly.</p>
+      </div>
+      <div className="acc-stack">
+        <Accordion title="What exactly am I buying?" open><p>An operating window: a set period where your operator researches, prepares and executes toward your outcome. Not software access, not a course, not a list of links.</p></Accordion>
+        <Accordion title="What happens after checkout?"><p>We set up your operator from what you supplied, prepare the first batch, and bring it to you for approval. Your status page shows the stage, next action and evidence as work moves.</p></Accordion>
+        <Accordion title="Do I approve everything?"><p>Anything sent in your name or spending your money waits for your approval. Research and preparation happen without bothering you.</p></Accordion>
+        <Accordion title="What if it does not work?"><p>No outcome is guaranteed, and anyone promising one is lying. What is guaranteed is properly worked pursuit, your approval gate, and evidence you own. Renew only if the evidence earns it.</p></Accordion>
+      </div>
+    </section>
+
+    <section className="scene final-scene" id="start">
+      <div className="scroll-reveal">
+        <p className="scene-marker">Scene 05 · Begin</p>
+        <h2>Tell us where work<br /><em>gets stuck.</em></h2>
+        <p>Choose an operator, or describe the pursuit sitting on your desk. We will point you to the right window, or say plainly if none fits.</p>
+        <div className="outcome-actions">
+          <a className="button button-dark" href="/outcomes/">Choose an outcome →</a>
+          <a className="outcome-text-link" href="mailto:bigvik.dev@gmail.com">bigvik.dev@gmail.com</a>
         </div>
-        <div className="console-foot"><span className="console-agent">Agent working</span><span>Proof</span></div>
-      </aside>
-    </section>
-    <div className="outcome-ticker" aria-hidden="true"><div><span>Admissions</span><span>Fee collection</span><span>Delivery recovery</span><span>Document chase</span><span>Dead list revival</span><span>Admissions</span><span>Fee collection</span><span>Delivery recovery</span><span>Document chase</span><span>Dead list revival</span></div></div>
-    <section className="landing-story" id="story">
-      <div className="scroll-reveal">
-        <h2>The work is already<br /><em>on your desk.</em></h2>
-      </div>
-      <div className="landing-story-copy scroll-reveal">
-        <p>Dead leads. Unpaid fees. Failed deliveries. Missing documents. Worked for you, approved by you, proven.</p>
-        <a className="outcome-text-link landing-story-link" href={appPath('/outcomes/')}>See what can be removed from your desk</a>
-      </div>
-    </section>
-    <section className="landing-cta" id="start">
-      <div className="scroll-reveal">
-        <h2>Pick the problem<br /><em>to remove.</em></h2>
-        <p>Five bounded pilots. Fixed price, deposit to start, balance when the proof pack lands.</p>
-        <div className="outcome-actions"><a className="button button-dark" href={appPath('/outcomes/')}>Choose an outcome</a><a className="outcome-text-link landing-cta-wa" href="https://wa.me/2347041146044?text=Hello%20Dropimus%2C%20the%20manual%20work%20stuck%20on%20my%20desk%20is%3A%20" target="_blank" rel="noreferrer">Or start on WhatsApp</a></div>
       </div>
     </section>
     {proof}
@@ -257,6 +388,9 @@ function LandingPage({ proof }: { proof?: React.ReactNode }) {
 }
 
 const RELIEF: Record<string, { pain: string; relief: string }> = {
+  'job-application-operator': { pain: 'Everyone applying manually stops. Forms eat hours, deadlines pass, momentum dies.', relief: 'Your CV worked daily: matched roles, tailored applications, replies tracked. You approve each batch.' },
+  'scholarship-operator': { pain: 'The money exists. Finding it and finishing before deadlines is the whole job.', relief: 'Grants and scholarships hunted daily, eligibility checked, applications drafted for your approval.' },
+  'grant-hunter-operator': { pain: 'Opportunities reward persistence. Most people stop after the third form.', relief: 'Your objective pursued daily, fit checked first, approved submissions executed, evidence shown.' },
   admissions: { pain: 'Parents enquire. Nobody follows up. The seat goes to the school that replied.', relief: 'Every enquiry followed up, replies triaged, tours booked. You approve each batch.' },
   'fee-collection': { pain: 'Term starts, fees unpaid, staff chasing screenshots.', relief: 'Reminders sent in approved batches, payments matched to evidence, receipts drafted.' },
   'delivery-recovery': { pain: 'Failed deliveries, angry calls, returns piling up.', relief: 'Customers updated before they call. Failures recovered the same week.' },
@@ -295,87 +429,52 @@ function FlagshipCard({ offer, onNavigate, flagship = false }: { offer: Offer; o
 }
 
 function CatalogPage({ offers, bundle, onNavigate }: { offers: Offer[]; bundle: typeof BUNDLE; onNavigate: (hash: string) => void }) {
-  const flagship = offers.find((o) => o.slug === 'admissions') || offers[0]
-  const schoolSecond = offers.find((o) => o.slug === 'fee-collection')
-  const rest = offers.filter((o) => o.slug !== flagship?.slug && o.slug !== schoolSecond?.slug)
+  const focusSlugs = OPERATOR_FOCUS.map((f) => f.slug)
+  const rest = offers.filter((o) => !focusSlugs.includes(o.slug))
   return <main className="catalog-page">
     <section className="catalog-hero">
       <div className="hero-orb hero-orb-a" aria-hidden="true" />
       <div className="hero-grid" aria-hidden="true" />
       <div className="catalog-hero-copy">
-        <h1><span className="hero-line"><span>One flagship.</span></span><span className="hero-line"><span><em>Attended inspections.</em></span></span></h1>
-        <p className="outcome-lede">Dropimus is an outcome-delivery company, not a marketplace of everything. Flagship: qualified buyers who actually attend site inspections. Your approval on every batch, proof you own.</p>
+        <p className="hero-kicker">The operators</p>
+        <h1><span className="hero-line"><span>Choose an outcome.</span></span><span className="hero-line"><span>We show <em>the work.</em></span></span></h1>
+        <p className="outcome-lede">Buy an operating window. Your operator researches, prepares and executes. You approve anything sent in your name, and the evidence is yours.</p>
       </div>
     </section>
     <section className="outcome-catalog" id="outcomes">
-      <div className="flag-grid">
-        <article className="flag-card is-flagship">
-          <div className="flag-top"><span className="flag-tag">Flagship · Real estate</span><span className="flag-scope">Developers and registered agents</span></div>
-          <h3>Attended Inspections</h3>
-          <p className="flag-pain">Enquiries come in. Nobody qualifies them. Inspection day, the buyer does not show.</p>
-          <p className="flag-relief">Every enquiry answered fast, qualified, booked, reminded, and no-shows recovered. You pay for buyers who attend, not messages sent.</p>
-          <div className="flag-price"><div><span>Priced</span><strong>Per attended inspection</strong></div><div><span>Deposit</span><b>Agreed before work</b></div><div><span>Proof</span><b>Attendance ledger</b></div></div>
-          <div className="flag-actions">
-            <a className="button button-dark" href="https://wa.me/2347041146044?text=Hello%20Dropimus%2C%20we%20sell%20property%20and%20our%20inspection%20problem%20is%3A%20" target="_blank" rel="noreferrer">Talk on WhatsApp</a>
-          </div>
-          <div className="acc-stack">
-            <Accordion title="What the alternative costs"><p>Agencies package ads, listing pages and follow-up at ₦250,000 to ₦950,000 a month. Qualified leads benchmark at ₦5,000 to ₦25,000 each, attended or not. Commission on a sale runs 5 to 10 percent. We price the attended inspection itself, agreed with you before work starts.</p></Accordion>
-            <Accordion title="What we do"><ul><li>Enquiries answered and qualified against your criteria</li><li>Inspection slots booked and reminded</li><li>No-shows recovered and rebooked once</li><li>Attendance ledger you own</li></ul></Accordion>
-            <Accordion title="What we never do"><ul className="negative"><li>Act as your estate agent or negotiate price</li><li>Hold client money</li><li>Message people who never enquired</li></ul></Accordion>
-          </div>
-        </article>
-        <article className="flag-card">
-          <div className="flag-top"><span className="flag-tag">Proof lane · Ecommerce</span><span className="flag-scope">WhatsApp sellers with ad spend</span></div>
-          <h3>WhatsApp Recovery</h3>
-          <p className="flag-pain">Ads bring enquiries. Chats go silent, carts abandon, COD orders fail at the door.</p>
-          <p className="flag-relief">Silent enquiries followed up, abandoned buyers returned, COD confirmed before dispatch. A weekly recovered-revenue ledger.</p>
-          <div className="flag-price"><div><span>Priced</span><strong>On recovered paid orders</strong></div><div><span>Deposit</span><b>Agreed before work</b></div><div><span>Proof</span><b>Recovered-revenue ledger</b></div></div>
-          <div className="flag-actions">
-            <a className="button button-dark" href="https://wa.me/2347041146044?text=Hello%20Dropimus%2C%20we%20sell%20on%20WhatsApp%20and%20our%20recovery%20problem%20is%3A%20" target="_blank" rel="noreferrer">Talk on WhatsApp</a>
-          </div>
-          <div className="acc-stack">
-            <Accordion title="What the alternative costs"><p>Recovery tools charge ₦29,000 to ₦300,000 a month whether orders recover or not. Failed COD deliveries run an estimated 20 to 40 percent by category, and every one burns rider cost twice.</p></Accordion>
-            <Accordion title="What we do"><ul><li>Dead enquiries and abandoned carts followed up in approved batches</li><li>COD orders confirmed before rider dispatch</li><li>Opt-outs honoured, consent source stored</li></ul></Accordion>
-            <Accordion title="What we never do"><ul className="negative"><li>Message bought or scraped lists</li><li>Discount in your name without approval</li><li>Promise a recovery rate</li></ul></Accordion>
-          </div>
-        </article>
-      </div>
-      <div className="also-head"><h2>Schools, third.</h2><p>Termly revenue desk: fewer empty seats, fees in earlier.</p></div>
-      <div className="flag-grid">
-        {flagship && <FlagshipCard offer={flagship} onNavigate={onNavigate} />}
-        {schoolSecond && <FlagshipCard offer={schoolSecond} onNavigate={onNavigate} />}
-      </div>
-      <a className="bundle-strip" href="#/start/school-bundle" onClick={() => onNavigate('#/start/school-bundle')}>
-        <span className="flag-tag">School bundle</span>
-        <strong>Admissions plus fee collection, together.</strong>
-        <span className="bundle-price">{bundle.pilotDisplay} pilot · {bundle.depositDisplay} deposit</span>
-        <span className="outcome-card-cta">Start the bundle</span>
-      </a>
-      <div className="also-head"><h2>Also available</h2><p>Same approval gate. Same proof. Open only what you need.</p></div>
+      <OperatorGrid offers={offers} onNavigate={onNavigate} />
+      <div className="also-head"><h2>Also <em>available.</em></h2><p>The full catalog stays open. Same approval gate, same evidence, business and consumer operators alike.</p></div>
       <div className="also-list">
         {rest.map((offer) => { const r = RELIEF[offer.slug] || { pain: offer.pain, relief: offer.outcome }; return <details className="acc also-acc" key={offer.slug}>
           <summary><span className="also-name">{offer.name.replace(' Pilot', '')}</span><span className="also-pain">{r.pain}</span><span className="also-price">{offer.pilotDisplay}</span><i aria-hidden="true" /></summary>
           <div className="acc-body also-body">
             <p className="flag-relief">{r.relief}</p>
-            <div className="flag-price"><div><span>Pilot</span><strong>{offer.pilotDisplay}</strong></div><div><span>Deposit to start</span><b>{offer.depositDisplay}</b></div><div><span>Scope</span><b>{offer.scope}</b></div></div>
-            <div className="flag-actions"><a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Start this pilot</a></div>
+            <div className="flag-price"><div><span>Operating window</span><strong>{offer.pilotDisplay}</strong></div><div><span>Deposit to start</span><b>{offer.depositDisplay}</b></div><div><span>Scope</span><b>{offer.scope}</b></div></div>
+            <div className="flag-actions"><a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Start this operator</a><a className="outcome-text-link" href={`#/outcome/${offer.slug}`} onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>Details</a></div>
             <OfferAccordions offer={offer} />
           </div>
         </details> })}
       </div>
+      <a className="bundle-strip" href="#/start/school-bundle" onClick={() => onNavigate('#/start/school-bundle')}>
+        <span className="flag-tag">School bundle</span>
+        <strong>Admissions plus fee collection, together.</strong>
+        <span className="bundle-price">{bundle.pilotDisplay} pilot · {bundle.depositDisplay} deposit</span>
+        <span className="outcome-card-cta">Start the bundle →</span>
+      </a>
     </section>
     <section className="outcome-how" id="how">
       <div className="outcome-how-head scroll-reveal">
-        <h2>Work moves in a loop.<br /><em>You stay in control.</em></h2>
-        <p>You buy the outcome from Dropimus. We are accountable for the work, whoever or whatever executes it. Your list and your proof stay yours.</p>
+        <p className="scene-marker">The process</p>
+        <h2>Set up. Worked.<br /><em>Proven.</em></h2>
+        <p>You buy execution from Dropimus. We are accountable for the work, whoever or whatever executes it. Your input and your evidence stay yours.</p>
       </div>
       <div className="outcome-steps"><div className="how-progress" aria-hidden="true"><i /></div>
-        <article className="outcome-step"><span className="stage-number">01</span><h3>Hand over the list.</h3><p>The enquiries or debtors you already hold.</p></article>
-        <article className="outcome-step"><span className="stage-number">02</span><h3>Approve the batch.</h3><p>Nothing sends in your name until you approve it.</p></article>
-        <article className="outcome-step"><span className="stage-number">03</span><h3>Receive the proof.</h3><p>Sent, replied, booked, matched. Yours to inspect and keep.</p></article>
+        <article className="outcome-step"><span className="stage-number">01</span><h3>We set up your <em>operator.</em></h3><p>Your pursuit, profile and boundaries, explained once.</p></article>
+        <article className="outcome-step"><span className="stage-number">02</span><h3>Your operator <em>works.</em></h3><p>Nothing sends in your name until you approve the batch.</p></article>
+        <article className="outcome-step"><span className="stage-number">03</span><h3>You see the <em>evidence.</em></h3><p>Submitted, replied, booked, tracked. Yours to inspect and keep.</p></article>
       </div>
     </section>
-    <section className="outcome-guardrail"><div className="guardrail-giant" aria-hidden="true">PROOF</div><div className="scroll-reveal"><h2>No guarantees.<br /><em>Just visible work.</em></h2></div><p>No enrolment or collection is guaranteed. What is guaranteed is a properly worked list, your approval on every batch, and proof you own. Lists must be ones you lawfully hold.</p></section>
+    <section className="outcome-guardrail"><div className="guardrail-giant" aria-hidden="true">PROOF</div><div className="scroll-reveal"><h2>No guarantees.<br /><em>Just visible work.</em></h2></div><p>No job, award or outcome is guaranteed. What is guaranteed is a properly worked pursuit, your approval on every batch, and evidence you own.</p></section>
   </main>
 }
 
@@ -385,22 +484,6 @@ function DetailPage({ offer, bundle, currencyNote, onNavigate }: { offer: Offer;
 }
 
 function DetailBlock({ title, children }: { title: string; children: React.ReactNode }) { return <section className="detail-block"><h3 className="detail-title">{title}</h3>{children}</section> }
-
-function CustomerDashboard({ onNavigate }: { onNavigate: (hash: string) => void }) {
-  const saved = useMemo(() => { try { return JSON.parse(sessionStorage.getItem('vo_status') || 'null') as { id?: string; token?: string } | null } catch { return null } }, [])
-  const params = new URLSearchParams(window.location.hash.split('?')[1] || '')
-  const id = params.get('id') || saved?.id; const token = params.get('token') || saved?.token
-  const [entry, setEntry] = useState<any>(null); const [error, setError] = useState(''); const [loading, setLoading] = useState(true)
-  const refresh = async () => { if (!id || !token) { setLoading(false); return } setLoading(true); try { const response = await fetch(api(`/api/outcomes/status?id=${encodeURIComponent(id)}&token=${encodeURIComponent(token)}`)); const data = await response.json(); if (!response.ok || !data.ok) throw new Error(data.error || 'Could not load your operator.'); setEntry(data.entry); setError('') } catch (e) { setError(e instanceof Error ? e.message : 'Could not load your operator.') } finally { setLoading(false) } }
-  useEffect(() => { if (id && token) { try { sessionStorage.setItem('vo_status', JSON.stringify({ id, token })) } catch { /* storage unavailable */ } } void refresh(); const timer = window.setInterval(() => void refresh(), 15000); return () => window.clearInterval(timer) }, [])
-  const decide = async (decision: string) => { const response = await fetch(api('/api/outcomes/approve'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, token, decision }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Could not record your decision.'); return } setEntry(data.entry) }
-  if (loading) return <main className="outcome-page dashboard-page"><div className="outcome-page-inner"><span className="eyebrow">MY DROPIMUS</span><h1>Your operator is<br /><em>loading.</em></h1><div className="outcome-state">Checking the latest work state…</div></div></main>
-  if (error) return <main className="outcome-page dashboard-page"><div className="outcome-page-inner"><span className="eyebrow">MY DROPIMUS</span><h1>We could not load<br /><em>your operator.</em></h1><div className="outcome-state error" role="alert">{error}<button className="button button-dark" onClick={refresh}>Try again</button></div></div></main>
-  if (!entry) return <main className="outcome-page dashboard-page"><div className="outcome-page-inner"><span className="eyebrow">MY DROPIMUS</span><h1>Your work,<br /><em>in motion.</em></h1><p className="dashboard-lede">Your private dashboard appears after you start an operator. Choose the kind of work you want moved first.</p><button className="button button-dark" onClick={() => onNavigate('#/outcomes')}>Choose an operator</button></div></main>
-  const stage = entry.statusLabel || entry.status || 'In progress'
-  const activity = entry.agentActivity
-  return <main className="outcome-page dashboard-page"><div className="outcome-page-inner"><div className="dashboard-top"><div><span className="eyebrow">MY DROPIMUS</span><h1>Your work,<br /><em>in motion.</em></h1></div><span className="status-pill">{stage}</span></div><div className="dashboard-operator"><div><span className="eyebrow">ACTIVE OPERATOR</span><h2>{entry.offerName}</h2><p>{activity?.doing || 'Your operator is ready for its next approved action.'}</p></div><button className="button button-quiet" onClick={() => onNavigate('#/outcomes')}>Buy another operator</button></div><div className="dashboard-metrics"><div><strong>{entry.metrics?.matched ?? '—'}</strong><span>Matched</span></div><div><strong>{entry.metrics?.submitted ?? '—'}</strong><span>Submitted</span></div><div><strong>{entry.metrics?.replies ?? '—'}</strong><span>Replies</span></div></div><div className="dashboard-grid"><section><div className="dashboard-section-head"><span className="eyebrow">RECENT ACTIVITY</span><button className="outcome-refresh" onClick={refresh}>Refresh</button></div>{activity ? <article className="activity-row"><b>{activity.doing}</b><span>{activity.updatedAt ? new Date(activity.updatedAt).toLocaleString() : 'Latest update'}</span></article> : <p className="dashboard-empty">Your activity ledger will appear here as your operator works.</p>}{entry.preparedBatch && <article className="activity-row"><b>Approval requested: {entry.preparedBatch.title}</b><span>Awaiting your decision</span></article>}</section><aside className="dashboard-next"><span className="eyebrow">NEXT ACTION</span><h3>{entry.status === 'awaiting_approval' ? 'Review the prepared work.' : 'We will bring the next decision here.'}</h3><p>{entry.status === 'awaiting_approval' ? 'Nothing sends in your name until you approve the batch.' : 'You do not need to operate another tool. Check back here for the latest evidence.'}</p>{entry.status === 'awaiting_approval' && <div className="status-actions"><button className="button button-dark" onClick={() => decide('approve')}>Approve this batch</button><button className="button button-quiet" onClick={() => decide('reject')}>Reject</button></div>}</aside></div><section className="dashboard-proof"><div><span className="eyebrow">PROOF</span><h3>Evidence lands here.</h3></div><p>{entry.proof?.length ? `${entry.proof.length} proof item${entry.proof.length === 1 ? '' : 's'} available.` : 'No proof has landed yet. Your operator is still working the window.'}</p></section></div></main>
-}
 
 function StartPage({ offer, currencyNote, onNavigate }: { offer: Offer; currencyNote: string; onNavigate: (hash: string) => void }) {
   const [form, setForm] = useState({ name: '', email: '', business: '', role: '', listSize: '', details: '', consent: false })
