@@ -1,0 +1,67 @@
+/* Responsive containment audit, Victor 28 Dec 2026.
+   Root rules for every Dropimus surface: grid/flex children may shrink,
+   long words wrap, controls never force page width, cards keep content
+   inside their padding. Decorative marquees keep their own clipping. */
+html,body{max-width:100%;overflow-x:clip}
+*,*::before,*::after{box-sizing:border-box}
+img,svg,video,canvas{max-width:100%}
+h1,h2,h3,h4,p,li,dd,dt,small,span,a,button,label,strong,b,em{overflow-wrap:break-word}
+.cmd-mono,.cmd-doc-file,.desk-admin strong,.desk-admin small{overflow-wrap:anywhere}
+main,section,article,aside,header,footer,nav,form,fieldset,dl,div{min-width:0}
+[class*="grid"]>*,[class*="row"]>*,[class*="card"]>*,[class*="panel"]>*{min-width:0}
+button,a.button,.cmd-approve,.cmd-reject,.desk-primary,.desk-secondary{max-width:100%;white-space:normal;text-align:center}
+input,textarea,select,.custom-select{max-width:100%;min-width:0}
+
+/* Overview evidence card: zero links / zero records must stay inside. */
+.buyer-app .cmd-summary{align-items:stretch}
+.buyer-app .cmd-summary .arc-metric-card{height:100%;display:flex;flex-direction:column}
+.buyer-app .arc-metric-card footer{height:auto;min-height:30px;margin-top:auto}
+.buyer-app .cmd-evidence-summary{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;width:100%;max-width:100%;white-space:normal;line-height:1.35}
+.buyer-app .cmd-evidence-part{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:4px;min-width:0}
+@media(max-width:640px){
+  .buyer-app .cmd-evidence-summary{justify-content:flex-start;text-align:left;font-size:10px}
+  .buyer-app .cmd-evidence-part{flex-basis:auto;justify-content:flex-start}
+  .buyer-app .cmd-evidence-long{display:inline}
+  .buyer-app .cmd-evidence-short{display:none}
+}
+
+/* Dashboard records, labels and actions. */
+.buyer-app .cmd-head,.buyer-app .cmd-overview-next,.buyer-app .cmd-decision-top,
+.buyer-app .cmd-ledger>header,.buyer-app .cmd-account-actions,.buyer-app .cmd-file-actions{
+  flex-wrap:wrap;row-gap:12px}
+.buyer-app .cmd-state-tag,.buyer-app .cmd-count-chip,.buyer-app .cmd-decision-label{white-space:normal;text-align:center}
+.buyer-app .cmd-row>div,.buyer-app .cmd-timeline li>div,.buyer-app .cmd-doc-body{min-width:0}
+.buyer-app .cmd-window-segs i{min-width:0}
+.buyer-app .cmd-bottom-nav a{min-width:0}
+.buyer-app .cmd-bottom-nav a span{white-space:normal;text-align:center;overflow-wrap:anywhere}
+
+/* Landing, catalog, intake, legal, contact. */
+.outcomes-shell .op-row-copy,.outcomes-shell .op-evidence,.outcomes-shell .hero-record,
+.route-shell .route-main,.route-shell .contact-card{min-width:0}
+.outcomes-shell .op-ev-row>span{min-width:0}
+.outcomes-shell .confirm-summary dl>div{grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr)}
+.outcomes-shell .promo-field label{min-width:0}
+.catalog-v3 .catalog-operator>*{min-width:0}
+.catalog-v3 .catalog-prices span{min-width:0;padding-inline:8px}
+.catalog-v3 .catalog-prices b{white-space:normal;overflow-wrap:anywhere}
+
+/* Desk tables scroll inside their panel, never the page. */
+.desk-main,.desk-content,.desk-panel,.desk-toolbar{min-width:0;max-width:100%}
+.desk-toolbar{flex-wrap:wrap}
+.desk-search{min-width:0}
+.invoice-table-wrap{max-width:100%;overflow-x:auto}
+.desk-header,.desk-panel-head,.desk-welcome{flex-wrap:wrap;row-gap:16px}
+.metric-grid>*{min-width:0}
+@media(max-width:760px){
+  .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .desk-header-actions{flex-wrap:wrap}
+  .form-grid{grid-template-columns:minmax(0,1fr)!important}
+  .item-row{grid-template-columns:minmax(0,1fr) 52px 22px!important}
+  .item-row input:nth-of-type(3),.item-row input:nth-of-type(4),.item-row strong{display:none!important}
+}
+@media(max-width:520px){
+  .buyer-app .cmd-summary{grid-template-columns:minmax(0,1fr)!important}
+  .catalog-v3 .catalog-prices{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .outcomes-shell .confirm-summary dl>div{grid-template-columns:minmax(0,1fr);gap:4px}
+  .route-footer{flex-wrap:wrap;row-gap:10px}
+}

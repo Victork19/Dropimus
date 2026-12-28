@@ -21,3 +21,13 @@ test("claim_next empty and contention are ok claimed false", () => {
   assert.match(claimNext, /contention: true/);
   assert.doesNotMatch(claimNext, /Claim contention: every candidate/);
 });
+
+test("responsive containment: evidence summary wraps inside card", () => {
+  const css = readFileSync(new URL("../src/v49.css", import.meta.url), "utf8");
+  const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+  assert.match(css, /overflow-x:clip/);
+  assert.match(css, /cmd-evidence-summary\{[^}]*flex-wrap:wrap[^}]*white-space:normal/);
+  assert.match(css, /arc-metric-card footer\{height:auto/);
+  assert.match(css, /min-width:0/);
+  assert.ok(main.indexOf("v49.css") > main.indexOf("v48.css"));
+});
