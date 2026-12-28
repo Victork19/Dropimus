@@ -119,3 +119,28 @@
   .op-supplied-visual .op-record-lines{left:12px;right:12px;bottom:12px;gap:8px}
   .op-supplied-visual .op-record-lines span{padding:10px;font-size:11px}
 }
+
+/* Victor 28 Dec 2026: no rectangle around Choose an OUTCOME, and the
+   mobile hero breathes. The blue box was the heading focus outline
+   surfacing on tap/programmatic focus; the headline is not a control. */
+.outcome-hero-copy h1,.outcome-hero-copy h1:focus,.outcome-hero-copy h1:focus-visible{
+  border:0!important;outline:none!important;box-shadow:none!important;
+}
+@media(max-width:760px){
+  .outcome-hero{padding:76px 24px 80px;gap:60px}
+  .outcome-hero-copy h1{font-size:clamp(54px,15.5vw,66px);line-height:.98;letter-spacing:-.04em}
+  .hero-line-b::after{bottom:-.22em}
+  .outcome-lede{margin-top:40px;gap:14px;font-size:17px;line-height:1.6}
+  .outcome-actions{margin-top:44px;gap:20px 24px}
+  .outcome-actions .button{min-height:58px;padding:0 30px}
+  .hero-record{padding-top:34px;border-radius:26px}
+  .hero-record-copy{padding:0 26px 26px}
+  .hero-record-copy h2{font-size:34px;line-height:1.08}
+  .hero-record-rows{padding:0 26px 8px}
+  .hero-record-rows li{padding:20px 0;gap:16px}
+  .hero-record-note{padding:18px 26px 30px;line-height:1.6}
+  .scene{padding:88px 24px!important}
+  .scene-head{margin-bottom:44px!important}
+  .operator-grid{gap:26px!important}
+  .op-row-copy{padding:34px 26px!important}
+}

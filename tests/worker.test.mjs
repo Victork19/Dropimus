@@ -1644,6 +1644,9 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
   assert.match(source, /Renew for 7 days/);
   assert.match(css, /grid-template-columns:repeat\(6,1fr\)/);
   assert.ok(!/pulse|pulsing/i.test(css));
+  const v36 = readFileSync(new URL("../src/v36.css", import.meta.url), "utf8");
+  assert.match(v36, /\.outcome-hero-copy h1:focus-visible\{\s*border:0!important;outline:none!important/);
+  assert.match(v36, /@media\(max-width:760px\)\{\s*\.outcome-hero\{padding:76px 24px 80px;gap:60px\}/);
 });
 
 test("scroll top and no animated status dots at the root", () => {
