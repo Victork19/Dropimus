@@ -40,13 +40,25 @@ function useMotion(hash: string) {
       tl.from('.outcomes-nav', { y: -28, opacity: 0, duration: .8 })
         .from('.outcome-hero-copy > *', { y: 56, opacity: 0, duration: 1, stagger: .12 }, '-=.45')
         .from('.gate', { y: 70, opacity: 0, rotate: 2.5, duration: 1.1, ease: 'back.out(1.4)' }, '-=.75')
-        .from('.channel-tag', { x: 40, opacity: 0, duration: .7 }, '-=.7')
-      gsap.to('.gate', { y: -46, rotate: -1.6, ease: 'none',
-        scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: 'bottom top', scrub: 1 } })
-      gsap.to('.outcome-hero-copy', { y: 70, opacity: .25, ease: 'none',
-        scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: 'bottom top', scrub: 1 } })
-      gsap.to('.hero-giant', { xPercent: -14, ease: 'none',
-        scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: 'bottom top', scrub: 1 } })
+      /* v15 scroll-driven storytelling: hero pins, copy exits up,
+         gate rises and straightens, giant word drifts, dither scales */
+      if (document.querySelector('.outcome-hero')) {
+        gsap.timeline({ scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: '+=70%', scrub: 1, pin: true, anticipatePin: 1 } })
+          .to('.outcome-hero-copy', { y: -90, opacity: 0, ease: 'none' }, 0)
+          .to('.gate', { y: -70, rotate: 0, scale: 1.04, ease: 'none' }, 0)
+          .to('.hero-giant', { xPercent: -16, opacity: .35, ease: 'none' }, 0)
+          .to('.silk-canvas', { scale: 1.12, ease: 'none' }, 0)
+      }
+      if (document.querySelector('.process-scene')) {
+        gsap.fromTo('.process-progress span', { scaleX: 0 }, { scaleX: 1, ease: 'none',
+          scrollTrigger: { trigger: '.process-scene', start: 'top 75%', end: 'bottom 45%', scrub: 1 } })
+        gsap.utils.toArray<HTMLElement>('.outcome-step').forEach((step) => {
+          gsap.fromTo(step, { y: 90, opacity: .25 }, { y: 0, opacity: 1, ease: 'none',
+            scrollTrigger: { trigger: step, start: 'top 95%', end: 'top 55%', scrub: 1 } })
+        })
+      }
+      gsap.to('.scroll-progress span', { scaleX: 1, ease: 'none',
+        scrollTrigger: { start: 0, end: 'max', scrub: .3 } })
       gsap.utils.toArray<HTMLElement>('.scroll-reveal').forEach(el => {
         gsap.from(el, { y: 64, opacity: 0, duration: 1.05, ease: 'power3.out',
           scrollTrigger: { trigger: el, start: 'top 88%' } })
@@ -59,9 +71,7 @@ function useMotion(hash: string) {
         gsap.from(word, { x: -70, opacity: 0, duration: 1, ease: 'power3.out',
           scrollTrigger: { trigger: word.closest('.op-row'), start: 'top 72%' } })
       })
-      gsap.utils.toArray<HTMLElement>('.outcome-step').forEach((step, i) => {
-        gsap.from(step, { y: 80, opacity: 0, duration: 1, delay: i * .14, ease: 'power3.out',
-          scrollTrigger: { trigger: '.outcome-steps', start: 'top 82%' } })
+      gsap.utils.toArray<HTMLElement>('.outcome-step').forEach((step) => {
         const num = step.querySelector('.stage-number')
         if (num) gsap.to(num, { y: -34, ease: 'none',
           scrollTrigger: { trigger: step, start: 'top bottom', end: 'bottom top', scrub: 1 } })
@@ -87,7 +97,7 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
-  return <div className="outcomes-shell">
+  return <div className="outcomes-shell"><div className="scroll-progress" aria-hidden="true"><span /></div>
     <header className={`nav outcomes-nav ${menuOpen ? 'nav-open' : ''}`}>
       <a className="brand" href="/" aria-label="Dropimus home"><Mark /><span>Dropimus</span></a>
       <button className="nav-menu-btn" aria-expanded={menuOpen} aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}>{menuOpen ? 'Close' : 'Menu'}</button>
@@ -269,7 +279,7 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
   const price=offers.find(o=>o.slug===q.slug)?.pilotDisplay
   return <main>
     <section className="outcome-hero">
-      <SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" /><div className="hero-grain" aria-hidden="true" /><div className="channel-tag" aria-hidden="true">DITHER / 01 · ULTRAMARINE</div><div className="hero-giant" aria-hidden="true">DROPIMUS</div>
+      <SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" /><div className="hero-grain" aria-hidden="true" /><div className="hero-giant" aria-hidden="true">DROPIMUS</div>
       <div className="outcome-hero-copy">
         <h1>Choose an<br /><em>outcome.</em></h1>
         <p className="outcome-lede">Tell us what you are pursuing. An operator researches, prepares and executes for a full operating window. You approve anything sent in your name.</p>
@@ -310,6 +320,7 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
         <div><h2>How it works.</h2></div>
         <p>Simple enough to explain in one breath. That is the point.</p>
       </div>
+      <div className="process-progress" aria-hidden="true"><span /></div>
       <div className="outcome-steps">
         <article className="outcome-step"><span className="stage-number">01</span><h3>We set up your operator</h3><p>You explain the pursuit once: CV, profile or objective, plus the boundaries we must respect.</p></article>
         <article className="outcome-step"><span className="stage-number">02</span><h3>Your operator works</h3><p>Daily search, eligibility checks, preparation and execution across your operating window.</p></article>
@@ -407,7 +418,7 @@ function CatalogPage({ offers, bundle, onNavigate }: { offers: Offer[]; bundle: 
   const focusSlugs = OPERATOR_FOCUS.map((f) => f.slug)
   const rest = offers.filter((o) => !focusSlugs.includes(o.slug))
   return <main className="catalog-page">
-    <section className="catalog-hero"><SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" /><div className="channel-tag" aria-hidden="true">DITHER / 02 · OPERATORS</div>
+    <section className="catalog-hero"><SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" />
             <div className="catalog-hero-copy">
         
         <h1><span className="hero-line"><span>Choose an outcome.</span></span><span className="hero-line"><span>We show <em>the work.</em></span></span></h1>
@@ -441,6 +452,7 @@ function CatalogPage({ offers, bundle, onNavigate }: { offers: Offer[]; bundle: 
         <h2>Set up. Worked.<br /><em>Proven.</em></h2>
         <p>You buy execution from Dropimus. We are accountable for the work, whoever or whatever executes it. Your input and your evidence stay yours.</p>
       </div>
+      <div className="process-progress" aria-hidden="true"><span /></div>
       <div className="outcome-steps"><div className="how-progress" aria-hidden="true"><i /></div>
         <article className="outcome-step"><span className="stage-number">01</span><h3>We set up your <em>operator.</em></h3><p>Your pursuit, profile and boundaries, explained once.</p></article>
         <article className="outcome-step"><span className="stage-number">02</span><h3>Your operator <em>works.</em></h3><p>Nothing sends in your name until you approve the batch.</p></article>

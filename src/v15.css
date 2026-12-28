@@ -1,0 +1,47 @@
+/* Dropimus v15 hero work (Victor: hero needs work, no eyebrow,
+   images ultramarine hue not black/dark, scroll-driven animation).
+   Steve Jobs pass: one message, one action, Dither does the talking.
+   Eyebrow channel-tag removed in outcomes.tsx (hero + catalog). */
+
+/* Hero composition: quieter, larger, more air */
+.outcome-hero{align-items:center;padding-top:clamp(48px,7vh,96px)!important;padding-bottom:clamp(72px,10vh,120px)}
+.outcome-hero-copy h1{font-size:clamp(76px,10.5vw,164px);line-height:.86}
+.outcome-lede{font-size:20px;max-width:26em;margin-top:28px}
+.outcome-actions{margin-top:36px}
+.cta-terms{margin-top:18px;color:#c9c9ff}
+.hero-tabs{margin-top:44px;opacity:.92}
+.gate{box-shadow:28px 28px 0 rgba(52,56,201,.95),0 60px 120px rgba(0,0,0,.55)}
+.hero-giant{opacity:.8}
+.silk-canvas{will-change:transform}
+
+/* Scroll progress: ultramarine thread, scroll-driven */
+.scroll-progress{position:fixed;top:0;left:0;right:0;height:3px;z-index:200;background:transparent;pointer-events:none}
+.scroll-progress span{display:block;height:100%;background:var(--ultra);transform:scaleX(0);transform-origin:left}
+.process-progress{height:3px;background:#2b2b2b;margin:0 0 44px;overflow:hidden}
+.process-progress span{display:block;height:100%;background:var(--ultra);transform:scaleX(0);transform-origin:left}
+
+/* Operator images: ultramarine duotone, not black/dark.
+   Deterministic filter tint (no blend-mode stacking that hid images
+   in v13): grayscale -> sepia -> hue-rotate into ultramarine. */
+.op-photo{background:var(--ultra)}
+.op-photo img{opacity:1!important;mix-blend-mode:normal!important;
+  filter:grayscale(1) sepia(1) hue-rotate(205deg) saturate(2.9) contrast(1.16) brightness(.86)}
+.op-row:hover .op-photo img{
+  filter:grayscale(1) sepia(1) hue-rotate(205deg) saturate(3.6) contrast(1.18) brightness(.94)}
+.op-photo:after{background:linear-gradient(0deg,rgba(18,20,90,.72),transparent 55%),
+  repeating-linear-gradient(0deg,transparent 0 3px,rgba(245,245,240,.07) 3px 4px)}
+.op-evidence{background:#10122e}
+.op-word{color:#fff}
+
+@media(max-width:860px){
+  .outcome-hero-copy h1{font-size:clamp(64px,18vw,96px)}
+  .outcome-lede{font-size:18px}
+  .hero-tabs{margin-top:32px}
+  .gate{box-shadow:12px 12px 0 var(--ultra)}
+}
+@media(prefers-reduced-motion:reduce){
+  .scroll-progress{display:none}
+  .silk-canvas{transform:none!important}
+}
+
+.op-photo:before{opacity:.38}
