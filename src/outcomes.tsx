@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Mark } from './logo'
 
 
@@ -89,6 +89,64 @@ export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactN
   return <OutcomeShell>{content}</OutcomeShell>
 }
 
+
+/* Original silk-aurora shader, lineage: React Bits Silk/Aurora, Aceternity
+   Aurora/Beams, Magic UI Light Rays, 21st.dev aurora/spotlight concepts.
+   No library code copied. Zero deps, DPR capped, paused offscreen. */
+function SilkCanvas(){
+  const ref=useRef<HTMLCanvasElement>(null)
+  useEffect(()=>{
+    const cv=ref.current; if(!cv) return
+    const gl0=cv.getContext('webgl',{antialias:false,alpha:false,powerPreference:'low-power'})
+    if(!gl0) return
+    const gl:WebGLRenderingContext=gl0; const canvas:HTMLCanvasElement=cv
+    const vs=`attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`
+    const fs=`precision mediump float;uniform vec2 r;uniform float t;uniform vec2 m;
+    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+    float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.03+vec2(17.3,9.1);a*=.5;}return v;}
+    void main(){vec2 uv=(gl_FragCoord.xy-.5*r)/r.y;
+      vec2 q=uv*1.6; float tt=t*.045;
+      vec2 warp=vec2(fbm(q+tt),fbm(q+vec2(5.2,1.3)-tt));
+      float silk=fbm(q+2.4*warp+vec2(tt*1.4,-tt));
+      float bands=pow(.5+.5*sin((uv.x*2.2+uv.y*3.4+silk*7.0)*3.14159),3.0);
+      float glow=exp(-2.6*length(uv-m*vec2(.9,.55)));
+      vec3 ink=vec3(.016,.035,.043);
+      vec3 teal=vec3(.02,.42,.47);
+      vec3 deep=vec3(.0,.16,.22);
+      vec3 orange=vec3(1.,.32,.02);
+      vec3 col=mix(ink,deep,smoothstep(.25,.85,silk));
+      col=mix(col,teal*1.5,bands*.8*smoothstep(-.4,.9,uv.x+.7));
+      col+=orange*pow(bands,4.)*1.1*smoothstep(.1,1.,uv.x+.35);
+      col+=teal*glow*.28+orange*glow*.10;
+      col*= .82+.36*smoothstep(-.7,.9,uv.y);
+      float vig=smoothstep(1.35,.35,length(uv*vec2(.78,1.05)));
+      col*=mix(.55,1.,vig);
+      gl_FragColor=vec4(col,1.);}`
+    const sh=(ty:number,src:string)=>{const o=gl.createShader(ty)!;gl.shaderSource(o,src);gl.compileShader(o);return o}
+    const pr=gl.createProgram()!;gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr)
+    const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
+    const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0)
+    const uR=gl.getUniformLocation(pr,'r'),uT=gl.getUniformLocation(pr,'t'),uM=gl.getUniformLocation(pr,'m')
+    let raf=0,run=true,mx=.35,my=.1,tx=mx,ty=my
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const resize=()=>{const d=Math.min(window.devicePixelRatio||1,1.25);canvas.width=canvas.clientWidth*d;canvas.height=canvas.clientHeight*d;gl.viewport(0,0,canvas.width,canvas.height)}
+    resize();window.addEventListener('resize',resize)
+    const io=new IntersectionObserver(e=>{run=e[0].isIntersecting;if(run&&!reduced)raf=requestAnimationFrame(frame)},{threshold:.02});io.observe(cv)
+    const move=(e:PointerEvent)=>{const b=canvas.getBoundingClientRect();tx=((e.clientX-b.left)/b.width-.5)*1.4;ty=-((e.clientY-b.top)/b.height-.5)}
+    window.addEventListener('pointermove',move,{passive:true})
+    const t0=performance.now()
+    function frame(now:number){if(!run)return;mx+=(tx-mx)*.04;my+=(ty-my)*.04
+      gl.uniform2f(uR,canvas.width,canvas.height);gl.uniform1f(uT,(now-t0)/1000);gl.uniform2f(uM,mx,my)
+      gl.drawArrays(gl.TRIANGLES,0,3);raf=requestAnimationFrame(frame)}
+    if(reduced){gl.uniform2f(uR,canvas.width,canvas.height);gl.uniform1f(uT,14);gl.uniform2f(uM,mx,my);gl.drawArrays(gl.TRIANGLES,0,3)}
+    else raf=requestAnimationFrame(frame)
+    return ()=>{cancelAnimationFrame(raf);io.disconnect();window.removeEventListener('resize',resize);window.removeEventListener('pointermove',move)}
+  },[])
+  return <canvas ref={ref} className="silk-canvas" aria-hidden="true" />
+}
+
 const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; word: string; img: string; title: React.ReactNode }[] = [
   { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Careers', word: 'JOBS', img: '/img/jobs.webp', title: <>Job Application Operator</> },
   { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Funding', word: 'FUNDING', img: '/img/funding.webp', title: <>Grant &amp; Scholarship Hunter</> },
@@ -141,7 +199,7 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
   const price=offers.find(o=>o.slug===q.slug)?.pilotDisplay
   return <main>
     <section className="outcome-hero">
-      <div className="hero-photo" aria-hidden="true"><img src="/img/kingfisher.webp" alt="" fetchPriority="high" /></div>
+      <SilkCanvas /><div className="hero-photo" aria-hidden="true"><img src="/img/kingfisher.webp" alt="" fetchPriority="high" /></div><div className="hero-grain" aria-hidden="true" />
       <div className="outcome-hero-copy">
         <h1>Choose an<br /><em>outcome.</em></h1>
         <p className="outcome-lede">Tell us what you are pursuing. An operator researches, prepares and executes for a full operating window. You approve anything sent in your name.</p>
@@ -278,7 +336,7 @@ function CatalogPage({ offers, bundle, onNavigate }: { offers: Offer[]; bundle: 
   const focusSlugs = OPERATOR_FOCUS.map((f) => f.slug)
   const rest = offers.filter((o) => !focusSlugs.includes(o.slug))
   return <main className="catalog-page">
-    <section className="catalog-hero">
+    <section className="catalog-hero"><SilkCanvas />
             <div className="catalog-hero-copy">
         
         <h1><span className="hero-line"><span>Choose an outcome.</span></span><span className="hero-line"><span>We show <em>the work.</em></span></span></h1>

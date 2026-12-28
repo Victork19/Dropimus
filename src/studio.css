@@ -413,3 +413,71 @@ input:focus,textarea:focus{outline:2px solid var(--orange);outline-offset:1px}
   .scroll-reveal{opacity:1;transform:none}
   .hero-photo img{transform:none}
 }
+
+/* v10: silk-aurora shader stage. Concepts reconned 28 Dec: 21st.dev
+   aurora/spotlight/beams (365 backgrounds, no blanket licence, source
+   account-gated), Aceternity Aurora/Beams (commercial use, not MIT),
+   Magic UI Light Rays (MIT), React Bits Silk/Aurora (MIT+Commons Clause,
+   ogl WebGL). Implementation is original, zero dependency. */
+.silk-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-3;display:block;
+  background:radial-gradient(1100px 640px at 82% 18%,rgba(255,90,0,.34),transparent 60%),
+             radial-gradient(900px 700px at 12% 88%,rgba(14,124,134,.42),transparent 62%),#04141A}
+.outcome-hero{min-height:calc(100svh - 76px)}
+.hero-photo{inset:0 0 0 44%;z-index:-2;opacity:.92;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 34%),linear-gradient(0deg,transparent 0,#000 26%);
+  -webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent 0,#000 34%),linear-gradient(0deg,transparent 0,#000 26%);mask-composite:intersect}
+.hero-photo img{object-position:62% 30%;mix-blend-mode:screen;filter:saturate(1.18) contrast(1.05)}
+.outcome-hero:before{background:linear-gradient(90deg,rgba(3,10,13,.88) 0%,rgba(3,10,13,.55) 42%,transparent 72%),
+  linear-gradient(0deg,rgba(3,10,13,.94) 0%,transparent 38%)}
+.hero-grain{position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.5;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.32'/%3E%3C/svg%3E")}
+.outcome-hero-copy h1{font-size:clamp(64px,9.2vw,138px);text-shadow:0 30px 80px rgba(0,0,0,.55)}
+.outcome-hero-copy h1 em{background:linear-gradient(94deg,#FF5A00,#FF9A3D 55%,#FF5A00);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.gate{background:rgba(246,243,236,.96);backdrop-filter:blur(18px);
+  box-shadow:0 70px 140px rgba(0,0,0,.62),0 0 0 1px rgba(255,255,255,.35) inset,0 24px 60px rgba(255,90,0,.16)}
+/* App bar: floating authority pill over the stage */
+.outcomes-nav,.route-nav{top:16px;margin:16px var(--pad) 0;height:68px;border-radius:999px;
+  background:rgba(4,16,20,.62);backdrop-filter:blur(20px) saturate(1.4);
+  box-shadow:0 24px 60px rgba(0,0,0,.42),inset 0 0 0 1px rgba(246,243,236,.14);padding:0 14px 0 22px}
+.brand .mark{width:56px;height:42px;border-radius:999px}
+.nav-links .nav-cta{box-shadow:0 12px 34px rgba(255,90,0,.42)}
+.catalog-hero .silk-canvas{z-index:-2}
+.catalog-hero:before{display:none}
+.catalog-hero{padding-top:clamp(88px,12vh,150px)}
+.operators-scene{position:relative}
+.op-evidence{box-shadow:0 50px 110px rgba(0,0,0,.55),0 18px 50px rgba(14,124,134,.14);
+  transition:transform .6s cubic-bezier(.18,1,.32,1)}
+.op-row:hover .op-evidence{transform:translateY(-8px)}
+.final-scene{background:radial-gradient(1000px 560px at 85% -10%,rgba(255,90,0,.42),transparent 62%),
+  radial-gradient(860px 620px at -10% 115%,rgba(14,124,134,.44),transparent 64%),#04141A}
+@media(max-width:960px){
+  .outcomes-nav,.route-nav{margin:12px 14px 0;top:12px;height:64px}
+  .nav-links{top:76px;left:14px;right:14px;border-radius:28px;
+    background:rgba(4,16,20,.96);box-shadow:0 40px 90px rgba(0,0,0,.6),inset 0 0 0 1px rgba(246,243,236,.14)}
+  .hero-photo{inset:0 0 42% 0;opacity:.8;
+    -webkit-mask-image:linear-gradient(0deg,transparent 0,#000 44%);mask-image:linear-gradient(0deg,transparent 0,#000 44%)}
+  .outcome-hero{padding-top:clamp(300px,44vh,420px)}
+}
+
+/* v10.1 audit fix: shader must read, photo is accent not wallpaper */
+.silk-canvas{z-index:0}
+.outcome-hero:before{z-index:2}
+.hero-grain{z-index:2}
+.hero-photo{z-index:1;left:52%;opacity:.62}
+.outcome-hero-copy,.hero-stage{position:relative;z-index:3}
+.catalog-hero .silk-canvas{z-index:0}
+.catalog-hero-copy{position:relative;z-index:2}
+@media(max-width:960px){.hero-photo{left:0;opacity:.5}}
+/* v10.2: aurora fallback layer, visible even if WebGL unavailable.
+   Aceternity Aurora lineage, CSS only, transform/opacity. */
+.outcome-hero,.catalog-hero{background:
+ radial-gradient(900px 560px at 88% 6%,rgba(255,90,0,.38),transparent 62%),
+ radial-gradient(1000px 680px at 6% 96%,rgba(0,163,173,.40),transparent 64%),
+ radial-gradient(720px 520px at 58% 42%,rgba(0,90,110,.34),transparent 66%),#04141A}
+.outcome-hero:after,.catalog-hero:after{content:"";position:absolute;inset:-22%;z-index:1;pointer-events:none;
+ background:conic-gradient(from 210deg at 72% 28%,transparent 0deg,rgba(0,190,200,.20) 52deg,transparent 118deg,rgba(255,90,0,.16) 196deg,transparent 268deg);
+ filter:blur(38px);animation:aurora-sway 16s ease-in-out infinite alternate}
+.catalog-hero:after{z-index:1}
+@keyframes aurora-sway{from{transform:translate3d(-2.5%,-1.5%,0) rotate(-2deg) scale(1)}to{transform:translate3d(2.5%,2%,0) rotate(3deg) scale(1.08)}}
+@media(prefers-reduced-motion:reduce){.outcome-hero:after,.catalog-hero:after{animation:none}}
