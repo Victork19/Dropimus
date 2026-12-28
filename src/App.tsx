@@ -102,6 +102,14 @@ function ProofSections() {
   )
 }
 
+function DropimusContact() {
+  return <section className="contact-section" id="contact">
+    <div className="contact-top"><Mark /><span>Dropimus</span></div>
+    <div className="contact-content"><h2>Tell us where work <em>gets stuck.</em></h2><p>Not sure which operator fits? Describe what you are pursuing and we will point you to the right operating window.</p><a className="button button-light" href="mailto:bigvik.dev@gmail.com">bigvik.dev@gmail.com</a></div>
+    <div className="contact-foot"><span>Dropimus · Execution, with evidence.</span><div><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div></div>
+  </section>
+}
+
 function App() {
   const path = window.location.pathname
   const host = window.location.hostname.toLowerCase()
@@ -110,11 +118,10 @@ function App() {
   if (path === '/desk' || path.startsWith('/invoice/')) return <DeskRouter />
   if (path === '/privacy' || path === '/terms') return <LegalPage type={path.slice(1) as 'privacy' | 'terms'} />
   if (path === '/contact') return <ContactPage />
-  if (path === '/work/itradex') return <ItradeXPage />
   /* Landing does the landing job: story, demo, CTA. The catalog of
      outcomes being sold lives on /outcomes/ (Victor, 27 Dec). */
   if (path === '/outcomes' || path === '/outcomes/') return <OutcomesPage />
-  return <OutcomesPage mode="landing" proof={<ProofSections />} />
+  return <OutcomesPage mode="landing" proof={<DropimusContact />} />
 }
 
 function RouteShell({ children }: { children: ReactNode }) {

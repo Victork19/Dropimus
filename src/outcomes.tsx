@@ -135,7 +135,7 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
       <nav className="nav-links" aria-label="Outcomes navigation">
         <a href={appOutcomes}>Outcomes</a>
         <a href={`${appOutcomes}#how`}>How it works</a>
-        <a href="https://dropimus.com/#work">Work</a>
+        <a href="https://dropimus.com/#contact">Contact</a>
         <a href={appPath('/outcomes/#/status')}>My pilot</a>
       </nav>
       <a className="nav-cta" href={appPath('/outcomes/')}>Choose an outcome</a>
