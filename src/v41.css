@@ -1,0 +1,37 @@
+/* Victor screenshot fix, 28 Dec 2026: outcome chips were kissing the
+   graphic edge and the Airdrop parachute cropped at the top while
+   white space pooled below. The visual now reserves a dedicated chip
+   zone: the supplied image is fully contained above it, never cropped,
+   with balanced white space on every side. */
+.op-supplied-visual{
+  aspect-ratio:1.04!important;
+  min-height:0!important;
+  background:#FFFFFF!important;
+}
+.op-supplied-visual img{
+  position:absolute!important;
+  top:26px!important;left:26px!important;right:26px!important;bottom:116px!important;
+  width:calc(100% - 52px)!important;
+  height:calc(100% - 142px)!important;
+  min-height:0!important;
+  padding:0!important;
+  object-fit:contain!important;
+  object-position:center center!important;
+  box-sizing:border-box!important;
+}
+.op-supplied-visual .op-record-lines{
+  left:28px!important;right:28px!important;bottom:26px!important;
+  gap:8px!important;
+}
+@media(max-width:760px){
+  .op-supplied-visual{aspect-ratio:.94!important}
+  .op-supplied-visual img{
+    top:22px!important;left:22px!important;right:22px!important;bottom:108px!important;
+    width:calc(100% - 44px)!important;
+    height:calc(100% - 130px)!important;
+  }
+  .op-supplied-visual .op-record-lines{
+    left:24px!important;right:24px!important;bottom:22px!important;
+    gap:6px!important;
+  }
+}
