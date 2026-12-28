@@ -30,7 +30,7 @@
 // proof working unclaimed and claiming answers a clear 503 instead.
 // Prices approved by Victor 27 Dec 2026. NGN is the approved home price;
 // other countries see an indicative conversion and checkout charges the
-// USD anchor deposit. Balance is due on proof pack delivery.
+// USD anchor covers the full operating window.
 
 /* Victor 28 Dec 2026: exactly six marketed outcomes. Removed outcomes are
    archived in D1 (active = 0), never deleted, so existing orders, proof
@@ -185,8 +185,8 @@ async function pricing(request, env) {
   return {
     ok: true, country, detectedCountry: cfCountry || headerCountry || null, currency, symbol, locale,
     note: isNg
-      ? "Prices in naira, as approved. Deposit is paid by direct checkout. Balance is due when your proof pack is delivered."
-      : "Shown in your currency at an indicative rate. Deposit checkout charges the USD anchor; your bank converts. Balance is due when your proof pack is delivered.",
+      ? "One payment covers the full 7-day operating window. Renew only if the dashboard evidence earns it."
+      : "Shown in your currency at an indicative rate. Checkout charges the USD anchor for the full 7-day window; your bank converts. Renew only if the dashboard evidence earns it.",
     offers: offers.map((o) => ({ slug: o.slug, alternative: o.alternative || '', ...priceSet(o) })),
     bundle: null,
   };
@@ -1765,7 +1765,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const business = String(body.business || "").trim().slice(0, 160);
       const details = String(body.details || "").trim().slice(0, 4000);
       if (name.length < 2) return json({ ok: false, error: "Your name is needed so we know who approves the work." }, 400, cors);
-      if (!emailOk(email)) return json({ ok: false, error: "A working email is needed for checkout and your proof pack." }, 400, cors);
+      if (!emailOk(email)) return json({ ok: false, error: "A working email is needed for checkout and your dashboard." }, 400, cors);
       const businessFinal = business.length >= 2 ? business : `${name} pursuit`;
       if (details.length < 20) return json({ ok: false, error: "Pick a goal above or tell us a little more about your pursuit." }, 400, cors);
       if (body.consent !== true) return json({ ok: false, error: "Approval gate consent is required: nothing sends in your name until you approve it." }, 400, cors);

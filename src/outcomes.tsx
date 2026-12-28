@@ -138,7 +138,7 @@ function path0(hash: string) { const p = hash.replace(/^#/, '').split('?')[0] ||
 export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog' | 'dashboard' } = {}) {
   const [hash, setHash] = useState(window.location.hash || (mode === 'dashboard' ? '#/dashboard' : '#/'))
   const [offers, setOffers] = useState(OFFERS.map(normalizeOffer))
-  const [currencyNote, setCurrencyNote] = useState('Prices in naira. Deposit is paid by direct checkout. Balance is due when your proof pack is delivered.')
+  const [currencyNote, setCurrencyNote] = useState('One payment covers the full 7-day operating window. Renew only if the dashboard evidence earns it.')
   useEffect(() => { try { const promo = new URLSearchParams(window.location.search).get('promo') || new URLSearchParams(window.location.hash.split('?')[1] || '').get('promo'); if (promo) localStorage.setItem('vo_promo', promo.trim().toUpperCase().slice(0, 32)) } catch { /* storage unavailable */ } }, [])
   useEffect(() => { const onHash = () => setHash(window.location.hash || '#/'); window.addEventListener('hashchange', onHash); return () => window.removeEventListener('hashchange', onHash) }, [])
   useEffect(() => { fetch(api('/api/outcomes/offers')).then((r) => r.ok ? r.json() : null).then((data) => { if (!data) return; setCurrencyNote(data.note); if (Array.isArray(data.offers) && data.offers.length) setOffers((current) => { const incoming = data.offers as Partial<Offer>[]; const merged = current.map((offer) => { const inc = incoming.find((item) => item.slug === offer.slug) || {}; const clean = Object.fromEntries(Object.entries(inc).filter(([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length))); return normalizeOffer({ ...offer, ...clean } as Offer) }); return merged }); }).catch(() => undefined) }, [])
@@ -381,7 +381,7 @@ function OfferAccordions({ offer }: { offer: Offer }) {
   return <div className="acc-stack">
     {offer.alternative && <Accordion title="What the alternative costs"><p>{offer.alternative}</p></Accordion>}
     <Accordion title="What we do"><ul>{offer.included.map((item) => <li key={item}>{item}</li>)}</ul></Accordion>
-    <Accordion title="Your proof pack"><ul>{offer.proof.map((item) => <li key={item}>{item}</li>)}</ul><p>Your list stays yours. Your proof is yours to keep and inspect.</p></Accordion>
+    <Accordion title="Evidence in your dashboard"><ul>{offer.proof.map((item) => <li key={item}>{item}</li>)}</ul><p>Your list stays yours. Activity, approvals, evidence and downloads live in your dashboard at app.dropimus.com.</p></Accordion>
     <Accordion title="What we never do"><ul className="negative">{offer.notIncluded.map((item) => <li key={item}>{item}</li>)}</ul></Accordion>
     <Accordion title="What you supply"><p>{offer.youSupply}</p></Accordion>
   </div>
@@ -405,7 +405,7 @@ function CatalogPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
           <h3>{offer.name.replace(' Pilot', '')}</h3>
           <p className="tile-pain">{r.pain}</p>
           <p className="tile-relief">{r.relief}</p>
-          <div className="tile-foot"><div className="tile-price"><strong>{offer.pilotDisplay}</strong><span>{offer.depositDisplay !== '—' ? `${offer.depositDisplay} deposit` : 'per operating window'}</span></div>
+          <div className="tile-foot"><div className="tile-price"><strong>{offer.pilotDisplay}</strong><span>full 7-day window</span></div>
           <div className="tile-actions"><a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire this operator</a><a className="outcome-text-link" href={`#/outcome/${offer.slug}`} onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>See details</a></div></div>
         </article> })}
       </div>
@@ -445,7 +445,7 @@ function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currenc
     <div className="outcome-detail-grid">
       <div className="outcome-detail-copy"><OfferAccordions offer={offer} /></div>
       <aside className="outcome-buybox"><span className="buybox-label">Operating window</span><strong>{offer.pilotDisplay}</strong>
-        <div><span>Deposit to start</span><b>{offer.depositDisplay}</b></div>
+        <div><span>Due today</span><b>{offer.depositDisplay}</b></div>
         <div><span>Scope</span><b>{offer.scope}</b></div>
         <div><span>After the window</span><b>{offer.subDisplay}</b></div>
         <a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire this operator</a>
@@ -506,15 +506,28 @@ function StartPage({ offer, currencyNote, onNavigate }: { offer: Offer; currency
       {step === 3 && <><h2 className="chat-q">Anything the operator must know?</h2><p className="chat-help">Optional. {script.example}</p><div className="chat-input"><textarea value={answers.notes} onChange={(e) => setAnswers((a) => ({ ...a, notes: e.target.value }))} placeholder={script.example} rows={4} /><div className="chat-nav"><button className="button button-dark" onClick={() => setStep(4)}>{answers.notes.trim() ? 'Continue' : 'Skip this'}</button></div></div></>}
       {step === 4 && <><h2 className="chat-q">What is your name?</h2><p className="chat-help">The name that approves the work.</p><div className="chat-input"><input value={answers.name} onChange={(e) => setAnswers((a) => ({ ...a, name: e.target.value }))} autoComplete="name" placeholder="Your full name" /><div className="chat-nav"><button className="button button-dark" disabled={answers.name.trim().length < 2} onClick={() => setStep(5)}>Continue</button></div></div></>}
       {step === 5 && <><h2 className="chat-q">Where do we send your dashboard link?</h2><p className="chat-help">Order confirmation, create-password link and login codes go to this email.</p><div className="chat-input"><input type="email" value={answers.email} onChange={(e) => setAnswers((a) => ({ ...a, email: e.target.value }))} autoComplete="email" placeholder="you@example.com" /><div className="chat-nav"><button className="button button-dark" disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(answers.email)} onClick={() => { setStep(6); void parseBrief() }}>See my summary</button></div></div></>}
-      {step === 6 && <><h2 className="chat-q">Confirm this is exactly what you want.</h2>
-        <div className="chat-summary"><h3>{offer.name}</h3><p>{brief?.summary || [answers.goal, answers.readiness, answers.volume, answers.notes].filter(Boolean).join('. ')}</p><p>{answers.name} · {answers.email} · {offer.pilotDisplay} per operating window</p></div>
-        <label className="outcome-consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /><span>Nothing sends in my name, and no money decision is made, until I approve it in my dashboard.</span></label>
-        <label>Promo code, optional<input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Skip if you have none" /></label>
+      {step === 6 && <><p className="confirm-kicker">Check before you pay</p><h2 className="chat-q">Confirm this is exactly what you want.</h2>
+        <div className="chat-summary confirm-summary">
+          <div className="confirm-operator"><span>Operator</span><h3>{offer.name}</h3></div>
+          <dl>
+            <div><dt>Your pursuit</dt><dd>{answers.goal}</dd></div>
+            <div><dt>Starting point</dt><dd>{answers.readiness}</dd></div>
+            <div><dt>Pace</dt><dd>{answers.volume}</dd></div>
+            {answers.notes.trim() && <div><dt>Operator must know</dt><dd>{answers.notes.trim()}</dd></div>}
+            <div><dt>Name</dt><dd>{answers.name}</dd></div>
+            <div><dt>Dashboard email</dt><dd>{answers.email}</dd></div>
+            <div><dt>Operating window</dt><dd>{offer.scope}</dd></div>
+            <div className="confirm-total"><dt>Due today</dt><dd>{offer.depositDisplay}</dd></div>
+          </dl>
+          <p className="confirm-brief"><span>Brief for your operator</span>{brief?.summary || [answers.goal, answers.readiness, answers.volume, answers.notes].filter(Boolean).join('. ')}</p>
+        </div>
+        <div className="confirm-next"><strong>After payment</strong><p>Your order confirmation email carries a create-password link for app.dropimus.com. Your operator activity, approvals, evidence and downloads live there. Email only notifies you.</p></div>
+        <label className="outcome-consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /><span>I approve this brief. Nothing sends in my name, and no money decision is made, until I approve it in my dashboard.</span></label>
+        <details className="promo-details"><summary>Have a promo code?</summary><label>Promo code<input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Enter code" autoComplete="off" /></label></details>
         {state.message && <p className={`outcome-message ${state.type}`} role={state.type === 'error' ? 'alert' : 'status'}>{state.message}</p>}
-        <div className="chat-nav"><button className="button button-dark" disabled={!consent || state.type === 'loading'} onClick={submit}>{state.type === 'loading' ? 'Opening checkout…' : `Pay ${offer.depositDisplay} and hire this operator`}</button></div>
+        <div className="chat-nav confirm-actions"><button className="button button-dark" disabled={!consent || state.type === 'loading'} onClick={submit}>{state.type === 'loading' ? 'Opening secure checkout…' : `Pay ${offer.depositDisplay} for 7 days`}</button><button className="button button-quiet" onClick={() => setStep(0)}>Change my answers</button></div>
         <p className="intake-note">{currencyNote}</p></>}
       {step > 0 && step < 6 && <div className="chat-nav"><button className="button button-quiet" onClick={() => setStep(step - 1)}>Back</button></div>}
-      {step === 6 && <div className="chat-nav"><button className="button button-quiet" onClick={() => setStep(0)}>Change my answers</button></div>}
     </section>
   </div></main>
 }
