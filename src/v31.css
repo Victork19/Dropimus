@@ -4,66 +4,66 @@
    Ledger footer, no marketing sections or marketing type scale.
    Black, white and ultramarine dominate; citron is one marker. */
 
-.buyer-app{display:flex;min-height:100vh;background:color-mix(in srgb,#4055E8 6%,#FFFFFF);color:#090A0D;font-family:var(--sans,'General Sans',Arial,sans-serif)}
+.buyer-app{display:flex;min-height:100vh;background:#FBFBFB;color:#090A0D;font-family:var(--sans,'General Sans',Arial,sans-serif)}
 .buyer-app-sidebar{position:sticky;top:0;height:100vh;width:248px;flex:none;display:flex;flex-direction:column;background:#090A0D;color:#FFFFFF;padding:26px 20px 22px;box-sizing:border-box}
 .buyer-app-brand{display:flex;align-items:center;gap:11px;color:#FFFFFF;text-decoration:none;font-weight:700;letter-spacing:.02em;line-height:1.05}
-.buyer-app-brand small{display:block;margin-top:3px;font-size:9px;font-weight:600;letter-spacing:.28em;color:color-mix(in srgb,#4055E8 50%,#FFFFFF)}
+.buyer-app-brand small{display:block;margin-top:3px;font-size:9px;font-weight:600;letter-spacing:.28em;color:#E0E0E0}
 .buyer-app-brand.dark{color:#090A0D}
 .buyer-app-brand.dark small{color:#4055E8}
 .buyer-app-nav{display:grid;gap:4px;margin-top:52px}
-.buyer-app-nav button{display:flex;align-items:center;gap:12px;width:100%;padding:12px 12px;border:0;border-left:3px solid transparent;background:transparent;color:color-mix(in srgb,#090A0D 19%,#FFFFFF);font:600 13px var(--sans,'General Sans',Arial,sans-serif);text-align:left;cursor:pointer}
-.buyer-app-nav button span{font-size:10px;letter-spacing:.14em;color:color-mix(in srgb,#090A0D 46%,#FFFFFF)}
-.buyer-app-nav button:hover{color:#FFFFFF;background:color-mix(in srgb,#4055E8 15%,#090A0D)}
-.buyer-app-nav button.active{color:#FFFFFF;background:color-mix(in srgb,#4055E8 19%,#090A0D);border-left-color:#D7E64B}
+.buyer-app-nav button{display:flex;align-items:center;gap:12px;width:100%;padding:12px 12px;border:0;border-left:3px solid transparent;background:transparent;color:#CFCFCF;font:600 13px var(--sans,'General Sans',Arial,sans-serif);text-align:left;cursor:pointer}
+.buyer-app-nav button span{font-size:10px;letter-spacing:.14em;color:#8A8A8A}
+.buyer-app-nav button:hover{color:#FFFFFF;background:#111111}
+.buyer-app-nav button.active{color:#FFFFFF;background:#131313;border-left-color:#D7E64B}
 .buyer-app-nav button.active span{color:#D7E64B}
-.buyer-app-side-foot{margin-top:auto;display:grid;gap:12px;padding-top:24px;border-top:1px solid color-mix(in srgb,#4055E8 27%,#090A0D)}
-.buyer-app-side-foot a{color:color-mix(in srgb,#4055E8 53%,#FFFFFF);text-decoration:none;font-size:13px;font-weight:600}
+.buyer-app-side-foot{margin-top:auto;display:grid;gap:12px;padding-top:24px;border-top:1px solid #181818}
+.buyer-app-side-foot a{color:#DFDFDF;text-decoration:none;font-size:13px;font-weight:600}
 .buyer-app-side-foot a:hover{color:#FFFFFF}
 .buyer-app-main{flex:1;min-width:0}
-.buyer-app-topbar{display:flex;align-items:baseline;justify-content:space-between;gap:24px;padding:20px clamp(20px,4vw,52px);background:#FFFFFF;border-bottom:1px solid color-mix(in srgb,#4055E8 19%,#FFFFFF)}
+.buyer-app-topbar{display:flex;align-items:baseline;justify-content:space-between;gap:24px;padding:20px clamp(20px,4vw,52px);background:#FFFFFF;border-bottom:1px solid #F3F3F3}
 .buyer-app-topbar-title{font-size:15px;font-weight:700;letter-spacing:.01em}
-.buyer-app-topbar-note{color:color-mix(in srgb,#090A0D 59%,#FFFFFF);font-size:13px;text-align:right}
+.buyer-app-topbar-note{color:#696969;font-size:13px;text-align:right}
 
 /* Product surface: kill marketing padding and display type. */
 .buyer-app .outcome-page{max-width:none;width:100%;margin:0;padding:clamp(24px,4vw,48px) clamp(20px,4vw,52px) 72px;background:transparent;box-sizing:border-box}
 .buyer-app .outcome-page-inner{max-width:1080px;margin:0 auto}
 .buyer-app h1{font-size:clamp(30px,4vw,44px);line-height:1.02;letter-spacing:-.03em;color:#090A0D}
 .buyer-app h2{color:#090A0D}
-.buyer-app .outcome-lede{max-width:640px;margin:16px 0 28px;color:color-mix(in srgb,#4055E8 45%,#090A0D);font-size:16px;line-height:1.6}
+.buyer-app .outcome-lede{max-width:640px;margin:16px 0 28px;color:#222222;font-size:16px;line-height:1.6}
 .buyer-app .outcome-kicker{color:#4055E8}
-.buyer-app .dashboard-order{background:#FFFFFF;border:1px solid color-mix(in srgb,#4055E8 19%,#FFFFFF);box-shadow:none;padding:clamp(20px,3vw,32px);border-radius:4px}
+.buyer-app .dashboard-order{background:#FFFFFF;border:1px solid #F3F3F3;box-shadow:none;padding:clamp(20px,3vw,32px);border-radius:4px}
 .buyer-app .dashboard-order h2{font-size:clamp(22px,2.6vw,30px)}
 .buyer-app .dash-head{margin-bottom:24px}
-.buyer-app .buyer-auth{box-shadow:none;border:1px solid color-mix(in srgb,#4055E8 19%,#FFFFFF);border-radius:4px;background:#FFFFFF}
+.buyer-app .buyer-auth{box-shadow:none;border:1px solid #F3F3F3;border-radius:4px;background:#FFFFFF}
 .buyer-app .outcome-detail-head h1{margin:0}
-.buyer-app .outcome-detail-head p{color:color-mix(in srgb,#4055E8 45%,#090A0D)}
+.buyer-app .outcome-detail-head p{color:#222222}
 
 /* Auth panels (setup + login) inside the app shell. */
 .app-auth-inner{max-width:560px!important}
-.auth-form{display:grid;gap:16px;background:#FFFFFF;border:1px solid color-mix(in srgb,#4055E8 19%,#FFFFFF);border-radius:4px;padding:28px}
+.auth-form{display:grid;gap:16px;background:#FFFFFF;border:1px solid #F3F3F3;border-radius:4px;padding:28px}
 .auth-form label{display:grid;gap:8px;font-weight:600;color:#090A0D;font-size:14px}
-.auth-form input{padding:14px 16px;border:1px solid color-mix(in srgb,#4055E8 34%,#FFFFFF);background:#FFFFFF;color:#090A0D;font:inherit;border-radius:2px}
-.auth-form input:focus{outline:3px solid rgba(64,85,232,0.3);border-color:#4055E8}
-.auth-success{margin:0;padding:14px 16px;background:color-mix(in srgb,#4055E8 10%,#FFFFFF);border-left:4px solid #4055E8;color:#090A0D;font-weight:600}
-.auth-alt{margin-top:18px;color:color-mix(in srgb,#090A0D 59%,#FFFFFF);font-size:14px}
+.auth-form input{padding:14px 16px;border:1px solid #EAEAEA;background:#FFFFFF;color:#090A0D;font:inherit;border-radius:2px}
+.auth-form input:focus{outline:3px solid rgba(9,10,13,0.3);border-color:#4055E8}
+.auth-success{margin:0;padding:14px 16px;background:#F9F9F9;border-left:4px solid #4055E8;color:#090A0D;font-weight:600}
+.auth-alt{margin-top:18px;color:#696969;font-size:14px}
 .auth-alt a{color:#4055E8;font-weight:700}
-.form-error{color:color-mix(in srgb,#4055E8 76%,#090A0D);font-weight:600}
+.form-error{color:#4055E8;font-weight:600}
 
 /* Payment return: compact transaction receipt, no landing footer. */
-.payment-shell{min-height:100vh;background:color-mix(in srgb,#4055E8 6%,#FFFFFF);color:#090A0D;font-family:var(--sans,'General Sans',Arial,sans-serif)}
-.payment-shell-bar{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px clamp(20px,5vw,64px);background:#FFFFFF;border-bottom:1px solid color-mix(in srgb,#4055E8 19%,#FFFFFF)}
+.payment-shell{min-height:100vh;background:#FBFBFB;color:#090A0D;font-family:var(--sans,'General Sans',Arial,sans-serif)}
+.payment-shell-bar{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px clamp(20px,5vw,64px);background:#FFFFFF;border-bottom:1px solid #F3F3F3}
 .payment-shell-bar>a:last-child{color:#4055E8;font-weight:700;text-decoration:none;font-size:14px}
 .payment-return{max-width:none;width:100%;margin:0;padding:clamp(32px,6vw,72px) clamp(20px,5vw,64px);background:transparent;box-sizing:border-box}
 .payment-return-inner{max-width:760px;margin:0 auto}
 .payment-return h1{font-size:clamp(32px,5vw,52px);line-height:1.02;letter-spacing:-.03em;color:#090A0D}
-.payment-return .outcome-lede{max-width:680px;margin:18px 0 28px;color:color-mix(in srgb,#4055E8 45%,#090A0D);font-size:17px;line-height:1.65}
-.payment-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:color-mix(in srgb,#4055E8 19%,#FFFFFF);border:1px solid color-mix(in srgb,#4055E8 19%,#FFFFFF);margin:28px 0}
+.payment-return .outcome-lede{max-width:680px;margin:18px 0 28px;color:#222222;font-size:17px;line-height:1.65}
+.payment-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:#F3F3F3;border:1px solid #F3F3F3;margin:28px 0}
 .payment-summary>div{background:#FFFFFF;padding:18px 20px;min-width:0}
-.payment-summary span{display:block;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:color-mix(in srgb,#090A0D 46%,#FFFFFF)}
+.payment-summary span{display:block;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#8A8A8A}
 .payment-summary strong{display:block;margin-top:7px;font-size:16px;overflow-wrap:anywhere}
 
 /* Confirm: explicit numbered after-payment steps. */
-.confirm-next ol{margin:8px 0 0;padding-left:22px;display:grid;gap:7px;color:color-mix(in srgb,#4055E8 21%,#090A0D);line-height:1.55}
+.confirm-next ol{margin:8px 0 0;padding-left:22px;display:grid;gap:7px;color:#151515;line-height:1.55}
 .confirm-next li::marker{color:#4055E8;font-weight:700}
 
 @media(max-width:820px){

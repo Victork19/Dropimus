@@ -7,9 +7,9 @@
    remain in use; this layer stops repeating one card/background recipe. */
 :root{
   --v34-black:#090A0D; --v34-white:#FFFFFF; --v34-ultra:#4055E8;
-  --v34-ultra-deep:color-mix(in srgb,#4055E8 68%,#090A0D); --v34-ultra-ink:color-mix(in srgb,#4055E8 47%,#090A0D);
-  --v34-citron:#D7E64B; --v34-porcelain:color-mix(in srgb,#4055E8 6%,#FFFFFF); --v34-line:color-mix(in srgb,#4055E8 24%,#FFFFFF);
-  --v34-ink-soft:color-mix(in srgb,#4055E8 49%,#090A0D);
+  --v34-ultra-deep:#4055E8; --v34-ultra-ink:#232323;
+  --v34-citron:#D7E64B; --v34-porcelain:#FBFBFB; --v34-line:#F0F0F0;
+  --v34-ink-soft:#242424;
 }
 
 /* No animated status dots anywhere. */
@@ -42,12 +42,12 @@
 .button-quiet,.cmd-reject,.desk-secondary,.cmd-head-actions button,
 .cmd-download-all,.cmd-file-actions a,.cmd-file-actions button{
   background:#FFFFFF!important;color:var(--v34-black)!important;
-  border:1px solid color-mix(in srgb,#4055E8 45%,#FFFFFF)!important;
+  border:1px solid #E3E3E3!important;
 }
 .button-quiet:hover,.cmd-reject:hover,.desk-secondary:hover,
 .cmd-head-actions button:hover,.cmd-download-all:hover,
 .cmd-file-actions a:hover,.cmd-file-actions button:hover{
-  background:color-mix(in srgb,#4055E8 11%,#FFFFFF)!important;border-color:var(--v34-black)!important;color:var(--v34-black)!important;
+  background:#F8F8F8!important;border-color:var(--v34-black)!important;color:var(--v34-black)!important;
 }
 .button:active,.masthead-cta:active,.ledger-cta:active,.cmd-approve:active,
 .cmd-reject:active,.desk-primary:active,.desk-secondary:active{transform:translateY(1px) scale(.99)!important}
@@ -59,7 +59,7 @@
 .outcome-hero .button-dark:hover,.approval-scene .button-dark:hover,
 .final-scene .button:hover,.ledger-cta:hover,.cmd-decision .cmd-approve:hover,
 .outcome-buybox .button-dark:hover{
-  background:color-mix(in srgb,#4055E8 14%,#FFFFFF)!important;color:var(--v34-black)!important;border-color:color-mix(in srgb,#4055E8 14%,#FFFFFF)!important;
+  background:#F6F6F6!important;color:var(--v34-black)!important;border-color:#F6F6F6!important;
 }
 .cmd-decision .cmd-reject{background:transparent!important;color:#FFFFFF!important;border-color:rgba(255,255,255,0.42)!important}
 .cmd-decision .cmd-reject:hover{background:rgba(255,255,255,0.1)!important;border-color:#FFFFFF!important;color:#FFFFFF!important}
@@ -70,7 +70,7 @@
 .desk-nav button.active span{color:var(--v34-citron)!important}
 .nav-menu-btn:active,.outcomes-nav .nav-links a:active{background:var(--v34-ultra-ink)!important}
 .outcomes-nav .nav-links .nav-cta{background:#FFFFFF!important;color:var(--v34-black)!important}
-.outcomes-nav .nav-links .nav-cta:hover{background:color-mix(in srgb,#4055E8 14%,#FFFFFF)!important;color:var(--v34-black)!important}
+.outcomes-nav .nav-links .nav-cta:hover{background:#F6F6F6!important;color:var(--v34-black)!important}
 
 /* Landing masthead: one black bar that belongs to the hero. */
 .outcomes-nav{
@@ -82,10 +82,10 @@
 .outcomes-nav::before,.outcomes-nav::after{display:none!important}
 .outcomes-nav .brand,.outcomes-nav .brand:visited{color:#FFFFFF!important;position:relative;z-index:2}
 .outcomes-nav .brand:hover{color:#FFFFFF!important}
-.outcomes-nav .brand-word small{color:color-mix(in srgb,#4055E8 48%,#FFFFFF)!important}
+.outcomes-nav .brand-word small{color:#E2E2E2!important}
 .masthead-inline{position:relative;z-index:2;display:flex;align-items:center;gap:6px;margin-left:auto}
 .masthead-inline a{
-  padding:10px 13px;border-radius:11px;color:color-mix(in srgb,#090A0D 19%,#FFFFFF);text-decoration:none;
+  padding:10px 13px;border-radius:11px;color:#CFCFCF;text-decoration:none;
   font-size:14px;font-weight:650;transition:background-color .16s ease,color .16s ease;
 }
 .masthead-inline a:hover,.masthead-inline a:focus-visible{background:rgba(255,255,255,0.09);color:#FFFFFF}
@@ -95,7 +95,7 @@
   background:#FFFFFF!important;color:var(--v34-black)!important;border:1px solid #FFFFFF!important;
   text-decoration:none;font-size:14px;font-weight:750;
 }
-.masthead-cta:hover{background:color-mix(in srgb,#4055E8 14%,#FFFFFF)!important;border-color:color-mix(in srgb,#4055E8 14%,#FFFFFF)!important;color:var(--v34-black)!important}
+.masthead-cta:hover{background:#F6F6F6!important;border-color:#F6F6F6!important;color:var(--v34-black)!important}
 .nav-menu-btn{
   min-height:44px;background:transparent!important;color:#FFFFFF!important;
   border:1px solid rgba(255,255,255,0.3)!important;border-radius:14px!important;box-shadow:none!important;
@@ -120,8 +120,8 @@
   align-items:center;gap:clamp(40px,6vw,96px);
   padding:clamp(56px,8vh,96px) clamp(20px,5vw,72px);
   background:
-    radial-gradient(760px 520px at 88% 8%,rgba(64,85,232,0.52),transparent 64%),
-    linear-gradient(118deg,#090A0D 0%,color-mix(in srgb,#4055E8 10%,#090A0D) 58%,color-mix(in srgb,#4055E8 24%,#090A0D) 100%)!important;
+    radial-gradient(760px 520px at 88% 8%,rgba(9,10,13,0.52),transparent 64%),
+    linear-gradient(118deg,#090A0D 0%,#0E0E0E 58%,#161616 100%)!important;
 }
 .outcome-hero::before,.outcome-hero::after{opacity:.34!important}
 .outcome-hero-copy{position:relative;z-index:2;max-width:760px}
@@ -134,7 +134,6 @@
   position:relative;z-index:2;overflow:hidden;border-radius:28px;color:#FFFFFF;
   border:1px solid rgba(255,255,255,0.16);
   background:
-    linear-gradient(180deg,rgba(9,10,13,0.28),rgba(9,10,13,0.88) 58%,#090A0D),
     url('/vendor/grainient-bluerays-01.svg');
   background-size:cover;background-position:72% 42%;
   box-shadow:0 36px 84px rgba(9,10,13,0.42),inset 0 1px 0 rgba(255,255,255,0.2);
@@ -142,13 +141,13 @@
 .hero-record-orb{height:230px;display:grid;place-items:center;padding-top:18px}
 .hero-record-orb canvas{max-width:230px;max-height:230px}
 .hero-record-copy{padding:4px 28px 22px}
-.hero-record-copy p{margin:0 0 10px;color:color-mix(in srgb,#4055E8 48%,#FFFFFF);font-size:11px;font-weight:850;letter-spacing:.16em;text-transform:uppercase}
+.hero-record-copy p{margin:0 0 10px;color:#E2E2E2;font-size:11px;font-weight:850;letter-spacing:.16em;text-transform:uppercase}
 .hero-record-copy h2{margin:0;font-size:clamp(30px,3vw,42px);line-height:1.02;letter-spacing:-.035em}
 .hero-record-rows{list-style:none;margin:0;padding:0 28px 28px;display:grid}
 .hero-record-rows li{display:grid;grid-template-columns:42px 1fr;gap:14px;padding:16px 0;border-top:1px solid rgba(255,255,255,0.14)}
 .hero-record-rows span{color:var(--v34-citron);font-size:12px;font-weight:850;font-variant-numeric:tabular-nums}
 .hero-record-rows b{display:block;font-size:15px}
-.hero-record-rows small{display:block;margin-top:3px;color:color-mix(in srgb,#090A0D 19%,#FFFFFF);line-height:1.45}
+.hero-record-rows small{display:block;margin-top:3px;color:#CFCFCF;line-height:1.45}
 
 /* Landing sections: clean, varied, not one repeated card. */
 .operators-scene{background:var(--v34-porcelain)!important}
@@ -160,13 +159,13 @@
 .op-row-copy>p{color:var(--v34-ink-soft)!important}
 .op-row-copy li{color:var(--v34-black)!important}
 .op-evidence{background:var(--v34-black)!important}
-.operator-grid .op-row:nth-child(2) .op-evidence{background:linear-gradient(155deg,color-mix(in srgb,#4055E8 24%,#090A0D),var(--v34-ultra-ink))!important}
-.operator-grid .op-row:nth-child(3) .op-row-copy{background:color-mix(in srgb,#4055E8 11%,#FFFFFF)}
+.operator-grid .op-row:nth-child(2) .op-evidence{background:#161616!important}
+.operator-grid .op-row:nth-child(3) .op-row-copy{background:#F8F8F8}
 .process-scene{background:var(--v34-black)!important}
 .outcome-step{background:#FFFFFF!important;border:0!important;box-shadow:none!important}
 .outcome-step .stage-number{background:var(--v34-black)!important;color:var(--v34-citron)!important}
 .process-progress span,.how-progress i{background:var(--v34-ultra)!important}
-.approval-scene{background:linear-gradient(140deg,var(--v34-ultra-ink),color-mix(in srgb,#4055E8 24%,#090A0D))!important}
+.approval-scene{background:#161616!important}
 .approval-doc{background:var(--v34-black)!important;box-shadow:0 30px 68px rgba(9,10,13,0.34)!important}
 .approval-stamp{background:var(--v34-citron)!important;color:var(--v34-black)!important}
 .faq-scene{background:#FFFFFF!important}
@@ -183,7 +182,7 @@
 .buyer-app .cmd-links{gap:4px}
 .buyer-app .cmd-links a{
   display:inline-flex;align-items:center;gap:8px;padding:10px 13px;border-radius:12px;
-  color:color-mix(in srgb,#090A0D 19%,#FFFFFF);text-decoration:none;font-size:14px;font-weight:700;
+  color:#CFCFCF;text-decoration:none;font-size:14px;font-weight:700;
   transition:background-color .16s ease,color .16s ease,transform .16s ease;
 }
 .buyer-app .cmd-links a .cmd-icon{width:18px;height:18px}
@@ -192,20 +191,20 @@
 .buyer-app .cmd-links a:active{transform:translateY(1px) scale(.99)}
 .buyer-app .cmd-bottom-nav a{
   display:grid;place-items:center;gap:3px;min-height:54px;border-radius:16px;
-  color:color-mix(in srgb,#090A0D 19%,#FFFFFF);text-decoration:none;font-size:11px;font-weight:750;
+  color:#CFCFCF;text-decoration:none;font-size:11px;font-weight:750;
 }
 .buyer-app .cmd-bottom-nav a .cmd-icon{width:20px;height:20px}
 .buyer-app .cmd-bottom-nav a.active{background:#FFFFFF;color:var(--v34-black);box-shadow:inset 0 -3px 0 var(--v34-citron)}
 
 /* Separate dashboard pages, each with its own ground and record shape. */
-.cmd-page--overview .cmd-head{background:linear-gradient(118deg,#090A0D,color-mix(in srgb,#4055E8 24%,#090A0D))!important}
+.cmd-page--overview .cmd-head{background:linear-gradient(118deg,#090A0D,#161616)!important}
 .cmd-page--approvals .cmd-head{background:#FFFFFF!important;color:var(--v34-black);border:1px solid var(--v34-line);box-shadow:none}
 .cmd-page--approvals .cmd-head h1{color:var(--v34-black)}
 .cmd-page--approvals .cmd-sub{color:var(--v34-ink-soft)}
 .cmd-page--approvals .cmd-kicker{color:var(--v34-ultra-deep)}
-.cmd-page--approvals .cmd-head-actions button{border-color:color-mix(in srgb,#4055E8 45%,#FFFFFF)!important}
-.cmd-page--evidence .cmd-head{background:linear-gradient(118deg,color-mix(in srgb,#4055E8 24%,#090A0D),var(--v34-ultra-ink))!important}
-.cmd-page--activity .cmd-head{background:color-mix(in srgb,#4055E8 11%,#FFFFFF)!important;color:var(--v34-black);border:1px solid var(--v34-line);box-shadow:none}
+.cmd-page--approvals .cmd-head-actions button{border-color:#E3E3E3!important}
+.cmd-page--evidence .cmd-head{background:#161616!important}
+.cmd-page--activity .cmd-head{background:#F8F8F8!important;color:var(--v34-black);border:1px solid var(--v34-line);box-shadow:none}
 .cmd-page--activity .cmd-head h1{color:var(--v34-black)}
 .cmd-page--activity .cmd-sub{color:var(--v34-ink-soft)}
 .cmd-page--activity .cmd-kicker{color:var(--v34-ultra-deep)}
@@ -215,14 +214,13 @@
 .cmd-order--activity .cmd-stream{display:grid;gap:22px}
 .buyer-app .cmd-decision,.buyer-app .cmd-decision.dark{
   background:
-    linear-gradient(180deg,rgba(9,10,13,0.1),rgba(9,10,13,0.72) 62%,#090A0D),
     url('/vendor/grainient-bluerays-01.svg')!important;
   background-size:cover!important;background-position:76% 42%!important;
   box-shadow:0 28px 64px rgba(9,10,13,0.24)!important;
 }
 .buyer-app .cmd-decision::after{display:none!important}
 .cmd-ledger--batches{background:#FFFFFF!important}
-.cmd-ledger--evidence{background:color-mix(in srgb,#4055E8 9%,#FFFFFF)!important}
+.cmd-ledger--evidence{background:#F9F9F9!important}
 .cmd-ledger--activity{background:#FFFFFF!important;border:0!important;box-shadow:none!important}
 .cmd-ledger--activity>header{background:transparent!important;color:var(--v34-black);box-shadow:none;padding-left:0;padding-right:0}
 .cmd-ledger--activity>header h3{color:var(--v34-black)}
@@ -241,20 +239,19 @@
 .login-identity{
   position:relative;overflow:hidden;padding:clamp(36px,6vw,80px);color:#FFFFFF;
   background:
-    linear-gradient(180deg,rgba(9,10,13,0.18),rgba(9,10,13,0.88) 62%,#090A0D),
     url('/vendor/grainient-bluerays-01.svg');
   background-size:cover;background-position:72% 42%;
 }
 .login-orb{height:210px;display:grid;place-items:start center;margin-bottom:18px}
 .login-orb canvas{max-width:210px;max-height:210px}
-.login-kicker{margin:0 0 16px;color:color-mix(in srgb,#4055E8 48%,#FFFFFF);font-size:11px;font-weight:850;letter-spacing:.17em;text-transform:uppercase}
+.login-kicker{margin:0 0 16px;color:#E2E2E2;font-size:11px;font-weight:850;letter-spacing:.17em;text-transform:uppercase}
 .login-identity h1{margin:0;font-size:clamp(48px,6vw,82px);line-height:.96;letter-spacing:-.045em}
-.login-identity-copy{max-width:34em;margin:24px 0 0;color:color-mix(in srgb,#4055E8 27%,#FFFFFF);font-size:17px;line-height:1.6}
+.login-identity-copy{max-width:34em;margin:24px 0 0;color:#EEEEEE;font-size:17px;line-height:1.6}
 .login-records{list-style:none;margin:42px 0 0;padding:0;display:grid;max-width:520px}
 .login-records li{display:flex;gap:16px;align-items:center;padding:17px 0;border-top:1px solid rgba(255,255,255,0.16)}
 .login-records .cmd-icon{width:22px;height:22px;color:var(--v34-citron)}
 .login-records b{display:block}
-.login-records small{display:block;margin-top:2px;color:color-mix(in srgb,#090A0D 19%,#FFFFFF)}
+.login-records small{display:block;margin-top:2px;color:#CFCFCF}
 .login-panel{
   align-self:center;width:min(520px,100%);margin:0 auto;padding:clamp(36px,6vw,72px);
   background:#FFFFFF;
@@ -264,8 +261,8 @@
 .login-panel-head span{display:block;margin-top:14px;color:var(--v34-ink-soft);font-size:16px}
 .login-panel .login-tabs{margin-top:34px}
 .login-panel .buyer-auth{border:0!important;background:transparent!important;box-shadow:none!important;padding:26px 0 0!important;border-radius:0!important}
-.login-panel .buyer-auth input{background:#FFFFFF!important;border:1px solid color-mix(in srgb,#4055E8 45%,#FFFFFF)!important}
-.login-panel .buyer-auth input:focus{border-color:var(--v34-ultra-deep)!important;outline:3px solid rgba(64,85,232,0.18)!important}
+.login-panel .buyer-auth input{background:#FFFFFF!important;border:1px solid #E3E3E3!important}
+.login-panel .buyer-auth input:focus{border-color:var(--v34-ultra-deep)!important;outline:3px solid rgba(9,10,13,0.18)!important}
 /* Setup keeps the same quiet form language without copying login. */
 .buyer-app .app-auth{background:var(--v34-porcelain)}
 .buyer-app .app-auth-inner{background:#FFFFFF!important;border:1px solid var(--v34-line)!important;box-shadow:0 24px 56px rgba(9,10,13,0.1)!important}
@@ -310,15 +307,12 @@
 .login-orb .pob-viewport{width:210px;height:210px}
 .pob-status{display:none!important}
 .hero-record{background:
-  linear-gradient(180deg,rgba(9,10,13,0.52),rgba(9,10,13,0.92) 58%,#090A0D),
   url('/vendor/grainient-bluerays-01.svg');background-size:cover;background-position:72% 42%}
 .login-identity{background:
-  linear-gradient(180deg,rgba(9,10,13,0.48),rgba(9,10,13,0.92) 62%,#090A0D),
   url('/vendor/grainient-bluerays-01.svg');background-size:cover;background-position:72% 42%}
 .buyer-app .cmd-decision,.buyer-app .cmd-decision.dark{background:
-  linear-gradient(180deg,rgba(9,10,13,0.34),rgba(9,10,13,0.86) 62%,#090A0D),
   url('/vendor/grainient-bluerays-01.svg')!important;background-size:cover!important;background-position:76% 42%!important}
-.cmd-summary footer em{background:linear-gradient(90deg,var(--v34-ultra-deep),color-mix(in srgb,#4055E8 90%,#FFFFFF))!important}
+.cmd-summary footer em{background:#4055E8!important}
 .cmd-head h1:focus{outline:none}
 @media(max-width:1080px){
   .login-orb .pob-viewport{width:170px;height:170px}
@@ -338,7 +332,7 @@
 .faq-scene .scene-head p{color:var(--v34-ink-soft)!important}
 .faq-scene .acc summary{color:var(--v34-black)!important}
 .faq-scene .acc-body,.faq-scene .acc-body p{color:var(--v34-ink-soft)!important}
-.faq-scene .acc summary i{background:color-mix(in srgb,#4055E8 11%,#FFFFFF)!important}
+.faq-scene .acc summary i{background:#F8F8F8!important}
 .faq-scene .acc summary i::before,.faq-scene .acc summary i::after{background:var(--v34-black)!important}
 .faq-scene .acc[open] summary i{background:var(--v34-black)!important}
 .faq-scene .acc[open] summary i::before,.faq-scene .acc[open] summary i::after{background:#FFFFFF!important}
@@ -357,13 +351,12 @@
 .op-row-foot{gap:18px!important}
 .outcome-step{opacity:1!important;transform:none!important}
 @media(max-width:900px){.op-row-copy{padding:32px 24px!important}}
-.outcome-hero{background:radial-gradient(900px 560px at 82% 0%,rgba(64,85,232,0.55),transparent 62%),#090A0D!important}
+.outcome-hero{background:radial-gradient(900px 560px at 82% 0%,rgba(9,10,13,0.55),transparent 62%),#090A0D!important}
 .outcome-hero::before,.outcome-hero::after{opacity:.10!important}
 .buyer-app .cmd-decision,.buyer-app .cmd-decision.dark{background:
-  linear-gradient(180deg,rgba(9,10,13,0.58),rgba(9,10,13,0.94) 62%,#090A0D),
   url('/vendor/grainient-bluerays-01.svg')!important;background-size:cover!important;background-position:76% 42%!important}
 .cmd-summary article{border-color:var(--v34-line)!important;box-shadow:0 14px 34px rgba(9,10,13,0.08)!important}
-.outcome-hero .silk-canvas{opacity:.16!important;filter:saturate(.55) brightness(.72)}
+.outcome-hero .silk-canvas{opacity:.16!important;filter:grayscale(1)}
 
 /* Orb motion, Victor 28 Dec 2026: the glass shell is stationary and the
    plasma inside it moves. No bounce, drift, scale movement or animated status dot on

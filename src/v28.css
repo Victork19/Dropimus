@@ -2,9 +2,9 @@
    three zones, brand anchor, editorial statement, numbered index,
    oversized colophon. Obsidian material, ultramarine light only. */
 .ledger-footer{position:relative;overflow:hidden;background:
-  radial-gradient(900px 480px at 12% -10%,rgba(64,85,232,0.34),transparent 60%),
-  radial-gradient(700px 420px at 96% 110%,rgba(64,85,232,0.2),transparent 62%),
-  linear-gradient(180deg,color-mix(in srgb,#090A0D 93%,#FFFFFF) 0%,#090A0D 55%,#090A0D 100%);
+  radial-gradient(900px 480px at 12% -10%,rgba(9,10,13,0.34),transparent 60%),
+  radial-gradient(700px 420px at 96% 110%,rgba(9,10,13,0.2),transparent 62%),
+  linear-gradient(180deg,#121212 0%,#090A0D 55%,#090A0D 100%);
   color:#FFFFFF;border-top:1px solid rgba(255,255,255,0.14);
   padding:clamp(56px,7vw,96px) clamp(20px,5vw,72px) 0}
 .ledger-footer::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
@@ -18,11 +18,11 @@
   font-family:var(--display);font-size:27px;font-weight:600;letter-spacing:-.02em;
   text-decoration:none;min-height:48px}
 .ledger-brand .brand .mark{height:48px;width:auto}
-.ledger-brand .brand-word small{color:color-mix(in srgb,#4055E8 43%,#FFFFFF)}
+.ledger-brand .brand-word small{color:#E5E5E5}
 .ledger-statement{font-family:var(--display);font-weight:600;letter-spacing:-.03em;
   font-size:clamp(38px,4.6vw,64px);line-height:1.02;margin:38px 0 18px}
-.ledger-statement em{color:color-mix(in srgb,#4055E8 66%,#FFFFFF);font-style:normal}
-.ledger-sub{color:color-mix(in srgb,#4055E8 33%,#FFFFFF);line-height:1.6;max-width:420px;margin:0 0 30px}
+.ledger-statement em{color:#4055E8;font-style:normal}
+.ledger-sub{color:#EBEBEB;line-height:1.6;max-width:420px;margin:0 0 30px}
 .ledger-cta{background:#4055E8;color:#FFFFFF;min-height:52px;padding:0 28px;
   display:inline-flex;align-items:center;font-weight:600;text-decoration:none;border-radius:3px}
 .ledger-cta:hover,.ledger-cta:focus-visible{background:#FFFFFF;color:#090A0D}
@@ -32,22 +32,22 @@
   text-decoration:none;font-family:var(--sans);font-size:17px;font-weight:500;
   transition:color .2s ease,padding-left .2s ease}
 .ledger-index a:last-child{border-bottom:1px solid rgba(255,255,255,0.16)}
-.ledger-index a small{font-family:var(--mono);font-size:10px;letter-spacing:.24em;color:color-mix(in srgb,#4055E8 66%,#FFFFFF)}
-.ledger-index a:hover,.ledger-index a:focus-visible{color:color-mix(in srgb,#4055E8 43%,#FFFFFF);padding-left:10px}
+.ledger-index a small{font-family:var(--mono);font-size:10px;letter-spacing:.24em;color:#4055E8}
+.ledger-index a:hover,.ledger-index a:focus-visible{color:#E5E5E5;padding-left:10px}
 .ledger-note-label{font-family:var(--mono);font-size:11px;letter-spacing:.28em;
-  text-transform:uppercase;color:color-mix(in srgb,#4055E8 66%,#FFFFFF)}
-.ledger-note p{color:color-mix(in srgb,#4055E8 33%,#FFFFFF);line-height:1.65;margin:18px 0 22px}
+  text-transform:uppercase;color:#4055E8}
+.ledger-note p{color:#EBEBEB;line-height:1.65;margin:18px 0 22px}
 .ledger-note a{color:#FFFFFF;font-weight:600;text-decoration:none;min-height:44px;
   display:inline-flex;align-items:center;border-bottom:2px solid #4055E8}
-.ledger-note a:hover,.ledger-note a:focus-visible{color:color-mix(in srgb,#4055E8 43%,#FFFFFF)}
+.ledger-note a:hover,.ledger-note a:focus-visible{color:#E5E5E5}
 .ledger-colophon{position:relative;max-width:1240px;margin:clamp(52px,7vw,88px) auto 0;
   border-top:1px solid rgba(255,255,255,0.16);padding:26px 0 34px;
   display:flex;align-items:end;justify-content:space-between;gap:28px;flex-wrap:wrap}
 .ledger-wordmark{font-family:var(--display);font-weight:700;letter-spacing:-.02em;
   font-size:clamp(44px,7.5vw,104px);line-height:.9;color:transparent;
   -webkit-text-stroke:1px rgba(255,255,255,0.42)}
-.ledger-legal{display:flex;gap:26px;flex-wrap:wrap;color:color-mix(in srgb,#090A0D 35%,#FFFFFF);font-size:14px}
-.ledger-legal a{color:color-mix(in srgb,#4055E8 33%,#FFFFFF);text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+.ledger-legal{display:flex;gap:26px;flex-wrap:wrap;color:#A6A6A6;font-size:14px}
+.ledger-legal a{color:#EBEBEB;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
 .ledger-legal a:hover,.ledger-legal a:focus-visible{color:#FFFFFF}
 @media(max-width:900px){
   .ledger-grid{grid-template-columns:1fr;gap:44px}

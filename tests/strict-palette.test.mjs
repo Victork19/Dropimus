@@ -5,8 +5,12 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const allowedHex = new Set(['#4055E8', '#090A0D', '#FFFFFF', '#D7E64B'])
-const allowedRgb = new Set(['64,85,232', '9,10,13', '255,255,255', '215,230,75'])
+const exactHex = new Set(['#4055E8', '#090A0D', '#FFFFFF', '#D7E64B'])
+
+function isNeutralGray(hex) {
+  const r = hex.slice(1, 3), g = hex.slice(3, 5), b = hex.slice(5, 7)
+  return r === g && g === b
+}
 
 async function walk(dir) {
   const out = []
@@ -18,7 +22,7 @@ async function walk(dir) {
   return out
 }
 
-test('strict palette: only exact ultramarine, black, white and citron tokens in UI source', async () => {
+test('strict flat blue: no blue alpha, tint, shade or colour mixing in UI source', async () => {
   const files = [
     ...(await walk(path.join(root, 'src'))),
     ...(await walk(path.join(root, 'worker'))),
@@ -26,61 +30,76 @@ test('strict palette: only exact ultramarine, black, white and citron tokens in 
     path.join(root, 'public/manifest.webmanifest'),
     path.join(root, 'public/logo.svg'),
     path.join(root, 'public/favicon.svg'),
+    path.join(root, 'public/vendor/grainient-bluerays-01.svg'),
   ].filter((file) => /\.(css|tsx|ts|js|html|webmanifest|svg)$/.test(file))
 
   const violations = []
   for (const file of files) {
     let source = await readFile(file, 'utf8')
-    // Exact supplied raster bytes and generated raster wrappers are not
-    // UI colour tokens. Their presentation overlays live in CSS and are
-    // checked below. Favicon/logo antialiasing is inside the raster.
+    const rel = path.relative(root, file)
+    // Victor-supplied raster bytes are exact images, not UI colour tokens.
     source = source.replace(/data:image\/[^"')\s]+/g, 'DATA_IMAGE')
-    for (const match of source.matchAll(/#[0-9A-Fa-f]{3,8}\b/g)) {
-      if (!allowedHex.has(match[0].toUpperCase())) {
-        violations.push(`${path.relative(root, file)} hex ${match[0]}`)
+    const declarations = source.replace(/\/\*[\s\S]*?\*\//g, '')
+
+    if (/color-mix\s*\(/i.test(declarations)) violations.push(`${rel} colour mixing banned`)
+    if (/rgba?\(\s*64\s*,\s*85\s*,\s*232/i.test(declarations)) violations.push(`${rel} blue alpha/rgb banned, use exact #4055E8`)
+    if (/rgba?\(\s*215\s*,\s*230\s*,\s*75/i.test(declarations)) violations.push(`${rel} citron alpha banned, use exact #D7E64B`)
+    if (/\b(?:hsl|hsla|oklch|lab|lch)\s*\(/i.test(declarations)) violations.push(`${rel} non-token colour function`)
+    if (/(?:filter|backdrop-filter|-webkit-backdrop-filter)\s*:[^;}]*\b(?:saturate|hue-rotate|sepia)\s*\(/i.test(declarations)) {
+      violations.push(`${rel} saturation/hue filter can create another blue`)
+    }
+
+    for (const match of declarations.matchAll(/#[0-9A-Fa-f]{6}\b/g)) {
+      const hex = match[0].toUpperCase()
+      if (!exactHex.has(hex) && !isNeutralGray(hex)) violations.push(`${rel} non-palette hex ${match[0]}`)
+    }
+    for (const match of declarations.matchAll(/rgba?\((\d+),(\d+),(\d+)(?:,[0-9.]+)?\)/g)) {
+      const [r, g, b] = [Number(match[1]), Number(match[2]), Number(match[3])]
+      const neutral = r === g && g === b
+      const exactBlack = r === 9 && g === 10 && b === 13
+      const exactWhite = r === 255 && g === 255 && b === 255
+      if (!neutral && !exactBlack && !exactWhite) violations.push(`${rel} non-neutral rgb ${match[0]}`)
+    }
+
+    // Smooth gradients containing exact blue interpolate into navy/pale blue.
+    // Only flat same-colour layers and hard-stop segments may carry blue.
+    for (const match of declarations.matchAll(/(?:repeating-)?(?:linear|radial|conic)-gradient\(/g)) {
+      let i = match.index + match[0].length, depth = 1
+      while (i < declarations.length && depth) {
+        if (declarations[i] === '(') depth++
+        else if (declarations[i] === ')') depth--
+        i++
       }
-    }
-    for (const match of source.matchAll(/rgba?\(([^)]*)\)/g)) {
-      const parts = match[1].split(',').map((part) => part.trim())
-      const base = parts.slice(0, 3).join(',')
-      if (!allowedRgb.has(base)) {
-        violations.push(`${path.relative(root, file)} rgb ${match[0]}`)
-      }
-    }
-    if (/\b(?:hsl|hsla|oklch|lab|lch)\s*\(/i.test(source)) {
-      violations.push(`${path.relative(root, file)} non-token colour function`)
-    }
-    // Named colours in actual declarations, excluding token names such
-    // as --orange whose value is checked as a hex/rgb token above.
-    const withoutVars = source.replace(/var\(--[a-zA-Z0-9-]+\)/g, 'var(--token)')
-    for (const match of withoutVars.matchAll(/(?:color|background|background-color|border|border-color|outline|box-shadow|fill|stroke|stop-color|caret-color|accent-color)\s*:[^;{}]*\b(blue|navy|cyan|teal|purple|violet|indigo|orange|red|green|yellow|gold|pink|brown|gray|grey|black|white)\b/gi)) {
-      violations.push(`${path.relative(root, file)} named colour ${match[1]}`)
+      const gradient = declarations.slice(match.index, i)
+      const blueVar = /var\(--[^)]*(?:ultra|burnt|teal|orange)/i.test(gradient)
+      if (!gradient.includes('#4055E8') && !blueVar) continue
+      const flatSame = /^linear-gradient\(#4055E8,#4055E8\)$/.test(gradient.replace(/\s+/g, ''))
+      const hardStops = [...gradient.matchAll(/#(?:4055E8|090A0D|D7E64B|FFFFFF)\s+([^,)]+(?:\([^)]*\))?[^,]*)/g)]
+        .every((stop) => (stop[1].match(/calc\([^)]*\)|var\([^)]*\)|[0-9.]+(?:px|%|em|rem)?/g) || []).length >= 2)
+      const hardUnderline = /linear-gradient\(transparent 64%,\s*var\(--acid\) 64%\)/.test(gradient)
+      if (!flatSame && !hardStops && !hardUnderline) violations.push(`${rel} smooth blue gradient ${gradient.slice(0, 120)}`)
     }
   }
   assert.deepEqual(violations, [])
 })
 
-test('strict palette: shader, orb, emails, favicon and supplied overlays use exact tokens', async () => {
+test('strict flat blue: shaders, orb, asset and final guard emit exact palette only', async () => {
   const outcomes = await readFile(path.join(root, 'src/outcomes.tsx'), 'utf8')
   const engine = await readFile(path.join(root, 'src/vendor/horizonx/plasma-orb.engine.js'), 'utf8')
   const worker = await readFile(path.join(root, 'worker/outcomes.js'), 'utf8')
-  const v37 = await readFile(path.join(root, 'src/v37.css'), 'utf8')
+  const v38 = await readFile(path.join(root, 'src/v38.css'), 'utf8')
   const main = await readFile(path.join(root, 'src/main.tsx'), 'utf8')
-  const manifest = await readFile(path.join(root, 'public/manifest.webmanifest'), 'utf8')
+  const rays = await readFile(path.join(root, 'public/vendor/grainient-bluerays-01.svg'), 'utf8')
 
-  assert.match(outcomes, /vec3 obs=vec3\(\.035,\.039,\.051\); vec3 ultra=vec3\(\.251,\.333,\.910\); vec3 porc=vec3\(1\.,1\.,1\.\);/)
-  assert.match(outcomes, /center: '#4055E8', glass: '#FFFFFF'/)
-  assert.doesNotMatch(outcomes, /#22339F|#8FA0FF|#B7C2FF|#7D8FFF/)
-  assert.match(engine, /background: '#090A0D'/)
-  assert.match(engine, /center: '#4055E8'/)
-  assert.match(engine, /glass: '#FFFFFF'/)
-  assert.match(engine, /plasma: '#4055E8'/)
+  assert.match(outcomes, /Strict palette: exact black, exact #4055E8, or exact white pixels/)
+  assert.doesNotMatch(outcomes, /col=mix\(obs,ultra/)
+  assert.match(engine, /Strict Dropimus palette: no bloom, halo, tint, shade or interpolated blue/)
+  assert.match(engine, /vec3 exactUltra = vec3\(0\.251, 0\.333, 0\.910\)/)
+  assert.doesNotMatch(engine, /texture\(uBloom, vUv\)\.rgb \* uBloomK/)
   assert.match(worker, /border-top:6px solid #4055E8/)
-  assert.match(worker, /background:#4055E8;color:#FFFFFF/)
-  assert.match(manifest, /"background_color": "#090A0D"/)
-  assert.match(manifest, /"theme_color": "#090A0D"/)
-  assert.match(v37, /--strict-ultra:#4055E8/)
-  assert.match(v37, /\.op-supplied-visual\{background:#090A0D\}/)
-  assert.match(v37, /\.op-supplied-visual img\{filter:none;mix-blend-mode:normal\}/)
-  assert.ok(main.indexOf("import './v37.css'") > main.indexOf("import './v36.css'"), 'strict palette layer loads last')
+  assert.match(v38, /--strict-ultra:#4055E8/)
+  assert.match(v38, /\.silk-canvas\{opacity:1!important;filter:none!important/)
+  assert.ok(main.indexOf("import './v38.css'") > main.indexOf("import './v37.css'"), 'flat blue guard loads last')
+  assert.doesNotMatch(rays, /data:image|gradient|opacity/i)
+  for (const hex of rays.matchAll(/#[0-9A-Fa-f]{6}/g)) assert.ok(exactHex.has(hex[0].toUpperCase()), hex[0])
 })

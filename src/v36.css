@@ -72,20 +72,20 @@
 
 /* Dark-surface contrast: explicit light text, never inherited ink. */
 .buyer-app .cmd-account .cmd-renewal{color:#FFFFFF}
-.buyer-app .cmd-account .cmd-renewal p{color:color-mix(in srgb,#4055E8 33%,#FFFFFF)}
+.buyer-app .cmd-account .cmd-renewal p{color:#EBEBEB}
 .buyer-app .cmd-account .cmd-renewal h3{color:#FFFFFF}
-.buyer-app .cmd-account .cmd-renewal span{color:color-mix(in srgb,#4055E8 7%,#FFFFFF)}
+.buyer-app .cmd-account .cmd-renewal span{color:#FBFBFB}
 .buyer-app .cmd-account .cmd-renewal-action strong{color:#FFFFFF}
-.buyer-app .cmd-account .cmd-help{color:color-mix(in srgb,#4055E8 7%,#FFFFFF)}
+.buyer-app .cmd-account .cmd-help{color:#FBFBFB}
 .buyer-app .cmd-account .cmd-help h3{color:#FFFFFF}
-.buyer-app .cmd-account .cmd-help p{color:color-mix(in srgb,#4055E8 15%,#FFFFFF)}
+.buyer-app .cmd-account .cmd-help p{color:#F6F6F6}
 .cmd-decision,.cmd-decision.dark,.cmd-identity,.cmd-operator-indicator,.login-identity,.hero-record,.op-evidence,.op-record-visual{color:#FFFFFF}
-.cmd-decision p,.cmd-decision.dark p,.cmd-decision .cmd-record-note{color:color-mix(in srgb,#4055E8 15%,#FFFFFF)}
+.cmd-decision p,.cmd-decision.dark p,.cmd-decision .cmd-record-note{color:#F6F6F6}
 .cmd-decision h3,.cmd-decision.dark h3,.cmd-identity h2,.login-identity h1,.hero-record h2{color:#FFFFFF}
-.cmd-decision .cmd-decision-label,.cmd-decision.dark .cmd-decision-label,.cmd-identity-top p,.login-kicker,.hero-record-copy p{color:color-mix(in srgb,#4055E8 33%,#FFFFFF)}
-.cmd-identity .cmd-pursuit,.login-identity-copy,.hero-record-rows small,.op-evidence .op-ev-head,.op-evidence .op-ev-foot,.op-evidence .op-ev-state{color:color-mix(in srgb,#4055E8 15%,#FFFFFF)}
-.cmd-head .cmd-kicker{color:color-mix(in srgb,#4055E8 33%,#FFFFFF)}
-.cmd-page--approvals .cmd-head .cmd-kicker,.cmd-page--activity .cmd-head .cmd-kicker{color:color-mix(in srgb,#4055E8 68%,#090A0D)}
+.cmd-decision .cmd-decision-label,.cmd-decision.dark .cmd-decision-label,.cmd-identity-top p,.login-kicker,.hero-record-copy p{color:#EBEBEB}
+.cmd-identity .cmd-pursuit,.login-identity-copy,.hero-record-rows small,.op-evidence .op-ev-head,.op-evidence .op-ev-foot,.op-evidence .op-ev-state{color:#F6F6F6}
+.cmd-head .cmd-kicker{color:#EBEBEB}
+.cmd-page--approvals .cmd-head .cmd-kicker,.cmd-page--activity .cmd-head .cmd-kicker{color:#4055E8}
 /* Account composition: payment and renewal full width, actions last. */
 .cmd-account{grid-template-columns:minmax(0,1fr)}
 .cmd-account-payments{width:100%}
@@ -104,12 +104,12 @@
 }
 .op-record-visual{transform:none!important}
 .op-record-visual strong{padding-left:28px}
-.cmd-doc-preview.has-thumbnail{background:linear-gradient(155deg,color-mix(in srgb,#4055E8 48%,#090A0D),#090A0D)}
+.cmd-doc-preview.has-thumbnail{background:linear-gradient(155deg,#232323,#090A0D)}
 .cmd-doc-preview.has-thumbnail img{color:#FFFFFF}
 /* Victor supplied imagery: landing outcome descriptions only, never hero. */
 .hero-record{padding-top:26px}
 .hero-record-note{padding:0 28px 24px}
-.op-supplied-visual{position:relative;overflow:hidden;border-radius:24px;background:color-mix(in srgb,#4055E8 37%,#090A0D);min-height:340px}
+.op-supplied-visual{position:relative;overflow:hidden;border-radius:24px;background:#1D1D1D;min-height:340px}
 .op-supplied-visual img{width:100%;height:100%;min-height:340px;object-fit:cover;object-position:center;display:block}
 .op-supplied-visual .op-record-lines{position:absolute;left:18px;right:18px;bottom:18px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .op-supplied-visual .op-record-lines span{padding:12px;border-radius:14px;background:rgba(9,10,13,0.82);color:#FFFFFF;font-size:12px;font-weight:800;line-height:1.35}

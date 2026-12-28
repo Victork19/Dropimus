@@ -1,7 +1,6 @@
 /* v37 strict palette scar layer (Victor, 28 Dec 2026).
    Only exact ultramarine #4055E8, black #090A0D, white #FFFFFF and
-   acid citron #D7E64B, plus opacity or color-mix between those exact
-   tokens. No navy, cyan, purple-blue or any other blue anywhere.
+   acid citron #D7E64B, plus neutral black-white grays only. No navy, cyan, purple-blue or any other blue anywhere.
    Victor supplied raster images are exact and unchanged; only their
    presentation frame and record chips use this palette. */
 :root{
@@ -12,22 +11,22 @@
 }
 ::selection{background:#4055E8;color:#FFFFFF}
 :focus-visible{outline:3px solid #4055E8;outline-offset:3px}
-input:focus,textarea:focus,select:focus{border-color:#4055E8;outline:3px solid rgba(64,85,232,.28)}
+input:focus,textarea:focus,select:focus{border-color:#4055E8;outline:3px solid rgba(9,10,13,.28)}
 main h1:focus,main h1:focus-visible,.outcome-hero-copy h1:focus,.outcome-hero-copy h1:focus-visible{border:0!important;outline:none!important;box-shadow:none!important}
 /* Status is never colour alone: labels and icons carry meaning. */
 .auth-error,.outcome-state.error,.desk-error,.form-error{
-  background:color-mix(in srgb,#4055E8 8%,#FFFFFF);
+  background:#FAFAFA;
   border:1px solid #4055E8;border-left:6px solid #090A0D;color:#090A0D;
 }
 .auth-success,.outcome-state.success{
-  background:color-mix(in srgb,#D7E64B 18%,#FFFFFF);
+  background:#F7F7F7;
   border:1px solid #090A0D;border-left:6px solid #D7E64B;color:#090A0D;
 }
 .status-awaiting{background:#4055E8;color:#FFFFFF}
 .status-paid{background:#D7E64B;color:#090A0D}
-.status-issued{background:color-mix(in srgb,#4055E8 12%,#FFFFFF);color:#090A0D}
+.status-issued{background:#F8F8F8;color:#090A0D}
 .status-draft,.status-cancelled,.status-idle,.status-partially-paid{
-  background:color-mix(in srgb,#090A0D 8%,#FFFFFF);color:#090A0D;
+  background:#EBEBEB;color:#090A0D;
 }
 /* Record mix / chart bars: exact palette only. */
 .cmd-record-mix i,.record-mix i,.stacked-bars i{border-color:#090A0D}

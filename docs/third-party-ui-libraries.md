@@ -85,7 +85,7 @@ dashboard. Local only until Victor approves push and deploy.
 
 - Source page: https://grainient.supply/backgrounds/bluerays-01
 - Freebies page: https://grainient.supply/freebies
-- Copied asset: `public/vendor/grainient-bluerays-01.svg` (SVG wrapper embedding the copied PNG, so the asset travels in text snapshot pushes)
+- Asset path: `public/vendor/grainient-bluerays-01.svg` (flat exact-palette ray geometry adapted for Victor strict #4055E8 rule; original blue-ray raster no longer rendered because it contained navy and pale-blue shades)
 - Use: modified by crop, blend and Dropimus black/ultramarine/citron overlays
   inside the dossier identity plate only.
 - Licence: Grainient proprietary Freebies licence. Personal and commercial

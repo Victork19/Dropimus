@@ -47,8 +47,8 @@ label{font-family:var(--sans);font-weight:500}
 .hero-line-a{display:block;font-weight:500;color:#FFFFFF}
 .hero-line-b{display:block;font-weight:700;letter-spacing:-.01em;color:#FFFFFF}
 .outcome-lede{display:flex;flex-direction:column;gap:10px;margin-top:40px;
-  font-size:clamp(18px,1.7vw,21px);line-height:1.45;color:color-mix(in srgb,#090A0D 11%,#FFFFFF);max-width:30em}
-.outcome-lede span:last-child{color:color-mix(in srgb,#4055E8 34%,#FFFFFF);font-weight:500}
+  font-size:clamp(18px,1.7vw,21px);line-height:1.45;color:#E3E3E3;max-width:30em}
+.outcome-lede span:last-child{color:#EAEAEA;font-weight:500}
 .outcome-actions{margin-top:48px}
 .outcome-actions .button{min-height:62px;padding:0 38px;font-size:16.5px}
 .catalog-hero h1{font-size:clamp(52px,7vw,96px);line-height:.96}
@@ -60,7 +60,7 @@ label{font-family:var(--sans);font-weight:500}
 
 /* ---- dither as material: quieter near copy, light, vignette ---- */
 .outcome-hero:before,.catalog-hero:before{
-  background:radial-gradient(900px 620px at 18% 42%,rgba(64,85,232,0.2),transparent 62%),
+  background:radial-gradient(900px 620px at 18% 42%,rgba(9,10,13,0.2),transparent 62%),
   linear-gradient(90deg,rgba(9,10,13,0.78),rgba(9,10,13,0.3) 56%,rgba(9,10,13,0.1)),
   linear-gradient(0deg,rgba(9,10,13,0.92),transparent 46%)}
 .outcome-hero:after,.catalog-hero:after{content:"";position:absolute;inset:0;
@@ -77,7 +77,7 @@ label{font-family:var(--sans);font-weight:500}
   transition:color var(--t-micro) var(--ease)}
 .outcome-tile,.op-evidence,.approval-doc,.outcome-buybox,.outcome-intake{
   transition:transform var(--t-comp) var(--ease),box-shadow var(--t-comp) var(--ease)}
-:focus-visible{outline:2px solid var(--ultra-soft,color-mix(in srgb,#4055E8 66%,#FFFFFF));outline-offset:3px}
+:focus-visible{outline:2px solid var(--ultra-soft,#4055E8);outline-offset:3px}
 
 @media(max-width:860px){
   body{font-size:15.5px}

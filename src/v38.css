@@ -1,0 +1,27 @@
+/* v38 strict flat blue scar layer (Victor, 28 Dec 2026).
+   Blue is exact #4055E8 only. No blue alpha, tint, shade, navy,
+   lavender, periwinkle, pale blue, halo or smooth blue gradient.
+   Depth comes from black, white, citron and neutral grays. */
+:root{
+  --strict-ultra:#4055E8;
+  --strict-black:#090A0D;
+  --strict-white:#FFFFFF;
+  --strict-citron:#D7E64B;
+}
+::selection{background:#4055E8;color:#FFFFFF}
+:focus-visible{outline:3px solid #4055E8;outline-offset:3px}
+input:focus,textarea:focus,select:focus{border-color:#4055E8;outline:3px solid #4055E8}
+main h1:focus,main h1:focus-visible,.outcome-hero-copy h1:focus,.outcome-hero-copy h1:focus-visible{border:0!important;outline:none!important;box-shadow:none!important}
+/* Shaders already emit exact palette pixels; never tint them back. */
+.silk-canvas{opacity:1!important;filter:none!important;mix-blend-mode:normal!important}
+.outcome-hero .silk-canvas{opacity:1!important;filter:none!important}
+.hero-orb{filter:none!important}
+.op-supplied-visual{background:#090A0D}
+.op-supplied-visual img{filter:none!important;mix-blend-mode:normal!important}
+/* Disabled blue must not become translucent blue. */
+button:disabled,.button:disabled,.button[aria-disabled="true"]{opacity:1!important;filter:grayscale(1)}
+/* No saturation shifting behind glass surfaces. */
+.outcomes-nav,.route-nav,.cmd-bar,.cmd-bottom-nav,.hero-console,.gate{
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+}

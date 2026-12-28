@@ -385,11 +385,13 @@ function SilkCanvas(){
       v*=mix(.38,1.08,vig);
       v*= .96+.04*sin(t*23.0);
       float bayer=mod(floor(gl_FragCoord.x/3.0)+floor(gl_FragCoord.y/3.0)*2.0,4.0)/4.0;
-      float band=step(bayer,clamp(waves*1.05+signal*.5+cursor*.3,0.,1.));
+      float band=step(bayer,clamp((waves*.72+signal*.34+cursor*.18)*vig,0.,1.));
       vec3 obs=vec3(.035,.039,.051); vec3 ultra=vec3(.251,.333,.910); vec3 porc=vec3(1.,1.,1.);
-      vec3 col=mix(obs,ultra,band*.96);
-      col=mix(col,porc,step(.93,snow)*.55+step(.86,signal)*band*.28);
-      col*=mix(.55,1.05,vig); col+=vec3(v*.02);
+      // Strict palette: exact black, exact #4055E8, or exact white pixels.
+      // No interpolation, tint, shade, vignette scaling or halo.
+      vec3 col=obs;
+      if(band>.5) col=ultra;
+      if(band>.5 && snow>.965) col=porc;
       gl_FragColor=vec4(col,1.);}`
     const sh=(ty:number,src:string)=>{const o=gl.createShader(ty)!;gl.shaderSource(o,src);gl.compileShader(o);return o}
     const pr=gl.createProgram()!;gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr)
