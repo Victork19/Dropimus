@@ -255,7 +255,7 @@ test("checkout order id and buyer token are crypto-random; status needs the toke
     const res = await call(env, "/api/outcomes/checkout", {
       method: "POST",
       body: {
-        slug: "admissions", name: "Buyer One", email: "buyer@example.com", business: "Buyer School",
+        slug: "job-application-operator", name: "Buyer One", email: "buyer@example.com", business: "Buyer School",
         details: "We hold a list of parent enquiries and follow up by hand today.", consent: true,
       },
     });
@@ -732,17 +732,17 @@ async function promoGuardrails(env, db) {
   r = await call(env, "/api/outcomes/promo", { method: "POST", headers: { Cookie: await adminCookie(env) }, body: { code: "TEST20", percentOffDeposit: 20, maxRedemptions: 1 } });
   assert.equal(r.json.ok, true);
   // Validate: 20 percent off the ₦37,500 admissions deposit = ₦7,500 off.
-  r = await call(env, "/api/outcomes/promo/validate", { method: "POST", headers: ng, body: { slug: "admissions", promoCode: "test20" } });
+  r = await call(env, "/api/outcomes/promo/validate", { method: "POST", headers: ng, body: { slug: "job-application-operator", promoCode: "test20" } });
   assert.equal(r.json.ok, true);
   assert.equal(r.json.discountMinor, 100000);
   assert.equal(r.json.depositDisplay, "₦4,000");
   // Unknown code and slug-scoped mismatch give the same generic answer.
-  const bad = await call(env, "/api/outcomes/promo/validate", { method: "POST", headers: ng, body: { slug: "admissions", promoCode: "NOPE99" } });
+  const bad = await call(env, "/api/outcomes/promo/validate", { method: "POST", headers: ng, body: { slug: "job-application-operator", promoCode: "NOPE99" } });
   assert.equal(bad.status, 400);
   assert.equal(bad.json.error, "That promo code is not valid for this pilot.");
   // Checkout stores the discounted deposit and reserves the code.
   const checkout = (email) => call(env, "/api/outcomes/checkout", { method: "POST", headers: ng, body: {
-    slug: "admissions", name: "Buyer One", email, business: "Buyer School", consent: true,
+    slug: "job-application-operator", name: "Buyer One", email, business: "Buyer School", consent: true,
     details: "We hold about 80 parent enquiries and follow up by hand today.", promoCode: "TEST20" } });
   r = await checkout("buyer@example.com");
   assert.equal(r.json.ok, true);
@@ -766,8 +766,9 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, create u
   // Seeded catalog lists with the provider-cost comparison.
   let r = await tool("catalog_list", {});
   assert.equal(r.ok, true);
-  assert.equal(r.count, 17);
-  assert.match(r.offers.find((o) => o.slug === "fee-collection").alternative, /10 to 25 percent/);
+  assert.equal(r.count, 6);
+  assert.match(r.offers.find((o) => o.slug === "airdrop-hunting-operator").outcome, /No reward is guaranteed/);
+  assert.match(r.offers.find((o) => o.slug === "airdrop-hunting-operator").youSupply, /never your seed phrase/);
   // Self-asserted approval is dead: no signed token, nothing created.
   r = await tool("catalog_create", { slug: "test-outcome", offer, approval_evidence: evidence });
   assert.equal(r.ok, false);
@@ -809,7 +810,7 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, create u
   assert.equal(r.ok, true);
   const pub = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.equal(pub.json.offers.some((o) => o.slug === "test-outcome"), false);
-  assert.match(pub.json.offers.find((o) => o.slug === "admissions").alternative, /virtual assistant/i);
+  assert.equal(pub.json.offers.length, 6);
   // Delete refused while an order references the slug.
   await seedOrder(db, { id: "vo_catalogorder00001", slug: "test-outcome" });
   r = await tool("catalog_delete", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000,
@@ -910,7 +911,7 @@ test("adversarial: paying the first checkout session after resume still queues t
   try {
     const created = await call(env, "/api/outcomes/checkout", {
       method: "POST", headers: { "cf-ipcountry": "NG" },
-      body: { slug: "admissions", name: "Buyer One", email: "buyer@example.com", business: "Buyer School", consent: true,
+      body: { slug: "job-application-operator", name: "Buyer One", email: "buyer@example.com", business: "Buyer School", consent: true,
         details: "We hold a list of parent enquiries and follow up by hand today." },
     });
     assert.equal(created.json.ok, true);
@@ -945,7 +946,7 @@ test("adversarial: promo alias emails share one redemption; validate rate limite
       body: { code: "ALIAS20", percentOffDeposit: 20, maxRedemptions: 10 } });
     assert.equal(r.json.ok, true);
     const checkout = (email) => call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" },
-      body: { slug: "admissions", name: "Buyer One", email, business: "Buyer School", consent: true,
+      body: { slug: "job-application-operator", name: "Buyer One", email, business: "Buyer School", consent: true,
         details: "We hold a list of parent enquiries and follow up by hand today.", promoCode: "ALIAS20" } });
     r = await checkout("a.b+school@gmail.com");
     assert.equal(r.json.ok, true);
@@ -960,7 +961,7 @@ test("adversarial: promo alias emails share one redemption; validate rate limite
     for (let i = 0; i < 25; i += 1) {
       const v = await call(env, "/api/outcomes/promo/validate", { method: "POST",
         headers: { "cf-ipcountry": "NG", "cf-connecting-ip": "203.0.113.99" },
-        body: { slug: "admissions", promoCode: "NOPE99" } });
+        body: { slug: "job-application-operator", promoCode: "NOPE99" } });
       if (v.status === 429) { limited = v; break; }
     }
     assert.ok(limited, "promo validate must rate limit");
@@ -971,7 +972,7 @@ test("adversarial: deleted catalog never resurrects; desk save keeps alternative
   const { env, db } = makeEnv();
   const cookie = await adminCookie(env);
   let r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
-  assert.equal(r.json.offers.length, 17);
+  assert.equal(r.json.offers.length, 6);
   db.prepare("UPDATE outcome_catalog SET active = 0").run();
   r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.equal(r.json.offers.length, 0, "archived catalog must stay empty, no hardcoded resurrection");
@@ -1069,4 +1070,78 @@ test("desk host routing: root login, /desk redirects, login path preserved", asy
     body: JSON.stringify({ email: "admin@example.com", password: "correct-horse-battery" }),
   }), env);
   assert.equal(foreign.status, 403);
+});
+
+test("six outcomes only: removed archived not deleted, old orders preserved, airdrop honest", async () => {
+  const { env, db } = makeEnv();
+  // Simulate pre-reduction production: a removed outcome row + its order.
+  let r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
+  assert.deepEqual(r.json.offers.map((o) => o.slug).sort(), ["airdrop-hunting-operator", "client-acquisition-operator", "grant-hunter-operator", "job-application-operator", "scholarship-operator", "visa-operator"]);
+  const airdrop = r.json.offers.find((o) => o.slug === "airdrop-hunting-operator");
+  assert.match(airdrop.outcome, /points are worth zero until paid/);
+  assert.ok(airdrop.notIncluded.some((x) => /seed phrase/.test(x)));
+  db.prepare("INSERT INTO outcome_catalog (slug, rank, name, outcome, pilot_ngn, deposit_ngn, pilot_usd, active) VALUES ('admissions', 1, 'Admissions Push Pilot', 'Old.', 5000, 5000, 4, 1)").run();
+  await seedOrder(db);
+  r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
+  assert.equal(r.json.offers.length, 6, "removed outcome leaves marketed catalog");
+  assert.equal(db.prepare("SELECT active FROM outcome_catalog WHERE slug = 'admissions'").get().active, 0, "archived, not deleted");
+  assert.ok(db.prepare("SELECT id FROM outcome_orders WHERE slug = 'admissions'").get(), "existing order preserved");
+  const refused = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" },
+    body: { slug: "admissions", name: "Buyer One", email: "buyer@example.com", business: "Buyer School", consent: true, details: "Old outcome checkout attempt." } });
+  assert.equal(refused.status, 400, "removed outcome cannot be bought");
+  const bundleRefused = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" },
+    body: { slug: "school-bundle", name: "Buyer One", email: "buyer@example.com", business: "Buyer School", consent: true, details: "Bundle checkout attempt." } });
+  assert.equal(bundleRefused.status, 400, "school bundle cannot be bought");
+});
+
+test("buyer dashboard: paid order setup link, password, login session, approvals, expiry", async () => {
+  const { env, db } = makeEnv();
+  await seedOrder(db, { status: "awaiting_approval" });
+  const buyer = { "x-dropimus-buyer": "1" };
+  // Status page offers password creation after payment.
+  let r = await call(env, "/api/outcomes/status?id=vo_abcdef0123456789&token=buyer-token");
+  assert.equal(r.json.accountSetup.needed, true);
+  // Setup via status token creates account + session cookie, links order.
+  r = await call(env, "/api/outcomes/account/setup-from-status", { method: "POST", headers: buyer,
+    body: { id: "vo_abcdef0123456789", token: "buyer-token", password: "correct-horse-9" } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.orders.length, 1);
+  const cookie = r.headers.get("set-cookie").split(";")[0];
+  assert.match(r.headers.get("set-cookie"), /HttpOnly/);
+  const stored = db.prepare("SELECT password_hash, password_salt FROM buyer_accounts WHERE email = 'buyer@example.com'").get();
+  assert.ok(!stored.password_hash.includes("correct-horse"));
+  // Dashboard me + approval decision through session.
+  r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
+  assert.equal(r.json.orders[0].status, "awaiting_approval");
+  r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: { ...buyer, Cookie: cookie },
+    body: { id: "vo_abcdef0123456789", decision: "approve" } });
+  assert.equal(r.json.orders[0].status, "approved");
+  // Wrong password refused, right password logs in, logout revokes.
+  r = await call(env, "/api/outcomes/account/login", { method: "POST", headers: buyer, body: { email: "buyer@example.com", password: "wrong-password" } });
+  assert.equal(r.status, 401);
+  r = await call(env, "/api/outcomes/account/login", { method: "POST", headers: buyer, body: { email: "Buyer@Example.com", password: "correct-horse-9" } });
+  assert.equal(r.status, 200);
+  const cookie2 = r.headers.get("set-cookie").split(";")[0];
+  await call(env, "/api/outcomes/account/logout", { method: "POST", headers: { ...buyer, Cookie: cookie2 } });
+  r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie2 } });
+  assert.equal(r.status, 401, "revoked session refused");
+  // Setup token: single use and expiry enforced, hash only stored.
+  const raw = "setup-token-raw-value";
+  db.prepare("INSERT INTO buyer_setup_tokens (token_hash, order_id, email, expires_at) VALUES (?, 'vo_abcdef0123456789', 'buyer@example.com', ?)")
+    .run(await sha256Hex(raw), new Date(Date.now() + 3600e3).toISOString());
+  r = await call(env, "/api/outcomes/account/setup", { method: "POST", headers: buyer, body: { token: raw, password: "new-password-10" } });
+  assert.equal(r.status, 200, r.text);
+  r = await call(env, "/api/outcomes/account/setup", { method: "POST", headers: buyer, body: { token: raw, password: "new-password-10" } });
+  assert.equal(r.status, 400, "setup token single use");
+  const expired = "expired-token-raw";
+  db.prepare("INSERT INTO buyer_setup_tokens (token_hash, order_id, email, expires_at) VALUES (?, 'vo_abcdef0123456789', 'buyer@example.com', ?)")
+    .run(await sha256Hex(expired), new Date(Date.now() - 1000).toISOString());
+  r = await call(env, "/api/outcomes/account/setup", { method: "POST", headers: buyer, body: { token: expired, password: "new-password-10" } });
+  assert.equal(r.status, 400, "expired setup token refused");
+  // Email template preview is Desk-only.
+  r = await call(env, "/api/outcomes/email-template/confirmation");
+  assert.equal(r.status, 403);
+  r = await call(env, "/api/outcomes/email-template/confirmation", { headers: { Cookie: await adminCookie(env) } });
+  assert.equal(r.status, 200);
+  assert.match(r.text, /Create password and open dashboard/);
 });

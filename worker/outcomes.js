@@ -32,26 +32,24 @@
 // other countries see an indicative conversion and checkout charges the
 // USD anchor deposit. Balance is due on proof pack delivery.
 
+/* Victor 28 Dec 2026: exactly six marketed outcomes. Removed outcomes are
+   archived in D1 (active = 0), never deleted, so existing orders, proof
+   and status routes keep working. */
+const MARKETED_SLUGS = ["job-application-operator", "grant-hunter-operator", "client-acquisition-operator", "visa-operator", "scholarship-operator", "airdrop-hunting-operator"];
 const OFFERS = [
-  { slug: "job-application-operator", rank: 0, name: "Job Application Operator", outcome: "Give your CV once. Agent searches daily, tailors and applies, tracks replies and interviews for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "grant-hunter-operator", rank: 0, name: "Grant and Opportunity Hunter", outcome: "Give your profile once. Agent hunts grants and fellowships daily, checks eligibility, submits approved applications for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "client-acquisition-operator", rank: 0, name: "Client Acquisition Operator", outcome: "Give your offer once. Agent finds prospects, sends approved outreach, handles replies and books calls for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "tender-operator", rank: 0, name: "Tender and RFP Operator", outcome: "Give company profile once. Agent monitors tenders, prepares bids and submits before deadline for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "debt-collection-operator", rank: 0, name: "Debt and Invoice Collection Operator", outcome: "Give debtor list once. Agent chases payment daily and confirms receipt for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "admissions-operator", rank: 0, name: "Admissions and Enquiry Operator", outcome: "Give enquiry list once. Agent follows up, books tours and reschedules no-shows for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "appointment-operator", rank: 0, name: "Appointment and No-Show Operator", outcome: "Agent books, reminds, fills cancellations from waitlist for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "document-chase-operator", rank: 0, name: "Document Chase Operator", outcome: "Give client list and deadline. Agent chases documents daily until files complete for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "visa-operator", rank: 0, name: "Visa and Application Operator", outcome: "Give documents once. Agent monitors slots, prepares forms and books appointments for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "scholarship-operator", rank: 0, name: "Scholarship Application Operator", outcome: "Give student profile once. Agent hunts scholarships, checks eligibility, drafts and submits applications for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "real-estate-inspections", rank: 0, name: "Attended Site Inspections", outcome: "Qualified buyers followed up until they attend your site inspection.", alternative: "Agencies charge \u20a6250,000 a month and up for follow-up. This pilot works your enquiry list at a fixed \u20a615,000.", scope: "14 days, up to 100 enquiries", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [30000, 50000], subUsd: [25, 40], subNote: "per month after proof", bundle: false },
-  { slug: "ecommerce-recovery", rank: 0, name: "WhatsApp Order Recovery", outcome: "Dead enquiries and unconfirmed orders followed up until they buy or say no.", alternative: "Recovery tools charge \u20a629,000 a month and up and you still work replies. This pilot works your list at a fixed \u20a615,000.", scope: "14 days, up to 200 enquiries", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [30000, 50000], subUsd: [25, 40], subNote: "per month after proof", bundle: false },
-  { slug: "admissions", rank: 1, name: "Admissions Push Pilot", outcome: "Every parent enquiry answered, followed up, and pushed to a school tour.", alternative: "A virtual assistant doing WhatsApp follow-up charges from \u20a6100,000 a month, and a follow-up automation build starts around \u20a6450,000. This pilot works your actual enquiry list for 14 days at a fixed \u20a615,000.", scope: "14 days, up to 100 parent enquiries", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [100000, 150000], subUsd: [99, 99], subNote: "per month in admissions season", bundle: true },
-  { slug: "fee-collection", rank: 2, name: "Fee Collection Cycle Pilot", outcome: "Fees collected and matched, without your staff chasing screenshots.", alternative: "Recovery firms charge 10 to 25 percent of what they recover. On \u20a62,000,000 recovered that is \u20a6200,000 to \u20a6500,000. This pilot is a fixed \u20a615,000, and your money never passes through us.", scope: "21 days, up to 200 debtors", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [100000, 150000], subUsd: [99, 99], subNote: "per month in term", bundle: true },
-  { slug: "delivery-recovery", rank: 3, name: "Delivery Recovery Pilot", outcome: "Every customer updated before they call you. Failed deliveries recovered the same week.", alternative: "Dispatch software with customer updates runs \u20a615,000 to \u20a6120,000 a month, and your team still works the exceptions by hand. This pilot works the exceptions for you at a fixed \u20a615,000.", scope: "14 days, up to 100 parcels a day", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [100000, 200000], subUsd: [149, 149], subNote: "per month by parcel volume", bundle: false },
-  { slug: "document-chase", rank: 4, name: "Month End Document Chase Pilot", outcome: "Client documents in before deadline, without your team chasing.", alternative: "Outsourced bookkeeping runs about \u20a665,000 to \u20a6300,000 a month, and clients still ignore the document requests. This pilot chases the documents in at a fixed \u20a615,000.", scope: "One month end cycle, up to 30 clients", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [100000, 250000], subUsd: [149, 249], subNote: "per month by client count", bundle: false },
-  { slug: "dead-list-revival", rank: 5, name: "Dead List Revival Pilot", outcome: "We wake up your old enquiries and bring back booked calls.", alternative: "Appointment setters charge \u20a6250,000 a month and up, or \u20a615,000 to \u20a660,000 per booked call. This pilot wakes 200 old enquiries at a fixed \u20a615,000.", scope: "14 days, up to 200 old enquiries", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [50000, 100000], subUsd: [49, 99], subNote: "per month for ongoing revival", bundle: false },
+  { slug: "job-application-operator", rank: 1, name: "Job Application Operator", outcome: "Give your CV once. Agent searches daily, tailors and applies, tracks replies and interviews for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
+  { slug: "grant-hunter-operator", rank: 2, name: "Grant Hunter", outcome: "Give your profile once. Agent hunts grants and fellowships daily, checks eligibility, submits approved applications for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
+  { slug: "client-acquisition-operator", rank: 3, name: "Client Acquisition Operator", outcome: "Give your offer once. Agent finds prospects, sends approved outreach, handles replies and books calls for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
+  { slug: "visa-operator", rank: 4, name: "Visa Application Operator", outcome: "Give documents once. Agent monitors slots, prepares forms and books appointments for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
+  { slug: "scholarship-operator", rank: 5, name: "Scholarship Application Operator", outcome: "Give student profile once. Agent hunts scholarships, checks eligibility, drafts and submits applications for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
+  { slug: "airdrop-hunting-operator", rank: 6, name: "Airdrop Hunting Operator", outcome: "Give your public wallet address and targets once. Agent hunts airdrops and testnets daily, checks eligibility and deadlines, prepares each task batch for your approval, and tracks claims for 7 days. No reward is guaranteed and points are worth zero until paid.", alternative: "Hunting manually means daily checking across chains and deadlines. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working. Rewards are never guaranteed.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false,
+    pain: "Airdrops reward daily consistency. Most people farm for a week, miss deadlines and eligibility windows, then stop.",
+    buyer: "Crypto users who want airdrops and testnets worked daily without living on X",
+    included: ["Public wallet address and target chains set up once", "Daily hunt across airdrops, testnets and points programmes", "Eligibility, deadlines and cost checked before any task", "Task batches prepared for your approval before anything is signed or spent", "Claims and snapshots tracked with evidence"],
+    notIncluded: ["Guaranteeing any airdrop, token or reward", "Treating points as money: points are zero until paid", "Ever asking for or holding your seed phrase or private key", "Spending your funds or signing anything without your approval", "Sybil farming or breaking a programme rules"],
+    proof: ["Programmes found and scored, with dates", "Tasks completed in approved batches", "Eligibility and deadline status per programme", "Claims tracked, rewards only counted when paid"],
+    youSupply: "Your public wallet address only, never your seed phrase or private key. Plus target chains, any budget cap for gas, and programmes to avoid." },
 ];
-const BUNDLE = { name: "School bundle: admissions plus fee collection", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [150000, 200000], subUsd: [149, 199], subNote: "per month across the year" };
 
 let catalogReady;
 let catalogReadyFor;
@@ -110,9 +108,11 @@ async function catalogOffers(env, includeInactive = false) {
   // M2: a DB error or an all-archived/emptied catalog returns nothing.
   // Deleted outcomes must never come back purchasable via a fallback.
   await ensureCatalog(env);
-  await env.DB.prepare("UPDATE outcome_catalog SET active = 0 WHERE slug = 'free-list-audit'").run();
+  // Six-outcome reduction: archive everything else, delete nothing.
+  // Existing orders keep their slug, proof and status routes.
+  await env.DB.prepare(`UPDATE outcome_catalog SET active = 0 WHERE slug NOT IN (${MARKETED_SLUGS.map(() => "?").join(",")})`).bind(...MARKETED_SLUGS).run();
   await env.DB.prepare("UPDATE outcome_catalog SET pilot_ngn = 5000, deposit_ngn = 5000, pilot_usd = 4 WHERE active = 1").run();
-  for (const o of OFFERS.slice(0, 12).map(catalogPayload)) { await env.DB.prepare(`INSERT OR IGNORE INTO outcome_catalog (slug, rank, name, outcome, pain, buyer, scope, pilot_ngn, deposit_ngn, pilot_usd, sub_ngn_low, sub_ngn_high, sub_usd_low, sub_usd_high, sub_note, included_json, not_included_json, proof_json, you_supply, alternative, bundle, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(o.slug,o.rank,o.name,o.outcome,o.pain,o.buyer,o.scope,o.pilotNgn,o.depositNgn,o.pilotUsd,o.subNgn[0],o.subNgn[1],o.subUsd[0],o.subUsd[1],o.subNote,JSON.stringify(o.included),JSON.stringify(o.notIncluded),JSON.stringify(o.proof),o.youSupply,o.alternative,0,1).run(); }
+  for (const o of OFFERS.map(catalogPayload)) { await env.DB.prepare(`INSERT OR IGNORE INTO outcome_catalog (slug, rank, name, outcome, pain, buyer, scope, pilot_ngn, deposit_ngn, pilot_usd, sub_ngn_low, sub_ngn_high, sub_usd_low, sub_usd_high, sub_note, included_json, not_included_json, proof_json, you_supply, alternative, bundle, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(o.slug,o.rank,o.name,o.outcome,o.pain,o.buyer,o.scope,o.pilotNgn,o.depositNgn,o.pilotUsd,o.subNgn[0],o.subNgn[1],o.subUsd[0],o.subUsd[1],o.subNote,JSON.stringify(o.included),JSON.stringify(o.notIncluded),JSON.stringify(o.proof),o.youSupply,o.alternative,0,1).run(); }
   const rows = await env.DB.prepare(`SELECT * FROM outcome_catalog ${includeInactive ? '' : 'WHERE active = 1'} ORDER BY rank ASC, name ASC`).all();
   return (rows.results || []).map(catalogRow);
 }
@@ -188,7 +188,7 @@ async function pricing(request, env) {
       ? "Prices in naira, as approved. Deposit is paid by direct checkout. Balance is due when your proof pack is delivered."
       : "Shown in your currency at an indicative rate. Deposit checkout charges the USD anchor; your bank converts. Balance is due when your proof pack is delivered.",
     offers: offers.map((o) => ({ slug: o.slug, alternative: o.alternative || '', ...priceSet(o) })),
-    bundle: priceSet(BUNDLE),
+    bundle: null,
   };
 }
 
@@ -859,6 +859,7 @@ export async function outcomesPaymentEvent(env, body, event) {
     await env.DB.prepare("UPDATE outcome_orders SET payment_status = 'Successful', status = 'queued', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status != 'Successful'")
       .bind(order.id).run();
     await autoAssign(env, order.id);
+    try { await issueSetupLink(env, order, env.FRONTEND_ORIGIN || env.PUBLIC_ORIGIN || "https://dropimus.com"); } catch { /* status page fallback */ }
     try {
       await env.DB.prepare("UPDATE promo_redemptions SET status = 'redeemed', redeemed_at = CURRENT_TIMESTAMP WHERE order_id = ? AND status = 'reserved'")
         .bind(order.id).run();
@@ -1292,7 +1293,7 @@ async function mcpCallTool(env, name, args, identity) {
   if (name === "list_outcomes") {
     await heartbeat(env, identity, "tools/call:list_outcomes");
     const offers = await catalogOffers(env);
-    return mcpResult({ ok: true, offers: offers.map((o) => ({ slug: o.slug, name: o.name, outcome: o.outcome, pilotNgn: o.pilotNgn, depositNgn: o.depositNgn, pilotUsd: o.pilotUsd })), bundle: BUNDLE });
+    return mcpResult({ ok: true, offers: offers.map((o) => ({ slug: o.slug, name: o.name, outcome: o.outcome, pilotNgn: o.pilotNgn, depositNgn: o.depositNgn, pilotUsd: o.pilotUsd })) });
   }
   if (!env.DB) return mcpResult({ ok: false, error: "Database binding is missing. Nothing was read or stored." }, true);
   if (name === "agent_heartbeat") {
@@ -1428,6 +1429,131 @@ async function handleMcp(request, env, cors) {
   return single ? json(single, 200, cors) : new Response(null, { status: 202, headers: cors });
 }
 
+
+// ---- Buyer accounts + dashboard (Victor 28 Dec 2026) ----
+// Paid order -> confirmation email link (72h, single use, hash stored)
+// -> create password -> email + password login -> dashboard with the
+// existing status, operator activity, evidence and approvals.
+// Passwords: PBKDF2-HMAC-SHA256, per-account salt. Sessions and setup
+// tokens: random, only SHA-256 hashes stored, expiry enforced on read.
+let buyerTablesReady; let buyerTablesFor;
+async function ensureBuyerTables(env) {
+  if (!env.DB) return;
+  if (!buyerTablesReady || buyerTablesFor !== env.DB) { buyerTablesFor = env.DB;
+    buyerTablesReady = (async () => {
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS buyer_accounts (
+        id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '',
+        password_hash TEXT NOT NULL, password_salt TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS buyer_sessions (
+        token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES buyer_accounts(id),
+        expires_at TEXT NOT NULL, revoked_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS buyer_setup_tokens (
+        token_hash TEXT PRIMARY KEY, order_id TEXT NOT NULL, email TEXT NOT NULL,
+        expires_at TEXT NOT NULL, used_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+      const cols = await env.DB.prepare("PRAGMA table_info(outcome_orders)").all();
+      if (!(cols.results || []).some((c) => c.name === "account_id")) {
+        await env.DB.prepare("ALTER TABLE outcome_orders ADD COLUMN account_id TEXT").run();
+      }
+    })().catch((e) => { buyerTablesReady = undefined; buyerTablesFor = undefined; throw e; });
+  }
+  await buyerTablesReady;
+}
+const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+const unb64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+async function hashPassword(password, saltB64) {
+  const salt = saltB64 ? unb64(saltB64) : crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 100000 }, key, 256);
+  return { hash: b64(bits), salt: b64(salt) };
+}
+const passwordOk = (password) => typeof password === "string" && password.length >= 10 && password.length <= 200;
+function confirmationEmail(order, setupUrl) {
+  const subject = `Dropimus order confirmed: ${order.offer_name}`;
+  const text = [
+    `Hello ${order.name || "there"},`, "",
+    `Your payment is confirmed and your operator is queued.`,
+    `Outcome: ${order.offer_name}`,
+    `Order: ${order.id}`, "",
+    `Create your password to open your dashboard, where you approve batches and see evidence:`,
+    setupUrl, "",
+    `This link works once and expires in 72 hours. After that, use your order status link or contact contact@dropimus.com.`,
+    `Nothing sends in your name without your approval.`, "",
+    `Dropimus`,
+  ].join("\n");
+  const html = `<div style="font-family:Arial,sans-serif;background:#F5F5F0;padding:32px"><div style="max-width:560px;margin:auto;background:#fff;padding:32px;border-top:6px solid #3438C9"><p style="letter-spacing:2px;font-size:12px;color:#3438C9">DROPIMUS</p><h1 style="font-size:28px;color:#090909">Order confirmed.</h1><p>Hello ${String(order.name || "there").replace(/[<>&]/g, "")}, your payment is confirmed and your operator is queued.</p><p><b>Outcome:</b> ${String(order.offer_name).replace(/[<>&]/g, "")}<br><b>Order:</b> ${order.id}</p><p>Create your password to open your dashboard, where you approve batches and see evidence.</p><p><a href="${setupUrl}" style="display:inline-block;background:#3438C9;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold">Create password and open dashboard</a></p><p style="color:#555">This link works once and expires in 72 hours. Nothing sends in your name without your approval.</p></div></div>`;
+  return { subject, text, html };
+}
+async function sendConfirmationEmail(env, order, setupUrl) {
+  // Brevo transactional API. Victor creates the Brevo account himself;
+  // until BREVO_API_KEY + BREVO_SENDER_EMAIL are set, sending is skipped
+  // and the buyer creates a password from the order status page instead.
+  if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL) return { sent: false, reason: "email-not-configured" };
+  const mail = confirmationEmail(order, setupUrl);
+  try {
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ sender: { email: env.BREVO_SENDER_EMAIL, name: "Dropimus" }, to: [{ email: order.email, name: order.name || undefined }], subject: mail.subject, textContent: mail.text, htmlContent: mail.html }),
+    });
+    return { sent: response.ok, reason: response.ok ? "sent" : `brevo-${response.status}` };
+  } catch { return { sent: false, reason: "brevo-unreachable" }; }
+}
+async function issueSetupLink(env, order, origin) {
+  await ensureBuyerTables(env);
+  const token = randomToken(32);
+  const expires = new Date(Date.now() + 72 * 3600 * 1000).toISOString();
+  await env.DB.prepare("INSERT INTO buyer_setup_tokens (token_hash, order_id, email, expires_at) VALUES (?, ?, ?, ?)")
+    .bind(await sha256Hex(token), order.id, String(order.email || "").toLowerCase(), expires).run();
+  const setupUrl = `${origin}/outcomes/#/setup?token=${encodeURIComponent(token)}`;
+  const email = await sendConfirmationEmail(env, order, setupUrl);
+  return { setupUrl, emailSent: email.sent, emailReason: email.reason, expiresAt: expires };
+}
+async function createBuyerSession(env, accountId) {
+  const token = randomToken(32);
+  const expires = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+  await env.DB.prepare("INSERT INTO buyer_sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)")
+    .bind(await sha256Hex(token), accountId, expires).run();
+  return { token, expires };
+}
+const buyerCookie = (token, expires) => `dropimus_buyer=${token}; Path=/; HttpOnly; Secure; SameSite=None; Expires=${new Date(expires).toUTCString()}`;
+async function buyerFromRequest(request, env) {
+  await ensureBuyerTables(env);
+  const cookie = request.headers.get("cookie") || "";
+  const match = cookie.match(/(?:^|;\s*)dropimus_buyer=([^;]+)/);
+  if (!match) return null;
+  const row = await env.DB.prepare(`SELECT a.* FROM buyer_sessions s JOIN buyer_accounts a ON a.id = s.account_id
+    WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?`)
+    .bind(await sha256Hex(decodeURIComponent(match[1])), new Date().toISOString()).first();
+  return row || null;
+}
+async function linkOrdersToAccount(env, account) {
+  await env.DB.prepare("UPDATE outcome_orders SET account_id = ? WHERE account_id IS NULL AND lower(email) = ?")
+    .bind(account.id, account.email).run();
+}
+async function accountOrders(env, account) {
+  await linkOrdersToAccount(env, account);
+  const rows = await env.DB.prepare("SELECT * FROM outcome_orders WHERE account_id = ? ORDER BY created_at DESC").bind(account.id).all();
+  const orders = [];
+  for (const row of rows.results || []) orders.push(shapeOrder(row, await proofFor(env, row.id), false, await batchesFor(env, row.id)));
+  return orders;
+}
+async function setupAccount(env, email, name, password) {
+  await ensureBuyerTables(env);
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  const existing = await env.DB.prepare("SELECT * FROM buyer_accounts WHERE email = ?").bind(cleanEmail).first();
+  const { hash, salt } = await hashPassword(password);
+  if (existing) {
+    await env.DB.prepare("UPDATE buyer_accounts SET password_hash = ?, password_salt = ?, name = CASE WHEN ? != '' THEN ? ELSE name END, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+      .bind(hash, salt, name || "", name || "", existing.id).run();
+    return { ...existing, name: name || existing.name };
+  }
+  const account = { id: "buyer_" + randomHex(12), email: cleanEmail, name: String(name || "").slice(0, 120) };
+  await env.DB.prepare("INSERT INTO buyer_accounts (id, email, name, password_hash, password_salt) VALUES (?, ?, ?, ?, ?)")
+    .bind(account.id, account.email, account.name, hash, salt).run();
+  return account;
+}
+
 export async function handleOutcomes(request, env, url, cors, controlRoomAdmin = false) {
   const path = url.pathname;
   const origin = env.FRONTEND_ORIGIN || url.origin;
@@ -1458,7 +1584,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
     if (path === "/api/outcomes/offers" && request.method === "GET") {
       const offers = await catalogOffers(env);
       const p = await pricing(request, env);
-      return json({ ok: true, currency: p.currency, note: p.note, bundle: { ...BUNDLE, ...p.bundle }, offers: offers.map((o, i) => ({ ...o, ...p.offers[i] })) }, 200, cors);
+      return json({ ok: true, currency: p.currency, note: p.note, offers: offers.map((o, i) => ({ ...o, ...p.offers[i] })) }, 200, cors);
     }
 
     if (path === "/api/outcomes/promo/validate" && request.method === "POST") {
@@ -1469,9 +1595,8 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const body = parsedPromo.body;
       const offers = await catalogOffers(env);
       const offer = offers.find((o) => o.slug === body.slug);
-      const bundle = body.slug === "school-bundle";
-      if (!offer && !bundle) return json({ ok: false, error: PROMO_GENERIC }, 400, cors);
-      const chosen = bundle ? BUNDLE : offer;
+      if (!offer) return json({ ok: false, error: PROMO_GENERIC }, 400, cors);
+      const chosen = offer;
       const p = await pricing(request, env);
       const isNg = p.country === "NG";
       const currency = isNg ? "NGN" : "USD";
@@ -1525,9 +1650,8 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const body = parsedCheckout.body;
       const offers = await catalogOffers(env);
       const offer = offers.find((o) => o.slug === body.slug);
-      const bundle = body.slug === "school-bundle";
-      if (!offer && !bundle) return json({ ok: false, error: "Pick one of the five outcomes first." }, 400, cors);
-      const chosen = bundle ? BUNDLE : offer;
+      if (!offer) return json({ ok: false, error: "Pick one of the six outcomes first." }, 400, cors);
+      const chosen = offer;
       const name = String(body.name || "").trim().slice(0, 120);
       const email = String(body.email || "").trim().toLowerCase().slice(0, 200);
       const business = String(body.business || "").trim().slice(0, 160);
@@ -1538,7 +1662,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       if (details.length < 40) return json({ ok: false, error: "Tell us a little more: what list you hold, roughly how many names, and how you handle it today. 40 characters minimum." }, 400, cors);
       if (body.consent !== true) return json({ ok: false, error: "Approval gate consent is required: nothing sends in your name until you approve it." }, 400, cors);
       const p = await pricing(request, env);
-      const priced = bundle ? p.bundle : p.offers[offers.indexOf(offer)];
+      const priced = p.offers[offers.indexOf(offer)];
       const isNg = p.country === "NG";
       const checkoutCurrency = isNg ? "NGN" : "USD";
       const depositBeforePromoMinor = isNg ? chosen.depositNgn * 100 : Math.round((chosen.pilotUsd / 2) * 100);
@@ -1577,7 +1701,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
             p.country, p.currency, priced.pilotDisplay, depositDisplay,
             depositMinor, checkoutCurrency, isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid", await sha256Hex(statusToken)).run();
       }
-      if (isFree) await autoAssign(env, id);
+      if (isFree) { await autoAssign(env, id); try { await issueSetupLink(env, order, origin); } catch { /* status fallback */ } }
       const order = await getOrder(env, id);
       const checkout = isFree ? { checkout_url: null } : await createCheckout(env, order, origin, statusToken);
       if (!checkout.checkout_url && evaluated.code) await releasePromo(env, id);
@@ -1618,7 +1742,10 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       if (!row || !timingSafeEqual(await sha256Hex(token), row.token_hash)) {
         return json({ ok: false, error: "Order not found. Check your status link." }, 404, cors);
       }
-      return json({ ok: true, entry: shapeOrder(row, await proofFor(env, row.id), false, await batchesFor(env, row.id)) }, 200, cors);
+      await ensureBuyerTables(env).catch(() => {});
+      const account = env.DB ? await env.DB.prepare("SELECT id FROM buyer_accounts WHERE email = ?").bind(String(row.email || "").toLowerCase()).first().catch(() => null) : null;
+      return json({ ok: true, entry: shapeOrder(row, await proofFor(env, row.id), false, await batchesFor(env, row.id)),
+        accountSetup: { needed: ["Successful", "Free"].includes(row.payment_status) && !account, hasAccount: Boolean(account), email: row.email } }, 200, cors);
     }
 
     if (path === "/api/outcomes/approve" && request.method === "POST") {
@@ -1666,6 +1793,92 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       await env.DB.prepare("UPDATE outcome_batches SET status = ?, decided_at = ? WHERE id = (SELECT id FROM outcome_batches WHERE order_id = ? ORDER BY seq DESC LIMIT 1)").bind(next, new Date().toISOString(), row.id).run();
       return json({ ok: true, entry: await shapedEntry(env, await getOrder(env, row.id)) }, 200, cors);
     }
+
+    // ---- Buyer account + dashboard routes ----
+    if (path.startsWith("/api/outcomes/account/")) {
+      if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
+      await ensureBuyerTables(env);
+      const csrfOk = request.headers.get("x-dropimus-buyer") === "1";
+      if (path === "/api/outcomes/account/setup" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        if (!(await checkRateLimit(env, "buyer-setup", clientIp(request), 20, 3600))) return rateLimited(cors);
+        const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: false, error: "Link invalid or expired." }, 400, cors);
+        const body = parsed.body;
+        if (!passwordOk(body.password)) return json({ ok: false, error: "Password must be at least 10 characters." }, 400, cors);
+        const tokenHash = await sha256Hex(String(body.token || ""));
+        const setup = await env.DB.prepare("SELECT * FROM buyer_setup_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?")
+          .bind(tokenHash, new Date().toISOString()).first();
+        if (!setup) return json({ ok: false, error: "Link invalid, used or expired. Use your order status link to create a password." }, 400, cors);
+        const order = await getOrder(env, setup.order_id);
+        const account = await setupAccount(env, setup.email, order?.name || "", body.password);
+        await env.DB.prepare("UPDATE buyer_setup_tokens SET used_at = CURRENT_TIMESTAMP WHERE token_hash = ?").bind(tokenHash).run();
+        await linkOrdersToAccount(env, account);
+        const session = await createBuyerSession(env, account.id);
+        return json({ ok: true, account: { email: account.email, name: account.name }, orders: await accountOrders(env, account) }, 200, { ...cors, "Set-Cookie": buyerCookie(session.token, session.expires) });
+      }
+      if (path === "/api/outcomes/account/setup-from-status" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        if (!(await checkRateLimit(env, "buyer-setup", clientIp(request), 20, 3600))) return rateLimited(cors);
+        const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: false, error: "Order not found." }, 404, cors);
+        const body = parsed.body;
+        if (!passwordOk(body.password)) return json({ ok: false, error: "Password must be at least 10 characters." }, 400, cors);
+        const row = await getOrder(env, body.id);
+        if (!row || !timingSafeEqual(await sha256Hex(String(body.token || "")), row.token_hash)) return json({ ok: false, error: "Order not found. Check your status link." }, 404, cors);
+        if (!["Successful", "Free"].includes(row.payment_status)) return json({ ok: false, error: "Create your password after payment is confirmed." }, 409, cors);
+        const account = await setupAccount(env, row.email, row.name, body.password);
+        await linkOrdersToAccount(env, account);
+        const session = await createBuyerSession(env, account.id);
+        return json({ ok: true, account: { email: account.email, name: account.name }, orders: await accountOrders(env, account) }, 200, { ...cors, "Set-Cookie": buyerCookie(session.token, session.expires) });
+      }
+      if (path === "/api/outcomes/account/login" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        if (!(await checkRateLimit(env, "buyer-login", clientIp(request), 30, 3600))) return rateLimited(cors);
+        const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: false, error: "Invalid email or password." }, 401, cors);
+        const body = parsed.body;
+        const account = await env.DB.prepare("SELECT * FROM buyer_accounts WHERE email = ?").bind(String(body.email || "").trim().toLowerCase()).first();
+        const candidate = account ? (await hashPassword(String(body.password || ""), account.password_salt)).hash : "";
+        if (!account || !timingSafeEqual(candidate, account.password_hash)) return json({ ok: false, error: "Invalid email or password." }, 401, cors);
+        const session = await createBuyerSession(env, account.id);
+        return json({ ok: true, account: { email: account.email, name: account.name }, orders: await accountOrders(env, account) }, 200, { ...cors, "Set-Cookie": buyerCookie(session.token, session.expires) });
+      }
+      if (path === "/api/outcomes/account/logout" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        const match = (request.headers.get("cookie") || "").match(/(?:^|;\s*)dropimus_buyer=([^;]+)/);
+        if (match) await env.DB.prepare("UPDATE buyer_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE token_hash = ?").bind(await sha256Hex(decodeURIComponent(match[1]))).run();
+        return json({ ok: true }, 200, { ...cors, "Set-Cookie": "dropimus_buyer=; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0" });
+      }
+      if (path === "/api/outcomes/account/me" && request.method === "GET") {
+        const account = await buyerFromRequest(request, env);
+        if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
+        return json({ ok: true, account: { email: account.email, name: account.name }, orders: await accountOrders(env, account) }, 200, cors);
+      }
+      if (path === "/api/outcomes/account/decide" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        const account = await buyerFromRequest(request, env);
+        if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
+        const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: false, error: "Could not read decision." }, 400, cors);
+        const body = parsed.body;
+        if (body.decision !== "approve" && body.decision !== "reject") return json({ ok: false, error: "Decision must be approve or reject." }, 400, cors);
+        await linkOrdersToAccount(env, account);
+        const row = await getOrder(env, body.id);
+        if (!row || row.account_id !== account.id) return json({ ok: false, error: "Order not found." }, 404, cors);
+        if (row.status !== "awaiting_approval") return json({ ok: false, error: "Nothing is waiting for your approval right now." }, 409, cors);
+        const next = body.decision === "reject" ? "rejected_by_user" : "approved";
+        const decided = await env.DB.prepare("UPDATE outcome_orders SET status = ?, decided_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'awaiting_approval'").bind(next, row.id).run();
+        if (!decided?.meta?.changes) return json({ ok: false, error: "Already decided." }, 409, cors);
+        await ensureAgentRegistry(env);
+        await env.DB.prepare("UPDATE outcome_batches SET status = ?, decided_at = ? WHERE id = (SELECT id FROM outcome_batches WHERE order_id = ? ORDER BY seq DESC LIMIT 1)").bind(next, new Date().toISOString(), row.id).run();
+        return json({ ok: true, orders: await accountOrders(env, account) }, 200, cors);
+      }
+      return json({ ok: false, error: "Not found." }, 404, cors);
+    }
+    if (path === "/api/outcomes/email-template/confirmation" && request.method === "GET") {
+      const auth = await authenticateOperator(request, env, controlRoomAdmin);
+      if (!isTop(auth)) return json({ ok: false, error: "Desk only." }, 403, cors);
+      const mail = confirmationEmail({ id: "vo_preview", name: "Buyer", offer_name: "Job Application Operator" }, `${origin}/outcomes/#/setup?token=PREVIEW`);
+      return new Response(mail.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", ...cors } });
+    }
+
     if (path === "/api/outcomes/catalog" && (request.method === "GET" || request.method === "POST")) {
       const auth = await authenticateOperator(request, env, controlRoomAdmin);
       if (!auth) return json({ ok: false, error: "Unauthorized." }, 401, cors);

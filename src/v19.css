@@ -220,8 +220,9 @@
     linear-gradient(155deg,#3438C9 0%,#2A2EA8 58%,#1E2180 100%);
   background-size:auto,18px 18px,auto;color:#fff}
 .outcome-tile,.op-evidence,.approval-doc,.outcome-buybox,.outcome-intake,
-.status-callout,.detail-evidence{
+.status-callout{
   background:linear-gradient(165deg,#FFFFFF 0%,#F1F1EA 100%)}
+.detail-evidence{background:linear-gradient(165deg,#171717 0%,#090909 70%,#1E2180 130%);color:#F5F5F0}
 .op-row-copy,.acc{background:transparent}
 .outcomes-footer{
   background:
