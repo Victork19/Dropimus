@@ -9,7 +9,7 @@ The repository now includes `wrangler.toml` and a Worker entrypoint for Cloudfla
 1. Push this repository to GitHub with the production branch named `main`.
 2. Open **Workers & Pages → Create application → Workers → Connect to Git** and authorize GitHub.
 3. Select the repository and set the Worker name to `dropimus`. The name must match `name` in `wrangler.toml`.
-4. Set the root directory to `/`, the build command to `npm run build`, and the deploy command to `npm run deploy:cloudflare`. This applies the fresh-install D1 baseline to the remote `dropimus` database before deploying the Worker. Do not use `npx wrangler deploy:cloudflare`.
+4. Set the root directory to `/`, the build command to `npm run build`, and the deploy command to `npm run deploy:cloudflare`. Add `dropimus.com`, `app.dropimus.com`, and `desk.dropimus.com` as custom domains for the Worker. This applies the fresh-install D1 baseline to the remote `dropimus` database before deploying the Worker. Do not use `npx wrangler deploy:cloudflare`.
 5. Save and deploy. Future pushes to the connected branch will build and deploy automatically.
 
 The `assets` configuration deploys the Vite `dist` output as Worker Static Assets and enables SPA fallback for direct visits to `/desk` and `/invoice/...`. Cloudflare's current Git integration supports connecting a Worker through **Settings → Builds → Connect** and redeploying on pushes. [Workers Git integration](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/) and [SPA static assets](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/).

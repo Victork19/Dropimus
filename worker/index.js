@@ -1,7 +1,7 @@
 import { handleOutcomes, outcomesPaymentEvent, checkRateLimit, readJsonBody, MCP_TOOL_NAMES } from './outcomes.js'
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...extra } })
 const SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com https://fonts.googleapis.com; font-src 'self' data: https://cdn.fontshare.com https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://vantor.ukovictor8.workers.dev; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com https://fonts.googleapis.com; font-src 'self' data: https://cdn.fontshare.com https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -18,7 +18,9 @@ const withSecurityHeaders = (response) => {
 function corsFor(request, env) {
   const url = new URL(request.url)
   const allowed = new Set([url.origin])
-  if (env.FRONTEND_ORIGIN) allowed.add(env.FRONTEND_ORIGIN.replace(/\/$/, ''))
+  for (const value of [env.FRONTEND_ORIGIN, env.PUBLIC_ORIGIN, env.DESK_ORIGIN]) {
+    if (value) allowed.add(value.replace(/\/$/, ''))
+  }
   const origin = request.headers.get('Origin') || ''
   const headers = {
     'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS',

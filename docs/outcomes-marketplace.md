@@ -1,6 +1,6 @@
 # Dropimus Outcomes marketplace
 
-Live page: `/outcomes/` on the Pages frontend. Outcomes is a first-class React
+Live page: `/outcomes/` on the `app.dropimus.com` frontend. Outcomes is a first-class React
 surface inside the main Dropimus app, using the same app bar, design tokens and
 Worker API as the rest of the product. All outcomes API and MCP calls go to
 the existing desk Worker, never to a separate deployment. One marketplace,
@@ -101,9 +101,9 @@ Desk, invoices, admin auth
 and existing Bachs invoice checkout are preserved; only an Outcomes nav
 link, outcomes route dispatch and the webhook payment-event hook were added.
 
-Verify after deploy: `/outcomes/` renders on Pages, and on the desk Worker
+Verify after deploy: `/outcomes/` renders on the app domain, and on the desk Worker
 host `<VITE_API_BASE_URL>/api/outcomes/health` shows database connected and
 checkout bachs-direct, `<VITE_API_BASE_URL>/api/outcomes/locale` shows naira
 pricing from Nigeria, MCP `tools/list` answers with the per-agent credential.
-A 200 HTML response from dropimus.pages.dev/api/... is the Pages SPA
+A 200 HTML response from the app or desk domain at `/api/...` is the SPA fallback
 fallback, not the API. Do not report that as API proof.

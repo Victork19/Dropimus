@@ -22,6 +22,8 @@ const OFFERS: Offer[] = [
 
 const BUNDLE = { slug: 'school-bundle', name: 'School bundle', outcome: 'Admissions in season. Fees in term. One operating rhythm across the year.', pilotDisplay: '₦15,000', depositDisplay: '₦7,500', subDisplay: '₦150,000 to ₦200,000', subNote: 'per month across the year' }
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '')
+const APP_ORIGIN = window.location.hostname === 'dropimus.com' || window.location.hostname === 'www.dropimus.com' ? 'https://app.dropimus.com' : ''
+const appPath = (path: string) => `${APP_ORIGIN}${path}`
 const api = (path: string) => API_BASE + path
 
 function useMotion(hash: string) {
@@ -123,12 +125,12 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
     <header className={`nav outcomes-nav ${navOnLight ? 'nav-on-light' : 'nav-on-dark'}`}>
       <a className="brand" href="/" aria-label="Dropimus home"><Mark /><span>Dropimus</span></a>
       <nav className="nav-links" aria-label="Outcomes navigation">
-        <a href="/outcomes/">Outcomes</a>
+        <a href={appPath('/outcomes/')}>Outcomes</a>
         <a href="/#demo">The loop</a>
         <a href="/#work">Work</a>
-        <a href="/outcomes/#/status">My pilot</a>
+        <a href={appPath('/outcomes/#/status')}>My pilot</a>
       </nav>
-      <a className="nav-cta" href="/outcomes/">Choose an outcome</a>
+      <a className="nav-cta" href={appPath('/outcomes/')}>Choose an outcome</a>
     </header>
     {children}
     <footer className="outcomes-footer"><a className="brand" href="/"><Mark /><span>Dropimus</span></a><span>BUY THE OUTCOME · APPROVE THE WORK · SEE THE PROOF</span><a href="mailto:bigvik.dev@gmail.com">Contact</a></footer>
@@ -176,7 +178,7 @@ function LandingPage({ proof }: { proof?: React.ReactNode }) {
         <h1><span className="hero-line"><span>Buy the outcome.</span></span><span className="hero-line"><span><em>Approve the work.</em></span></span></h1>
         <p className="outcome-lede">We work your list. You approve every batch. Proof lands.</p>
         <div className="outcome-actions">
-          <a className="button button-dark" href="/outcomes/">See the outcomes</a>
+          <a className="button button-dark" href={appPath('/outcomes/')}>See the outcomes</a>
           <a className="outcome-text-link" href="https://wa.me/2347041146044?text=Hello%20Dropimus%2C%20the%20manual%20work%20stuck%20on%20my%20desk%20is%3A%20" target="_blank" rel="noreferrer">Talk on WhatsApp</a>
         </div>
       </div>
@@ -198,14 +200,14 @@ function LandingPage({ proof }: { proof?: React.ReactNode }) {
       </div>
       <div className="landing-story-copy scroll-reveal">
         <p>Dead leads. Unpaid fees. Failed deliveries. Missing documents. Worked for you, approved by you, proven.</p>
-        <a className="outcome-text-link landing-story-link" href="/outcomes/">See what can be removed from your desk</a>
+        <a className="outcome-text-link landing-story-link" href={appPath('/outcomes/')}>See what can be removed from your desk</a>
       </div>
     </section>
     <section className="landing-cta" id="start">
       <div className="scroll-reveal">
         <h2>Pick the problem<br /><em>to remove.</em></h2>
         <p>Five bounded pilots. Fixed price, deposit to start, balance when the proof pack lands.</p>
-        <div className="outcome-actions"><a className="button button-dark" href="/outcomes/">Choose an outcome</a><a className="outcome-text-link landing-cta-wa" href="https://wa.me/2347041146044?text=Hello%20Dropimus%2C%20the%20manual%20work%20stuck%20on%20my%20desk%20is%3A%20" target="_blank" rel="noreferrer">Or start on WhatsApp</a></div>
+        <div className="outcome-actions"><a className="button button-dark" href={appPath('/outcomes/')}>Choose an outcome</a><a className="outcome-text-link landing-cta-wa" href="https://wa.me/2347041146044?text=Hello%20Dropimus%2C%20the%20manual%20work%20stuck%20on%20my%20desk%20is%3A%20" target="_blank" rel="noreferrer">Or start on WhatsApp</a></div>
       </div>
     </section>
     {proof}

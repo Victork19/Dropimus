@@ -1037,7 +1037,7 @@ async function createInvoiceMcp(env, args, identity) {
   if (total !== expectedTotal)
     return fail(`Exact amount gate: items total ${total} minor does not equal expected_total_minor ${expectedTotal}. Nothing was created. Fix the amount the buyer actually agreed.`);
 
-  const origin = (env.FRONTEND_ORIGIN || "https://dropimus.pages.dev").replace(/\/$/, "");
+  const origin = (env.FRONTEND_ORIGIN || "https://app.dropimus.com").replace(/\/$/, "");
   const shape = (row, token) => {
     const url = `${origin}/invoice/${encodeURIComponent(token)}`;
     const amount = moneyDisplay(Number(row.total_minor), row.currency);
