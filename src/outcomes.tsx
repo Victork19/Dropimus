@@ -90,7 +90,7 @@ export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactN
 }
 
 
-/* v12 monochrome CRT static shader. Exact resources docs/background-resources-v12.md:
+/* v13 Dither shader, React Bits Dither https://www.reactbits.dev/backgrounds/dither MIT+Commons own product, original implementation. Exact resources docs/background-resources-v12.md:
    React Bits CRT Warp + Faulty Terminal, 21st Old Television Shader concept,
    Aceternity Noise, Magic UI Noise/Flickering/Dither. Original code, zero deps. */
 function SilkCanvas(){
@@ -124,7 +124,13 @@ function SilkCanvas(){
       float vig=smoothstep(1.45,.30,length(uv*vec2(.76,1.04)));
       v*=mix(.38,1.08,vig);
       v*= .96+.04*sin(t*23.0);
-      gl_FragColor=vec4(vec3(clamp(v,0.,1.)),1.);}`
+      float bayer=mod(floor(gl_FragCoord.x/3.0)+floor(gl_FragCoord.y/3.0)*2.0,4.0)/4.0;
+      float band=step(bayer,clamp(waves*1.05+signal*.5+cursor*.3,0.,1.));
+      vec3 obs=vec3(.035,.035,.035); vec3 ultra=vec3(.204,.220,.788); vec3 porc=vec3(.961,.961,.941);
+      vec3 col=mix(obs,ultra,band*.96);
+      col=mix(col,porc,step(.93,snow)*.55+step(.86,signal)*band*.28);
+      col*=mix(.55,1.05,vig); col+=vec3(v*.02);
+      gl_FragColor=vec4(col,1.);}`
     const sh=(ty:number,src:string)=>{const o=gl.createShader(ty)!;gl.shaderSource(o,src);gl.compileShader(o);return o}
     const pr=gl.createProgram()!;gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr)
     const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
@@ -174,7 +180,7 @@ const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity';
 ]
 
 function OperatorCard({ offer, focus, onNavigate }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void }) {
-  return <article className={`op-row op-${focus.variant} scroll-reveal`}>
+  return <article className={`op-row op-${focus.variant} scroll-reveal`} onPointerMove={(e)=>{const r=e.currentTarget.getBoundingClientRect();e.currentTarget.style.setProperty('--rx',String(-((e.clientY-r.top)/r.height-.5)*5));e.currentTarget.style.setProperty('--ry',String(((e.clientX-r.left)/r.width-.5)*7))}} onPointerLeave={(e)=>{e.currentTarget.style.setProperty('--rx','0');e.currentTarget.style.setProperty('--ry','0')}}>
     <div className="op-evidence" aria-label={`${offer.name} evidence structure`}>
       <div className="op-photo"><img src={focus.img} alt="" loading="lazy" /><span className="op-word" aria-hidden="true">{focus.word}</span></div>
       <div className="op-ev-head"><span>{focus.tag}</span><span>Evidence you keep</span></div>
@@ -219,7 +225,7 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
   const price=offers.find(o=>o.slug===q.slug)?.pilotDisplay
   return <main>
     <section className="outcome-hero">
-      <SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" /><div className="hero-grain" aria-hidden="true" /><div className="channel-tag" aria-hidden="true">CH 03 · SIGNAL HELD</div>
+      <SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" /><div className="hero-grain" aria-hidden="true" /><div className="channel-tag" aria-hidden="true">DITHER / 01 · ULTRAMARINE</div>
       <div className="outcome-hero-copy">
         <h1>Choose an<br /><em>outcome.</em></h1>
         <p className="outcome-lede">Tell us what you are pursuing. An operator researches, prepares and executes for a full operating window. You approve anything sent in your name.</p>
@@ -357,7 +363,7 @@ function CatalogPage({ offers, bundle, onNavigate }: { offers: Offer[]; bundle: 
   const focusSlugs = OPERATOR_FOCUS.map((f) => f.slug)
   const rest = offers.filter((o) => !focusSlugs.includes(o.slug))
   return <main className="catalog-page">
-    <section className="catalog-hero"><SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" /><div className="channel-tag" aria-hidden="true">CH 03 · OPERATORS</div>
+    <section className="catalog-hero"><SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" /><div className="channel-tag" aria-hidden="true">DITHER / 02 · OPERATORS</div>
             <div className="catalog-hero-copy">
         
         <h1><span className="hero-line"><span>Choose an outcome.</span></span><span className="hero-line"><span>We show <em>the work.</em></span></span></h1>
