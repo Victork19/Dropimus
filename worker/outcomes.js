@@ -840,9 +840,11 @@ async function sweepWork(env, identity) {
   const counts = await env.DB.prepare(`SELECT
       SUM(CASE WHEN assigned_agent_id = ? AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) AND input_pack_status = 'complete' THEN 1 ELSE 0 END) AS own_claimed,
       SUM(CASE WHEN (assigned_agent_id IS NULL OR assigned_agent_id = '') AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) AND input_pack_status = 'complete' THEN 1 ELSE 0 END) AS unclaimed,
-      SUM(CASE WHEN (assigned_agent_id IS NULL OR assigned_agent_id = '') AND NOT (slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) AND input_pack_status = 'complete') THEN 1 ELSE 0 END) AS blocked
+      SUM(CASE WHEN (assigned_agent_id IS NULL OR assigned_agent_id = '') AND NOT (slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) AND input_pack_status = 'complete') THEN 1 ELSE 0 END) AS blocked,
+      SUM(CASE WHEN (assigned_agent_id IS NULL OR assigned_agent_id = '') AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) AND input_pack_status != 'complete' THEN 1 ELSE 0 END) AS blocked_input_pack,
+      SUM(CASE WHEN (assigned_agent_id IS NULL OR assigned_agent_id = '') AND slug NOT IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) THEN 1 ELSE 0 END) AS blocked_archived
     FROM outcome_orders WHERE payment_status IN ('Successful','Free')
-      AND status IN (${placeholders})${scopeClause}`).bind(identity.id, ...MARKETED_SLUGS, ...MARKETED_SLUGS, ...MARKETED_SLUGS, ...CLAIM_NEXT_STATUSES, ...scopeBind).first().catch(() => null);
+      AND status IN (${placeholders})${scopeClause}`).bind(identity.id, ...MARKETED_SLUGS, ...MARKETED_SLUGS, ...MARKETED_SLUGS, ...MARKETED_SLUGS, ...MARKETED_SLUGS, ...CLAIM_NEXT_STATUSES, ...scopeBind).first().catch(() => null);
   const own = Number(counts?.own_claimed || 0);
   const unclaimed = Number(counts?.unclaimed || 0);
   const blocked = Number(counts?.blocked || 0);
@@ -854,7 +856,7 @@ async function sweepWork(env, identity) {
     if (!result.payload?.claimed) break;
     claims.push({ entry: result.payload.entry, assignment: result.payload.assignment, doctrineBundle: result.payload.doctrineBundle });
   }
-  return { claimedCount: claims.length, claims, connectedAgents: connected, fairTarget, eligibleBefore: unclaimed, blockedBefore: blocked, note: blocked ? "Blocked orders need a complete input pack or belong to an archived operator; they are not claimable work." : undefined };
+  return { claimedCount: claims.length, claims, connectedAgents: connected, fairTarget, eligibleBefore: unclaimed, blockedBefore: blocked, blockedReasons: { inputPackIncomplete: Number(counts?.blocked_input_pack || 0), archivedOperator: Number(counts?.blocked_archived || 0) }, note: blocked ? "Blocked orders are not claimable work. Input-pack orders become claimable immediately after the buyer completes the pack." : undefined };
 }
 
 // Release an order back to the pool. Only the claiming agent can
@@ -2036,6 +2038,11 @@ async function operatorStateFor(env, row) {
     in_delivery: "Carrying out your approved batch",
     rejected_by_user: "Revising the batch you rejected",
   }[row.status] || "Working your window";
+  if (["Successful", "Free"].includes(row.payment_status) && pricingFor(row.slug) && row.input_pack_status !== "complete") {
+    let missing = [];
+    try { missing = validateInputPack(row.slug, row.input_pack_json ? JSON.parse(row.input_pack_json) : {}).missing; } catch { missing = pricingFor(row.slug)?.inputPack || []; }
+    return { state: "waiting_approval", label: "Waiting for your input pack", detail: `Complete ${missing.map((field) => field.replaceAll("_", " ")).join(", ")} in Pursuit. Your operator starts immediately after the pack is complete.`, lastActivityAt, missingInputPack: missing };
+  }
   if (row.status === "awaiting_approval") return { state: "waiting_approval", label: "Waiting for your approval", detail: "Your batch is ready. Nothing moves until you decide.", lastActivityAt };
   if (row.status === "needs_info") return { state: "waiting_approval", label: "Waiting for you", detail: "Your operator needs one thing from you.", lastActivityAt };
   if (row.status === "proof_ready") return { state: "evidence_ready", label: "Evidence ready", detail: "Proof and files are in your dashboard below.", lastActivityAt };
@@ -2380,9 +2387,10 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       // files are dashboard-only and are never shaped into this payload.
       return json({ ok: true,
         entry: { id: row.id, offerName: canonicalOfferName(row.slug, row.offer_name), status: row.status,
-          statusLabel: STATUS_LABELS[row.status] || row.status,
+          statusLabel: ["Successful", "Free"].includes(row.payment_status) && pricingFor(row.slug) && row.input_pack_status !== "complete" ? "Waiting for input pack" : STATUS_LABELS[row.status] || row.status,
           paymentStatus: row.payment_status, depositDisplay: row.deposit_display,
-          pilotDisplay: row.pilot_display },
+          pilotDisplay: row.pilot_display, inputPackStatus: row.input_pack_status || "missing",
+          missingInputPack: (() => { try { return validateInputPack(row.slug, row.input_pack_json ? JSON.parse(row.input_pack_json) : {}).missing; } catch { return pricingFor(row.slug)?.inputPack || []; } })() },
         returnTo: row.account_id || account ? "app" : "public",
         accountSetup: { needed: ["Successful", "Free"].includes(row.payment_status) && !account,
           hasAccount: Boolean(account), email: row.email,

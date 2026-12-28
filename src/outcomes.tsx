@@ -214,8 +214,10 @@ const DASHBOARD_NAV: { id: DashboardPageId; label: string; icon: 'grid' | 'targe
   { id: 'pursuit', label: 'Pursuit', icon: 'target' },
   { id: 'approvals', label: 'Approvals', icon: 'shield' },
   { id: 'evidence', label: 'Evidence', icon: 'doc' },
-  { id: 'activity', label: 'Activity', icon: 'activity' },
   { id: 'marketplace', label: 'Buy more', icon: 'plus' },
+]
+const DASHBOARD_SECONDARY_NAV: { id: DashboardPageId; label: string; icon: 'activity' | 'user' }[] = [
+  { id: 'activity', label: 'Activity', icon: 'activity' },
   { id: 'account', label: 'Account', icon: 'user' },
 ]
 function BuyerAppShell({ children, route, page = 'overview' }: { children: React.ReactNode; route: 'dashboard' | 'setup'; page?: DashboardPageId }) {
@@ -233,7 +235,13 @@ function BuyerAppShell({ children, route, page = 'overview' }: { children: React
       <a className="cmd-brand" href="#/dashboard/overview" aria-label="Dropimus app home"><Mark tone="light" /><span>Dropimus<small>APP</small></span></a>
       {showNav ? <nav className="cmd-links" aria-label="Dashboard">
         {DASHBOARD_NAV.map((item) => <a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined}><CmdIcon name={item.icon} /><span>{item.label}</span></a>)}
-        <a href={`${site}/contact`}><CmdIcon name="help" /><span>Help</span></a>
+        <details className="cmd-account-menu">
+          <summary className={DASHBOARD_SECONDARY_NAV.some((item) => item.id === page) ? 'active' : ''}><CmdIcon name="user" /><span>Account</span></summary>
+          <div className="cmd-account-menu-panel">
+            {DASHBOARD_SECONDARY_NAV.map((item) => <a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined}><CmdIcon name={item.icon} /><span>{item.label}</span></a>)}
+            <a href={`${site}/contact`}><CmdIcon name="help" /><span>Help</span></a>
+          </div>
+        </details>
       </nav> : <nav className="cmd-links cmd-links--quiet" aria-label="Account help"><a href={`${site}/contact`}><CmdIcon name="help" /><span>Help</span></a></nav>}
     </header>
     <div className="buyer-app-main">{children}</div>
@@ -250,8 +258,8 @@ function PaymentShell({ children }: { children: React.ReactNode }) {
   const site = host.endsWith('dropimus.com') ? 'https://dropimus.com' : ''
   return <div className="payment-shell">
     <header className="payment-shell-bar">
-      <a className="buyer-app-brand dark" href={`${site}/`} aria-label="Dropimus home"><Mark tone="dark" /><span>Dropimus<small>CHECKOUT</small></span></a>
-      <a href="https://app.dropimus.com/">Open your dashboard</a>
+      <a className="cmd-brand payment-brand" href="https://app.dropimus.com/" aria-label="Dropimus app home"><Mark tone="light" /><span>Dropimus<small>APP</small></span></a>
+      <a className="payment-dashboard-cta" href="https://app.dropimus.com/">Log in to dashboard</a>
     </header>
     {children}
   </div>
@@ -832,9 +840,11 @@ function PaymentReturnPage({ onNavigate, inApp = false }: { onNavigate: (hash: s
   const entry = data.entry || {}
   const setup = data.accountSetup || {}
   const paid = ['Successful', 'Free'].includes(entry.paymentStatus)
+  const missingInputPack: string[] = entry.missingInputPack || []
+  const waitingInputPack = paid && entry.inputPackStatus !== 'complete' && missingInputPack.length > 0
   return <section className="outcome-page payment-return"><div className="outcome-page-inner payment-return-inner">
     <p className="outcome-kicker">{paid ? 'Payment confirmed' : 'Payment not completed'}</p>
-    <h1>{paid ? 'Your operator is queued.' : 'Finish your payment.'}</h1>
+    <h1>{waitingInputPack ? 'Payment confirmed. One step left.' : paid ? 'Your operator is queued.' : 'Finish your payment.'}</h1>
     <div className="payment-summary">
       <div><span>Operator</span><strong>{entry.offerName}</strong></div>
       <div><span>Order</span><strong>{entry.id}</strong></div>
@@ -842,12 +852,13 @@ function PaymentReturnPage({ onNavigate, inApp = false }: { onNavigate: (hash: s
       <div><span>Status</span><strong>{entry.statusLabel}</strong></div>
     </div>
     {paid ? <>
+      {waitingInputPack && <div className="payment-next-action" role="alert"><strong>Complete your input pack to start work.</strong><p>Missing: {missingInputPack.map((field) => field.replaceAll('_', ' ')).join(', ')}. Your operator cannot start until these are complete, then work becomes claimable immediately.</p></div>}
       {setup.hasAccount
-        ? <p className="outcome-lede">{inApp ? 'This operator is now in your signed-in dashboard. Approvals, evidence and files live here. Email only notifies you.' : <>Your account is ready. Log in at <strong>app.dropimus.com</strong> with your email and password. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you.</>}</p>
+        ? <p className="outcome-lede">{inApp ? (waitingInputPack ? 'Open Pursuit and complete the missing fields. Approvals, evidence and files live in this dashboard.' : 'This operator is now in your signed-in dashboard. Approvals, evidence and files live here. Email only notifies you.') : <>Your account is ready. Log in at <strong>app.dropimus.com</strong> with your email and password{waitingInputPack ? ', then open Pursuit to complete the missing input pack' : ''}. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you.</>}</p>
         : setup.confirmationEmailSent
           ? <p className="outcome-lede">Your order confirmation email was sent to <strong>{setup.email}</strong> with a create-password link. Open that email, create your password, then log in at <strong>app.dropimus.com</strong> with the same email and password. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you; proof is not sent by email.</p>
           : <p className="outcome-lede">Check <strong>{setup.email}</strong> for your order confirmation email with a create-password link, then log in at <strong>app.dropimus.com</strong>. If it has not arrived, use an email login code there instead. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you.</p>}
-      <div className="outcome-actions">{inApp ? <><a className="button button-dark" href="#/dashboard/overview">Open Overview</a><a className="button button-quiet" href="#/dashboard/marketplace">Buy more outcomes</a></> : <a className="button button-dark" href="https://app.dropimus.com/">Open app.dropimus.com</a>}</div>
+      <div className="outcome-actions">{inApp ? <><a className="button button-dark" href={waitingInputPack ? "#/dashboard/pursuit" : "#/dashboard/overview"}>{waitingInputPack ? "Complete input pack" : "Open Overview"}</a><a className="button button-quiet" href="#/dashboard/marketplace">Buy more outcomes</a></> : <a className="button button-dark" href={waitingInputPack ? "https://app.dropimus.com/#/dashboard/pursuit" : "https://app.dropimus.com/"}>{waitingInputPack ? "Log in and complete input pack" : "Log in to dashboard"}</a>}</div>
     </> : <>
       <p className="outcome-lede">{inApp ? 'This order is saved in your account and unpaid. Nothing has been charged and work has not started. Pay now and payment returns to this dashboard.' : <>This order is saved and unpaid. Nothing has been charged and work has not started. After payment is verified, your order confirmation email will be sent to your checkout email with a create-password link. Create your password, then log in at <strong>app.dropimus.com</strong>. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you.</>}</p>
       {payError && <p className="form-error" role="alert">{payError}</p>}

@@ -78,3 +78,24 @@ test("edge deep links/back/refresh: app public paths leave app, setup/status pre
   assert.match(outcomes, /marketplaceRoute\.kind === 'start'/);
   assert.match(outcomes, /sessionStorage\.setItem\(draftKey/);
 });
+
+test("edge app bar/payment shell: five primary destinations, secondary account menu, aligned receipt bar", () => {
+  const nav = outcomes.slice(outcomes.indexOf("const DASHBOARD_NAV"), outcomes.indexOf("function BuyerAppShell"));
+  assert.equal((nav.match(/id: '/g) || []).length, 7);
+  assert.match(nav, /DASHBOARD_SECONDARY_NAV/);
+  assert.match(outcomes, /cmd-account-menu/);
+  assert.match(outcomes, /Log in to dashboard/);
+  assert.doesNotMatch(outcomes, /Dropimus<small>CHECKOUT/);
+  const css = read("src/v53.css");
+  assert.match(css, /cmd-bottom-nav\{grid-template-columns:repeat\(5,1fr\)/);
+  assert.match(css, /payment-shell-bar\{min-height:76px/);
+});
+
+test("edge blocked input pack: exact missing action, aggregate reasons only", () => {
+  assert.match(outcomes, /Payment confirmed\. One step left\./);
+  assert.match(outcomes, /Complete your input pack to start work/);
+  assert.match(outcomes, /work becomes claimable immediately/);
+  assert.match(worker, /blockedReasons: \{ inputPackIncomplete:/);
+  assert.match(worker, /Waiting for input pack/);
+  assert.match(worker, /Waiting for your input pack/);
+});

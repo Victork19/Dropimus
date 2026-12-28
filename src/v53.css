@@ -1,0 +1,25 @@
+/* Ruthlessly simple authenticated app bar + aligned payment receipt shell. */
+.buyer-app .cmd-bar{min-height:76px;padding:12px clamp(18px,4vw,48px)!important;gap:28px}
+.buyer-app .cmd-brand{flex:0 0 auto}
+.buyer-app .cmd-links{margin-left:auto;align-items:center;gap:8px!important}
+.buyer-app .cmd-links>a,.buyer-app .cmd-account-menu summary{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:11px 15px!important;border-radius:999px;white-space:nowrap;cursor:pointer;list-style:none}
+.buyer-app .cmd-account-menu{position:relative}
+.buyer-app .cmd-account-menu summary::-webkit-details-marker{display:none}
+.buyer-app .cmd-account-menu summary.active{background:#FFFFFF;color:#090A0D}
+.buyer-app .cmd-account-menu-panel{position:absolute;right:0;top:calc(100% + 10px);z-index:80;display:grid;gap:4px;min-width:210px;padding:8px;border:1px solid rgba(255,255,255,.18);border-radius:18px;background:#090A0D;box-shadow:0 24px 60px rgba(9,10,13,.34)}
+.buyer-app .cmd-account-menu-panel a{display:flex;align-items:center;gap:10px;min-height:46px;padding:10px 12px!important;border-radius:12px}
+.buyer-app .cmd-bottom-nav{grid-template-columns:repeat(5,1fr)!important}
+.payment-shell-bar{min-height:76px;padding:12px clamp(18px,4vw,48px)!important;background:#090A0D!important;color:#FFFFFF}
+.payment-brand{color:#FFFFFF!important}
+.payment-dashboard-cta{display:inline-flex;align-items:center;min-height:48px;padding:11px 18px;border-radius:999px;background:#4055E8;color:#FFFFFF!important;font-weight:750;text-decoration:none;white-space:nowrap}
+.payment-next-action{margin:22px 0;padding:20px;border:1px solid #090A0D;border-radius:18px;background:#FFFFFF}
+.payment-next-action strong{font-size:18px}
+.payment-next-action p{margin:8px 0 0;line-height:1.55;overflow-wrap:anywhere}
+@media(max-width:900px){
+ .buyer-app .cmd-bar{min-height:68px;padding:10px 16px!important}
+ .buyer-app .cmd-links>a{display:none!important}
+ .buyer-app .cmd-links--quiet>a{display:inline-flex!important}
+ .buyer-app .cmd-account-menu summary{min-height:46px;padding:10px 13px!important}
+ .payment-shell-bar{min-height:68px;padding:10px 16px!important;gap:12px}
+ .payment-dashboard-cta{min-height:44px;padding:9px 13px;font-size:13px}
+}
