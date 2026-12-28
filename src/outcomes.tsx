@@ -25,6 +25,55 @@ const CONSUMER_OFFERS: Offer[] = [
   { slug: 'grant-hunter-operator', rank: 0, name: 'Opportunity Hunter', outcome: 'Give your objective once. Your operator hunts opportunities daily, evaluates fit, and executes approved submissions.', buyer: 'Anyone pursuing a goal that rewards persistence', pain: 'Opportunities reward the person who keeps showing up. Most people stop after the third form.', scope: '7 days operating window', pilotDisplay: '—', depositDisplay: '—', subDisplay: '—', subNote: 'per 7 day window, renew anytime', included: ['Objective and criteria set up once', 'Daily search across your opportunity field', 'Fit checked before anything is prepared', 'Approved submissions executed for you', 'Evidence of every action'], notIncluded: ['Spam applications with no fit', 'Spending your money without approval', 'Guaranteeing outcomes'], proof: ['Opportunities found and scored', 'Submissions made with dates', 'Responses received', 'Next actions queued'], youSupply: 'Your objective, your profile, and the boundaries your operator must respect.', bundle: false },
 ]
 
+
+/* v16: every marketed outcome has a frontend fallback so the outcomes
+   page and detail pages work before/without the API. Prices stay API-only
+   (dash until merge); names, scope and outcome mirror worker catalog. */
+const MARKETED_OFFERS: Offer[] = [
+  ['client-acquisition-operator','Client Acquisition Operator','Give your offer once. Your operator finds prospects, sends approved outreach, handles replies and books calls.','Businesses that need booked calls','Prospecting stops when delivery gets busy.'],
+  ['tender-operator','Tender and RFP Operator','Give your company profile once. Your operator monitors tenders, prepares bids and submits before deadline.','Companies bidding for contracts','Deadlines are missed while the team delivers.'],
+  ['debt-collection-operator','Debt and Invoice Collection Operator','Give your debtor list once. Your operator chases payment daily and confirms receipt.','Businesses owed money','Invoices age because nobody chases twice.'],
+  ['admissions-operator','Admissions and Enquiry Operator','Give your enquiry list once. Your operator follows up, books tours and reschedules no-shows.','Schools and training providers','Enquiries go cold before anyone follows up.'],
+  ['appointment-operator','Appointment and No-Show Operator','Your operator books, reminds, and fills cancellations from the waitlist.','Clinics, salons and service businesses','No-shows burn slots that could have been filled.'],
+  ['document-chase-operator','Document Chase Operator','Give your client list and deadline. Your operator chases documents daily until files are complete.','Firms blocked on client documents','Close slips because documents never arrive.'],
+  ['visa-operator','Visa and Application Operator','Give your documents once. Your operator monitors slots, prepares forms and books appointments.','Applicants facing visa deadlines','Slots and forms punish anyone who stops checking.'],
+  ['real-estate-inspections','Attended Site Inspections','Qualified buyers followed up until they attend your site inspection.','Real estate companies and agents','Enquiries never become attended inspections.'],
+  ['ecommerce-recovery','WhatsApp Order Recovery','Dead enquiries and unconfirmed orders followed up until they buy or say no.','Online sellers with unconfirmed orders','Orders die in chat because nobody follows up.'],
+].map(([slug,name,outcome,buyer,pain]) => ({ slug, rank: 0, name, outcome, buyer, pain,
+  scope: slug.includes('operator') ? '7 days operating window' : '14 days operating window',
+  pilotDisplay: '—', depositDisplay: '—', subDisplay: '—', subNote: 'per operating window, renew anytime',
+  included: [], notIncluded: [], proof: [], youSupply: '', bundle: false }))
+
+/* API offers for slugs the frontend did not know arrived with empty
+   included/proof arrays and crashed detail accordions. Normalize every
+   offer so detail, start and catalog surfaces always have real copy. */
+function normalizeOffer(offer: Offer): Offer {
+  const included = offer.included?.length ? offer.included : [
+    'Set up once from what you supply',
+    'Worked daily across your operating window',
+    'Batches prepared for your approval before anything sends',
+    'Replies and responses tracked',
+    'Evidence of every action, yours to keep',
+  ]
+  const proof = offer.proof?.length ? offer.proof : [
+    'Work prepared, with dates',
+    'Batches you approved',
+    'Submissions and replies received',
+    'Next actions queued',
+  ]
+  const notIncluded = offer.notIncluded?.length ? offer.notIncluded : [
+    'Sending anything in your name without approval',
+    'Inventing facts, documents or credentials',
+    'Guaranteeing an outcome nobody can guarantee',
+  ]
+  return { ...offer,
+    buyer: offer.buyer || 'Anyone who wants this outcome worked daily',
+    pain: offer.pain || offer.outcome,
+    included, proof, notIncluded,
+    youSupply: offer.youSupply || 'What you are pursuing, your profile or list, and the boundaries your operator must respect.',
+  }
+}
+
 const BUNDLE = { slug: 'school-bundle', name: 'School bundle', outcome: 'Admissions in season. Fees in term. One operating rhythm across the year.', pilotDisplay: '₦15,000', depositDisplay: '₦7,500', subDisplay: '₦150,000 to ₦200,000', subNote: 'per month across the year' }
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '')
 const api = (path: string) => API_BASE + path
@@ -43,7 +92,7 @@ function useMotion(hash: string) {
       /* v15 scroll-driven storytelling: hero pins, copy exits up,
          gate rises and straightens, giant word drifts, dither scales */
       if (document.querySelector('.outcome-hero')) {
-        gsap.timeline({ scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: '+=70%', scrub: 1, pin: true, anticipatePin: 1 } })
+        gsap.timeline({ scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: window.innerWidth > 860 ? '+=70%' : 'bottom top', scrub: 1, pin: window.innerWidth > 860, anticipatePin: 1 } })
           .to('.outcome-hero-copy', { y: -90, opacity: 0, ease: 'none' }, 0)
           .to('.gate', { y: -70, rotate: 0, scale: 1.04, ease: 'none' }, 0)
           .to('.hero-giant', { xPercent: -16, opacity: .35, ease: 'none' }, 0)
@@ -109,7 +158,7 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
       </nav>
     </header>
     {children}
-    <footer className="outcomes-footer"><a className="brand" href="/"><Mark tone="light" /><span>Dropimus</span></a><span>You buy execution. We show the work.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:bigvik.dev@gmail.com">Contact</a></footer>
+    <footer className="outcomes-footer"><a className="brand" href="/"><Mark tone="light" /><span>Dropimus</span></a><span>You buy execution. We show the work.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:contact@dropimus.com">contact@dropimus.com</a></footer>
   </div>
 }
 
@@ -117,12 +166,12 @@ function path0(hash: string) { const p = hash.replace(/^#/, '').split('?')[0] ||
 
 export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactNode; mode?: 'landing' | 'catalog' } = {}) {
   const [hash, setHash] = useState(window.location.hash || '#/')
-  const [offers, setOffers] = useState([...CONSUMER_OFFERS, ...OFFERS])
+  const [offers, setOffers] = useState([...CONSUMER_OFFERS, ...MARKETED_OFFERS, ...OFFERS].map(normalizeOffer))
   const [bundle, setBundle] = useState(BUNDLE)
   const [currencyNote, setCurrencyNote] = useState('Prices in naira. Deposit is paid by direct checkout. Balance is due when your proof pack is delivered.')
   useEffect(() => { try { const promo = new URLSearchParams(window.location.search).get('promo') || new URLSearchParams(window.location.hash.split('?')[1] || '').get('promo'); if (promo) localStorage.setItem('vo_promo', promo.trim().toUpperCase().slice(0, 32)) } catch { /* storage unavailable */ } }, [])
   useEffect(() => { const onHash = () => setHash(window.location.hash || '#/'); window.addEventListener('hashchange', onHash); return () => window.removeEventListener('hashchange', onHash) }, [])
-  useEffect(() => { fetch(api('/api/outcomes/offers')).then((r) => r.ok ? r.json() : null).then((data) => { if (!data) return; setCurrencyNote(data.note); if (Array.isArray(data.offers) && data.offers.length) setOffers((current) => { const incoming = data.offers as Partial<Offer>[]; const merged = current.map((offer) => { const inc = incoming.find((item) => item.slug === offer.slug) || {}; const clean = Object.fromEntries(Object.entries(inc).filter(([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length))); return { ...offer, ...clean } }); return [...merged, ...incoming.filter((item) => !current.some((offer) => offer.slug === item.slug)) as Offer[]] }); setBundle((current) => ({ ...current, ...(data.bundle || {}) })) }).catch(() => undefined) }, [])
+  useEffect(() => { fetch(api('/api/outcomes/offers')).then((r) => r.ok ? r.json() : null).then((data) => { if (!data) return; setCurrencyNote(data.note); if (Array.isArray(data.offers) && data.offers.length) setOffers((current) => { const incoming = data.offers as Partial<Offer>[]; const merged = current.map((offer) => { const inc = incoming.find((item) => item.slug === offer.slug) || {}; const clean = Object.fromEntries(Object.entries(inc).filter(([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length))); return normalizeOffer({ ...offer, ...clean } as Offer) }); return [...merged, ...(incoming.filter((item) => !current.some((offer) => offer.slug === item.slug)) as Offer[]).map(normalizeOffer)] }); setBundle((current) => ({ ...current, ...(data.bundle || {}) })) }).catch(() => undefined) }, [])
   const motionKey = path0(hash)
   useMotion(motionKey)
   useEffect(() => {
@@ -366,7 +415,7 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
       <div className="final-copy scroll-reveal">
         <h2>Tell us where work gets stuck.</h2>
         <p>Not sure which operator fits? Describe what you are pursuing and we will point you to the right operator.</p>
-        <a className="button button-dark" href="mailto:bigvik.dev@gmail.com">bigvik.dev@gmail.com</a>
+        <a className="button button-dark" href="mailto:contact@dropimus.com">contact@dropimus.com</a>
       </div>
     </section>
     {proof}
@@ -415,8 +464,6 @@ function FlagshipCard({ offer, onNavigate, flagship = false }: { offer: Offer; o
 }
 
 function CatalogPage({ offers, bundle, onNavigate }: { offers: Offer[]; bundle: typeof BUNDLE; onNavigate: (hash: string) => void }) {
-  const focusSlugs = OPERATOR_FOCUS.map((f) => f.slug)
-  const rest = offers.filter((o) => !focusSlugs.includes(o.slug))
   return <main className="catalog-page">
     <section className="catalog-hero"><SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" />
             <div className="catalog-hero-copy">
@@ -427,17 +474,16 @@ function CatalogPage({ offers, bundle, onNavigate }: { offers: Offer[]; bundle: 
     </section>
     <section className="outcome-catalog" id="outcomes">
       <OperatorGrid offers={offers} onNavigate={onNavigate} />
-      <div className="also-head"><h2>Also <em>available.</em></h2><p>The full catalog stays open. Same approval gate, same evidence, business and consumer operators alike.</p></div>
-      <div className="also-list">
-        {rest.map((offer) => { const r = RELIEF[offer.slug] || { pain: offer.pain, relief: offer.outcome }; return <details className="acc also-acc" key={offer.slug}>
-          <summary><span className="also-name">{offer.name.replace(' Pilot', '')}</span><span className="also-pain">{r.pain}</span><span className="also-price">{offer.pilotDisplay}</span><i aria-hidden="true" /></summary>
-          <div className="acc-body also-body">
-            <p className="flag-relief">{r.relief}</p>
-            <div className="flag-price"><div><span>Operating window</span><strong>{offer.pilotDisplay}</strong></div><div><span>Deposit to start</span><b>{offer.depositDisplay}</b></div><div><span>Scope</span><b>{offer.scope}</b></div></div>
-            <div className="flag-actions"><a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Start this operator</a><a className="outcome-text-link" href={`#/outcome/${offer.slug}`} onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>Details</a></div>
-            <OfferAccordions offer={offer} />
-          </div>
-        </details> })}
+      <div className="also-head"><h2>All <em>outcomes.</em></h2><p>Every outcome Dropimus markets, in one place. {offers.length} operators, same approval gate, same evidence. Open one to see exactly what is included.</p></div>
+      <div className="all-outcomes" aria-label="All marketed outcomes">
+        {offers.map((offer, i) => { const r = RELIEF[offer.slug] || { pain: offer.pain, relief: offer.outcome }; return <article className="outcome-tile" key={offer.slug}>
+          <div className="tile-top"><span className="tile-no">{String(i + 1).padStart(2, '0')}</span><span className="tile-scope">{offer.scope}</span></div>
+          <h3>{offer.name.replace(' Pilot', '')}</h3>
+          <p className="tile-pain">{r.pain}</p>
+          <p className="tile-relief">{r.relief}</p>
+          <div className="tile-foot"><div className="tile-price"><strong>{offer.pilotDisplay}</strong><span>{offer.depositDisplay !== '—' ? `${offer.depositDisplay} deposit` : 'per operating window'}</span></div>
+          <div className="tile-actions"><a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire</a><a className="outcome-text-link" href={`#/outcome/${offer.slug}`} onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>Details</a></div></div>
+        </article> })}
       </div>
       <a className="bundle-strip" href="#/start/school-bundle" onClick={() => onNavigate('#/start/school-bundle')}>
         <span className="flag-tag">School bundle</span>
@@ -465,7 +511,31 @@ function CatalogPage({ offers, bundle, onNavigate }: { offers: Offer[]; bundle: 
 
 function DetailPage({ offer, bundle, currencyNote, onNavigate }: { offer: Offer; bundle: typeof BUNDLE; currencyNote: string; onNavigate: (hash: string) => void }) {
   const r = RELIEF[offer.slug] || { pain: offer.pain, relief: offer.outcome }
-  return <main className="outcome-page"><div className="outcome-page-inner"><a className="outcome-back" href="#outcomes" onClick={() => onNavigate('#outcomes')}>All outcomes</a><div className="outcome-detail-head"><h1>{offer.name.replace(' Pilot', '')}.</h1><p className="flag-pain">{r.pain}</p><p className="flag-relief">{r.relief}</p><p>{offer.scope} · For {offer.buyer.toLowerCase()}.</p></div><div className="outcome-detail-grid"><div className="outcome-detail-copy"><OfferAccordions offer={offer} />{offer.bundle && <Accordion title="School bundle"><p>Admissions plus fee collection together are {bundle.pilotDisplay}, with a {bundle.depositDisplay} deposit, then {bundle.subDisplay} {bundle.subNote}.</p></Accordion>}</div><aside className="outcome-buybox"><span className="buybox-label">Pilot price</span><strong>{offer.pilotDisplay}</strong><div><span>Deposit to start</span><b>{offer.depositDisplay}</b></div><div><span>Balance</span><b>On proof pack delivery</b></div><div><span>After the pilot</span><b>{offer.subDisplay}</b></div><a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Start this pilot</a><p>{currencyNote} You approve every batch before anything sends in your name. Your list and proof stay yours.</p></aside></div></div></main>
+  return <main className="outcome-page detail-page"><div className="outcome-page-inner">
+    <a className="outcome-back" href="/outcomes/">← All outcomes</a>
+    <div className="outcome-detail-head">
+      <p className="detail-meta"><span>{offer.scope}</span><span>For {offer.buyer.toLowerCase()}</span></p>
+      <h1>{offer.name.replace(' Pilot', '')}.</h1>
+      <p className="flag-pain">{r.pain}</p>
+      <p className="flag-relief">{r.relief}</p>
+      {r.relief !== offer.outcome && <p>{offer.outcome}</p>}
+    </div>
+    <section className="detail-evidence" aria-label="Evidence you keep">
+      <h2>Evidence you keep</h2>
+      <div className="detail-evidence-grid">{offer.proof.map((item, i) => <div key={item}><span>{String(i + 1).padStart(2, '0')}</span><strong>{item}</strong></div>)}</div>
+    </section>
+    <div className="outcome-detail-grid">
+      <div className="outcome-detail-copy"><OfferAccordions offer={offer} />{offer.bundle && <Accordion title="School bundle"><p>Admissions plus fee collection together are {bundle.pilotDisplay}, with a {bundle.depositDisplay} deposit, then {bundle.subDisplay} {bundle.subNote}.</p></Accordion>}</div>
+      <aside className="outcome-buybox"><span className="buybox-label">Operating window</span><strong>{offer.pilotDisplay}</strong>
+        <div><span>Deposit to start</span><b>{offer.depositDisplay}</b></div>
+        <div><span>Scope</span><b>{offer.scope}</b></div>
+        <div><span>After the window</span><b>{offer.subDisplay}</b></div>
+        <a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire this operator</a>
+        <p>{currencyNote} You approve every batch before anything sends in your name. Your list and proof stay yours.</p>
+        <p className="buybox-contact">Questions first? <a href="mailto:contact@dropimus.com">contact@dropimus.com</a></p>
+      </aside>
+    </div>
+  </div></main>
 }
 
 function DetailBlock({ title, children }: { title: string; children: React.ReactNode }) { return <section className="detail-block"><h3 className="detail-title">{title}</h3>{children}</section> }
