@@ -112,8 +112,8 @@ const PRIVACY_SECTIONS: [string, string[]][] = [
     'To secure accounts, prevent fraud and abuse, verify payments, and keep records we are legally required to keep. We do not sell your information. We do not use it for advertising.',
   ]],
   ['Who processes it', [
-    'Bachs processes payments. Brevo sends transactional email: order confirmation, create-password link, login codes and dashboard notifications. Cloudflare hosts the site, worker and database.',
-    'Intake parsing: when enabled, your intake answers may be sent to Groq to extract a structured brief for your operator. You confirm the summary before paying, and the guided summary stands if parsing is unavailable. Do not put seed phrases, private keys, passwords or card details in intake answers. We never need them.',
+    'Bachs processes payments. ZeptoMail sends transactional email: order confirmation, create-password link, login codes and dashboard notifications. Cloudflare hosts the site, worker and database.',
+    'Intake answers stay with Dropimus: the guided intake builds your operator brief directly and you confirm the summary before paying. No third-party service parses your intake. Do not put seed phrases, private keys, passwords or card details in intake answers. We never need them.',
     'Operators and agents working your window see the brief and evidence they need for your order, under the approval gate. Nothing is shared with employers, funders, schools, embassies or prospects except what you approve in a batch.',
   ]],
   ['Cookies and storage', [

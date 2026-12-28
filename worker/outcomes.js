@@ -1512,20 +1512,38 @@ function confirmationEmail(order, setupUrl) {
   const html = `<div style="font-family:Arial,sans-serif;background:#F5F5F0;padding:32px"><div style="max-width:560px;margin:auto;background:#fff;padding:32px;border-top:6px solid #3438C9"><p style="letter-spacing:2px;font-size:12px;color:#3438C9">DROPIMUS</p><h1 style="font-size:28px;color:#090909">Order confirmed.</h1><p>Hello ${String(order.name || "there").replace(/[<>&]/g, "")}, your payment is confirmed and your operator is queued.</p><p><b>Outcome:</b> ${String(order.offer_name).replace(/[<>&]/g, "")}<br><b>Order:</b> ${order.id}</p><p>Create your password to open your dashboard, where you approve batches and see evidence.</p><p><a href="${setupUrl}" style="display:inline-block;background:#3438C9;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold">Create password and open dashboard</a></p><p style="color:#555">This link works once and expires in 72 hours. Nothing sends in your name without your approval.</p></div></div>`;
   return { subject, text, html };
 }
-async function sendConfirmationEmail(env, order, setupUrl) {
-  // Brevo transactional API. Victor creates the Brevo account himself;
-  // until BREVO_API_KEY + BREVO_SENDER_EMAIL are set, sending is skipped
-  // and the buyer creates a password from the order status page instead.
-  if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL) return { sent: false, reason: "email-not-configured" };
-  const mail = confirmationEmail(order, setupUrl);
+// ZeptoMail transactional email (Victor correction, 28 Dec 2026).
+// Worker secrets Victor adds: ZEPTOMAIL_SEND_MAIL_TOKEN (the Mail Agent
+// Send Mail Token), ZEPTOMAIL_SENDER_EMAIL (verified-domain sender).
+// Optional: ZEPTOMAIL_SENDER_NAME, ZEPTOMAIL_API_URL for the account
+// region shown in ZeptoMail (default https://api.zeptomail.com/v1.1/email).
+// Email only notifies; proof and files live in the dashboard.
+const ZEPTO_HOSTS = new Set(["api.zeptomail.com","api.zeptomail.eu","api.zeptomail.in","api.zeptomail.com.au","api.zeptomail.jp","cpaas.zoho.com","cpaas.zoho.eu","cpaas.zoho.in","cpaas.zoho.com.au","cpaas.zoho.jp","zeptomail.zoho.com","zeptomail.zoho.eu","zeptomail.zoho.in"]);
+function emailConfigured(env) { return Boolean(env.ZEPTOMAIL_SEND_MAIL_TOKEN && env.ZEPTOMAIL_SENDER_EMAIL); }
+async function sendTransactionalEmail(env, { toEmail, toName, subject, text, html }) {
+  if (!emailConfigured(env)) return { sent: false, reason: "email-not-configured" };
+  let endpoint;
+  try { endpoint = new URL(env.ZEPTOMAIL_API_URL || "https://api.zeptomail.com/v1.1/email"); }
+  catch { return { sent: false, reason: "zeptomail-bad-endpoint" }; }
+  if (endpoint.protocol !== "https:" || !ZEPTO_HOSTS.has(endpoint.hostname) || endpoint.pathname !== "/v1.1/email")
+    return { sent: false, reason: "zeptomail-bad-endpoint" };
+  const token = String(env.ZEPTOMAIL_SEND_MAIL_TOKEN).replace(/^Zoho-enczapikey\s+/i, "").trim();
   try {
-    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    const response = await fetch(endpoint.toString(), {
       method: "POST",
-      headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ sender: { email: env.BREVO_SENDER_EMAIL, name: "Dropimus" }, to: [{ email: order.email, name: order.name || undefined }], subject: mail.subject, textContent: mail.text, htmlContent: mail.html }),
+      headers: { Authorization: `Zoho-enczapikey ${token}`, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({
+        from: { address: env.ZEPTOMAIL_SENDER_EMAIL, name: env.ZEPTOMAIL_SENDER_NAME || "Dropimus" },
+        to: [{ email_address: { address: toEmail, ...(toName ? { name: toName } : {}) } }],
+        subject, textbody: text, htmlbody: html,
+      }),
     });
-    return { sent: response.ok, reason: response.ok ? "sent" : `brevo-${response.status}` };
-  } catch { return { sent: false, reason: "brevo-unreachable" }; }
+    return { sent: response.ok, reason: response.ok ? "sent" : `zeptomail-${response.status}` };
+  } catch { return { sent: false, reason: "zeptomail-unreachable" }; }
+}
+async function sendConfirmationEmail(env, order, setupUrl) {
+  const mail = confirmationEmail(order, setupUrl);
+  return sendTransactionalEmail(env, { toEmail: order.email, toName: order.name, ...mail });
 }
 function dashboardUrl(env) {
   // Canonical buyer dashboard host (Victor, 28 Dec 2026). Never derive
@@ -1553,16 +1571,8 @@ function dashboardNotificationEmail(order, kind, url) {
 }
 async function sendDashboardNotification(env, order, kind) {
   if (!order?.email) return { sent: false, reason: "no-email" };
-  if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL) return { sent: false, reason: "email-not-configured" };
   const mail = dashboardNotificationEmail(order, kind, dashboardUrl(env));
-  try {
-    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ sender: { email: env.BREVO_SENDER_EMAIL, name: "Dropimus" }, to: [{ email: order.email, name: order.name || undefined }], subject: mail.subject, textContent: mail.text, htmlContent: mail.html }),
-    });
-    return { sent: response.ok, reason: response.ok ? "sent" : `brevo-${response.status}` };
-  } catch { return { sent: false, reason: "brevo-unreachable" }; }
+  return sendTransactionalEmail(env, { toEmail: order.email, toName: order.name, ...mail });
 }
 async function issueSetupLink(env, order, origin) {
   await ensureBuyerTables(env);
@@ -1624,18 +1634,10 @@ async function setupAccount(env, email, name, password) {
 }
 
 async function sendLoginCodeEmail(env, email, code) {
-  if (!env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL) return { sent: false, reason: "email-not-configured" };
-  try {
-    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ sender: { email: env.BREVO_SENDER_EMAIL, name: "Dropimus" }, to: [{ email }],
-        subject: "Your Dropimus login code",
-        textContent: `Your Dropimus login code is ${code}. It expires in 10 minutes and works once. If you did not ask for it, ignore this email.`,
-        htmlContent: `<div style="font-family:Arial,sans-serif;background:#F5F5F0;padding:32px"><div style="max-width:480px;margin:auto;background:#fff;padding:32px;border-top:6px solid #3438C9"><p style="letter-spacing:2px;font-size:12px;color:#3438C9">DROPIMUS</p><h1 style="color:#090909">Your login code</h1><p style="font-size:36px;letter-spacing:8px;font-weight:bold;color:#090909">${code}</p><p style="color:#444">Expires in 10 minutes. Works once. If you did not ask for it, ignore this email.</p></div></div>` }),
-    });
-    return { sent: response.ok, reason: response.ok ? "sent" : `brevo-${response.status}` };
-  } catch { return { sent: false, reason: "brevo-unreachable" }; }
+  return sendTransactionalEmail(env, { toEmail: email,
+    subject: "Your Dropimus login code",
+    text: `Your Dropimus login code is ${code}. It expires in 10 minutes and works once. If you did not ask for it, ignore this email.`,
+    html: `<div style="font-family:Arial,sans-serif;background:#F5F5F0;padding:32px"><div style="max-width:480px;margin:auto;background:#fff;padding:32px;border-top:6px solid #3438C9"><p style="letter-spacing:2px;font-size:12px;color:#3438C9">DROPIMUS</p><h1 style="color:#090909">Your login code</h1><p style="font-size:36px;letter-spacing:8px;font-weight:bold;color:#090909">${code}</p><p style="color:#444">Expires in 10 minutes. Works once. If you did not ask for it, ignore this email.</p></div></div>` });
 }
 
 export async function handleOutcomes(request, env, url, cors, controlRoomAdmin = false) {
@@ -1683,38 +1685,11 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         notes: clean(answers.notes, 2000), name: clean(answers.name, 120),
         email: clean(answers.email, 200).toLowerCase(),
         summary: [answers.goal, answers.readiness, answers.volume, answers.notes].filter(Boolean).join(". "),
-        source: "guided-fallback",
+        source: "guided",
       };
-      // Groq free API later: Victor provides GROQ_API_KEY as a Worker
-      // secret. Until then the guided fallback above is authoritative and
-      // no key is required. With a key, Groq extracts the exact brief
-      // for background agents; buyer still confirms the summary.
-      if (!env.GROQ_API_KEY) return json({ ok: true, brief: fallback }, 200, cors);
-      try {
-        const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${env.GROQ_API_KEY}`, "content-type": "application/json" },
-          body: JSON.stringify({
-            model: env.GROQ_MODEL || "llama-3.3-70b-versatile",
-            temperature: 0,
-            response_format: { type: "json_object" },
-            messages: [
-              { role: "system", content: "Extract a buyer brief for an operator service. Return JSON only with keys goal, readiness, volume, notes, name, email, summary. Use only facts the buyer gave. Never invent. summary is one plain sentence the buyer can confirm." },
-              { role: "user", content: JSON.stringify({ slug: clean(body.slug, 80), answers }) },
-            ],
-          }),
-        });
-        if (!response.ok) return json({ ok: true, brief: fallback }, 200, cors);
-        const data = await response.json();
-        const extracted = JSON.parse(data.choices?.[0]?.message?.content || "{}");
-        const brief = { ...fallback };
-        for (const key of ["goal", "readiness", "volume", "notes", "name", "email", "summary"]) {
-          if (typeof extracted[key] === "string" && extracted[key].trim()) brief[key] = clean(extracted[key], key === "notes" ? 2000 : 500);
-        }
-        brief.email = brief.email.toLowerCase();
-        brief.source = "groq";
-        return json({ ok: true, brief }, 200, cors);
-      } catch { return json({ ok: true, brief: fallback }, 200, cors); }
+      // Guided structured intake is authoritative (Victor, 28 Dec 2026:
+      // no third-party intake parsing). Buyer confirms this summary.
+      return json({ ok: true, brief: fallback }, 200, cors);
     }
 
     if (path === "/api/outcomes/promo/validate" && request.method === "POST") {
@@ -1994,7 +1969,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         if (!(await checkRateLimit(env, "buyer-code", clientIp(request) + "|" + email, 5, 3600))) return rateLimited(cors);
         const account = emailOk(email) ? await env.DB.prepare("SELECT id FROM buyer_accounts WHERE email = ?").bind(email).first() : null;
         const paid = emailOk(email) ? await env.DB.prepare("SELECT id FROM outcome_orders WHERE lower(email) = ? AND payment_status IN ('Successful','Free') LIMIT 1").bind(email).first() : null;
-        let emailConfigured = Boolean(env.BREVO_API_KEY && env.BREVO_SENDER_EMAIL);
+        let emailConfigured = Boolean(env.ZEPTOMAIL_SEND_MAIL_TOKEN && env.ZEPTOMAIL_SENDER_EMAIL);
         if (account || paid) {
           const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
           await env.DB.prepare("UPDATE buyer_login_codes SET used_at = CURRENT_TIMESTAMP WHERE email = ? AND used_at IS NULL").bind(email).run();
