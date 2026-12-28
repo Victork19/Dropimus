@@ -480,13 +480,13 @@ test("presence expires: connected to idle to offline, legacy timestamps read as 
   const backdate = (minutes) => db.prepare("UPDATE mcp_agents SET last_seen_at = ? WHERE id = 'presence-agent'")
     .run(new Date(Date.now() - minutes * 60000).toISOString());
 
-  backdate(10);
+  backdate(20);
   let agent = await listAgents();
   assert.equal(agent.presence, "idle");
   assert.equal(agent.status, "idle");
   assert.equal(agent.connected, false);
 
-  backdate(40);
+  backdate(50);
   agent = await listAgents();
   assert.equal(agent.presence, "offline");
   assert.equal(agent.currentBatchTitle, "Batch one");
@@ -888,22 +888,105 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, another 
   const pub = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.equal(pub.json.offers.some((o) => o.slug === "test-outcome"), false);
   assert.equal(pub.json.offers.length, 5);
-  // Delete refused while an order references the slug.
+  // Delete warns and refuses until hidden-entry and order-history
+  // acknowledgements are explicit. Then it preserves order + snapshot.
   await seedOrder(db, { id: "vo_catalogorder00001", slug: "test-outcome" });
   r = await tool("catalog_delete", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000,
     approval_evidence: evidence,
     approval_token: await approve({ action: "catalog_delete", slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000 }) });
   assert.equal(r.ok, false);
-  assert.match(r.error, /catalog_archive/);
-  db.prepare("DELETE FROM outcome_orders WHERE slug = 'test-outcome'").run();
-  r = await tool("catalog_delete", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000,
+  assert.match(r.error, /explicit hidden-entry confirmation/);
+  r = await tool("catalog_delete", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000, confirm_hidden: true,
     approval_evidence: evidence,
-    approval_token: await approve({ action: "catalog_delete", slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000 }) });
-  assert.equal(r.ok, true);
+    approval_token: await approve({ action: "catalog_delete", slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000, confirm_hidden: true }) });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /1 order\(s\) reference/);
+  assert.match(r.error, /full catalog snapshot/);
+  r = await tool("catalog_delete", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000, confirm_hidden: true, acknowledge_order_history: true,
+    approval_evidence: evidence,
+    approval_token: await approve({ action: "catalog_delete", slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000, confirm_hidden: true, acknowledge_order_history: true }) });
+  assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.action, "deleted");
+  assert.equal(r.preservedOrderCount, 1);
+  const preserved = db.prepare("SELECT slug, offer_name, catalog_snapshot_json FROM outcome_orders WHERE id = 'vo_catalogorder00001'").get();
+  assert.equal(preserved.slug, "test-outcome");
+  assert.match(preserved.catalog_snapshot_json, /Test Outcome Pilot/);
   const audit = db.prepare("SELECT action, agent_id FROM catalog_audit ORDER BY created_at, rowid").all();
   assert.deepEqual(audit.map((a) => a.action), ["update", "archive", "delete"]);
   assert.equal(audit.every((a) => a.agent_id === "jacky-main"), true);
+});
+
+test("desk catalog delete: live protected, hidden referenced entry snapshot-preserved, final five explicit", async () => {
+  const { env, db } = makeEnv();
+  const cookie = await adminCookie(env);
+  const headers = { Cookie: cookie };
+  await call(env, "/api/outcomes/catalog", { headers }); // seed final five first
+  db.prepare(`INSERT INTO outcome_catalog (slug, rank, name, outcome, pilot_ngn, deposit_ngn, pilot_usd, active)
+    VALUES ('visa-operator', 6, 'Visa Case Operator', 'Archived visa help.', 10000, 10000, 8, 0)`).run();
+  await seedOrder(db, { id: "vo_visahistory000001", slug: "visa-operator", offer_name: "Visa Application Operator" });
+  db.prepare("INSERT INTO promo_codes (code, percent_off_deposit, applies_slug, active) VALUES ('VISA10', 10, 'visa-operator', 1)").run();
+
+  let r = await call(env, "/api/outcomes/catalog", { headers });
+  assert.equal(r.status, 200, r.text);
+  const visa = r.json.offers.find((offer) => offer.slug === "visa-operator");
+  assert.equal(visa.active, false);
+  assert.equal(visa.deletable, true);
+  assert.equal(visa.references.orders, 1);
+  assert.equal(visa.references.paidOrders, 1);
+  const career = r.json.offers.find((offer) => offer.slug === "job-application-operator");
+  assert.equal(career?.protectedFinalFive, true, JSON.stringify(r.json.offers.map((o)=>o.slug)));
+  assert.equal(career.deletable, false);
+  assert.match(career.deleteBlockReason, /Hide it first/);
+
+  const del = (body) => call(env, "/api/outcomes/catalog", { method: "DELETE", headers, body });
+  r = await del({ slug: career.slug, confirm_slug: career.slug, expected_name: career.name, expected_pilot_ngn: career.pilotNgn,
+    confirm_hidden: true, acknowledge_order_history: true, explicit_final_five: true });
+  assert.equal(r.status, 409);
+  assert.match(r.json.error, /Live outcomes cannot be deleted/);
+
+  r = await del({ slug: "visa-operator", confirm_slug: "visa", expected_name: visa.name, expected_pilot_ngn: visa.pilotNgn,
+    confirm_hidden: true, acknowledge_order_history: true });
+  assert.equal(r.status, 409);
+  assert.match(r.json.error, /exact catalog slug/);
+
+  r = await del({ slug: "visa-operator", confirm_slug: "visa-operator", expected_name: visa.name, expected_pilot_ngn: visa.pilotNgn,
+    confirm_hidden: true, acknowledge_order_history: false });
+  assert.equal(r.status, 409);
+  assert.equal(r.json.references.orders, 1);
+  assert.match(r.json.error, /snapshot/);
+  assert.ok(db.prepare("SELECT slug FROM outcome_catalog WHERE slug = 'visa-operator'").get());
+
+  r = await del({ slug: "visa-operator", confirm_slug: "visa-operator", expected_name: visa.name, expected_pilot_ngn: visa.pilotNgn,
+    confirm_hidden: true, acknowledge_order_history: true });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.ok, true);
+  assert.equal(r.json.preservedOrderCount, 1);
+  assert.equal(db.prepare("SELECT slug FROM outcome_catalog WHERE slug = 'visa-operator'").get(), undefined);
+  const order = db.prepare("SELECT slug, offer_name, payment_status, catalog_snapshot_json FROM outcome_orders WHERE id = 'vo_visahistory000001'").get();
+  assert.equal(order.offer_name, "Visa Application Operator");
+  assert.equal(order.payment_status, "Successful");
+  assert.match(order.catalog_snapshot_json, /Visa Case Operator/);
+  assert.match(order.catalog_snapshot_json, /preservedOrderIds/);
+  assert.equal(db.prepare("SELECT active FROM promo_codes WHERE code = 'VISA10'").get().active, 0);
+  const audit = db.prepare("SELECT agent_id, action, before_json, after_json FROM catalog_audit WHERE slug = 'visa-operator' AND action = 'delete'").get();
+  assert.equal(audit.agent_id, "victor-desk");
+  assert.match(audit.before_json, /Visa Case Operator/);
+  assert.match(audit.after_json, /preservedOrderCount/);
+
+  db.prepare("UPDATE outcome_catalog SET active = 0 WHERE slug = 'airdrop-hunting-operator'").run();
+  r = await call(env, "/api/outcomes/catalog", { headers });
+  const airdrop = r.json.offers.find((offer) => offer.slug === "airdrop-hunting-operator");
+  r = await del({ slug: airdrop.slug, confirm_slug: airdrop.slug, expected_name: airdrop.name, expected_pilot_ngn: airdrop.pilotNgn,
+    confirm_hidden: true, acknowledge_order_history: true, explicit_final_five: false });
+  assert.equal(r.status, 409);
+  assert.match(r.json.error, /protected final five/);
+  r = await del({ slug: airdrop.slug, confirm_slug: airdrop.slug, expected_name: airdrop.name, expected_pilot_ngn: airdrop.pilotNgn,
+    confirm_hidden: true, acknowledge_order_history: true, explicit_final_five: true });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(db.prepare("SELECT slug FROM outcome_catalog WHERE slug = 'airdrop-hunting-operator'").get(), undefined);
+
+  r = await call(env, "/api/outcomes/catalog", { method: "DELETE", body: { slug: "grant-hunter-operator", confirm_slug: "grant-hunter-operator" } });
+  assert.equal(r.status, 403);
 });
 
 test("adversarial: unknown credential refused, worker scoped, impersonation refused", async () => {

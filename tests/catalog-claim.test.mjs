@@ -31,3 +31,31 @@ test("responsive containment: evidence summary wraps inside card", () => {
   assert.match(css, /min-width:0/);
   assert.ok(main.indexOf("v49.css") > main.indexOf("v48.css"));
 });
+
+test("heartbeat sweeps fair share and presence window is resilient", () => {
+  const worker = readFileSync(new URL("../worker/outcomes.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/v50.css", import.meta.url), "utf8");
+  assert.match(worker, /CONNECTED_WINDOW_MS = 12/);
+  assert.match(worker, /async function sweepWork/);
+  assert.match(worker, /fairTarget/);
+  assert.match(worker, /const sweep = await sweepWork/);
+  assert.match(css, /desk-content\{display:grid;gap:24px/);
+  assert.match(css, /metric-grid\{gap:18px/);
+});
+
+test("desk catalog delete is hidden-only with typed confirmation and history warning", () => {
+  const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../worker/outcomes.js", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/v51.css", import.meta.url), "utf8");
+  const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+  assert.match(desk, /Delete hidden catalog entry\?/);
+  assert.match(desk, /Type the exact slug to confirm/);
+  assert.match(desk, /protected final five operators/);
+  assert.match(desk, /method: 'DELETE'/);
+  assert.match(desk, /disabled=\{offer\.active\}/);
+  assert.match(worker, /Live outcomes cannot be deleted/);
+  assert.match(worker, /catalog_snapshot_json = COALESCE/);
+  assert.match(worker, /explicit_final_five/);
+  assert.match(css, /catalog-delete-modal/);
+  assert.ok(main.indexOf("v51.css") > main.indexOf("v50.css"));
+});

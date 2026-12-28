@@ -1,0 +1,27 @@
+/* Desk spacing hierarchy: cards breathe, sections separate. */
+.desk-content{display:grid;gap:24px;align-content:start}
+.desk-content>*{margin-top:0!important;margin-bottom:0!important;min-width:0}
+.desk-welcome{margin-bottom:4px}
+.metric-grid{gap:18px!important;margin:0!important}
+.metric-card{padding:24px!important;min-height:164px}
+.desk-panel{border-radius:18px}
+.desk-panel-head{padding:26px 28px 20px}
+.desk-panel>*+*{margin-top:0}
+.catalog-list{gap:0}
+.catalog-row{padding:24px 28px!important}
+.desk-toolbar{gap:14px!important;margin-bottom:0!important}
+.settings-content{gap:48px}
+.settings-section{padding:34px 0}
+.form-grid{gap:26px 22px}
+.desk-nav{gap:6px}
+.desk-nav button{padding:13px 14px}
+@media(max-width:900px){
+ .desk-content{gap:18px;padding:24px 18px 56px}
+ .metric-grid{gap:14px!important}
+ .desk-panel-head{padding:22px}
+ .catalog-row{padding:22px!important}
+}
+@media(max-width:520px){
+ .desk-content{gap:16px;padding:20px 14px 48px}
+ .metric-card{padding:20px!important;min-height:148px}
+}
