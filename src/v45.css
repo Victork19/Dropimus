@@ -1,0 +1,98 @@
+/* Route masthead parity: Privacy, Terms, Contact and 404 use the exact
+   landing masthead and MENU access panel. Scoped so legacy route-nav
+   rules cannot wrap, shrink or restyle it. */
+.route-shell .route-masthead{
+  position:sticky;top:0;z-index:90;height:72px;padding:0 clamp(20px,4vw,56px);
+  display:flex;align-items:center;gap:36px;background:#090A0D;color:#FFFFFF;
+  border-bottom:1px solid #262626;box-shadow:none;
+}
+.route-shell .route-masthead .brand{
+  display:flex;align-items:center;gap:14px;flex:none;color:#FFFFFF;
+  text-decoration:none;font-size:27px;font-weight:600;letter-spacing:-.02em;line-height:1;
+}
+.route-shell .route-masthead .brand:visited,
+.route-shell .route-masthead .brand:hover{color:#FFFFFF}
+.route-shell .route-masthead .brand .mark{width:auto;height:48px;object-fit:contain;filter:none}
+.route-shell .route-masthead .brand-word{display:flex;flex-direction:column;gap:3px;line-height:1}
+.route-shell .route-masthead .brand-word small{
+  margin:0;color:#E2E2E2;font-size:9px;font-weight:500;letter-spacing:.32em;
+}
+.route-shell .route-masthead .masthead-inline{
+  position:relative;z-index:2;display:flex;align-items:center;gap:6px;margin-left:auto;
+}
+.route-shell .route-masthead .masthead-inline a{
+  padding:10px 13px;border-radius:11px;color:#CFCFCF;text-decoration:none;
+  font-size:14px;font-weight:650;white-space:nowrap;
+}
+.route-shell .route-masthead .masthead-inline a:hover,
+.route-shell .route-masthead .masthead-inline a:focus-visible{background:#1A1A1A;color:#FFFFFF}
+.route-shell .route-masthead .masthead-actions{
+  position:relative;z-index:2;display:flex;align-items:center;gap:10px;margin-left:0;flex:none;
+}
+.route-shell .route-masthead .nav-menu-btn{
+  display:flex;align-items:center;gap:16px;min-height:44px;padding:0 20px;
+  background:transparent;color:#FFFFFF;border:1px solid #4A4A4A;border-radius:14px;
+  box-shadow:none;cursor:pointer;font-family:inherit;
+}
+.route-shell .route-masthead .nav-menu-btn:hover,
+.route-shell .route-masthead .nav-menu-btn:focus-visible{border-color:#FFFFFF;background:#141414}
+.route-shell .route-masthead.nav-open .nav-menu-btn{background:#FFFFFF;color:#090A0D;border-color:#FFFFFF}
+.route-shell .route-masthead .menu-word{min-width:52px;text-align:left;font-size:13px;font-weight:600;letter-spacing:.18em}
+.route-shell .route-masthead .menu-divider{width:1px;height:22px;background:#4A4A4A;flex:none}
+.route-shell .route-masthead.nav-open .menu-divider{background:#4055E8}
+.route-shell .route-masthead .menu-lines{position:relative;width:26px;height:14px;flex:none}
+.route-shell .route-masthead .menu-lines i{
+  position:absolute;left:0;height:2px;background:currentColor;border-radius:1px;
+  transition:transform .22s cubic-bezier(.22,1,.36,1),width .22s cubic-bezier(.22,1,.36,1);
+}
+.route-shell .route-masthead .menu-lines i:first-child{top:1px;width:26px}
+.route-shell .route-masthead .menu-lines i:last-child{bottom:1px;width:16px}
+.route-shell .route-masthead.nav-open .menu-lines i:first-child{width:22px;transform:translateY(5px) rotate(28deg)}
+.route-shell .route-masthead.nav-open .menu-lines i:last-child{width:22px;transform:translateY(-5px) rotate(-28deg)}
+.route-shell .route-masthead .nav-links{
+  position:absolute;top:100%;left:0;right:0;margin:0;padding:0;display:grid;
+  grid-template-columns:repeat(4,1fr);gap:0;background:#090A0D;color:#FFFFFF;
+  border-top:1px solid #262626;border-bottom:1px solid #262626;border-radius:0;
+  box-shadow:0 32px 64px rgba(9,10,13,.34);opacity:0;visibility:hidden;
+  transform:translateY(-10px);clip-path:inset(0 0 100% 0);pointer-events:none;
+  transition:opacity .3s cubic-bezier(.22,1,.36,1),transform .3s cubic-bezier(.22,1,.36,1),
+    clip-path .32s cubic-bezier(.22,1,.36,1),visibility 0s linear .32s;
+}
+.route-shell .route-masthead.nav-open .nav-links{
+  opacity:1;visibility:visible;transform:none;clip-path:inset(0 0 0 0);
+  pointer-events:auto;transition-delay:0s;
+}
+.route-shell .route-masthead .nav-links a{
+  display:flex;flex-direction:column;gap:34px;padding:30px clamp(20px,3vw,44px) 34px;
+  color:#FFFFFF;background:transparent;border-left:1px solid #262626;border-radius:0;
+  text-decoration:none;font-size:clamp(24px,2.4vw,34px);font-weight:600;letter-spacing:-.02em;
+}
+.route-shell .route-masthead .nav-links a:first-child{border-left:0}
+.route-shell .route-masthead .nav-links a small{font-size:10px;font-weight:500;letter-spacing:.28em;color:#D7E64B}
+.route-shell .route-masthead .nav-links a:hover,
+.route-shell .route-masthead .nav-links a:focus-visible{background:#141414;color:#FFFFFF}
+.route-shell .route-masthead .nav-links a:active{background:#4055E8;color:#FFFFFF}
+@media(max-width:1080px){
+  .route-shell .route-masthead .masthead-inline{display:none}
+  .route-shell .route-masthead .masthead-actions{margin-left:auto}
+}
+@media(max-width:760px){
+  .route-shell .route-masthead{height:68px;padding:0 16px;gap:14px}
+  .route-shell .route-masthead .brand{gap:11px;font-size:23px}
+  .route-shell .route-masthead .brand .mark{height:40px}
+  .route-shell .route-masthead .brand-word small{font-size:8px;letter-spacing:.26em}
+  .route-shell .route-masthead .nav-menu-btn{min-height:44px;padding:0 16px;gap:13px}
+  .route-shell .route-masthead .menu-word{min-width:48px;font-size:12px}
+  .route-shell .route-masthead .nav-links{
+    grid-template-columns:1fr;max-height:calc(100svh - 68px);overflow-y:auto;
+  }
+  .route-shell .route-masthead .nav-links a{
+    flex-direction:row;align-items:baseline;gap:18px;padding:20px;
+    border-left:0;border-top:1px solid #262626;font-size:26px;
+  }
+  .route-shell .route-masthead .nav-links a:first-child{border-top:0}
+}
+@media(prefers-reduced-motion:reduce){
+  .route-shell .route-masthead .nav-links,
+  .route-shell .route-masthead .menu-lines i{transition:none!important}
+}

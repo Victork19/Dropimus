@@ -38,8 +38,10 @@ function NotFoundPage() {
 }
 
 function RouteShell({ children }: { children: ReactNode }) {
+  const [menuOpen, setMenuOpen] = useState(false)
   const [mastheadScrolled, setMastheadScrolled] = useState(false)
   useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
     let frame = 0
     const onScroll = () => {
       if (frame) return
@@ -49,17 +51,38 @@ function RouteShell({ children }: { children: ReactNode }) {
       })
     }
     onScroll()
+    window.addEventListener('keydown', onKey)
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       if (frame) window.cancelAnimationFrame(frame)
+      window.removeEventListener('keydown', onKey)
       window.removeEventListener('scroll', onScroll)
     }
   }, [])
+  const item = (href: string, num: string, label: string) => (
+    <a key={label} href={href} tabIndex={menuOpen ? 0 : -1}><small>{num}</small>{label}</a>
+  )
   return (
     <div className="route-shell">
-      <header className={`route-nav ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
-        <a className="brand" href="/"><Mark tone="light" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
-        <nav aria-label="Route navigation"><a className="text-link" href="/outcomes/">Operators</a> <a className="text-link" href="/contact">Contact</a> <a className="text-link" href="/">Home</a></nav>
+      <header className={`nav outcomes-nav route-masthead ${menuOpen ? 'nav-open' : ''} ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
+        <a className="brand" href="/" aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
+        <nav className="masthead-inline" aria-label="Primary">
+          <a href="/outcomes/">Operators</a>
+          <a href="/#how">How it works</a>
+          <a href="https://app.dropimus.com/">Dashboard</a>
+        </nav>
+        <div className="masthead-actions">
+          <button className="nav-menu-btn" aria-expanded={menuOpen} aria-controls="route-masthead-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}><span className="menu-word">{menuOpen ? 'CLOSE' : 'MENU'}</span><span className="menu-divider" aria-hidden="true" /><span className="menu-lines" aria-hidden="true"><i /><i /></span></button>
+        </div>
+        <nav className="nav-links" id="route-masthead-menu" aria-label="Main navigation" aria-hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
+          {item('/', '01', 'Home')}
+          {item('/outcomes/', '02', 'Operators')}
+          {item('/#how', '03', 'How it works')}
+          {item('https://app.dropimus.com/', '04', 'Dashboard')}
+          {item('/contact', '05', 'Contact')}
+          {item('/privacy', '06', 'Privacy')}
+          {item('/terms', '07', 'Terms')}
+        </nav>
       </header>
       {children}
       <footer className="route-footer"><span>Dropimus · Buy the outcome. Approve the work.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:contact@dropimus.com">contact@dropimus.com</a></footer>
