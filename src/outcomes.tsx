@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import Lenis from 'lenis'
 import './outcomes.css'
 import { Mark } from './logo'
 
@@ -34,7 +35,7 @@ const api = (path: string) => API_BASE + path
 function useMotion(hash: string) {
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    let cleanupPointer: (() => void) | undefined
+    let cleanupPointer: (() => void) | undefined; let magHandlers: (()=>void)[]=[]; let tiltHandlers: (()=>void)[]=[]; let lenis: Lenis|undefined; let raf=0
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
       tl.from('.hero-line span', { yPercent: 115, duration: .95, stagger: .1 })
@@ -58,10 +59,21 @@ function useMotion(hash: string) {
         gsap.from(step, { x: 70, opacity: 0, duration: .9, ease: 'power3.out', scrollTrigger: { trigger: step, start: 'top 84%' } })
       })
       gsap.to('.guardrail-giant', { xPercent: -18, ease: 'none', scrollTrigger: { trigger: '.outcome-guardrail', start: 'top bottom', end: 'bottom top', scrub: 1 } })
+      const desktop = window.matchMedia('(pointer:fine) and (min-width:901px)').matches
+      if (desktop) { lenis = new Lenis({ lerp: .09, wheelMultiplier: 1 }); lenis.on('scroll', ScrollTrigger.update); const loop=(t:number)=>{ lenis?.raf(t); raf=requestAnimationFrame(loop) }; raf=requestAnimationFrame(loop) }
+      gsap.utils.toArray<HTMLElement>('.op-giant').forEach(el=>gsap.to(el,{xPercent:-14,ease:'none',scrollTrigger:{trigger:el,start:'top bottom',end:'bottom top',scrub:1}}))
+      gsap.utils.toArray<HTMLElement>('.outcome-card-art svg').forEach(el=>gsap.fromTo(el,{yPercent:-6,scale:1.12},{yPercent:6,scale:1.12,ease:'none',scrollTrigger:{trigger:el,start:'top bottom',end:'bottom top',scrub:1}}))
+      gsap.from('.approval-doc-lines div',{x:44,opacity:0,stagger:.14,duration:.7,scrollTrigger:{trigger:'.approval-doc',start:'top 78%'}})
+      gsap.from('.approval-stamp',{scale:2.2,rotate:-14,opacity:0,duration:.55,ease:'power4.in',scrollTrigger:{trigger:'.approval-doc',start:'top 62%'}})
+      if (desktop) gsap.to('.outcome-steps',{scrollTrigger:{trigger:'.process-scene',start:'top 18%',end:'+=420',pin:true,scrub:false}})
+      const magnetics = desktop ? gsap.utils.toArray<HTMLElement>('.button-slant,.outcome-card-arrow,.nav-cta,.final-mail b') : []
+      magHandlers = magnetics.map(el=>{ const move=(e:PointerEvent)=>{const r=el.getBoundingClientRect();gsap.to(el,{x:(e.clientX-r.left-r.width/2)*.18,y:(e.clientY-r.top-r.height/2)*.18,duration:.4})}; const leave=()=>gsap.to(el,{x:0,y:0,duration:.6,ease:'elastic.out(1,.45)'}); el.addEventListener('pointermove',move); el.addEventListener('pointerleave',leave); return ()=>{el.removeEventListener('pointermove',move);el.removeEventListener('pointerleave',leave)} })
+      const tilts = desktop ? gsap.utils.toArray<HTMLElement>('.outcome-card-art') : []
+      tiltHandlers = tilts.map(el=>{ const move=(e:PointerEvent)=>{const r=el.getBoundingClientRect();const x=(e.clientX-r.left)/r.width-.5;const y=(e.clientY-r.top)/r.height-.5;gsap.to(el,{rotateY:x*7,rotateX:-y*7,transformPerspective:1100,duration:.5});el.style.setProperty('--distort',String(Math.abs(x)*18))}; const leave=()=>gsap.to(el,{rotateY:0,rotateX:0,duration:.7}); el.addEventListener('pointermove',move); el.addEventListener('pointerleave',leave); return ()=>{el.removeEventListener('pointermove',move);el.removeEventListener('pointerleave',leave)} })
       const hero=document.querySelector<HTMLElement>('.outcome-hero'); const onMove=(e:PointerEvent)=>{ if(!hero) return; const r=hero.getBoundingClientRect(); hero.style.setProperty('--mx',String((e.clientX-r.left)/r.width-.5)); hero.style.setProperty('--my',String((e.clientY-r.top)/r.height-.5)) }; hero?.addEventListener('pointermove',onMove); cleanupPointer=()=>hero?.removeEventListener('pointermove',onMove)
       gsap.to('.scroll-progress i', { scaleX: 1, ease: 'none', scrollTrigger: { start: 0, end: 'max', scrub: .3 } })
     })
-    return () => { cleanupPointer?.(); ctx.revert() }
+    return () => { cleanupPointer?.(); magHandlers.forEach(f=>f()); tiltHandlers.forEach(f=>f()); cancelAnimationFrame(raf); lenis?.destroy(); ctx.revert() }
   }, [hash])
 }
 
@@ -124,6 +136,18 @@ function useNavContrast() {
   return onLight
 }
 
+
+function StudioChrome(){
+  const [gone,setGone]=useState(()=>{try{return sessionStorage.getItem('dropimus-loaded')==='1'}catch{return false}})
+  useEffect(()=>{ if(gone) return; const t=setTimeout(()=>{setGone(true);try{sessionStorage.setItem('dropimus-loaded','1')}catch{}},950); return ()=>clearTimeout(t)},[gone])
+  useEffect(()=>{ const cur=document.querySelector<HTMLElement>('.studio-cursor'); if(!cur||!window.matchMedia('(pointer:fine)').matches) return; const move=(e:PointerEvent)=>{cur.style.transform=`translate(${e.clientX}px,${e.clientY}px)`; const t=e.target as HTMLElement; cur.classList.toggle('is-hot',!!t.closest('a,button,summary'))}; window.addEventListener('pointermove',move); return ()=>window.removeEventListener('pointermove',move)},[])
+  return <><div className={`studio-preloader ${gone?'is-gone':''}`} aria-hidden="true"><Mark/><span>Dropimus</span><i/></div><div className="studio-cursor" aria-hidden="true"/><div className="studio-grain" aria-hidden="true"/></>
+}
+function ShaderCanvas(){
+  useEffect(()=>{ const canvas=document.querySelector<HTMLCanvasElement>('.hero-shader'); if(!canvas) return; const gl=canvas.getContext('webgl'); if(!gl) return; const vs='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'; const fs=`precision highp float;uniform float t;uniform vec2 r;uniform vec2 m;float n(vec2 p){return sin(p.x)*sin(p.y);}void main(){vec2 uv=gl_FragCoord.xy/r;vec2 p=uv*3.2+m*.35;float v=n(p+vec2(t*.14,t*.09))+n(p*1.7-vec2(t*.1,0.));float diag=smoothstep(.25,.95,uv.x*.72+uv.y*.45+v*.14);vec3 ink=vec3(.016,.024,.027);vec3 teal=vec3(0.,.64,.68);vec3 orange=vec3(1.,.35,0.);vec3 col=mix(ink,teal,diag*.62);col=mix(col,orange,smoothstep(.78,1.08,uv.x+uv.y*.28+v*.1)*.72);col*= .82+.18*sin((uv.x+uv.y)*22.+t*.6);gl_FragColor=vec4(col,1.);}`; const sh=(type:number,src:string)=>{const x=gl.createShader(type)!;gl.shaderSource(x,src);gl.compileShader(x);return x}; const prog=gl.createProgram()!;gl.attachShader(prog,sh(gl.VERTEX_SHADER,vs));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);gl.useProgram(prog);const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);const loc=gl.getAttribLocation(prog,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);const tLoc=gl.getUniformLocation(prog,'t'),rLoc=gl.getUniformLocation(prog,'r'),mLoc=gl.getUniformLocation(prog,'m');let raf=0,mx=0,my=0;const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;const resize=()=>{const d=Math.min(devicePixelRatio||1,1.5);canvas.width=canvas.clientWidth*d;canvas.height=canvas.clientHeight*d;gl.viewport(0,0,canvas.width,canvas.height)};resize();window.addEventListener('resize',resize);const move=(e:PointerEvent)=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5};window.addEventListener('pointermove',move);const draw=(ms:number)=>{gl.uniform1f(tLoc,reduced?2:ms/1000);gl.uniform2f(rLoc,canvas.width,canvas.height);gl.uniform2f(mLoc,mx,my);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);if(!reduced)raf=requestAnimationFrame(draw)};raf=requestAnimationFrame(draw);return ()=>{cancelAnimationFrame(raf);window.removeEventListener('resize',resize);window.removeEventListener('pointermove',move)}},[])
+  return <canvas className="hero-shader" aria-hidden="true"/>
+}
+
 function OutcomeShell({ children }: { children: React.ReactNode }) {
   const navOnLight = useNavContrast()
   const [scrolled, setScrolled] = useState(false)
@@ -134,7 +158,7 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
-  return <div className="outcomes-shell"><div className="scroll-progress" aria-hidden="true"><i /></div>
+  return <div className="outcomes-shell"><StudioChrome /><div className="scroll-progress" aria-hidden="true"><i /></div>
     <header className={`nav outcomes-nav ${navOnLight ? 'nav-on-light' : 'nav-on-dark'} ${scrolled ? 'nav-scrolled' : ''} ${menuOpen ? 'nav-open' : ''}`}>
       <a className="brand" href="/" aria-label="Dropimus home"><Mark /><span>Dropimus</span></a>
       <button className="nav-menu-btn" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>{menuOpen ? 'Close' : 'Menu'}</button>
@@ -184,61 +208,95 @@ export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactN
 /* Deterministic geometric artwork, Kingfisher palette. No stock, no bird,
    no generated imagery: layered architectural forms, incomplete to complete. */
 function HeroSculpture() {
-  return <svg className="hero-sculpture" viewBox="0 0 560 440" role="img" aria-label="Abstract layered structure moving from incomplete to complete">
+  return <svg className="hero-sculpture" viewBox="0 0 720 640" role="img" aria-label="Abstract kingfisher-colour shards rising from dark rock, execution taking form">
     <defs>
-      <linearGradient id="hs-teal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#168B91" /><stop offset="1" stopColor="#0d4a4e" /></linearGradient>
-      <linearGradient id="hs-burnt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#e8764f" /><stop offset="1" stopColor="#D65A35" /></linearGradient>
-      <linearGradient id="hs-chalk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#F1EFE8" /><stop offset="1" stopColor="#c9c5b8" /></linearGradient>
+      <linearGradient id="hs-teal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#37d6dd" /><stop offset=".45" stopColor="#168B91" /><stop offset="1" stopColor="#063a40" /></linearGradient>
+      <linearGradient id="hs-deep" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#0e5a63" /><stop offset="1" stopColor="#04181c" /></linearGradient>
+      <linearGradient id="hs-burnt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffb199" /><stop offset=".35" stopColor="#f26a2e" /><stop offset="1" stopColor="#a83212" /></linearGradient>
+      <linearGradient id="hs-rock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3a4145" /><stop offset=".4" stopColor="#171b1e" /><stop offset="1" stopColor="#050708" /></linearGradient>
+      <radialGradient id="hs-glow" cx=".62" cy=".3" r=".55"><stop offset="0" stopColor="#168B91" stopOpacity=".55" /><stop offset="1" stopColor="#168B91" stopOpacity="0" /></radialGradient>
+      <filter id="hs-soft"><feGaussianBlur stdDeviation="18" /></filter>
     </defs>
-    <circle cx="430" cy="96" r="58" fill="none" stroke="#82C9C1" strokeWidth="1.5" opacity=".7" />
-    <circle cx="430" cy="96" r="34" fill="none" stroke="#82C9C1" strokeWidth="1" opacity=".45" />
-    <polygon points="70,400 250,400 190,250 70,250" fill="url(#hs-teal)" opacity=".92" />
-    <polygon points="190,250 250,400 330,400 280,250" fill="#0d4a4e" />
-    <polygon points="70,250 190,250 280,250 160,150 70,150" fill="url(#hs-chalk)" />
-    <polygon points="160,150 280,250 380,250 270,110" fill="url(#hs-burnt)" />
-    <polygon points="270,110 380,250 470,250 360,110" fill="#111719" stroke="rgba(241,239,232,.35)" />
-    <polygon points="360,110 470,250 520,190 430,60" fill="url(#hs-teal)" />
-    <rect x="70" y="400" width="450" height="3" fill="#D65A35" />
-    <rect x="70" y="416" width="180" height="2" fill="rgba(241,239,232,.35)" />
-    <circle cx="430" cy="96" r="7" fill="#D65A35" />
+    <rect width="720" height="640" fill="url(#hs-glow)" />
+    <polygon points="430,0 720,0 720,640 560,640" fill="url(#hs-deep)" opacity=".55" />
+    <polygon points="720,120 720,430 470,640 610,300" fill="url(#hs-burnt)" opacity=".92" />
+    <polygon points="120,640 470,120 560,120 300,640" fill="url(#hs-teal)" opacity=".28" />
+    <g filter="url(#hs-soft)" opacity=".7"><ellipse cx="470" cy="250" rx="190" ry="240" fill="#0e6b73" /><ellipse cx="520" cy="430" rx="150" ry="170" fill="#c2410c" /></g>
+    {/* feather shards, abstract kingfisher colours, no literal bird */}
+    <g>
+      <polygon points="300,430 520,90 575,120 390,470" fill="url(#hs-teal)" />
+      <polygon points="350,460 560,150 610,185 430,500" fill="url(#hs-deep)" />
+      <polygon points="395,485 595,215 640,255 470,520" fill="url(#hs-teal)" opacity=".92" />
+      <polygon points="430,510 620,300 655,345 500,545" fill="url(#hs-burnt)" />
+      <polygon points="255,455 455,160 500,185 330,495" fill="#0b4f57" />
+      <polygon points="470,535 635,390 660,435 525,565" fill="url(#hs-burnt)" opacity=".9" />
+    </g>
+    <g stroke="rgba(241,239,232,.5)" strokeWidth="1.5"><line x1="520" y1="90" x2="390" y2="470" /><line x1="595" y1="215" x2="470" y2="520" /></g>
+    <path d="M70 640 L210 520 L360 478 L520 500 L660 560 L720 640 Z" fill="url(#hs-rock)" />
+    <path d="M210 520 L360 478 L430 545 L300 600 L150 600 Z" fill="#232a2e" opacity=".8" />
+    <path d="M360 478 L520 500 L580 575 L430 545 Z" fill="#101416" />
+    <g fill="rgba(241,239,232,.35)"><circle cx="300" cy="545" r="3" /><circle cx="420" cy="530" r="2.5" /><circle cx="520" cy="560" r="3" /><circle cx="240" cy="580" r="2" /></g>
+    <g stroke="#82C9C1" strokeWidth="2" strokeLinecap="round"><line x1="620" y1="70" x2="620" y2="118" /><line x1="596" y1="94" x2="644" y2="94" /></g>
+    <circle cx="620" cy="94" r="5" fill="#F1EFE8" />
   </svg>
 }
 
 function OperatorArt({ variant }: { variant: 'jobs' | 'grant' | 'opportunity' }) {
-  if (variant === 'jobs') return <svg viewBox="0 0 480 360" role="img" aria-label="Layered application documents forming an ascending structure">
-    <rect width="480" height="360" fill="#111719" />
-    <circle cx="398" cy="64" r="42" fill="none" stroke="#82C9C1" opacity=".6" />
-    <polygon points="70,300 250,300 210,150 70,150" fill="#F1EFE8" />
-    <polygon points="210,150 250,300 330,300 300,150" fill="#c9c5b8" />
-    <polygon points="120,150 300,150 360,84 190,84" fill="#168B91" />
-    <polygon points="300,150 360,84 420,150 330,300" fill="#D65A35" opacity=".94" />
-    <g stroke="#090B0D" strokeWidth="5" opacity=".75"><line x1="98" y1="196" x2="196" y2="196" /><line x1="98" y1="226" x2="210" y2="226" /><line x1="98" y1="256" x2="176" y2="256" /></g>
-    <rect x="70" y="300" width="350" height="3" fill="#D65A35" />
+  const defs = <defs>
+    <linearGradient id={`oa-bg-${variant}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#1c2a2d" /><stop offset="1" stopColor="#07090a" /></linearGradient>
+    <linearGradient id={`oa-fire-${variant}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffb199" /><stop offset=".4" stopColor="#f26a2e" /><stop offset="1" stopColor="#8f2a0e" /></linearGradient>
+    <linearGradient id={`oa-teal-${variant}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#37d6dd" /><stop offset="1" stopColor="#063a40" /></linearGradient>
+    <linearGradient id={`oa-metal-${variant}`} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#6b7478" /><stop offset=".35" stopColor="#e8e4d8" /><stop offset=".65" stopColor="#8a9296" /><stop offset="1" stopColor="#2c3235" /></linearGradient>
+    <radialGradient id={`oa-spot-${variant}`} cx=".68" cy=".22" r=".75"><stop offset="0" stopColor="#ffffff" stopOpacity=".34" /><stop offset="1" stopColor="#ffffff" stopOpacity="0" /></radialGradient>
+    <filter id={`oa-blur-${variant}`}><feGaussianBlur stdDeviation="10" /></filter>
+  </defs>
+  if (variant === 'jobs') return <svg viewBox="0 0 480 400" role="img" aria-label="Leather briefcase in dramatic orange studio light">
+    {defs}<rect width="480" height="400" fill={`url(#oa-bg-${variant})`} />
+    <polygon points="480,0 480,400 300,400 420,0" fill={`url(#oa-fire-${variant})`} opacity=".9" />
+    <rect width="480" height="400" fill={`url(#oa-spot-${variant})`} />
+    <ellipse cx="255" cy="345" rx="165" ry="26" fill="#000" opacity=".65" filter={`url(#oa-blur-${variant})`} />
+    <path d="M185 150 v-28 a55 34 0 0 1 110 0 v28" fill="none" stroke="#0c0e0f" strokeWidth="17" />
+    <path d="M185 150 v-28 a55 34 0 0 1 110 0 v28" fill="none" stroke="#3d4448" strokeWidth="5" />
+    <rect x="105" y="148" width="270" height="190" rx="16" fill="#14181a" stroke="rgba(241,239,232,.35)" strokeWidth="2" />
+    <rect x="105" y="148" width="270" height="62" rx="16" fill="#232a2e" />
+    <rect x="105" y="202" width="270" height="7" fill={`url(#oa-fire-${variant})`} />
+    <rect x="218" y="188" width="44" height="38" rx="7" fill={`url(#oa-metal-${variant})`} />
+    <rect x="105" y="148" width="34" height="190" fill="#ffffff" opacity=".07" />
+    <g stroke="rgba(241,239,232,.28)" strokeDasharray="5 6"><line x1="125" y1="168" x2="355" y2="168" /><line x1="125" y1="318" x2="355" y2="318" /></g>
   </svg>
-  if (variant === 'grant') return <svg viewBox="0 0 480 360" role="img" aria-label="Sculptural arch representing access to funded opportunity">
-    <rect width="480" height="360" fill="#0d4a4e" />
-    <path d="M120 320 V190 A120 120 0 0 1 360 190 V320 H300 V190 A60 60 0 0 0 180 190 V320 Z" fill="#F1EFE8" />
-    <path d="M180 320 V190 A60 60 0 0 1 300 190 V320 Z" fill="#111719" />
-    <polygon points="240,96 330,150 240,204 150,150" fill="#D65A35" />
-    <circle cx="240" cy="262" r="17" fill="#82C9C1" />
-    <rect x="70" y="320" width="340" height="3" fill="#D65A35" />
-    <g stroke="rgba(241,239,232,.4)"><line x1="70" y1="60" x2="150" y2="60" /><line x1="330" y1="60" x2="410" y2="60" /></g>
+  if (variant === 'grant') return <svg viewBox="0 0 480 400" role="img" aria-label="Graduation cap sculpture in teal studio light">
+    {defs}<rect width="480" height="400" fill={`url(#oa-bg-${variant})`} />
+    <polygon points="480,0 480,400 285,400 405,0" fill={`url(#oa-teal-${variant})`} opacity=".95" />
+    <rect width="480" height="400" fill={`url(#oa-spot-${variant})`} />
+    <ellipse cx="240" cy="350" rx="160" ry="24" fill="#000" opacity=".65" filter={`url(#oa-blur-${variant})`} />
+    <polygon points="240,92 430,168 240,244 50,168" fill="#11181a" stroke="rgba(241,239,232,.4)" strokeWidth="2" />
+    <polygon points="240,92 430,168 240,205 50,168" fill="#27333a" />
+    <path d="M145 205 v72 c0 34 190 34 190 0 v-72 l-95 38 z" fill="#0c1113" stroke="rgba(241,239,232,.28)" strokeWidth="2" />
+    <line x1="430" y1="168" x2="430" y2="278" stroke={`url(#oa-fire-${variant})`} strokeWidth="7" strokeLinecap="round" />
+    <circle cx="430" cy="292" r="15" fill={`url(#oa-fire-${variant})`} />
+    <rect x="205" y="318" width="70" height="30" fill="#1a2226" /><rect x="170" y="348" width="140" height="10" fill="#050708" />
   </svg>
-  return <svg viewBox="0 0 480 360" role="img" aria-label="Precision compass sculpture representing discovery">
-    <rect width="480" height="360" fill="#111719" />
-    <circle cx="240" cy="180" r="128" fill="none" stroke="rgba(241,239,232,.35)" strokeWidth="1.5" />
-    <circle cx="240" cy="180" r="92" fill="none" stroke="#168B91" strokeWidth="2" />
-    <polygon points="240,62 272,180 240,298 208,180" fill="#D65A35" />
-    <polygon points="122,180 240,148 358,180 240,212" fill="#F1EFE8" opacity=".92" />
-    <circle cx="240" cy="180" r="15" fill="#090B0D" stroke="#82C9C1" strokeWidth="3" />
-    <g fill="#82C9C1"><circle cx="240" cy="40" r="4" /><circle cx="380" cy="180" r="4" /><circle cx="240" cy="320" r="4" /><circle cx="100" cy="180" r="4" /></g>
+  return <svg viewBox="0 0 480 400" role="img" aria-label="Trophy in dramatic studio light">
+    {defs}<rect width="480" height="400" fill={`url(#oa-bg-${variant})`} />
+    <polygon points="0,0 190,0 90,400 0,400" fill={`url(#oa-teal-${variant})`} opacity=".55" />
+    <rect width="480" height="400" fill={`url(#oa-spot-${variant})`} />
+    <ellipse cx="240" cy="362" rx="140" ry="20" fill="#000" opacity=".7" filter={`url(#oa-blur-${variant})`} />
+    <path d="M150 72 h180 v62 c0 66 -38 108 -90 108 s-90 -42 -90 -108 z" fill={`url(#oa-metal-${variant})`} />
+    <path d="M150 92 c-58 -6 -72 78 -8 104" fill="none" stroke={`url(#oa-metal-${variant})`} strokeWidth="17" />
+    <path d="M330 92 c58 -6 72 78 8 104" fill="none" stroke={`url(#oa-metal-${variant})`} strokeWidth="17" />
+    <rect x="142" y="58" width="196" height="20" rx="8" fill="#e8e4d8" />
+    <polygon points="185,78 225,78 205,230 178,205" fill="#ffffff" opacity=".4" />
+    <rect x="226" y="242" width="28" height="58" fill={`url(#oa-metal-${variant})`} />
+    <rect x="182" y="300" width="116" height="20" rx="5" fill="#1a2226" />
+    <rect x="160" y="320" width="160" height="34" rx="5" fill="#090d0f" stroke="rgba(241,239,232,.3)" />
+    <rect x="205" y="332" width="70" height="9" fill={`url(#oa-fire-${variant})`} />
   </svg>
 }
 
-const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; title: React.ReactNode }[] = [
-  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Careers', title: <>Job Application <em>Operator</em></> },
-  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Funding', title: <>Grant &amp; Scholarship <em>Hunter</em></> },
-  { slug: 'grant-hunter-operator', variant: 'opportunity', tag: '03 · Discovery', title: <>Opportunity <em>Hunter</em></> },
+const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; word: string; title: React.ReactNode }[] = [
+  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Careers', word: 'JOBS', title: <>Job Application <em>Operator</em></> },
+  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Funding', word: 'FUNDING', title: <>Grant &amp; Scholarship <em>Hunter</em></> },
+  { slug: 'grant-hunter-operator', variant: 'opportunity', tag: '03 · Discovery', word: 'DISCOVERY', title: <>Opportunity <em>Hunter</em></> },
 ]
 
 function OperatorCard({ offer, focus, onNavigate }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void }) {
@@ -247,26 +305,22 @@ function OperatorCard({ offer, focus, onNavigate }: { offer: Offer; focus: typeo
     const r = e.currentTarget.getBoundingClientRect()
     const x = (e.clientX - r.left) / r.width - .5
     const y = (e.clientY - r.top) / r.height - .5
-    e.currentTarget.style.transform = `perspective(1100px) rotateY(${x * 5}deg) rotateX(${-y * 5}deg) translateY(-4px)`
+    e.currentTarget.style.transform = `perspective(1200px) rotateY(${x * 6 - 4}deg) rotateX(${-y * 5}deg) translateY(-8px)`
   }
   const untilt = (e: React.PointerEvent<HTMLElement>) => { e.currentTarget.style.transform = '' }
   return <article className="outcome-card" onPointerMove={tilt} onPointerLeave={untilt}>
-    <div className="outcome-card-art"><OperatorArt variant={focus.variant} /><span className="outcome-card-index">{focus.tag.split(' ')[0]}</span></div>
-    <div className="outcome-card-body">
-      <span className="outcome-card-tag">{focus.tag}</span>
-      <h3>{focus.title}</h3>
-      <p className="outcome-card-pain">{offer.pain}</p>
-      <p className="outcome-card-relief">{offer.outcome}</p>
-      <div className="outcome-card-price">
-        <div><span>Operating window</span><strong>{offer.pilotDisplay}</strong></div>
-        <small>{offer.scope}<br />{offer.subNote}</small>
+    <a className="outcome-card-main" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)} aria-label={`Start ${offer.name}`}>
+      <div className="outcome-card-art"><OperatorArt variant={focus.variant} /><span className="outcome-card-index">{focus.tag.split(' ')[0]}</span></div>
+      <div className="outcome-card-body">
+        <span className="op-giant" aria-hidden="true">{focus.word}</span>
+        <span className="op-tag">{focus.tag}</span>
+        <h3>{focus.title}</h3>
+        <p className="outcome-card-relief">{offer.outcome}</p>
+        <p className="outcome-card-window"><span aria-hidden="true">◷</span> {offer.scope}</p>
+        <div className="outcome-card-price"><strong>{offer.pilotDisplay}</strong><span className="outcome-card-arrow" aria-hidden="true">→</span></div>
       </div>
-      <div className="outcome-card-actions">
-        <a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Start this operator</a>
-        <a className="outcome-text-link" href={`#/outcome/${offer.slug}`} onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>Details</a>
-        <span className="outcome-card-arrow" aria-hidden="true">→</span>
-      </div>
-    </div>
+    </a>
+    <a className="outcome-card-details" href={`#/outcome/${offer.slug}`} onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>Details</a>
   </article>
 }
 
@@ -282,53 +336,38 @@ function OperatorGrid({ offers, onNavigate }: { offers: Offer[]; onNavigate: (ha
 function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; offers: Offer[]; onNavigate: (hash: string) => void }) {
   return <main>
     <section className="outcome-hero">
-      <div className="hero-orb hero-orb-a" aria-hidden="true" />
-      <div className="hero-orb hero-orb-b" aria-hidden="true" />
-      <div className="hero-grid" aria-hidden="true" />
-      <div className="hero-giant" aria-hidden="true">EXECUTION</div>
+      <ShaderCanvas /><div className="hero-shards" aria-hidden="true" />
       <div className="outcome-hero-copy">
-        <p className="hero-kicker">Dropimus · Execution marketplace</p>
-        <h1><span className="hero-line"><span>Choose an outcome.</span></span><span className="hero-line"><span>What do you want</span></span><span className="hero-line"><span>us to <em>handle?</em></span></span></h1>
-        <p className="outcome-lede">You buy execution, not software. Pick an operator, explain what you are pursuing, buy an operating window. We research, prepare and execute. You approve anything sent in your name.</p>
+        
+        <h1><span className="hero-line"><span>Choose <i>an</i></span></span><span className="hero-line hero-line-fire"><span>outcome.</span></span></h1>
+        <p className="outcome-lede">Tell us what you want to achieve. We find the right operator, do the work, and bring you the evidence.</p>
         <div className="outcome-actions">
-          <a className="button button-dark" href="/outcomes/">Choose your operator →</a>
-          <a className="outcome-text-link" href="#how">How it works</a>
+          <a className="button button-slant" href="/outcomes/">Explore operators <span aria-hidden="true">→</span></a>
+          <a className="outcome-play" href="#how"><span aria-hidden="true">▶</span> See how it works</a>
         </div>
-        <ul className="outcome-hero-points">
-          <li><b>Input once</b>CV, profile or objective</li>
-          <li><b>Works daily</b>For your full window</li>
-          <li><b>You approve</b>Before anything sends</li>
-          <li><b>Evidence</b>Every action shown</li>
-        </ul>
       </div>
-      <div className="hero-art">
-        <HeroSculpture />
-        <aside className="hero-console" aria-label="How an operator window moves">
-          <div className="console-head"><span>Operating window</span><span>Approval gated</span></div>
-          <div className="console-title">The pursuit becomes<br /><em>movement.</em></div>
-          <div className="console-rows">
-            <div className="console-row"><b>01</b><div><strong>Operator set up</strong><span>Your profile, your criteria, your boundaries</span></div><em>Queued</em></div>
-            <div className="console-row active"><b>02</b><div><strong>Batch prepared</strong><span>Nothing sends in your name yet</span></div><em>Approve</em></div>
-            <div className="console-row"><b>03</b><div><strong>Evidence shown</strong><span>Submitted, replied, booked, tracked</span></div><em>Inspect</em></div>
-          </div>
-          <div className="console-foot"><span className="console-agent">Operator working</span><span>Proof</span></div>
-        </aside>
-      </div>
+      <div className="hero-art"><HeroSculpture /></div>
     </section>
-    <div className="outcome-ticker" aria-hidden="true"><div><span>Jobs</span><span>Scholarships</span><span>Grants</span><span>Opportunities</span><span>Approval before sending</span><span>Evidence every step</span><span>Jobs</span><span>Scholarships</span><span>Grants</span><span>Opportunities</span><span>Approval before sending</span><span>Evidence every step</span></div></div>
+    <div className="kinetic-marquee" aria-hidden="true"><div>{Array.from({length:2}).map((_,i)=><span key={i}>APPROVAL FIRST · REAL EXECUTION · PROOF ALWAYS · CHOOSE AN OUTCOME · </span>)}</div></div>
+    <section className="trust-strip" aria-label="How Dropimus protects you">
+      <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v6c0 5-3.5 9-8 11C7.5 20 4 16 4 11V5z" fill="none" stroke="currentColor" strokeWidth="2"/><path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="currentColor" strokeWidth="2"/></svg><p><strong>Approval first</strong><span>You decide before we act</span></p></div>
+      <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z" fill="currentColor"/></svg><p><strong>Real execution</strong><span>Get actual work done</span></p></div>
+      <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2"/><path d="M7 6V3h14v14h-4" fill="none" stroke="currentColor" strokeWidth="2"/></svg><p><strong>Proof always</strong><span>See the evidence</span></p></div>
+      <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" fill="none" stroke="currentColor" strokeWidth="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="2"/></svg><p><strong>Secure and transparent</strong><span>Approval gate, evidence kept</span></p></div>
+    </section>
 
     <section className="scene operators-scene" id="outcomes">
       <div className="scene-head scroll-reveal">
-        <div><p className="scene-marker">Scene 02 · The operators</p><h2>Operators, sold<br />like <em>products.</em></h2></div>
-        <p>Three ways to stop doing the repetitive work yourself. Each operator runs for a paid operating window, then you renew if the evidence earns it.</p>
+        <div><h2>Skilled<br />operators.<br />Real <em>results.</em></h2></div>
+        <p>From job applications to grant hunts, our operators handle the hard work so you can focus on what matters.</p><a className="outcome-text-link" href="/outcomes/">Browse all operators →</a>
       </div>
       <OperatorGrid offers={offers} onNavigate={onNavigate} />
     </section>
 
     <section className="scene process-scene" id="how">
       <div className="scene-head scroll-reveal">
-        <div><p className="scene-marker">Scene 03 · The process</p><h2>Set up. Worked.<br /><em>Proven.</em></h2></div>
-        <p>The storefront sells the promise. Your status page proves it: operator, current stage, next action, activity and evidence.</p>
+        <div><h2>The Dropimus<br /><em>process.</em></h2></div>
+        <p>Simple. Transparent. Effective.</p>
       </div>
       <div className="outcome-steps"><div className="how-progress" aria-hidden="true"><i /></div>
         <article className="outcome-step"><span className="stage-number">01</span><h3>We set up your <em>operator.</em></h3><p>You explain the pursuit once: CV, profile or objective, plus the boundaries we must respect.</p></article>
@@ -340,7 +379,7 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
     <section className="scene approval-scene" id="demo">
       <div className="approval-grid">
         <div className="approval-copy scroll-reveal">
-          <p className="scene-marker">Scene 04 · The promise in practice</p>
+          
           <h2>Approval before anything is sent <em>in your name.</em></h2>
           <p>Your operator prepares the batch. You review it. Nothing is submitted, sent or spent until you approve. That gate is the product, not a feature.</p>
           <div className="outcome-actions"><a className="button button-light" href="/outcomes/">Pick an operator</a><a className="outcome-text-link" href="/outcomes/#/status">See your status page</a></div>
@@ -361,7 +400,7 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
 
     <section className="scene faq-scene" id="story">
       <div className="scene-head scroll-reveal">
-        <div><p className="scene-marker">Questions</p><h2>Before you<br /><em>hand it over.</em></h2></div>
+        <div><h2>Before you<br /><em>hand it over.</em></h2></div>
         <p>Straight answers. If an operator does not fit your pursuit, we say so plainly.</p>
       </div>
       <div className="acc-stack">
@@ -373,14 +412,22 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
     </section>
 
     <section className="scene final-scene" id="start">
-      <div className="scroll-reveal">
-        <p className="scene-marker">Scene 05 · Begin</p>
-        <h2>Tell us where work<br /><em>gets stuck.</em></h2>
-        <p>Choose an operator, or describe the pursuit sitting on your desk. We will point you to the right window, or say plainly if none fits.</p>
-        <div className="outcome-actions">
-          <a className="button button-dark" href="/outcomes/">Choose an outcome →</a>
-          <a className="outcome-text-link" href="mailto:bigvik.dev@gmail.com">bigvik.dev@gmail.com</a>
+      <div className="final-card scroll-reveal">
+        <svg className="final-mountain" viewBox="0 0 520 300" role="img" aria-label="Abstract mountain ridge at dawn">
+          <defs><linearGradient id="fm-sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#0e5a63" /><stop offset="1" stopColor="#04181c" /></linearGradient>
+          <linearGradient id="fm-fire" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffb199" /><stop offset="1" stopColor="#a83212" /></linearGradient></defs>
+          <rect width="520" height="300" fill="url(#fm-sky)" />
+          <polygon points="0,300 150,110 250,190 340,80 520,300" fill="#11181a" />
+          <polygon points="150,110 250,190 205,300 60,300" fill="#232d31" />
+          <polygon points="340,80 430,190 520,300 360,300" fill="url(#fm-fire)" opacity=".9" />
+          <polygon points="315,112 340,80 368,114 340,100" fill="#F1EFE8" />
+          <polygon points="128,138 150,110 174,140 150,128" fill="#F1EFE8" opacity=".9" />
+        </svg>
+        <div className="final-copy">
+          <h2>Tell us where <em>work</em> gets stuck.</h2>
+          <p>Not sure which operator fits? Describe what you are pursuing and we will point you to the right operator.</p>
         </div>
+        <a className="final-mail" href="mailto:bigvik.dev@gmail.com"><span>✉&nbsp; bigvik.dev@gmail.com</span><b aria-hidden="true">→</b></a>
       </div>
     </section>
     {proof}
@@ -436,7 +483,7 @@ function CatalogPage({ offers, bundle, onNavigate }: { offers: Offer[]; bundle: 
       <div className="hero-orb hero-orb-a" aria-hidden="true" />
       <div className="hero-grid" aria-hidden="true" />
       <div className="catalog-hero-copy">
-        <p className="hero-kicker">The operators</p>
+        
         <h1><span className="hero-line"><span>Choose an outcome.</span></span><span className="hero-line"><span>We show <em>the work.</em></span></span></h1>
         <p className="outcome-lede">Buy an operating window. Your operator researches, prepares and executes. You approve anything sent in your name, and the evidence is yours.</p>
       </div>
@@ -464,7 +511,7 @@ function CatalogPage({ offers, bundle, onNavigate }: { offers: Offer[]; bundle: 
     </section>
     <section className="outcome-how" id="how">
       <div className="outcome-how-head scroll-reveal">
-        <p className="scene-marker">The process</p>
+        
         <h2>Set up. Worked.<br /><em>Proven.</em></h2>
         <p>You buy execution from Dropimus. We are accountable for the work, whoever or whatever executes it. Your input and your evidence stay yours.</p>
       </div>
