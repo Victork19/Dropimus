@@ -438,13 +438,13 @@ const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity';
   { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '03 · Airdrops', image: '/img/airdrop-parachute.svg', alt: 'Blue and white parachute carrying a blue package', record: ['Deadline tracked', 'Task approved', 'Claim evidenced'], title: <>Airdrop Hunting Operator</> },
 ]
 
-function OperatorCard({ offer, focus, onNavigate }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void }) {
+function OperatorCard({ offer, focus, onNavigate, showSuppliedImage = false }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void; showSuppliedImage?: boolean }) {
   return <article className={`op-row op-${focus.variant} scroll-reveal`} onPointerMove={(e)=>{const r=e.currentTarget.getBoundingClientRect();e.currentTarget.style.setProperty('--rx',String(-((e.clientY-r.top)/r.height-.5)*5));e.currentTarget.style.setProperty('--ry',String(((e.clientX-r.left)/r.width-.5)*7))}} onPointerLeave={(e)=>{e.currentTarget.style.setProperty('--rx','0');e.currentTarget.style.setProperty('--ry','0')}}>
     <div className="op-evidence" aria-label={`${offer.name} evidence structure`}>
-      <div className="op-supplied-visual">
+      {showSuppliedImage && <div className="op-supplied-visual">
         <img src={focus.image} alt={focus.alt} loading="lazy" />
         <span className="op-record-lines">{focus.record.map((line, i) => <span key={line}><b>{String(i + 1).padStart(2, '0')}</b>{line}</span>)}</span>
-      </div>
+      </div>}
       <div className="op-ev-head"><span>{focus.tag}</span><span>Evidence record structure</span></div>
       {offer.proof.map((item, i) => <div className="op-ev-row" key={item}><span className="op-ev-no">{String(i + 1).padStart(2, '0')}</span><span>{item}</span><span className="op-ev-state">{i === offer.proof.length - 1 ? 'Tracked' : 'Shown'}</span></div>)}
       <div className="op-ev-foot"><span>Structure only, not a buyer result</span><strong>Nothing sends without you</strong></div>
@@ -465,11 +465,11 @@ function OperatorCard({ offer, focus, onNavigate }: { offer: Offer; focus: typeo
   </article>
 }
 
-function OperatorGrid({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
+function OperatorGrid({ offers, onNavigate, showSuppliedImages = false }: { offers: Offer[]; onNavigate: (hash: string) => void; showSuppliedImages?: boolean }) {
   return <div className="operator-grid">
     {OPERATOR_FOCUS.map((focus) => {
       const offer = offers.find((o) => o.slug === focus.slug)
-      return offer ? <OperatorCard key={focus.slug} offer={offer} focus={focus} onNavigate={onNavigate} /> : null
+      return offer ? <OperatorCard key={focus.slug} offer={offer} focus={focus} onNavigate={onNavigate} showSuppliedImage={showSuppliedImages} /> : null
     })}
   </div>
 }
@@ -487,11 +487,6 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
         </div>
       </div>
       <aside className="hero-record" aria-label="How an operating window runs">
-        <div className="hero-supplied-images" aria-label="Job, funding and airdrop operator visuals">
-          <img src="/img/job-briefcase-cv.svg" alt="Blue briefcase beside a CV under a magnifying glass" />
-          <img src="/img/grant-bank-coins.svg" alt="Bank building with gold coins and a blue rising arrow" />
-          <img src="/img/airdrop-parachute.svg" alt="Blue and white parachute carrying a blue package" />
-        </div>
         <div className="hero-record-copy">
           <p>Illustrative operating window</p>
           <h2>Work prepared.<br />You approve.</h2>
@@ -510,7 +505,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
         <div><h2>Operators, not<br />another app.</h2></div>
         <p>Three ways in. Each one is a person-grade pursuit worked daily, with your approval gate and evidence at every step.</p>
       </div>
-      <OperatorGrid offers={offers} onNavigate={onNavigate} />
+      <OperatorGrid offers={offers} onNavigate={onNavigate} showSuppliedImages />
       <p className="scene-more"><a className="outcome-text-link" href="/outcomes/">See all six operators</a></p>
     </section>
 

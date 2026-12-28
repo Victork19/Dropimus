@@ -1633,6 +1633,9 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
   assert.match(source, /grant-bank-coins/);
   assert.match(source, /job-briefcase-cv/);
   assert.match(source, /airdrop-parachute/);
+  assert.ok(!source.includes("hero-supplied-images"), "supplied images stay out of the hero");
+  assert.equal((source.match(/showSuppliedImages \/>/g) || []).length, 1, "supplied images enabled in exactly one section");
+  assert.match(source, /<OperatorGrid offers=\{offers\} onNavigate=\{onNavigate\} showSuppliedImages \/>/);
   assert.match(source, /Illustrative operating window/);
   assert.match(source, /Structure only, not a buyer result/);
   assert.match(source, /id: 'pursuit', label: 'Pursuit'/);
