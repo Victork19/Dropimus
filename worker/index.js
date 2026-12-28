@@ -1,7 +1,7 @@
 import { handleOutcomes, outcomesPaymentEvent, checkRateLimit, readJsonBody, MCP_TOOL_NAMES } from './outcomes.js'
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...extra } })
 const SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com https://fonts.googleapis.com; font-src 'self' data: https://cdn.fontshare.com https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://vantor.ukovictor8.workers.dev; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com https://fonts.googleapis.com; font-src 'self' data: https://cdn.fontshare.com https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://vantor.ukovictor8.workers.dev; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' mailto:",
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -128,16 +128,19 @@ async function recordLoginFailure(env, keyHash) {
   const now = Date.now()
   try {
     if (env.DB) {
-      const row = await env.DB.prepare('SELECT failures, window_started_at FROM login_throttle WHERE key_hash = ?').bind(keyHash).first()
-      const windowStart = row?.window_started_at ? Date.parse(row.window_started_at) : 0
-      const inWindow = windowStart && now - windowStart < LOGIN_WINDOW_MS
-      const failures = (inWindow ? Number(row.failures || 0) : 0) + 1
-      const started = new Date(inWindow ? windowStart : now).toISOString()
-      const lockedUntil = failures >= LOGIN_MAX_FAILURES ? new Date(now + LOGIN_WINDOW_MS).toISOString() : null
-      await env.DB.prepare(`INSERT INTO login_throttle (key_hash, failures, window_started_at, locked_until, updated_at)
-        VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-        ON CONFLICT(key_hash) DO UPDATE SET failures = excluded.failures, window_started_at = excluded.window_started_at, locked_until = excluded.locked_until, updated_at = CURRENT_TIMESTAMP`)
-        .bind(keyHash, failures, started, lockedUntil).run()
+      // Atomic increment so parallel guesses cannot share one count.
+      const cutoff = new Date(now - LOGIN_WINDOW_MS).toISOString()
+      const row = await env.DB.prepare(`INSERT INTO login_throttle (key_hash, failures, window_started_at, locked_until, updated_at)
+        VALUES (?, 1, ?, NULL, CURRENT_TIMESTAMP)
+        ON CONFLICT(key_hash) DO UPDATE SET
+          failures = CASE WHEN login_throttle.window_started_at <= ? THEN 1 ELSE login_throttle.failures + 1 END,
+          window_started_at = CASE WHEN login_throttle.window_started_at <= ? THEN excluded.window_started_at ELSE login_throttle.window_started_at END,
+          updated_at = CURRENT_TIMESTAMP
+        RETURNING failures`).bind(keyHash, new Date(now).toISOString(), cutoff, cutoff).first()
+      if (Number(row?.failures || 0) >= LOGIN_MAX_FAILURES) {
+        await env.DB.prepare('UPDATE login_throttle SET locked_until = ? WHERE key_hash = ?')
+          .bind(new Date(now + LOGIN_WINDOW_MS).toISOString(), keyHash).run()
+      }
       return
     }
   } catch { /* table missing: fall through to memory */ }
@@ -202,7 +205,8 @@ async function validWebhook(request, raw, env) {
   const expected = await hmacHex(`${timestamp}.${raw}`, env.BACHS_WEBHOOK_SECRET); return signatures.some((signature) => equal(expected, signature))
 }
 async function bachsWebhook(request, env) {
-  const raw = await request.text(); if (!await validWebhook(request, raw, env)) return new Response('Invalid signature', { status: 400 })
+  const raw = await request.text(); if (raw.length > 262144) return new Response('Payload too large', { status: 413 })
+  if (!await validWebhook(request, raw, env)) return new Response('Invalid signature', { status: 400 })
   let body; try { body = JSON.parse(raw) } catch { return new Response('Invalid payload', { status: 400 }) }
   const event = body.data || {}; if (!env.DB || !body.id) return new Response('Accepted', { status: 200 })
   // Process first, record after. Every state change below is conditional
@@ -212,7 +216,16 @@ async function bachsWebhook(request, env) {
     await outcomesPaymentEvent(env, body, event)
     const payment = await env.DB.prepare('SELECT * FROM payments WHERE provider_reference = ? OR payment_reference = ?').bind(event.checkout_id || '', event.reference || '').first()
     if (payment) {
-      if (body.type === 'collection.succeeded' && event.status === 'SUCCEEDED' && Math.round(Number(event.amount) * 100) === Number(payment.amount_minor) && event.currency === payment.currency) await env.DB.prepare("UPDATE payments SET status = 'Successful', successful_at = CURRENT_TIMESTAMP WHERE id = ?").bind(payment.id).run()
+      if (body.type === 'collection.succeeded' && event.status === 'SUCCEEDED' && Math.round(Number(event.amount) * 100) === Number(payment.amount_minor) && event.currency === payment.currency) {
+        const moved = await env.DB.prepare("UPDATE payments SET status = 'Successful', successful_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Pending'").bind(payment.id).run()
+        if (moved?.meta?.changes) {
+          const inv = await env.DB.prepare('SELECT total_minor FROM invoices WHERE id = ?').bind(payment.invoice_id).first()
+          const paidRow = await env.DB.prepare("SELECT COALESCE(SUM(amount_minor), 0) AS paid FROM payments WHERE invoice_id = ? AND status = 'Successful'").bind(payment.invoice_id).first()
+          const paidTotal = Number(paidRow?.paid || 0)
+          const nextStatus = inv && paidTotal >= Number(inv.total_minor) ? 'Paid' : 'Partially Paid'
+          await env.DB.prepare("UPDATE invoices SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status NOT IN ('Draft', 'Cancelled')").bind(nextStatus, payment.invoice_id).run()
+        }
+      }
       if (body.type === 'collection.failed') await env.DB.prepare("UPDATE payments SET status = 'Failed', failed_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Pending'").bind(payment.id).run()
     }
     await env.DB.prepare('INSERT OR IGNORE INTO payment_events (id, provider_event_id, event_type, payload_json, verified) VALUES (?, ?, ?, ?, 1)').bind(id(), body.id, body.type || 'unknown', JSON.stringify(body)).run()
@@ -231,7 +244,7 @@ async function listInvoices(env) {
   }))
 }
 async function createInvoice(request, env) {
-  const body = await request.json().catch(() => null); if (!body?.client || !Array.isArray(body.items) || !body.items.length) return json({ error: 'Client and line items are required' }, 400)
+  const parsedBody = await readJsonBody(request, 65536); const body = parsedBody.error ? null : parsedBody.body; if (!body?.client || !Array.isArray(body.items) || !body.items.length) return json({ error: 'Client and line items are required' }, 400)
   const invoiceId = id(); const clientId = id(); const rawToken = id(); const tokenHash = await sha256(rawToken); const currency = body.currency || 'NGN'; const items = body.items.map((item) => { const quantity = String(item.quantity || 1); const unit = minorUnits(item.unitPrice ?? item.unit_price_minor / 100); return { name: String(item.name || '').trim(), description: item.description || '', quantity, unit, line: Math.round(Number(quantity) * unit) } }).filter((item) => item.name && item.unit > 0)
   if (!items.length) return json({ error: 'At least one priced item is required' }, 400)
   const subtotal = items.reduce((sum, item) => sum + item.line, 0); const discount = minorUnits(body.discount || 0); const tax = minorUnits(body.tax || 0); const charges = minorUnits(body.charges || 0); const total = Math.max(0, subtotal - discount + tax + charges); const number = body.number || `VCO-${new Date(body.issueDate || Date.now()).getFullYear()}-${Date.now().toString().slice(-6)}`
@@ -270,7 +283,7 @@ async function getSettings(request, env, cors) {
 async function saveSettings(request, env, cors) {
   const error = await adminOnly(request, env); if (error) return error
   if (!env.DB) return json({ error: 'Database binding is missing.' }, 503, cors)
-  const body = await request.json().catch(() => null)
+  const parsedSettings = await readJsonBody(request, 16384); const body = parsedSettings.error ? null : parsedSettings.body
   if (!body || typeof body !== 'object') return json({ error: 'Settings payload is required.' }, 400, cors)
   const settings = {
     businessName: String(body.businessName || '').trim().slice(0, 120),

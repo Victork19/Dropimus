@@ -37,12 +37,12 @@
    and status routes keep working. */
 const MARKETED_SLUGS = ["job-application-operator", "grant-hunter-operator", "client-acquisition-operator", "visa-operator", "scholarship-operator", "airdrop-hunting-operator"];
 const OFFERS = [
-  { slug: "job-application-operator", rank: 1, name: "Job Application Operator", outcome: "Give your CV once. Agent searches daily, tailors and applies, tracks replies and interviews for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "grant-hunter-operator", rank: 2, name: "Grant Hunter", outcome: "Give your profile once. Agent hunts grants and fellowships daily, checks eligibility, submits approved applications for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "client-acquisition-operator", rank: 3, name: "Client Acquisition Operator", outcome: "Give your offer once. Agent finds prospects, sends approved outreach, handles replies and books calls for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "visa-operator", rank: 4, name: "Visa Application Operator", outcome: "Give documents once. Agent monitors slots, prepares forms and books appointments for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "scholarship-operator", rank: 5, name: "Scholarship Application Operator", outcome: "Give student profile once. Agent hunts scholarships, checks eligibility, drafts and submits applications for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "airdrop-hunting-operator", rank: 6, name: "Airdrop Hunting Operator", outcome: "Give your public wallet address and targets once. Agent hunts airdrops and testnets daily, checks eligibility and deadlines, prepares each task batch for your approval, and tracks claims for 7 days. No reward is guaranteed and points are worth zero until paid.", alternative: "Hunting manually means daily checking across chains and deadlines. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working. Rewards are never guaranteed.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 15000], subUsd: [4, 10], subNote: "per 7 day window, renew anytime", bundle: false,
+  { slug: "job-application-operator", rank: 1, name: "Job Application Operator", outcome: "Give your CV once. Agent searches daily, tailors and applies, tracks replies and interviews for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 5000], subUsd: [4, 4], subNote: "per 7 day window, renew anytime", bundle: false },
+  { slug: "grant-hunter-operator", rank: 2, name: "Grant Hunter", outcome: "Give your profile once. Agent hunts grants and fellowships daily, checks eligibility, submits approved applications for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 5000], subUsd: [4, 4], subNote: "per 7 day window, renew anytime", bundle: false },
+  { slug: "client-acquisition-operator", rank: 3, name: "Client Acquisition Operator", outcome: "Give your offer once. Agent finds prospects, sends approved outreach, handles replies and books calls for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 5000], subUsd: [4, 4], subNote: "per 7 day window, renew anytime", bundle: false },
+  { slug: "visa-operator", rank: 4, name: "Visa Application Operator", outcome: "Give documents once. Agent monitors slots, prepares forms and books appointments for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 5000], subUsd: [4, 4], subNote: "per 7 day window, renew anytime", bundle: false },
+  { slug: "scholarship-operator", rank: 5, name: "Scholarship Application Operator", outcome: "Give student profile once. Agent hunts scholarships, checks eligibility, drafts and submits applications for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 5000], subUsd: [4, 4], subNote: "per 7 day window, renew anytime", bundle: false },
+  { slug: "airdrop-hunting-operator", rank: 6, name: "Airdrop Hunting Operator", outcome: "Give your public wallet address and targets once. Agent hunts airdrops and testnets daily, checks eligibility and deadlines, prepares each task batch for your approval, and tracks claims for 7 days. No reward is guaranteed and points are worth zero until paid.", alternative: "Hunting manually means daily checking across chains and deadlines. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working. Rewards are never guaranteed.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 5000], subUsd: [4, 4], subNote: "per 7 day window, renew anytime", bundle: false,
     pain: "Airdrops reward daily consistency. Most people farm for a week, miss deadlines and eligibility windows, then stop.",
     buyer: "Crypto users who want airdrops and testnets worked daily without living on X",
     included: ["Public wallet address and target chains set up once", "Daily hunt across airdrops, testnets and points programmes", "Eligibility, deadlines and cost checked before any task", "Task batches prepared for your approval before anything is signed or spent", "Claims and snapshots tracked with evidence"],
@@ -108,12 +108,13 @@ async function catalogOffers(env, includeInactive = false) {
   // M2: a DB error or an all-archived/emptied catalog returns nothing.
   // Deleted outcomes must never come back purchasable via a fallback.
   await ensureCatalog(env);
-  // Six-outcome reduction: archive everything else, delete nothing.
-  // Existing orders keep their slug, proof and status routes.
-  await env.DB.prepare(`UPDATE outcome_catalog SET active = 0 WHERE slug NOT IN (${MARKETED_SLUGS.map(() => "?").join(",")})`).bind(...MARKETED_SLUGS).run();
-  await env.DB.prepare("UPDATE outcome_catalog SET pilot_ngn = 5000, deposit_ngn = 5000, pilot_usd = 4 WHERE active = 1").run();
-  for (const o of OFFERS.map(catalogPayload)) { await env.DB.prepare(`INSERT OR IGNORE INTO outcome_catalog (slug, rank, name, outcome, pain, buyer, scope, pilot_ngn, deposit_ngn, pilot_usd, sub_ngn_low, sub_ngn_high, sub_usd_low, sub_usd_high, sub_note, included_json, not_included_json, proof_json, you_supply, alternative, bundle, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(o.slug,o.rank,o.name,o.outcome,o.pain,o.buyer,o.scope,o.pilotNgn,o.depositNgn,o.pilotUsd,o.subNgn[0],o.subNgn[1],o.subUsd[0],o.subUsd[1],o.subNote,JSON.stringify(o.included),JSON.stringify(o.notIncluded),JSON.stringify(o.proof),o.youSupply,o.alternative,0,1).run(); }
-  const rows = await env.DB.prepare(`SELECT * FROM outcome_catalog ${includeInactive ? '' : 'WHERE active = 1'} ORDER BY rank ASC, name ASC`).all();
+  // Deep audit 28 Dec 2026: public catalog reads are read-only. The
+  // six-outcome archive and flat price live in migration 0016, not in
+  // writes on every unauthenticated request. Public reads also filter
+  // to the six marketed slugs, so a stale active row can never sell.
+  const rows = includeInactive
+    ? await env.DB.prepare("SELECT * FROM outcome_catalog ORDER BY rank ASC, name ASC").all()
+    : await env.DB.prepare(`SELECT * FROM outcome_catalog WHERE active = 1 AND slug IN (${MARKETED_SLUGS.map(() => "?").join(",")}) ORDER BY rank ASC, name ASC`).bind(...MARKETED_SLUGS).all();
   return (rows.results || []).map(catalogRow);
 }
 // Catalog price validation (low finding): positive integer prices, deposit
@@ -176,7 +177,7 @@ async function pricing(request, env) {
   const priceSet = (o) => {
     if (!o.pilotNgn && !o.depositNgn && !o.pilotUsd) return { pilotDisplay: "Free", depositDisplay: "Free", subDisplay: "Free", subNote: o.subNote };
     const pilot = isNg ? ngn(o.pilotNgn) : fromUsd(o.pilotUsd);
-    const deposit = isNg ? ngn(o.depositNgn) : fromUsd(o.pilotUsd / 2);
+    const deposit = isNg ? ngn(o.depositNgn) : fromUsd(o.pilotUsd);
     const subLo = isNg ? ngn(o.subNgn[0]) : fromUsd(o.subUsd[0]);
     const subHi = isNg ? ngn(o.subNgn[1]) : fromUsd(o.subUsd[1]);
     const sub = (isNg ? o.subNgn[0] === o.subNgn[1] : o.subUsd[0] === o.subUsd[1]) ? subLo : subLo + " to " + subHi;
@@ -197,12 +198,12 @@ const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e || "");
 const safeProofLink = (value) => {
   try {
     const url = new URL(String(value || ""));
-    return ["http:", "https:"].includes(url.protocol) ? url.toString().slice(0, 500) : "";
+    return url.protocol === "https:" && !url.username && !url.password ? url.toString().slice(0, 500) : "";
   } catch { return ""; }
 };
 const STATUSES = ["awaiting_payment", "payment_failed", "queued", "agent_working", "awaiting_approval", "approved", "in_delivery", "proof_ready", "needs_info", "rejected_by_user"];
 const STATUS_LABELS = {
-  awaiting_payment: "Deposit not paid yet", payment_failed: "Deposit payment failed",
+  awaiting_payment: "Payment not confirmed yet", payment_failed: "Payment failed",
   queued: "In queue", agent_working: "Agent working",
   awaiting_approval: "Your approval needed", approved: "Approved, delivery running",
   in_delivery: "Delivery running", proof_ready: "Proof uploaded",
@@ -212,6 +213,16 @@ const STATUS_LABELS = {
 async function sha256Hex(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function codeHash(env, email, code) {
+  // HMAC with a server secret: a leaked database cannot brute-force
+  // the one-million code space offline. Falls back only when no
+  // secret is configured (local tests).
+  const secret = env && (env.SESSION_SECRET || env.BACHS_WEBHOOK_SECRET);
+  if (!secret) return sha256Hex(email + ":" + code);
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(email + ":" + code));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 function timingSafeEqual(a, b) {
   if (!a || !b || a.length !== b.length) return false;
@@ -271,16 +282,17 @@ export async function checkRateLimit(env, bucket, identity, limit, windowSeconds
   const windowMs = windowSeconds * 1000;
   try {
     if (env.DB) {
-      const row = await env.DB.prepare("SELECT window_started_at, count FROM rate_limits WHERE key_hash = ?").bind(keyHash).first();
-      const started = row?.window_started_at ? Date.parse(row.window_started_at) : 0;
-      const inWindow = started && now - started < windowMs;
-      const count = (inWindow ? Number(row.count || 0) : 0) + 1;
-      await env.DB.prepare(`INSERT INTO rate_limits (key_hash, window_started_at, count, updated_at)
-        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-        ON CONFLICT(key_hash) DO UPDATE SET window_started_at = excluded.window_started_at,
-          count = excluded.count, updated_at = CURRENT_TIMESTAMP`)
-        .bind(keyHash, new Date(inWindow ? started : now).toISOString(), count).run();
-      return count <= limit;
+      // Atomic increment: parallel requests cannot read the same count.
+      const cutoff = new Date(now - windowMs).toISOString();
+      const row = await env.DB.prepare(`INSERT INTO rate_limits (key_hash, window_started_at, count, updated_at)
+        VALUES (?, ?, 1, CURRENT_TIMESTAMP)
+        ON CONFLICT(key_hash) DO UPDATE SET
+          window_started_at = CASE WHEN rate_limits.window_started_at <= ? THEN excluded.window_started_at ELSE rate_limits.window_started_at END,
+          count = CASE WHEN rate_limits.window_started_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+          updated_at = CURRENT_TIMESTAMP
+        RETURNING count`)
+        .bind(keyHash, new Date(now).toISOString(), cutoff, cutoff).first();
+      return Number(row?.count || 0) <= limit;
     }
   } catch { /* table missing: memory fallback below */ }
   const entry = rateMemory.get(keyHash);
@@ -826,8 +838,9 @@ async function createCheckout(env, order, origin, statusToken) {
       .bind("ocs_" + randomHex(10), order.id, reference, checkoutId || null,
         Number(order.deposit_minor), order.checkout_currency).run();
   } catch { /* pre-0013: order references below still carry the latest */ }
-  await env.DB.prepare("UPDATE outcome_orders SET payment_reference = ?, provider_reference = ?, payment_status = 'Pending', status = 'awaiting_payment', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+  const moved = await env.DB.prepare("UPDATE outcome_orders SET payment_reference = ?, provider_reference = ?, payment_status = 'Pending', status = 'awaiting_payment', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status NOT IN ('Successful', 'Free')")
     .bind(reference, checkoutId || null, order.id).run();
+  if (!moved?.meta?.changes) return { error: "This order is already paid. Open your dashboard.", status: 409 };
   return { checkout_url: checkoutUrl, checkout_id: checkoutId };
 }
 
@@ -856,8 +869,11 @@ export async function outcomesPaymentEvent(env, body, event) {
       await env.DB.prepare("UPDATE outcome_checkout_sessions SET status = 'Successful', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(session.id).run();
     }
-    await env.DB.prepare("UPDATE outcome_orders SET payment_status = 'Successful', status = 'queued', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status != 'Successful'")
+    const paid = await env.DB.prepare("UPDATE outcome_orders SET payment_status = 'Successful', status = 'queued', paid_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status != 'Successful'")
       .bind(order.id).run();
+    // Exactly-once side effects: a webhook replay must not reassign,
+    // re-email a setup link, or re-redeem the promo.
+    if (!paid?.meta?.changes) return;
     await autoAssign(env, order.id);
     try { await issueSetupLink(env, order, env.FRONTEND_ORIGIN || env.PUBLIC_ORIGIN || "https://dropimus.com"); } catch { /* status page fallback */ }
     try {
@@ -915,7 +931,7 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
     return { httpStatus: 409, payload: { ok: false, error: "Payment state is set by the verified Bachs webhook, not by the operator." } };
   }
   if (!["Successful","Free"].includes(row.payment_status) && next && !["needs_info"].includes(next)) {
-    return { httpStatus: 409, payload: { ok: false, error: "Deposit is not verified yet. Work starts after the verified webhook marks it paid." } };
+    return { httpStatus: 409, payload: { ok: false, error: "Payment is not verified yet. Work starts after the verified webhook marks it paid." } };
   }
   // Batch by batch: a new batch can be prepared only when the previous
   // batch is closed (proof uploaded) or rejected, or none exists yet.
@@ -1242,7 +1258,7 @@ async function catalogMcp(env, name, args, identity) {
 
 // ---- MCP (remote HTTP JSON-RPC) ----
 const MCP_TOOLS = [
-  { name: "list_outcomes", description: "List the five outcome pilots with approved prices.", inputSchema: { type: "object", properties: {} } },
+  { name: "list_outcomes", description: "List the six outcome operators with approved prices.", inputSchema: { type: "object", properties: {} } },
   { name: "queue_list", description: "List outcome orders, optionally filtered by status, each with its assignment (claiming agent or null). Full buyer details for the operator. Token hashes never returned.", inputSchema: { type: "object", properties: { status: { type: "string", enum: STATUSES }, limit: { type: "number" } } } },
   { name: "queue_get", description: "Get one outcome order by id, with proof and assignment (which agent claimed it, if any).", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
   { name: "claim_next", description: "Claim the oldest unclaimed paid order with work to do now, so no other agent works it. Returns claimed:false with entry:null when the pool is empty. Pass a stable agent_id on every call; only the claiming agent may then prepare_batch or upload_proof for the order.", inputSchema: { type: "object", properties: { agent_id: { type: "string" }, agent_name: { type: "string" }, status: { type: "string", enum: CLAIM_NEXT_STATUSES } } } },
@@ -1512,7 +1528,9 @@ async function sendConfirmationEmail(env, order, setupUrl) {
   } catch { return { sent: false, reason: "brevo-unreachable" }; }
 }
 function dashboardUrl(env) {
-  return `${(env.FRONTEND_ORIGIN || "https://app.dropimus.com").replace(/\/$/, "")}/`;
+  // Canonical buyer dashboard host (Victor, 28 Dec 2026). Never derive
+  // it from a marketing origin, or the host-only session cookie misses.
+  return "https://app.dropimus.com/";
 }
 function dashboardNotificationEmail(order, kind, url) {
   const approval = kind === "approval";
@@ -1550,9 +1568,11 @@ async function issueSetupLink(env, order, origin) {
   await ensureBuyerTables(env);
   const token = randomToken(32);
   const expires = new Date(Date.now() + 72 * 3600 * 1000).toISOString();
+  await env.DB.prepare("UPDATE buyer_setup_tokens SET used_at = CURRENT_TIMESTAMP WHERE email = ? AND used_at IS NULL")
+    .bind(String(order.email || "").toLowerCase()).run();
   await env.DB.prepare("INSERT INTO buyer_setup_tokens (token_hash, order_id, email, expires_at) VALUES (?, ?, ?, ?)")
     .bind(await sha256Hex(token), order.id, String(order.email || "").toLowerCase(), expires).run();
-  const setupUrl = `${origin.replace(/\/$/, "")}/#/setup?token=${encodeURIComponent(token)}`;
+  const setupUrl = `https://app.dropimus.com/#/setup?token=${encodeURIComponent(token)}`;
   const email = await sendConfirmationEmail(env, order, setupUrl);
   return { setupUrl, emailSent: email.sent, emailReason: email.reason, expiresAt: expires };
 }
@@ -1593,6 +1613,8 @@ async function setupAccount(env, email, name, password) {
   if (existing) {
     await env.DB.prepare("UPDATE buyer_accounts SET password_hash = ?, password_salt = ?, name = CASE WHEN ? != '' THEN ? ELSE name END, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
       .bind(hash, salt, name || "", name || "", existing.id).run();
+    await env.DB.prepare("UPDATE buyer_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE account_id = ? AND revoked_at IS NULL")
+      .bind(existing.id).run();
     return { ...existing, name: name || existing.name };
   }
   const account = { id: "buyer_" + randomHex(12), email: cleanEmail, name: String(name || "").slice(0, 120) };
@@ -1708,7 +1730,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const p = await pricing(request, env);
       const isNg = p.country === "NG";
       const currency = isNg ? "NGN" : "USD";
-      const depositMinor = isNg ? chosen.depositNgn * 100 : Math.round((chosen.pilotUsd / 2) * 100);
+      const depositMinor = isNg ? chosen.depositNgn * 100 : Math.round(chosen.pilotUsd * 100);
       const evaluated = await evaluatePromo(env, body.promoCode, body.slug, depositMinor, currency);
       if (!evaluated.ok || !evaluated.code) return json({ ok: false, error: PROMO_GENERIC }, 400, cors);
       const discounted = depositMinor - evaluated.discountMinor;
@@ -1719,9 +1741,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
     }
 
     if (path === "/api/outcomes/promo" && (request.method === "GET" || request.method === "POST")) {
-      const auth = await authenticateOperator(request, env, controlRoomAdmin);
-      if (!auth) return json({ ok: false, error: "Unauthorized." }, 401, cors);
-      if (!isTop(auth)) return json({ ok: false, error: "Promo management is top-agent or Desk only." }, 403, cors);
+      if (!controlRoomAdmin) return json({ ok: false, error: "Promo management is Desk only." }, 403, cors);
       if (!env.DB || !(await promoTablesReady(env))) return json({ ok: false, error: "Promo tables are not migrated yet (0011)." }, 503, cors);
       if (request.method === "GET") {
         const rows = await env.DB.prepare(`SELECT c.*, (SELECT count(*) FROM promo_redemptions r WHERE r.code = c.code AND r.status = 'redeemed') AS redeemed,
@@ -1773,7 +1793,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const priced = p.offers[offers.indexOf(offer)];
       const isNg = p.country === "NG";
       const checkoutCurrency = isNg ? "NGN" : "USD";
-      const depositBeforePromoMinor = isNg ? chosen.depositNgn * 100 : Math.round((chosen.pilotUsd / 2) * 100);
+      const depositBeforePromoMinor = isNg ? chosen.depositNgn * 100 : Math.round(chosen.pilotUsd * 100);
       const evaluated = await evaluatePromo(env, body.promoCode, body.slug, depositBeforePromoMinor, checkoutCurrency);
       if (!evaluated.ok) return json({ ok: false, error: evaluated.error }, 400, cors);
       const depositMinor = depositBeforePromoMinor - evaluated.discountMinor;
@@ -1823,8 +1843,8 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         next: isFree
           ? "Free outcome queued. An agent will claim it, prepare the work, and nothing sends in your name until you approve the first batch."
           : checkout.checkout_url
-          ? "Pay the deposit by direct checkout. Your pilot enters the queue the moment payment is verified by webhook. Nothing sends in your name until you approve the first batch."
-          : "Your place is saved. Open your dashboard to pay the deposit when checkout is ready.",
+          ? "Pay by direct checkout. Your operator enters the queue the moment payment is verified. Nothing sends in your name until you approve the first batch."
+          : "Your place is saved. Open your order status page to pay when checkout is ready.",
       }, isFree || checkout.checkout_url ? 200 : 202, cors);
     }
 
@@ -1837,7 +1857,19 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       if (!row || !timingSafeEqual(await sha256Hex(String(body.token || "")), row.token_hash)) {
         return json({ ok: false, error: "Order not found. Check your status link." }, 404, cors);
       }
-      if (row.payment_status === "Successful") return json({ ok: false, error: "Deposit already verified. Your pilot is in the queue." }, 409, cors);
+      if (["Successful", "Free"].includes(row.payment_status)) return json({ ok: false, error: "Payment already verified. Your operator is in the queue." }, 409, cors);
+      // A released or expired promo reservation must not keep honouring
+      // the discounted amount on resume. Restore the full price.
+      if (row.promo_code) {
+        const reservation = await env.DB.prepare("SELECT status, reserved_until FROM promo_redemptions WHERE order_id = ? ORDER BY created_at DESC LIMIT 1")
+          .bind(row.id).first().catch(() => null);
+        const valid = reservation && reservation.status === "reserved" && reservation.reserved_until > new Date().toISOString();
+        if (!valid && row.deposit_before_promo_minor) {
+          await env.DB.prepare("UPDATE outcome_orders SET deposit_minor = deposit_before_promo_minor, promo_code = NULL, promo_discount_minor = 0, deposit_display = ? WHERE id = ?")
+            .bind(row.checkout_currency === "NGN" ? ngnFormat(row.deposit_before_promo_minor / 100) : "$" + (row.deposit_before_promo_minor / 100).toFixed(2), row.id).run();
+          Object.assign(row, await getOrder(env, row.id));
+        }
+      }
       const checkout = await createCheckout(env, row, origin, String(body.token));
       if (!checkout.checkout_url) return json({ ok: false, error: checkout.error }, checkout.status || 502, cors);
       return json({ ok: true, checkout_url: checkout.checkout_url }, 200, cors);
@@ -1885,8 +1917,9 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
     }
 
     if (path === "/api/outcomes/operator-decide" && request.method === "POST") {
-      const auth = await authenticateOperator(request, env, controlRoomAdmin);
-      if (!auth) return json({ ok: false, error: "Unauthorized." }, 401, cors);
+      // Buyer approval gate: agents must never approve their own batch.
+      // Only Victor's Desk session may override, never an agent credential.
+      if (!controlRoomAdmin) return json({ ok: false, error: "Only the buyer can approve or reject a batch, from their dashboard." }, 403, cors);
       const parsed = await readJsonBody(request, 16384);
       if (parsed.error) return json({ ok: false, error: "Could not read decision." }, 400, cors);
       const body = parsed.body;
@@ -1933,16 +1966,20 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         const row = await getOrder(env, body.id);
         if (!row || !timingSafeEqual(await sha256Hex(String(body.token || "")), row.token_hash)) return json({ ok: false, error: "Order not found. Check your status link." }, 404, cors);
         if (!["Successful", "Free"].includes(row.payment_status)) return json({ ok: false, error: "Create your password after payment is confirmed." }, 409, cors);
-        const account = await setupAccount(env, row.email, row.name, body.password);
-        await linkOrdersToAccount(env, account);
-        const session = await createBuyerSession(env, account.id);
-        return json({ ok: true, account: { email: account.email, name: account.name }, orders: await accountOrders(env, account) }, 200, { ...cors, "Set-Cookie": buyerCookie(session.token, session.expires) });
+        // Account takeover guard (deep audit 28 Dec 2026): a status
+        // token proves payment for one order, not ownership of the
+        // email on it. Anyone can pay with someone else's email.
+        // Password creation requires the emailed setup link or a login
+        // code sent to that email. Until email sending is configured,
+        // the status page itself remains the buyer's proof home.
+        return json({ ok: false, error: "For your security, create your password from the link or login code emailed to " + row.email + ". Your order, approvals and evidence stay available on this status page." }, 403, cors);
       }
       if (path === "/api/outcomes/account/login" && request.method === "POST") {
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
         if (!(await checkRateLimit(env, "buyer-login", clientIp(request), 30, 3600))) return rateLimited(cors);
         const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: false, error: "Invalid email or password." }, 401, cors);
         const body = parsed.body;
+        if (!(await checkRateLimit(env, "buyer-login-email", String(body.email || "").trim().toLowerCase(), 20, 3600))) return rateLimited(cors);
         const account = await env.DB.prepare("SELECT * FROM buyer_accounts WHERE email = ?").bind(String(body.email || "").trim().toLowerCase()).first();
         const candidate = account ? (await hashPassword(String(body.password || ""), account.password_salt)).hash : "";
         if (!account || !timingSafeEqual(candidate, account.password_hash)) return json({ ok: false, error: "Invalid email or password." }, 401, cors);
@@ -1962,7 +1999,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
           const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
           await env.DB.prepare("UPDATE buyer_login_codes SET used_at = CURRENT_TIMESTAMP WHERE email = ? AND used_at IS NULL").bind(email).run();
           await env.DB.prepare("INSERT INTO buyer_login_codes (id, email, code_hash, expires_at) VALUES (?, ?, ?, ?)")
-            .bind("code_" + randomHex(12), email, await sha256Hex(email + ":" + code), new Date(Date.now() + 10 * 60 * 1000).toISOString()).run();
+            .bind("code_" + randomHex(12), email, await codeHash(env, email, code), new Date(Date.now() + 10 * 60 * 1000).toISOString()).run();
           await sendLoginCodeEmail(env, email, code);
         }
         return json({ ok: true, emailConfigured, message: "If that email has a paid order, a code is on its way. It expires in 10 minutes." }, 200, cors);
@@ -1974,9 +2011,12 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         const email = String(parsed.body.email || "").trim().toLowerCase();
         const code = String(parsed.body.code || "").trim();
         const row = await env.DB.prepare("SELECT * FROM buyer_login_codes WHERE email = ? AND used_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(email).first();
-        if (!row || row.expires_at <= new Date().toISOString() || Number(row.attempts) >= 5) return json({ ok: false, error: "Code invalid or expired. Request a new code." }, 401, cors);
-        if (!timingSafeEqual(await sha256Hex(email + ":" + code), row.code_hash)) {
-          await env.DB.prepare("UPDATE buyer_login_codes SET attempts = attempts + 1 WHERE id = ?").bind(row.id).run();
+        if (!row || row.expires_at <= new Date().toISOString()) return json({ ok: false, error: "Code invalid or expired. Request a new code." }, 401, cors);
+        // Claim the attempt atomically before checking the guess, so
+        // parallel guesses cannot exceed five.
+        const claimed = await env.DB.prepare("UPDATE buyer_login_codes SET attempts = attempts + 1 WHERE id = ? AND used_at IS NULL AND attempts < 5").bind(row.id).run();
+        if (!claimed?.meta?.changes) return json({ ok: false, error: "Code invalid or expired. Request a new code." }, 401, cors);
+        if (!timingSafeEqual(await codeHash(env, email, code), row.code_hash)) {
           return json({ ok: false, error: "Code invalid or expired. Request a new code." }, 401, cors);
         }
         await env.DB.prepare("UPDATE buyer_login_codes SET used_at = CURRENT_TIMESTAMP WHERE id = ?").bind(row.id).run();
@@ -2029,9 +2069,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
     }
 
     if (path === "/api/outcomes/catalog" && (request.method === "GET" || request.method === "POST")) {
-      const auth = await authenticateOperator(request, env, controlRoomAdmin);
-      if (!auth) return json({ ok: false, error: "Unauthorized." }, 401, cors);
-      if (!isTop(auth)) return json({ ok: false, error: "Catalog management is top-agent or Desk only." }, 403, cors);
+      if (!controlRoomAdmin) return json({ ok: false, error: "Catalog management is Desk only. Agents use the approval-gated MCP catalog tools." }, 403, cors);
       if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
       await ensureCatalog(env);
       if (request.method === "GET") return json({ ok: true, offers: await catalogOffers(env, true) }, 200, cors);
@@ -2120,9 +2158,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
     }
 
     if ((path === "/api/agents/disconnect" || path === "/api/agents/reconnect" || path === "/api/agents/delete") && request.method === "POST") {
-      const auth = await authenticateOperator(request, env, controlRoomAdmin);
-      if (!auth) return json({ ok: false, error: "Unauthorized." }, 401, cors);
-      if (!isTop(auth)) return json({ ok: false, error: "Disconnect control is top-agent or Desk only." }, 403, cors);
+      if (!controlRoomAdmin) return json({ ok: false, error: "Disconnect control is Desk only." }, 403, cors);
       if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
       await ensureAgentRegistry(env);
       if (!agentHasUsageColumns) return json({ ok: false, error: "Disconnect control needs migration 0010. Run migrations, then retry." }, 503, cors);

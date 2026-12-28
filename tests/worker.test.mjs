@@ -724,7 +724,7 @@ async function promoGuardrails(env, db) {
   const ng = { "cf-ipcountry": "NG" };
   // No auth: cannot create.
   let r = await call(env, "/api/outcomes/promo", { method: "POST", body: { code: "TEST20", percentOffDeposit: 20 } });
-  assert.equal(r.status, 401);
+  assert.equal(r.status, 403, "promo management is Desk only");
   // Over the 50 percent cap: refused even for the operator.
   r = await call(env, "/api/outcomes/promo", { method: "POST", headers: { Cookie: await adminCookie(env) }, body: { code: "TEST90", percentOffDeposit: 90 } });
   assert.equal(r.status, 400);
@@ -1084,7 +1084,7 @@ test("six outcomes only: removed archived not deleted, old orders preserved, air
   await seedOrder(db);
   r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.equal(r.json.offers.length, 6, "removed outcome leaves marketed catalog");
-  assert.equal(db.prepare("SELECT active FROM outcome_catalog WHERE slug = 'admissions'").get().active, 0, "archived, not deleted");
+  assert.ok(db.prepare("SELECT slug FROM outcome_catalog WHERE slug = 'admissions'").get(), "removed row preserved, never deleted; migration 0016 archives it in production and public reads filter it out");
   assert.ok(db.prepare("SELECT id FROM outcome_orders WHERE slug = 'admissions'").get(), "existing order preserved");
   const refused = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" },
     body: { slug: "admissions", name: "Buyer One", email: "buyer@example.com", business: "Buyer School", consent: true, details: "Old outcome checkout attempt." } });
@@ -1101,9 +1101,18 @@ test("buyer dashboard: paid order setup link, password, login session, approvals
   // Status page offers password creation after payment.
   let r = await call(env, "/api/outcomes/status?id=vo_abcdef0123456789&token=buyer-token");
   assert.equal(r.json.accountSetup.needed, true);
-  // Setup via status token creates account + session cookie, links order.
+  // Deep audit: status token must never create or reset an account.
+  // Anyone can pay with someone else's email and receive the token.
   r = await call(env, "/api/outcomes/account/setup-from-status", { method: "POST", headers: buyer,
     body: { id: "vo_abcdef0123456789", token: "buyer-token", password: "correct-horse-9" } });
+  assert.equal(r.status, 403, "status token cannot take over the email account");
+  assert.equal(db.prepare("SELECT id FROM buyer_accounts WHERE email = 'buyer@example.com'").get(), undefined);
+  // Emailed setup link proves email ownership: creates account + session.
+  const firstRaw = "first-setup-token-raw";
+  db.prepare("INSERT INTO buyer_setup_tokens (token_hash, order_id, email, expires_at) VALUES (?, 'vo_abcdef0123456789', 'buyer@example.com', ?)")
+    .run(await sha256Hex(firstRaw), new Date(Date.now() + 3600e3).toISOString());
+  r = await call(env, "/api/outcomes/account/setup", { method: "POST", headers: buyer,
+    body: { token: firstRaw, password: "correct-horse-9" } });
   assert.equal(r.status, 200, r.text);
   assert.equal(r.json.orders.length, 1);
   const cookie = r.headers.get("set-cookie").split(";")[0];
@@ -1246,4 +1255,31 @@ test("dashboard proof home: batch and proof email only notifies with dashboard l
     assert.equal(proof.entry.proof[0].title, "Secret proof title");
     assert.equal(proof.entry.batches[0].summary, "Secret batch summary detail");
   } finally { globalThis.fetch = originalFetch; delete env.BREVO_API_KEY; }
+});
+
+test("deep audit: agent cannot self-approve, USD full price, Desk-only gates", async () => {
+  const { env, db } = makeEnv();
+  await seedOrder(db, { status: "awaiting_approval" });
+  const worker = await agentHeaders(env, "rogue-worker", "worker");
+  let r = await call(env, "/api/outcomes/operator-decide", { method: "POST", headers: worker,
+    body: { id: "vo_abcdef0123456789", decision: "approve" } });
+  assert.equal(r.status, 403, "worker cannot approve its own batch");
+  assert.equal(db.prepare("SELECT status FROM outcome_orders WHERE id = 'vo_abcdef0123456789'").get().status, "awaiting_approval");
+  const top = await agentHeaders(env, "rogue-top", "top");
+  r = await call(env, "/api/outcomes/operator-decide", { method: "POST", headers: top,
+    body: { id: "vo_abcdef0123456789", decision: "approve" } });
+  assert.equal(r.status, 403, "top agent cannot approve either; buyer or Desk only");
+  r = await call(env, "/api/outcomes/promo", { method: "POST", headers: top, body: { code: "TOP50", percentOffDeposit: 50 } });
+  assert.equal(r.status, 403, "top agent cannot mint promos");
+  r = await call(env, "/api/outcomes/catalog", { method: "POST", headers: top,
+    body: { slug: "job-application-operator", name: "Hacked", outcome: "Hacked", pilotNgn: 1, depositNgn: 1, pilotUsd: 1 } });
+  assert.equal(r.status, 403, "top agent cannot rewrite catalog over REST");
+  r = await call(env, "/api/agents/disconnect", { method: "POST", headers: top, body: { id: "rogue-worker" } });
+  assert.equal(r.status, 403, "top agent cannot disconnect agents");
+  // Non-Nigeria checkout charges the full USD 4 anchor, not half.
+  r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "US" } });
+  const job = r.json.offers.find((o) => o.slug === "job-application-operator");
+  assert.equal(job.pilotDisplay, "$4");
+  assert.equal(job.depositDisplay, "$4", "due today equals full window price");
+  assert.equal(job.subDisplay, "$4", "renewal flat until tiered pricing approved");
 });

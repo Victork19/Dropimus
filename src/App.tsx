@@ -14,7 +14,20 @@ function App() {
   /* Landing does the landing job: story, demo, CTA. The catalog of
      outcomes being sold lives on /outcomes/ (Victor, 27 Dec). */
   if (path === '/outcomes' || path === '/outcomes/') return <OutcomesPage />
-  return <OutcomesPage mode="landing" />
+  if (path === '/' || path === '') return <OutcomesPage mode="landing" />
+  return <NotFoundPage />
+}
+
+function NotFoundPage() {
+  return (
+    <RouteShell>
+      <main className="route-main">
+        <h1>That page<br /><em>is not here.</em></h1>
+        <p className="route-intro">The link may be old or mistyped. The six operators live on the outcomes page.</p>
+        <p><a className="button button-dark" href="/outcomes/">See the six operators</a></p>
+      </main>
+    </RouteShell>
+  )
 }
 
 function RouteShell({ children }: { children: ReactNode }) {
@@ -25,7 +38,7 @@ function RouteShell({ children }: { children: ReactNode }) {
         <a className="text-link" href="/">Back to home</a>
       </header>
       {children}
-      <footer className="route-footer">Dropimus · Buy the outcome. Approve the work.</footer>
+      <footer className="route-footer"><span>Dropimus · Buy the outcome. Approve the work.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:contact@dropimus.com">contact@dropimus.com</a></footer>
     </div>
   )
 }
@@ -43,31 +56,97 @@ function ContactPage() {
           <label>Email<input type="email" name="email" required /></label>
           <label>Where are you starting from?<input name="starting_point" placeholder="CV ready, profile ready, list ready" /></label>
           <label className="full-field">What should your operator work on?<textarea name="pursuit" rows={5} required /></label>
-          <button className="button button-dark" type="submit">Send enquiry</button>
+          <button className="button button-dark" type="submit">Open email to send</button>
         </form>
-        <p className="form-note">Submitted information is used only to respond to your enquiry. Read our <a href="/privacy">privacy policy</a>.</p>
+        <p className="form-note">This opens your email app addressed to contact@dropimus.com with your answers filled in. Nothing is sent until you press send there. Read our <a href="/privacy">privacy policy</a> and <a href="/terms">terms</a>.</p>
       </main>
     </RouteShell>
   )
 }
 
+const TERMS_SECTIONS: [string, string[]][] = [
+  ['What Dropimus sells', [
+    'Dropimus sells operator execution over a paid operating window, not software access and not a guaranteed result. The six operators are Job Application, Grant Hunter, Client Acquisition, Visa Application, Scholarship Application and Airdrop Hunting.',
+    'Each window is 7 days unless the checkout summary says otherwise. The price you pay is the price shown on the confirm screen before checkout: NGN 5,000 in Nigeria, or the USD anchor shown for other countries. Renewal is manual. We never auto-charge you.',
+  ]],
+  ['How the work runs', [
+    'You answer the intake, confirm the summary, and pay. Your window starts when payment is verified by our payment provider, not when you click pay.',
+    'Your operator prepares work in batches. Nothing sends in your name, and no money decision is made for you, until you approve that batch in your dashboard at app.dropimus.com. If you do not approve, that batch does not go out.',
+    'Evidence of work done, approvals, files and action tracking live in your dashboard. Email only notifies you that something needs your attention or that new evidence is ready. Proof itself is not sent by email.',
+  ]],
+  ['No outcome is guaranteed', [
+    'We guarantee the work and the evidence, never the result. No operator can promise a job, interview, grant, scholarship, visa, client, revenue, airdrop, token or reward. Anyone who promises you those is lying to you.',
+    'Airdrop points are worth zero until a reward is actually paid to your wallet. Visa decisions belong to the issuing authority. Grant and scholarship decisions belong to the funder. Hiring decisions belong to the employer.',
+  ]],
+  ['Your responsibilities', [
+    'Give true information and real documents. We will not invent experience, credentials, transcripts, traction, documents or history, and we will stop work that asks us to.',
+    'For Airdrop Hunting, give a public wallet address only. Never give Dropimus, or anyone, your seed phrase or private key. We will never ask for them. No Sybil farming, no breaking programme rules, and nothing is signed or spent without your approval. Gas and any programme costs are yours and need your approval first.',
+    'For Client Acquisition, outreach goes only to people with a real reason to hear from you, in batches you approve. No spam blasts, no bought lists.',
+    'External fees are never included: application fees, visa fees, exam fees, gas and similar costs are paid by you, only with your approval.',
+  ]],
+  ['Payments and refunds', [
+    'Checkout is handled by Bachs. Dropimus does not see or store your card details. Payment counts only when Bachs verifies it to us.',
+    'Full refund if we cannot start your window, if you were charged twice for the same order, or if a payment error took money for an order that never queued.',
+    'If you cancel before the first batch is prepared, we refund the window. Once batches are prepared and approved and work is done, the window is not refundable because the outcome disappointed you: the work was the product. If we fail to do the work or fail to show evidence, tell us and we will make it right or refund the unused part.',
+    'Refund requests: contact@dropimus.com with your order id. Approved refunds go back through Bachs to the original payment method. A chargeback pauses your window while it is resolved.',
+  ]],
+  ['Your dashboard account', [
+    'After payment, a create-password link is emailed to the address you paid with. Keep that email account secure: it controls password creation and login codes. Tell us immediately if you think someone else has access.',
+    'You can stop future batches at any time by rejecting them or emailing us. Stopping does not undo work already approved and sent.',
+  ]],
+  ['Limits and changes', [
+    'To the extent the law allows, our liability for a window is capped at the amount you paid for that window. Nothing in these terms removes rights you have under consumer law.',
+    'We may update these terms. The terms that apply to your window are the ones shown when you paid. Material changes apply to new windows only.',
+    'Questions about these terms: contact@dropimus.com.',
+  ]],
+]
+
+const PRIVACY_SECTIONS: [string, string[]][] = [
+  ['What we collect', [
+    'Intake answers: your name, email, the outcome you are pursuing, your starting point, pace and anything you tell the operator. Order records: operator, price, payment status and order id. Dashboard records: batches prepared, your approvals and rejections, evidence and files, action tracking.',
+    'Account records: your email, a salted hash of your password (never the password itself), login sessions and login codes stored as hashes. Payment card details are never collected by Dropimus; Bachs handles checkout.',
+    'Technical records: IP address for rate limiting and security, browser storage for your promo code and, in the same tab only, your order status token.',
+  ]],
+  ['Why we use it', [
+    'To run your operating window: prepare batches, get your approval, do the approved work, show you evidence, and notify you by email when approval is needed or evidence lands.',
+    'To secure accounts, prevent fraud and abuse, verify payments, and keep records we are legally required to keep. We do not sell your information. We do not use it for advertising.',
+  ]],
+  ['Who processes it', [
+    'Bachs processes payments. Brevo sends transactional email: order confirmation, create-password link, login codes and dashboard notifications. Cloudflare hosts the site, worker and database.',
+    'Intake parsing: when enabled, your intake answers may be sent to Groq to extract a structured brief for your operator. You confirm the summary before paying, and the guided summary stands if parsing is unavailable. Do not put seed phrases, private keys, passwords or card details in intake answers. We never need them.',
+    'Operators and agents working your window see the brief and evidence they need for your order, under the approval gate. Nothing is shared with employers, funders, schools, embassies or prospects except what you approve in a batch.',
+  ]],
+  ['Cookies and storage', [
+    'A secure, HttpOnly session cookie keeps you logged in to your dashboard and, for our team, the Desk. Your browser may store a promo code and your order status token for the tab session. No advertising or cross-site tracking cookies.',
+  ]],
+  ['Retention and your rights', [
+    'Order, approval and evidence records are kept while your account exists and as long as needed for payment, tax and dispute records. Login codes expire in 10 minutes. Create-password links expire in 72 hours and work once.',
+    'You can ask for a copy of your information, correction, or deletion by emailing contact@dropimus.com from the email on your account. Deleting account data ends dashboard access; records we must keep by law are kept for that purpose only.',
+  ]],
+  ['Security and changes', [
+    'Passwords are salted and hashed, session and setup tokens are stored as hashes, payment is verified by signed webhook, and agent access is per-agent credential with an approval gate. No system is perfect: use a unique password and protect your email account.',
+    'We may update this policy. Material changes will be shown on this page before they apply to new windows. Questions: contact@dropimus.com.',
+  ]],
+]
+
 function LegalPage({ type }: { type: 'privacy' | 'terms' }) {
   const privacy = type === 'privacy'
+  const sections = privacy ? PRIVACY_SECTIONS : TERMS_SECTIONS
   return (
     <RouteShell>
       <main className="route-main legal">
-
         <h1>{privacy ? <>Privacy, by<br /><em>design.</em></> : <>Clear terms for<br /><em>clear work.</em></>}</h1>
         <p className="route-intro">{privacy
-          ? 'This page explains what information Dropimus may receive when you contact us and how we use it.'
-          : 'These terms describe the basis on which Dropimus provides information and services through this website.'}</p>
+          ? 'What Dropimus collects when you hire an operator, why, who processes it, and the rights you keep. Last updated 28 December 2026.'
+          : 'The basis on which Dropimus runs operator windows: six outcomes, approval before anything sends, evidence in your dashboard, no guaranteed results. Last updated 28 December 2026.'}</p>
         <div className="legal-copy">
-          <h2>{privacy ? 'Information we receive' : 'Using this website'}</h2>
-          <p>We collect information you choose to provide, such as your name, profile details, email address and the contents of your enquiry. We use it to understand your request and respond to you.</p>
-          <h2>{privacy ? 'How we handle it' : 'Operator windows'}</h2>
-          <p>We minimise access to enquiry information and do not sell it. Each operating window is governed by the terms shown before checkout, including scope, approval, evidence and renewal.</p>
-          <h2>{privacy ? 'Questions' : 'Contact'}</h2>
-          <p>For questions about this page, contact <a href="mailto:contact@dropimus.com">contact@dropimus.com</a>.</p>
+          {sections.map(([heading, paragraphs]) => (
+            <section key={heading}>
+              <h2>{heading}</h2>
+              {paragraphs.map((paragraph) => <p key={paragraph.slice(0, 40)}>{paragraph}</p>)}
+            </section>
+          ))}
+          <p>See also our <a href={privacy ? '/terms' : '/privacy'}>{privacy ? 'terms' : 'privacy policy'}</a>.</p>
         </div>
       </main>
     </RouteShell>
