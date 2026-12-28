@@ -38,6 +38,8 @@ test("heartbeat sweeps fair share and presence window is resilient", () => {
   assert.match(worker, /CONNECTED_WINDOW_MS = 12/);
   assert.match(worker, /async function sweepWork/);
   assert.match(worker, /fairTarget/);
+  assert.match(worker, /blockedBefore/);
+  assert.match(worker, /input_pack_status = 'complete'/);
   assert.match(worker, /const sweep = await sweepWork/);
   assert.match(css, /desk-content\{display:grid;gap:24px/);
   assert.match(css, /metric-grid\{gap:18px/);

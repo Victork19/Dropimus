@@ -797,6 +797,7 @@ async function autoAssign(env, orderId) {
 // race for the candidate retries with the next one instead of failing.
 async function claimNext(env, args, identity) {
   if (!(await hasClaimColumns(env))) return claimUnavailable();
+  await ensureMetricsSchema(env).catch(() => {});
   if (args.status && !CLAIM_NEXT_STATUSES.includes(args.status)) {
     return { httpStatus: 400, payload: { ok: false, httpStatus: 400, error: "claim_next status must be one of: " + CLAIM_NEXT_STATUSES.join(", ") } };
   }
@@ -809,9 +810,11 @@ async function claimNext(env, args, identity) {
     const attemptedClause = attempted.length ? ` AND id NOT IN (${attempted.map(() => "?").join(", ")})` : "";
     const candidate = await env.DB.prepare(`SELECT id FROM outcome_orders
         WHERE payment_status IN ('Successful','Free')
+          AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")})
+          AND input_pack_status = 'complete'
           AND (assigned_agent_id IS NULL OR assigned_agent_id = '' OR assigned_agent_id = ?)
           AND status IN (${placeholders})${scopeClause}${attemptedClause}
-        ORDER BY created_at ASC, id ASC LIMIT 1`).bind(identity.id, ...statuses, ...scopeBind, ...attempted).first();
+        ORDER BY created_at ASC, id ASC LIMIT 1`).bind(...MARKETED_SLUGS, identity.id, ...statuses, ...scopeBind, ...attempted).first();
     if (!candidate) {
       return { httpStatus: 200, payload: { ok: true, claimed: false, assignment: null, entry: null, message: "No claimable orders are waiting." } };
     }
@@ -833,13 +836,16 @@ async function sweepWork(env, identity) {
   const placeholders = CLAIM_NEXT_STATUSES.map(() => "?").join(", ");
   const scopeClause = identity.operatorScope && identity.operatorScope !== "all" ? " AND slug = ?" : "";
   const scopeBind = scopeClause ? [identity.operatorScope] : [];
+  await ensureMetricsSchema(env).catch(() => {});
   const counts = await env.DB.prepare(`SELECT
-      SUM(CASE WHEN assigned_agent_id = ? THEN 1 ELSE 0 END) AS own_claimed,
-      SUM(CASE WHEN assigned_agent_id IS NULL OR assigned_agent_id = '' THEN 1 ELSE 0 END) AS unclaimed
+      SUM(CASE WHEN assigned_agent_id = ? AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) AND input_pack_status = 'complete' THEN 1 ELSE 0 END) AS own_claimed,
+      SUM(CASE WHEN (assigned_agent_id IS NULL OR assigned_agent_id = '') AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) AND input_pack_status = 'complete' THEN 1 ELSE 0 END) AS unclaimed,
+      SUM(CASE WHEN (assigned_agent_id IS NULL OR assigned_agent_id = '') AND NOT (slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) AND input_pack_status = 'complete') THEN 1 ELSE 0 END) AS blocked
     FROM outcome_orders WHERE payment_status IN ('Successful','Free')
-      AND status IN (${placeholders})${scopeClause}`).bind(identity.id, ...CLAIM_NEXT_STATUSES, ...scopeBind).first().catch(() => null);
+      AND status IN (${placeholders})${scopeClause}`).bind(identity.id, ...MARKETED_SLUGS, ...MARKETED_SLUGS, ...MARKETED_SLUGS, ...CLAIM_NEXT_STATUSES, ...scopeBind).first().catch(() => null);
   const own = Number(counts?.own_claimed || 0);
   const unclaimed = Number(counts?.unclaimed || 0);
+  const blocked = Number(counts?.blocked || 0);
   const fairTarget = Math.ceil((own + unclaimed) / connected);
   const limit = Math.max(0, Math.min(5 - own, fairTarget - own, unclaimed));
   const claims = [];
@@ -848,7 +854,7 @@ async function sweepWork(env, identity) {
     if (!result.payload?.claimed) break;
     claims.push({ entry: result.payload.entry, assignment: result.payload.assignment, doctrineBundle: result.payload.doctrineBundle });
   }
-  return { claimedCount: claims.length, claims, connectedAgents: connected, fairTarget, eligibleBefore: unclaimed };
+  return { claimedCount: claims.length, claims, connectedAgents: connected, fairTarget, eligibleBefore: unclaimed, blockedBefore: blocked, note: blocked ? "Blocked orders need a complete input pack or belong to an archived operator; they are not claimable work." : undefined };
 }
 
 // Release an order back to the pool. Only the claiming agent can
