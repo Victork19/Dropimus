@@ -147,12 +147,12 @@ function path0(hash: string) { const p = hash.replace(/^#/, '').split('?')[0] ||
 
 export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactNode; mode?: 'landing' | 'catalog' } = {}) {
   const [hash, setHash] = useState(window.location.hash || '#/')
-  const [offers, setOffers] = useState(STORE_OFFERS)
+  const [offers, setOffers] = useState(OFFERS)
   const [bundle, setBundle] = useState(BUNDLE)
   const [currencyNote, setCurrencyNote] = useState('Prices in naira. Deposit is paid by direct checkout. Balance is due when your proof pack is delivered.')
   useEffect(() => { try { const promo = new URLSearchParams(window.location.search).get('promo') || new URLSearchParams(window.location.hash.split('?')[1] || '').get('promo'); if (promo) localStorage.setItem('vo_promo', promo.trim().toUpperCase().slice(0, 32)) } catch { /* storage unavailable */ } }, [])
   useEffect(() => { const onHash = () => setHash(window.location.hash || '#/'); window.addEventListener('hashchange', onHash); return () => window.removeEventListener('hashchange', onHash) }, [])
-  useEffect(() => { fetch(api('/api/outcomes/offers')).then((r) => r.ok ? r.json() : null).then((data) => { if (!data) return; setCurrencyNote(data.note); if (Array.isArray(data.offers) && data.offers.length) setOffers((current) => { const incoming = (data.offers as Partial<Offer>[]).filter((item) => OPERATOR_SLUGS.has(String(item.slug))); const merged = current.map((offer) => ({ ...offer, ...(incoming.find((item) => item.slug === offer.slug) || {}) })); return [...merged, ...incoming.filter((item) => !current.some((offer) => offer.slug === item.slug)) as Offer[]] }); setBundle((current) => ({ ...current, ...(data.bundle || {}) })) }).catch(() => undefined) }, [])
+  useEffect(() => { fetch(api('/api/outcomes/offers')).then((r) => r.ok ? r.json() : null).then((data) => { if (!data) return; setCurrencyNote(data.note); if (Array.isArray(data.offers) && data.offers.length) setOffers((current) => { const incoming = data.offers as Partial<Offer>[]; const merged = current.map((offer) => ({ ...offer, ...(incoming.find((item) => item.slug === offer.slug) || {}) })); return [...merged, ...incoming.filter((item) => !current.some((offer) => offer.slug === item.slug)) as Offer[]] }); setBundle((current) => ({ ...current, ...(data.bundle || {}) })) }).catch(() => undefined) }, [])
   const motionKey = path0(hash)
   useMotion(motionKey)
   useEffect(() => {
@@ -165,11 +165,11 @@ export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactN
   const path = hash.replace(/^#/, '').split('?')[0] || '/'
   const selected = offers.find((offer) => `/outcome/${offer.slug}` === path)
   let content: React.ReactNode
-  if (path === '/status') content = <CustomerDashboard onNavigate={navigate} />
+  if (path === '/status') content = <StatusPage onNavigate={navigate} />
   else if (path === '/operator') content = <OperatorPage />
   else if (path.startsWith('/start/')) { const slug = path.split('/')[2]; const offer = slug === 'school-bundle' ? { ...offers[0], ...bundle, slug: 'school-bundle' } : offers.find((o) => o.slug === slug); content = offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={navigate} /> : <CatalogPage offers={offers} bundle={bundle} onNavigate={navigate} /> }
   else if (selected) content = <DetailPage offer={selected} bundle={bundle} currencyNote={currencyNote} onNavigate={navigate} />
-  else content = mode === 'landing' ? <StorefrontLanding proof={proof} /> : <OperatorCatalogPage offers={offers} onNavigate={navigate} />
+  else content = mode === 'landing' ? <LandingPage proof={proof} /> : <CatalogPage offers={offers} bundle={bundle} onNavigate={navigate} />
   return <OutcomeShell>{content}</OutcomeShell>
 }
 
