@@ -1,0 +1,40 @@
+/* v27 Cutline Access Panel masthead (Victor, 28 Dec 2026).
+   Integrated horizontal masthead, exact D left, compact rectangular
+   Access Panel right: MENU in General Sans, thin vertical divider,
+   two unequal strokes. Subtle cutline beneath spanning the grid.
+   No pill, glass, hamburger or decorative icons. */
+.outcomes-nav,.route-nav{border-bottom:1px solid rgba(9,9,9,.16)}
+.outcomes-nav::after,.route-nav::after{content:"";position:absolute;left:clamp(20px,4vw,56px);
+  bottom:-1px;width:72px;height:2px;background:#3438C9}
+.nav-menu-btn{display:flex;align-items:center;gap:16px;min-height:48px;
+  padding:0 20px;background:transparent;color:#090909;
+  border:1px solid rgba(9,9,9,.32);border-radius:6px;cursor:pointer;
+  font-family:var(--sans);transition:background .2s ease,color .2s ease,border-color .2s ease}
+.nav-menu-btn:hover{background:#090909;color:#F5F5F0;border-color:#090909}
+.nav-menu-btn:focus-visible{background:#090909;color:#F5F5F0;
+  outline:2px solid #3438C9;outline-offset:3px}
+.nav-menu-btn:active{background:#3438C9;border-color:#3438C9;color:#fff}
+.nav-open .nav-menu-btn{background:#090909;color:#F5F5F0;border-color:#090909}
+.menu-word{font-family:var(--sans);font-size:13px;font-weight:600;
+  letter-spacing:.18em;color:inherit;min-width:52px;text-align:left}
+.menu-divider{width:1px;height:22px;background:currentColor;opacity:.32;flex:none}
+.menu-lines{position:relative;width:26px;height:14px;flex:none}
+.menu-lines i{position:absolute;left:0;height:2px;background:currentColor;border-radius:1px;
+  transition:transform .22s cubic-bezier(.22,1,.36,1),width .22s cubic-bezier(.22,1,.36,1)}
+.menu-lines i:first-child{top:1px;width:26px}
+.menu-lines i:last-child{bottom:1px;width:16px}
+.nav-open .menu-lines i:first-child{width:22px;transform:translateY(5px) rotate(28deg)}
+.nav-open .menu-lines i:last-child{width:22px;transform:translateY(-5px) rotate(-28deg)}
+/* Reveal: full-width extension of masthead, 300ms, no spring or blur. */
+.outcomes-nav .nav-links{transition:opacity .3s cubic-bezier(.22,1,.36,1),
+  transform .3s cubic-bezier(.22,1,.36,1),clip-path .32s cubic-bezier(.22,1,.36,1),
+  visibility 0s linear .32s;box-shadow:none;backdrop-filter:none}
+.outcomes-nav.nav-open .nav-links{transition-delay:0s}
+@media(max-width:860px){
+  .nav-menu-btn{min-height:48px;padding:0 16px;gap:13px}
+  .menu-word{min-width:48px;font-size:12px}
+  .outcomes-nav .brand .mark,.route-nav .brand .mark{height:42px}
+}
+@media(prefers-reduced-motion:reduce){
+  .nav-menu-btn,.menu-lines i,.outcomes-nav .nav-links{transition:none!important}
+}

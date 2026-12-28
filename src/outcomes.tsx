@@ -136,7 +136,7 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
       <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
       <div className="masthead-actions">
         <a className="masthead-cta" href={`${site}/outcomes/`}>Hire an operator</a>
-        <button className="nav-menu-btn" aria-expanded={menuOpen} aria-controls="masthead-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}><span className="menu-word">{menuOpen ? 'CLOSE' : 'MENU'}</span><span className="menu-lines" aria-hidden="true"><i /><i /></span></button>
+        <button className="nav-menu-btn" aria-expanded={menuOpen} aria-controls="masthead-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}><span className="menu-word">{menuOpen ? 'CLOSE' : 'MENU'}</span><span className="menu-divider" aria-hidden="true" /><span className="menu-lines" aria-hidden="true"><i /><i /></span></button>
       </div>
       <nav className="nav-links" id="masthead-menu" aria-label="Main navigation" aria-hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
         {item(`${site}/`, '01', 'Home')}
