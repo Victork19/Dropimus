@@ -34,7 +34,7 @@ function RouteShell({ children }: { children: ReactNode }) {
   return (
     <div className="route-shell">
       <header className="route-nav">
-        <a className="brand" href="/"><Mark /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
+        <a className="brand" href="/"><Mark tone="light" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
         <a className="text-link" href="/">Back to home</a>
       </header>
       {children}

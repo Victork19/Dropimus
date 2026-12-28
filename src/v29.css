@@ -1,0 +1,243 @@
+/* v29 Obsidian Beam masthead (Victor chosen, 28 Dec 2026).
+   A precise obsidian band carved across the top of the dither hero:
+   exact white D, porcelain Access Panel, ultramarine divider, and a
+   narrow dither edge dissolving from the beam into the page below.
+   Opening expands the same black field downward; logo and panel stay
+   fixed in the sticky beam, so there is no layout shift. */
+.outcomes-nav,.route-nav{
+  height:84px;
+  padding:0 clamp(24px,5vw,72px);
+  gap:32px;
+  color:#F5F5F0;
+  background:
+    radial-gradient(560px 132px at 88% -46%,rgba(52,56,201,.52),transparent 68%),
+    radial-gradient(420px 110px at 4% 130%,rgba(52,56,201,.24),transparent 70%),
+    linear-gradient(180deg,#15151B 0%,#0B0B0E 58%,#090909 100%);
+  border-bottom:1px solid rgba(245,245,240,.18);
+  box-shadow:0 18px 44px rgba(0,0,0,.30);
+  isolation:isolate;
+}
+/* Fine dither inside the beam, denser at the lower edge. */
+.outcomes-nav::before,.route-nav::before{
+  content:"";
+  position:absolute;
+  left:0;right:0;top:100%;
+  height:24px;
+  pointer-events:none;
+  z-index:0;
+  background-image:
+    radial-gradient(rgba(245,245,240,.58) 1px,transparent 1.45px),
+    radial-gradient(rgba(143,147,255,.62) 1px,transparent 1.45px);
+  background-size:14px 14px,14px 14px;
+  background-position:0 0,7px 7px;
+  -webkit-mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.58) 42%,transparent 100%);
+  mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.58) 42%,transparent 100%);
+}
+/* Ultramarine registration segment under the brand alignment. */
+.outcomes-nav::after,.route-nav::after{
+  left:clamp(24px,5vw,72px);
+  bottom:-1px;
+  width:112px;
+  height:2px;
+  background:linear-gradient(90deg,#3438C9 0%,#8F93FF 72%,transparent 100%);
+}
+.outcomes-nav .brand,.route-nav .brand{
+  position:relative;
+  z-index:2;
+  gap:13px;
+  color:#F5F5F0;
+  font-size:26px;
+  min-height:48px;
+}
+.outcomes-nav .brand:visited,.route-nav .brand:visited{color:#F5F5F0}
+.outcomes-nav .brand:hover,.route-nav .brand:hover{color:#fff}
+.outcomes-nav .brand:focus-visible,.route-nav .brand:focus-visible{
+  outline:2px solid #B9BBFF;
+  outline-offset:4px;
+}
+.outcomes-nav .brand .mark,.route-nav .brand .mark{
+  width:auto;
+  height:44px;
+  object-fit:contain;
+  background:transparent;
+  border:0;
+  border-radius:0;
+  box-shadow:none;
+  padding:0;
+  filter:none;
+}
+.outcomes-nav .brand-word small,.route-nav .brand-word small{color:#B9BBFF}
+.masthead-actions{position:relative;z-index:2;gap:30px}
+.masthead-cta{
+  color:#F5F5F0;
+  border-bottom:2px solid #3438C9;
+  padding:11px 2px;
+}
+.masthead-cta:visited{color:#F5F5F0}
+.masthead-cta:hover{color:#B9BBFF;border-bottom-color:#8F93FF}
+.masthead-cta:focus-visible{
+  color:#fff;
+  outline:2px solid #B9BBFF;
+  outline-offset:4px;
+}
+/* Access Panel: porcelain housing on obsidian, ultramarine divider. */
+.nav-menu-btn{
+  min-height:48px;
+  padding:0 19px;
+  gap:15px;
+  color:#F5F5F0;
+  background:rgba(245,245,240,.035);
+  border:1px solid rgba(245,245,240,.48);
+  border-radius:4px;
+  box-shadow:inset 0 1px 0 rgba(245,245,240,.10);
+}
+.nav-menu-btn .menu-divider{
+  width:1px;
+  height:22px;
+  background:#8F93FF;
+  opacity:1;
+}
+.nav-menu-btn:hover{
+  background:#F5F5F0;
+  color:#090909;
+  border-color:#F5F5F0;
+}
+.nav-menu-btn:hover .menu-divider{background:#3438C9}
+.nav-menu-btn:focus-visible{
+  background:#F5F5F0;
+  color:#090909;
+  border-color:#F5F5F0;
+  outline:2px solid #B9BBFF;
+  outline-offset:3px;
+}
+.nav-menu-btn:focus-visible .menu-divider{background:#3438C9}
+.nav-menu-btn:active{background:#3438C9;border-color:#3438C9;color:#fff}
+.nav-menu-btn:active .menu-divider{background:#D8D9FF}
+.nav-open .nav-menu-btn{
+  background:#F5F5F0;
+  color:#090909;
+  border-color:#F5F5F0;
+}
+.nav-open .nav-menu-btn .menu-divider{background:#3438C9}
+/* Open state: the beam expands into one mechanical navigation field. */
+.outcomes-nav .nav-links{
+  z-index:1;
+  color:#F5F5F0;
+  background:
+    radial-gradient(760px 300px at 92% -18%,rgba(52,56,201,.42),transparent 66%),
+    radial-gradient(rgba(245,245,240,.10) 1px,transparent 1.4px),
+    linear-gradient(180deg,#101016 0%,#090909 100%);
+  background-size:auto,20px 20px,auto;
+  border-bottom:1px solid rgba(245,245,240,.20);
+  box-shadow:0 34px 70px rgba(0,0,0,.42);
+}
+.outcomes-nav .nav-links a,
+.outcomes-nav .nav-links .nav-logout{
+  color:#F5F5F0;
+  background:transparent;
+  border-left-color:rgba(245,245,240,.14);
+}
+.outcomes-nav .nav-links a small,
+.outcomes-nav .nav-links .nav-logout small{color:#B9BBFF}
+.outcomes-nav .nav-links a:visited{color:#F5F5F0}
+.outcomes-nav .nav-links a:hover,
+.outcomes-nav .nav-links a:focus-visible,
+.outcomes-nav .nav-links .nav-logout:hover,
+.outcomes-nav .nav-links .nav-logout:focus-visible{
+  background:linear-gradient(180deg,rgba(52,56,201,.34),rgba(52,56,201,.16));
+  color:#fff;
+}
+.outcomes-nav .nav-links a:focus-visible,
+.outcomes-nav .nav-links .nav-logout:focus-visible{
+  outline:2px solid #B9BBFF;
+  outline-offset:-2px;
+}
+.outcomes-nav .nav-links a:active{background:#3438C9;color:#fff}
+.outcomes-nav .nav-links .nav-cta{background:#3438C9;color:#fff!important}
+.outcomes-nav .nav-links .nav-cta:hover,
+.outcomes-nav .nav-links .nav-cta:focus-visible{background:#F5F5F0;color:#090909!important}
+.outcomes-nav .nav-links .nav-cta:hover small,
+.outcomes-nav .nav-links .nav-cta:focus-visible small{color:#3438C9}
+.route-nav .text-link{
+  position:relative;
+  z-index:2;
+  color:#F5F5F0;
+  min-height:44px;
+  display:inline-flex;
+  align-items:center;
+}
+.route-nav .text-link:hover{color:#B9BBFF}
+.route-nav .text-link:focus-visible{
+  color:#fff;
+  outline:2px solid #B9BBFF;
+  outline-offset:4px;
+}
+@media(max-width:1100px){
+  .masthead-cta{display:none}
+}
+@media(max-width:960px){
+  /* Override the old porcelain mobile drawer: the beam stays obsidian. */
+  .outcomes-nav .nav-links{
+    background:
+      radial-gradient(560px 280px at 96% -12%,rgba(52,56,201,.44),transparent 66%),
+      radial-gradient(rgba(245,245,240,.10) 1px,transparent 1.4px),
+      linear-gradient(180deg,#101016 0%,#090909 100%)!important;
+    background-size:auto,20px 20px,auto!important;
+    color:#F5F5F0;
+    border:0;
+    border-bottom:1px solid rgba(245,245,240,.20);
+    box-shadow:0 34px 70px rgba(0,0,0,.42);
+  }
+  .outcomes-nav .nav-links a,
+  .outcomes-nav .nav-links .nav-logout{color:#F5F5F0;background:transparent}
+  .outcomes-nav .nav-links a:hover,
+  .outcomes-nav .nav-links a:focus-visible,
+  .outcomes-nav .nav-links .nav-logout:hover,
+  .outcomes-nav .nav-links .nav-logout:focus-visible{
+    background:linear-gradient(180deg,rgba(52,56,201,.34),rgba(52,56,201,.16));
+    color:#fff;
+  }
+}
+@media(max-width:860px){
+  .outcomes-nav,.route-nav{
+    height:68px;
+    padding:0 24px;
+    gap:14px;
+    box-shadow:0 14px 34px rgba(0,0,0,.30);
+  }
+  .outcomes-nav::before,.route-nav::before{height:16px;background-size:12px 12px,12px 12px}
+  .outcomes-nav::after,.route-nav::after{left:24px;width:76px}
+  .outcomes-nav .brand,.route-nav .brand{gap:10px;font-size:21px;min-height:44px}
+  .outcomes-nav .brand .mark,.route-nav .brand .mark{height:36px}
+  .outcomes-nav .brand-word small,.route-nav .brand-word small{
+    font-size:7px;
+    letter-spacing:.24em;
+  }
+  .masthead-actions{gap:0}
+  .nav-menu-btn{
+    min-height:44px;
+    padding:0 14px;
+    gap:11px;
+    border-radius:4px;
+  }
+  .menu-word{min-width:44px;font-size:11px;letter-spacing:.16em}
+  .nav-menu-btn .menu-divider{height:19px}
+  .menu-lines{width:24px}
+  .menu-lines i:first-child{width:24px}
+  .menu-lines i:last-child{width:15px}
+  .nav-open .menu-lines i:first-child,
+  .nav-open .menu-lines i:last-child{width:21px}
+  .outcomes-nav .nav-links{max-height:calc(100svh - 68px)}
+  .outcomes-nav .nav-links a,
+  .outcomes-nav .nav-links .nav-logout{
+    border-top-color:rgba(245,245,240,.14);
+    padding:17px 20px;
+    font-size:23px;
+  }
+  .route-nav .text-link{font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){
+  .outcomes-nav .nav-links,
+  .nav-menu-btn,
+  .menu-lines i{transition:none!important}
+}
