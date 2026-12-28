@@ -549,8 +549,7 @@ body{background:#090A0D;color:var(--paper)}
 .final-scene{background:radial-gradient(1000px 560px at 85% -10%,rgba(255,255,255,.22),transparent 62%),radial-gradient(860px 620px at -10% 115%,rgba(255,255,255,.10),transparent 64%),#080808}
 /* Library layers */
 .noise-texture{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;opacity:.34;mix-blend-mode:overlay}
-.dotted-glow{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.55;background-image:radial-gradient(circle,rgba(255,255,255,.55) 1px,transparent 1.6px);background-size:26px 26px;mask-image:radial-gradient(ellipse at 72% 28%,#000 0%,transparent 68%);animation:dot-pulse 5s ease-in-out infinite alternate}
-@keyframes dot-pulse{from{opacity:.28}to{opacity:.62}}
+.dotted-glow{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.55;background-image:radial-gradient(circle,rgba(255,255,255,.55) 1px,transparent 1.6px);background-size:26px 26px;mask-image:radial-gradient(ellipse at 72% 28%,#000 0%,transparent 68%);}
 .flicker-grid{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.10;background-image:linear-gradient(rgba(255,255,255,.35) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.5) 1px,transparent 1px);background-size:54px 54px;mask-image:linear-gradient(90deg,transparent,#000 28%,#000 72%,transparent);animation:flicker 3.8s steps(2,end) infinite}
 @keyframes flicker{0%,100%{opacity:.14}48%{opacity:.26}50%{opacity:.08}52%{opacity:.24}}
 .retro-floor{position:absolute;left:-10%;right:-10%;bottom:-12%;height:42%;z-index:1;pointer-events:none;opacity:.34;background-image:linear-gradient(rgba(255,255,255,.55) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.45) 1px,transparent 1px);background-size:64px 34px;transform:perspective(520px) rotateX(62deg);transform-origin:bottom;mask-image:linear-gradient(0deg,#000,transparent 88%);animation:retro-scroll 5s linear infinite}

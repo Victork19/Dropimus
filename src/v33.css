@@ -229,7 +229,7 @@
 .desk-nav button.active span{color:var(--drp-citron)}
 .desk-header{background:rgba(255,255,255,.9);border-bottom:1px solid var(--drp-line)}
 .desk-header h1{color:var(--drp-black)}
-.desk-live i{background:var(--drp-citron);box-shadow:0 0 0 3px rgba(215,230,75,.35)}
+
 .desk-primary{background:linear-gradient(120deg,var(--drp-ultra),var(--drp-ultra-deep));color:var(--drp-white);border-radius:14px;box-shadow:0 14px 30px rgba(64,85,232,.34)}
 .desk-primary:hover{background:linear-gradient(120deg,#5A6DFF,var(--drp-ultra))}
 .desk-secondary{background:var(--drp-white);border:1.5px solid var(--drp-black);color:var(--drp-black);border-radius:14px}

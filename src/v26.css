@@ -18,8 +18,7 @@
 .dash-skeleton{display:grid;gap:16px;margin:40px 0 20px}
 .dash-skeleton span{display:block;height:110px;border-radius:3px;
   background:linear-gradient(100deg,#E7E7DE 40%,#FFFFFF 50%,#E7E7DE 60%);
-  background-size:200% 100%;animation:dash-pulse 1.4s ease-in-out infinite}
-@keyframes dash-pulse{from{background-position:120% 0}to{background-position:-80% 0}}
+  background-size:200% 100%;}
 @media(max-width:640px){
   .dash-head{align-items:start}
   .dash-head .dashboard-actions{width:100%}

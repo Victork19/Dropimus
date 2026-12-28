@@ -84,7 +84,7 @@ function useMotion(hash: string) {
         gsap.from(el, { y: 64, opacity: 0, duration: 1.05, ease: 'power3.out',
           scrollTrigger: { trigger: el, start: 'top 88%' } })
       })
-      gsap.utils.toArray<HTMLElement>('.op-photo img').forEach(img => {
+      gsap.utils.toArray<HTMLElement>('.op-record-visual').forEach(img => {
         gsap.fromTo(img, { yPercent: -7, scale: 1.16 }, { yPercent: 7, scale: 1.16, ease: 'none',
           scrollTrigger: { trigger: img.closest('.op-row'), start: 'top bottom', end: 'bottom top', scrub: 1 } })
       })
@@ -212,9 +212,10 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
 /* Buyer app shell (Victor, 28 Dec 2026): app.dropimus.com is a separate
    product surface like Desk. Own sidebar/header/navigation, no landing
    masthead, no Operator Ledger footer, no marketing sections. */
-type DashboardPageId = 'overview' | 'approvals' | 'evidence' | 'activity' | 'account'
-const DASHBOARD_NAV: { id: DashboardPageId; label: string; icon: 'grid' | 'shield' | 'doc' | 'activity' | 'user' }[] = [
+type DashboardPageId = 'overview' | 'pursuit' | 'approvals' | 'evidence' | 'activity' | 'account'
+const DASHBOARD_NAV: { id: DashboardPageId; label: string; icon: 'grid' | 'target' | 'shield' | 'doc' | 'activity' | 'user' }[] = [
   { id: 'overview', label: 'Overview', icon: 'grid' },
+  { id: 'pursuit', label: 'Pursuit', icon: 'target' },
   { id: 'approvals', label: 'Approvals', icon: 'shield' },
   { id: 'evidence', label: 'Evidence', icon: 'doc' },
   { id: 'activity', label: 'Activity', icon: 'activity' },
@@ -293,10 +294,10 @@ export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog
     window.addEventListener('wheel', markIntent, { passive: true, once: true })
     window.addEventListener('touchmove', markIntent, { passive: true, once: true })
     window.addEventListener('keydown', markIntent, { once: true })
-    const timers = [0, 60, 220, 460].map((delay) => window.setTimeout(() => {
-      if (userIntent) return
+    const timers = [0, 60, 220, 460, 900].map((delay) => window.setTimeout(() => {
+      if (userIntent && !isFirst && mode !== 'dashboard') return
       window.scrollTo(0, 0)
-      if (delay === 460 && !isFirst) {
+      if (delay === 460) {
         const heading = document.querySelector<HTMLElement>('main h1')
         if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }) }
         window.scrollTo(0, 0)
@@ -334,7 +335,7 @@ export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog
   // The app host never renders marketing: unknown hashes land on the
   // dashboard, setup links keep their token.
   const path = mode === 'dashboard' && rawPath !== '/setup' && !rawPath.startsWith('/dashboard') ? '/dashboard/overview' : rawPath
-  const dashboardPage = (['overview', 'approvals', 'evidence', 'activity', 'account'].includes(path.split('/')[2]) ? path.split('/')[2] : 'overview') as DashboardPageId
+  const dashboardPage = (['overview', 'pursuit', 'approvals', 'evidence', 'activity', 'account'].includes(path.split('/')[2]) ? path.split('/')[2] : 'overview') as DashboardPageId
   const selected = offers.find((offer) => `/outcome/${offer.slug}` === path)
   let content: React.ReactNode
   if (path.startsWith('/dashboard')) content = <DashboardPage page={dashboardPage} onNavigate={navigate} />
@@ -431,19 +432,23 @@ function Beams(){return <svg className="beams" aria-hidden="true" viewBox="0 0 1
  {[80,220,390,560,730,900,1070,1240,1380].map((x,i)=><path key={x} className="beam" style={{animationDelay:`${i*0.55}s`}} d={`M ${x} -120 C ${x+70} 240, ${x-60} 560, ${x+40} 980`} />)}
 </svg>}
 
-const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; word: string; img: string; fallback: string; title: React.ReactNode }[] = [
-  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Careers', word: 'JOBS', img: '/img/jobs.svg', fallback: '/op-jobs.jpg', title: <>Job Application Operator</> },
-  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Funding', word: 'FUNDING', img: '/img/funding.svg', fallback: '/op-grant.jpg', title: <>Scholarship Application Operator</> },
-  { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '03 · Airdrops', word: 'AIRDROP', img: '/img/discovery.svg', fallback: '/op-opportunity.jpg', title: <>Airdrop Hunting Operator</> },
+const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; word: string; record: string[]; title: React.ReactNode }[] = [
+  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Careers', word: 'JOBS', record: ['Role matched', 'CV tailored', 'Approval first'], title: <>Job Application Operator</> },
+  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Funding', word: 'FUNDING', record: ['Eligibility checked', 'Essay reviewed', 'Deadline tracked'], title: <>Scholarship Application Operator</> },
+  { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '03 · Airdrops', word: 'AIRDROP', record: ['Deadline tracked', 'Task approved', 'Claim evidenced'], title: <>Airdrop Hunting Operator</> },
 ]
 
 function OperatorCard({ offer, focus, onNavigate }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void }) {
   return <article className={`op-row op-${focus.variant} scroll-reveal`} onPointerMove={(e)=>{const r=e.currentTarget.getBoundingClientRect();e.currentTarget.style.setProperty('--rx',String(-((e.clientY-r.top)/r.height-.5)*5));e.currentTarget.style.setProperty('--ry',String(((e.clientX-r.left)/r.width-.5)*7))}} onPointerLeave={(e)=>{e.currentTarget.style.setProperty('--rx','0');e.currentTarget.style.setProperty('--ry','0')}}>
     <div className="op-evidence" aria-label={`${offer.name} evidence structure`}>
-      <div className="op-photo"><img src={focus.img} alt="" loading="eager" decoding="async" onError={(e)=>{const t=e.currentTarget; if(!t.src.endsWith(focus.fallback)) t.src=focus.fallback}} /><span className="op-word" aria-hidden="true">{focus.word}</span></div>
-      <div className="op-ev-head"><span>{focus.tag}</span><span>Evidence you keep</span></div>
+      <div className="op-record-visual" aria-hidden="true">
+        <span className="op-record-orb"><i /><i /><i /></span>
+        <span className="op-word">{focus.word}</span>
+        <span className="op-record-lines">{focus.record.map((line, i) => <span key={line}><b>{String(i + 1).padStart(2, '0')}</b>{line}</span>)}</span>
+      </div>
+      <div className="op-ev-head"><span>{focus.tag}</span><span>Evidence record structure</span></div>
       {offer.proof.map((item, i) => <div className="op-ev-row" key={item}><span className="op-ev-no">{String(i + 1).padStart(2, '0')}</span><span>{item}</span><span className="op-ev-state">{i === offer.proof.length - 1 ? 'Tracked' : 'Shown'}</span></div>)}
-      <div className="op-ev-foot"><span>Approval gate</span><strong>Nothing sends without you</strong></div>
+      <div className="op-ev-foot"><span>Structure only, not a buyer result</span><strong>Nothing sends without you</strong></div>
     </div>
     <div className="op-row-copy">
       <span className="op-index">{focus.tag}</span>
@@ -485,11 +490,11 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       <aside className="hero-record" aria-label="How an operating window runs">
         <div className="hero-record-orb" aria-hidden="true">
           <Suspense fallback={null}>
-            <PlasmaOrb state="idle" size={0.82} background="#090A0D" center="#22339F" glass="#8FA0FF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" glow={0.34} speed={0.42} detail="balanced" paused interactive={false} />
+            <PlasmaOrb state="idle" size={0.8} background="#090A0D" center="#22339F" glass="#8FA0FF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" energy={0.54} swirl={0.4} glow={0.44} speed={0.72} detail="balanced" interactive={false} />
           </Suspense>
         </div>
         <div className="hero-record-copy">
-          <p>Your operating window</p>
+          <p>Illustrative operating window</p>
           <h2>Work prepared.<br />You approve.</h2>
         </div>
         <ol className="hero-record-rows">
@@ -497,6 +502,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
           <li><span>02</span><div><b>Batch waits for you</b><small>Nothing sends in your name first</small></div></li>
           <li><span>03</span><div><b>Evidence stays yours</b><small>Files and activity in your dashboard</small></div></li>
         </ol>
+        <p className="hero-record-note">Sample structure only. Your dashboard shows only work and evidence from your own window.</p>
       </aside>
     </section>
 
@@ -898,29 +904,61 @@ const fmtDate = (value?: string | null) => {
 }
 const humanStatus = (status?: string) => String(status || '').replaceAll('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 function evidenceMeta(proof: any) {
-  let source = 'Dashboard'; let type = 'Record'; let isImage = false
-  if (proof?.link) {
-    try {
-      const url = new URL(proof.link)
-      source = url.hostname.replace(/^www\./, '')
-      const ext = decodeURIComponent(url.pathname).match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toUpperCase()
-      const known = ['PDF', 'PNG', 'JPG', 'JPEG', 'WEBP', 'GIF', 'CSV', 'XLSX', 'DOCX', 'TXT', 'ZIP']
-      type = ext && known.includes(ext) ? ext : 'Source link'
-      isImage = Boolean(ext && ['PNG', 'JPG', 'JPEG', 'WEBP', 'GIF'].includes(ext))
-    } catch { source = 'Source attached'; type = 'Source link' }
+  const link = String(proof.link || '')
+  const thumbnail = String(proof.thumbnailUrl || '')
+  const mime = String(proof.mimeType || '').toLowerCase()
+  const ext = link.split('?')[0].split('.').pop()?.toLowerCase() || ''
+  const typeByMime: Record<string, string> = {
+    'application/pdf': 'PDF', 'image/png': 'PNG image', 'image/jpeg': 'JPEG image',
+    'image/webp': 'WebP image', 'image/gif': 'GIF image', 'text/csv': 'CSV',
+    'text/plain': 'Text file', 'application/json': 'JSON', 'application/zip': 'ZIP archive',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'Spreadsheet',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Document',
   }
-  return { source, type, isImage }
+  const typeByExt: Record<string, string> = { pdf: 'PDF', png: 'PNG image', jpg: 'JPEG image', jpeg: 'JPEG image', webp: 'WebP image', gif: 'GIF image', csv: 'CSV', txt: 'Text file', json: 'JSON', zip: 'ZIP archive', xlsx: 'Spreadsheet', docx: 'Document' }
+  const imageMime = mime.startsWith('image/')
+  const imageExt = ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)
+  const thumbnailUrl = thumbnail || (imageMime || imageExt ? link : '')
+  let host = ''
+  try { host = link ? new URL(link).hostname.replace(/^www\./, '') : '' } catch { host = '' }
+  const sourceLabel = String(proof.sourceLabel || '').trim()
+  const size = proof.fileSizeBytes === null || proof.fileSizeBytes === undefined ? '' : formatBytes(Number(proof.fileSizeBytes))
+  return {
+    type: typeByMime[mime] || typeByExt[ext] || (link ? 'Source link' : 'Dashboard record'),
+    mimeType: mime, fileName: String(proof.fileName || '').trim(), size,
+    source: sourceLabel && host ? `${sourceLabel} · ${host}` : sourceLabel || host || 'Dropimus dashboard',
+    sourceLabel, host, thumbnailUrl, isImage: Boolean(thumbnailUrl),
+    capturedAt: proof.sourceCapturedAt || '', sha256: String(proof.contentSha256 || ''),
+  }
+}
+function formatBytes(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes < 0) return ''
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 function downloadText(filename: string, lines: string[]) {
-  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }))
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
-  link.href = url; link.download = filename; link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
 }
 function proofPackLines(entry: any): string[] {
   const lines = [`Dropimus evidence file`, `Order: ${entry.id}`, `Operator: ${entry.offerName}`, `Status: ${entry.statusLabel}`, '']
   for (const batch of entry.batches || []) lines.push(`Batch ${batch.seq}: ${batch.title} (${humanStatus(batch.status)})`, batch.summary || '', '')
-  for (const proof of entry.proof || []) lines.push(`Evidence: ${proof.title}`, `Uploaded: ${proof.uploadedAt}`, proof.detail || '', proof.link || '', '')
+  for (const proof of entry.proof || []) {
+    const meta = evidenceMeta(proof)
+    lines.push(`Evidence: ${proof.title}`, `Type: ${meta.type}${meta.mimeType ? ` (${meta.mimeType})` : ''}`, `Source: ${meta.source}`, `Uploaded: ${proof.uploadedAt}`)
+    if (meta.fileName) lines.push(`File: ${meta.fileName}${meta.size ? ` · ${meta.size}` : ''}`)
+    if (meta.capturedAt) lines.push(`Source captured: ${meta.capturedAt}`)
+    if (meta.sha256) lines.push(`SHA-256: ${meta.sha256}`)
+    lines.push(proof.detail || '', proof.link || '', '')
+  }
   return lines
 }
 function actionTimeline(entry: any): { at: string; label: string; detail?: string }[] {
@@ -936,8 +974,9 @@ function actionTimeline(entry: any): { at: string; label: string; detail?: strin
   return events.sort((a, b) => String(a.at).localeCompare(String(b.at)))
 }
 
-function CmdIcon({ name }: { name: 'shield' | 'stack' | 'doc' | 'receipt' | 'clock' | 'check' | 'grid' | 'activity' | 'user' | 'help' }) {
+function CmdIcon({ name }: { name: 'target' | 'shield' | 'stack' | 'doc' | 'receipt' | 'clock' | 'check' | 'grid' | 'activity' | 'user' | 'help' }) {
   const paths = {
+    target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
     shield: <><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" /><path d="m9 12 2 2 4-4" /></>,
     stack: <><path d="m12 3 9 5-9 5-9-5 9-5z" /><path d="m3 13 9 5 9-5" /></>,
     doc: <><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4M10 12h5M10 16h5" /></>,
@@ -956,10 +995,19 @@ function OperatorIndicator({ entry }: { entry: any }) {
   const state = entry.operatorState || { state: 'continue_shortly', label: 'Operator will continue shortly', detail: 'Work is saved. You will be notified when a decision is needed or evidence lands.', lastActivityAt: entry.updatedAt }
   const ago = (() => { if (!state.lastActivityAt) return ''; const t = new Date(String(state.lastActivityAt).includes('T') ? state.lastActivityAt : `${String(state.lastActivityAt).replace(' ', 'T')}Z`).getTime(); if (Number.isNaN(t)) return ''; const mins = Math.max(0, Math.round((Date.now() - t) / 60000)); return mins < 1 ? 'Updated just now' : mins < 60 ? `Updated ${mins} min ago` : `Updated ${fmtDate(state.lastActivityAt)}` })()
   const orbState = state.state === 'working' ? 'thinking' : state.state === 'waiting_approval' ? 'listening' : state.state === 'evidence_ready' ? 'speaking' : 'idle'
+  // The shell stays fixed. Only the plasma inside moves: calm at idle,
+  // visibly stronger and faster only on a truthful working heartbeat.
+  const orbMotion = state.state === 'working'
+    ? { energy: 0.86, swirl: 1, glow: 0.58, speed: 1.35 }
+    : state.state === 'waiting_approval'
+      ? { energy: 0.56, swirl: 0.34, glow: 0.4, speed: 0.68 }
+      : state.state === 'evidence_ready'
+        ? { energy: 0.64, swirl: 0.5, glow: 0.46, speed: 0.8 }
+        : { energy: 0.52, swirl: 0.38, glow: 0.42, speed: 0.66 }
   return <div className={`cmd-operator ${state.state}`} role="status" aria-live="polite">
     <span className="cmd-operator-orb" aria-hidden="true">
       <Suspense fallback={<span className="cmd-operator-fallback" aria-hidden="true" />}>
-        <PlasmaOrb state={orbState} size={0.72} background="#090A0D" center="#22339F" glass="#7D8FFF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" glow={0.42} speed={state.state === 'working' ? 0.9 : 0.45} detail="balanced" paused={state.state !== 'working'} interactive={false} />
+        <PlasmaOrb state={orbState} size={0.72} background="#090A0D" center="#22339F" glass="#7D8FFF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" {...orbMotion} detail="balanced" interactive={false} />
       </Suspense>
     </span>
     <div><small>Operator status</small><b>{state.label}</b><p>{state.detail}</p>{ago && <span className="cmd-operator-ago"><CmdIcon name="clock" />{ago}</span>}</div>
@@ -968,14 +1016,16 @@ function OperatorIndicator({ entry }: { entry: any }) {
 
 function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate: (hash: string) => void }) {
   const [account, setAccount] = useState<any>(null); const [orders, setOrders] = useState<any[]>([]); const [loading, setLoading] = useState(true)
-  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loadError, setLoadError] = useState(''); const [deciding, setDeciding] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState('')
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loadError, setLoadError] = useState(''); const [deciding, setDeciding] = useState(''); const [renewing, setRenewing] = useState(''); const [renewError, setRenewError] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState('')
   const load = async (silent = false) => { if (!silent) setLoading(true); try { const response = await fetch(api('/api/outcomes/account/me'), { credentials: 'include' }); const data = await response.json().catch(() => ({})); if (response.ok && data.ok) { setAccount(data.account); setOrders(data.orders || []); setLoadError('') } else if (response.status !== 401) setLoadError('Your dashboard could not load. Check your connection and try again.') } catch { setLoadError('Your dashboard could not load. Check your connection and try again.') } finally { if (!silent) setLoading(false) } }
   useEffect(() => { void load() }, [])
   useEffect(() => { window.dispatchEvent(new CustomEvent('dropimus-auth', { detail: Boolean(account) })) }, [account])
+  useEffect(() => { if (!loading) { window.scrollTo(0, 0); requestAnimationFrame(() => window.scrollTo(0, 0)) } }, [loading, account?.email])
   useEffect(() => { if (!account) return; const timer = setInterval(() => { if (!document.hidden) void load(true) }, 30000); return () => clearInterval(timer) }, [account?.email])
   const login = async (event: FormEvent) => { event.preventDefault(); const response = await fetch(api('/api/outcomes/account/login'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email, password }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Invalid email or password.'); return } setAccount(data.account); setOrders(data.orders || []); setError('') }
   const requestCode = async () => { setCodeSent('Sending your login code...'); try { const response = await fetch(api('/api/outcomes/account/code/request'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email }), signal: AbortSignal.timeout(15000) }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || `Login code failed (HTTP ${response.status}).`); setCodeSent(data.emailConfigured === false ? 'Email sending is not configured yet. Use your password, or the create-password link in your order confirmation email.' : (data.message || 'Code sent. Check your email.')) } catch (e) { setCodeSent(e instanceof Error ? e.message : 'Login code failed. Try again.') } }
   const verifyCode = async (event: FormEvent) => { event.preventDefault(); const response = await fetch(api('/api/outcomes/account/code/verify'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email, code }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Code invalid or expired.'); return } setAccount(data.account); setOrders(data.orders || []); setError('') }
+  const renew = async (id: string) => { if (renewing) return; setRenewing(id); setRenewError(''); try { const response = await fetch(api('/api/outcomes/account/renew'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.error || 'Renewal checkout could not start. Nothing was charged.'); if (data.checkout_url) { window.location.href = data.checkout_url; return } await load(true) } catch (e) { setRenewError(e instanceof Error ? e.message : 'Renewal checkout could not start. Nothing was charged.') } finally { setRenewing('') } }
   const logout = async () => { await fetch(api('/api/outcomes/account/logout'), { method: 'POST', credentials: 'include', headers: { 'x-dropimus-buyer': '1' } }); setAccount(null); setOrders([]) }
   const decide = async (id: string, decision: string) => { if (deciding) return; setDeciding(id + decision); try { const response = await fetch(api('/api/outcomes/account/decide'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, decision }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Could not record decision.'); return } setOrders(data.orders || []); setError('') } finally { setDeciding('') } }
   if (loading && !account) return <main className="outcome-page app-auth"><div className="outcome-page-inner" aria-busy="true"><div className="dash-skeleton"><span /><span /><span /></div><p role="status">Loading your dashboard…</p></div></main>
@@ -984,7 +1034,7 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
     <section className="login-identity" aria-label="Dropimus dashboard">
       <div className="login-orb" aria-hidden="true">
         <Suspense fallback={null}>
-          <PlasmaOrb state="idle" size={0.9} background="#090A0D" center="#22339F" glass="#8FA0FF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" glow={0.36} speed={0.42} detail="balanced" paused interactive={false} />
+          <PlasmaOrb state="idle" size={0.8} background="#090A0D" center="#22339F" glass="#8FA0FF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" energy={0.54} swirl={0.4} glow={0.44} speed={0.72} detail="balanced" interactive={false} />
         </Suspense>
       </div>
       <p className="login-kicker">Operator workspace</p>
@@ -1018,6 +1068,7 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
   const moneyLabel = (entry: any) => entry.payment?.display || entry.depositDisplay || entry.pilotDisplay || 'Recorded at checkout'
   const pageCopy: Record<DashboardPageId, { kicker: string; title: string; sub: string }> = {
     overview: { kicker: 'Operating workspace', title: primary ? primary.offerName : 'Your operator workspace', sub: primary ? `${primary.business || 'Your pursuit'} · ${windowLabel(primary)}${primary.window?.endsAt ? ` · ends ${fmtDate(primary.window.endsAt)}` : ''}` : 'Approvals, evidence and activity will live here.' },
+    pursuit: { kicker: 'Full pursuit record', title: 'Pursuit', sub: 'Your brief, record mix and operator detail, kept off Overview so the working page stays short.' },
     approvals: { kicker: 'Your word first', title: 'Approvals', sub: pendingCount ? `${pendingCount} batch${pendingCount === 1 ? '' : 'es'} waiting for your decision. Nothing sends before you approve.` : 'No batch is waiting. Prepared work will appear here before anything sends.' },
     evidence: { kicker: 'Proof home', title: 'Evidence', sub: evidenceCount ? `${evidenceCount} evidence record${evidenceCount === 1 ? '' : 's'} in your dashboard, ready to inspect and download.` : 'Evidence lands here as work is done. Never by email.' },
     activity: { kicker: 'Recorded in order', title: 'Activity', sub: 'Orders, batches, decisions and evidence uploads, exactly as recorded.' },
@@ -1044,25 +1095,25 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
         <span className="cmd-ticks" aria-hidden="true">{[0,1,2,3,4].map((n) => <em key={n} className={n < Math.min(batchCount, 5) ? 'on' : ''} />)}</span>
       </LibraryMetricCard>
       <LibraryMetricCard label="Evidence" value={evidenceCount} context="files in dashboard" icon={<CmdIcon name="doc" />}>
-        <span className="cmd-evidence-summary"><span className="cmd-evidence-part"><b>{linkedEvidenceCount}</b><span className="cmd-evidence-long">source linked</span><span className="cmd-evidence-short">link</span></span><i aria-hidden="true" /><span className="cmd-evidence-part"><b>{recordEvidenceCount}</b><span className="cmd-evidence-long">dashboard {recordEvidenceCount === 1 ? 'record' : 'records'}</span><span className="cmd-evidence-short">{recordEvidenceCount === 1 ? 'record' : 'records'}</span></span></span>
+        <span className="cmd-evidence-summary"><span className="cmd-evidence-part"><b>{linkedEvidenceCount}</b><span className="cmd-evidence-long">source linked</span><span className="cmd-evidence-short">link</span></span><span className="cmd-evidence-part"><b>{recordEvidenceCount}</b><span className="cmd-evidence-long">dashboard {recordEvidenceCount === 1 ? 'record' : 'records'}</span><span className="cmd-evidence-short">{recordEvidenceCount === 1 ? 'record' : 'records'}</span></span></span>
       </LibraryMetricCard>
     </section>}
     {orders.length && page !== 'account' ? orders.map((entry) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
-      {page === 'overview' && <aside className="cmd-dossier" aria-label="Pursuit record">
+      {(page === 'overview' || page === 'pursuit') && <aside className={`cmd-dossier cmd-dossier--${page}`} aria-label="Pursuit record">
         <div className="cmd-identity">
           <div className="cmd-identity-top"><p>Pursuit record</p><span className="cmd-identity-state">{humanStatus(entry.status)}</span></div>
           <h2>{entry.offerName}</h2>
           <p className="cmd-pursuit">{entry.business}</p>
           <div className="cmd-identity-meta"><span>{windowLabel(entry)}</span><span className="cmd-mono">{entry.id}</span></div>
         </div>
-        {entry.detailsPreview && <div className="cmd-brief"><small>Your brief</small><p>{entry.detailsPreview}{entry.detailsPreview.length >= 240 ? '…' : ''}</p></div>}
-        <dl className="cmd-facts">
+        {page === 'pursuit' && entry.detailsPreview && <div className="cmd-brief"><small>Your brief</small><p>{entry.detailsPreview}{entry.detailsPreview.length >= 240 ? '…' : ''}</p></div>}
+        {page === 'pursuit' && <dl className="cmd-facts">
           <div><dt>Order</dt><dd className="cmd-mono">{entry.id}</dd></div>
           <div><dt>Created</dt><dd>{fmtDate(entry.createdAt) || 'Not recorded'}</dd></div>
           {entry.country && <div><dt>Country</dt><dd>{entry.country}</dd></div>}
           {entry.role && <div><dt>Role</dt><dd>{entry.role}</dd></div>}
-        </dl>
-        <RecordComposition columns={[
+        </dl>}
+        {page === 'pursuit' && <RecordComposition columns={[
           { label: 'Batches', segments: [
             { label: 'waiting', value: (entry.batches || []).filter((b: any) => b.status === 'awaiting_approval').length, tone: 'waiting' },
             { label: 'decided', value: (entry.batches || []).filter((b: any) => b.status !== 'awaiting_approval').length, tone: 'decided' },
@@ -1075,12 +1126,13 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
             { label: 'days elapsed', value: Math.min(7, Math.max(0, entry.window?.day || 0)), tone: 'event' },
             { label: 'days left', value: Math.max(0, 7 - Math.min(7, Math.max(0, entry.window?.day || 0))), tone: 'record' },
           ] },
-        ]} />
+        ]} />}
         <OperatorIndicator entry={entry} />
+        {page === 'overview' && <a className="cmd-pursuit-link" href="#/dashboard/pursuit">Open full pursuit record<span>Brief, facts and record mix</span></a>}
       </aside>}
       <div className="cmd-stream">
         {(page === 'overview' || page === 'approvals') && (entry.status === 'awaiting_approval' ? <section className="cmd-decision t-panel-slide" role="alert" aria-label="Approval needed">
-          <div className="cmd-decision-top"><p className="cmd-decision-label"><i aria-hidden="true" />Approval needed</p>{entry.preparedBatch?.count != null && <span className="cmd-count-chip">{entry.preparedBatch.count} items</span>}</div>
+          <div className="cmd-decision-top"><p className="cmd-decision-label">Approval needed</p>{entry.preparedBatch?.count != null && <span className="cmd-count-chip">{entry.preparedBatch.count} items</span>}</div>
           <h3>{entry.preparedBatch?.title || 'Approve or reject this batch'}</h3>
           <p>{entry.preparedBatch?.summary || 'Your operator prepared work for your decision.'}</p>
           <div className="cmd-decision-preview" aria-label="Prepared batch record">
@@ -1103,12 +1155,12 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
             <button type="button" className="cmd-reject t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'reject')}>{deciding === entry.id + 'reject' ? 'Rejecting' : 'Reject and revise'}</button>
           </div>
         </section> : entry.status === 'needs_info' ? <section className="cmd-decision dark t-panel-slide" role="alert" aria-label="Information needed">
-          <p className="cmd-decision-label"><i aria-hidden="true" />Needed from you</p>
+          <p className="cmd-decision-label">Needed from you</p>
           <h3>Your operator needs one thing</h3>
           <p>{entry.operatorNote || 'Reply to your confirmation email with the missing detail.'}</p>
           <p className="cmd-record-note">Work already prepared stays saved. Nothing sends until the missing detail is resolved and you approve the batch.</p>
         </section> : <section className="cmd-decision dark t-panel-slide" aria-label="Next operator action">
-          <p className="cmd-decision-label"><i aria-hidden="true" />Next operator action</p>
+          <p className="cmd-decision-label">Next operator action</p>
           <h3>{entry.status === 'proof_ready' ? 'Review the evidence record' : entry.agentActivity?.doing || 'Working your window'}</h3>
           <p>{entry.agentActivity?.updatedAt ? `Last record update ${fmtDate(entry.agentActivity.updatedAt)}. ` : ''}Email only notifies you when a decision is needed or evidence lands.</p>
           <dl className="cmd-authority">
@@ -1116,6 +1168,12 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
             <div><dt>Evidence home</dt><dd>Files and proof stay in this dashboard.</dd></div>
           </dl>
         </section>)}
+        {page === 'pursuit' && <section className="cmd-pursuit-summary" aria-label="Pursuit records">
+          <a href="#/dashboard/approvals"><CmdIcon name="shield" /><span><b>{entry.batches?.length || 0} batches</b><small>Approval records</small></span></a>
+          <a href="#/dashboard/evidence"><CmdIcon name="doc" /><span><b>{entry.proof?.length || 0} evidence</b><small>Files and source receipts</small></span></a>
+          <a href="#/dashboard/activity"><CmdIcon name="activity" /><span><b>{actionTimeline(entry).length} events</b><small>Activity in order</small></span></a>
+          <a href="#/dashboard/account"><CmdIcon name="receipt" /><span><b>{windowLabel(entry)}</b><small>Payment and renewal</small></span></a>
+        </section>}
         {page === 'approvals' && <section className="cmd-ledger cmd-ledger--batches" aria-label="Batch records">
           <header><span>01</span><h3>Batch records</h3><b>{entry.batches?.length || 0}</b></header>
           {entry.batches?.length ? entry.batches.map((b: any) => <article className="cmd-row t-row-flash" key={b.seq}>
@@ -1130,15 +1188,19 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
           </header>
           {entry.proof?.length ? <div className="cmd-evidence-grid">{entry.proof.map((proof: any, i: number) => { const meta = evidenceMeta(proof); return <article className="cmd-evidence-doc t-row-flash" key={`${proof.title}-${proof.uploadedAt}`}>
             <div className={`cmd-doc-preview${meta.isImage ? ' has-thumbnail' : ''}`}>
-              {meta.isImage ? <img src={proof.link} alt={`Evidence thumbnail: ${proof.title}`} loading="lazy" /> : <><span className="cmd-doc-icon"><CmdIcon name="doc" /></span><span className="cmd-doc-type">{meta.type}</span><span className="cmd-doc-number">Evidence {String(i + 1).padStart(2, '0')}</span></>}
+              {meta.isImage ? <img src={meta.thumbnailUrl} alt={`Evidence thumbnail: ${proof.title}`} loading="lazy" /> : <><span className="cmd-doc-icon"><CmdIcon name="doc" /></span><span className="cmd-doc-type">{meta.type}</span><span className="cmd-doc-number">Evidence {String(i + 1).padStart(2, '0')}</span></>}
             </div>
-            <div className="cmd-doc-body"><p className="cmd-doc-state"><i className={proof.link ? 'linked' : ''} />{proof.link ? 'Source attached' : 'Dashboard record'}</p><h4>{proof.title}</h4>{proof.detail && <p>{proof.detail}</p>}
+            <div className="cmd-doc-body"><p className="cmd-doc-state">{proof.link ? 'Source attached' : 'Dashboard record'}</p><h4>{proof.title}</h4>{proof.detail && <p>{proof.detail}</p>}
+            {meta.fileName && <p className="cmd-doc-file">{meta.fileName}{meta.size ? ` · ${meta.size}` : ''}</p>}
             <dl className="cmd-doc-meta">
-              <div><dt>Type</dt><dd>{meta.type}</dd></div>
-              <div><dt>Source</dt><dd>{meta.source}</dd></div>
+              <div><dt>Type</dt><dd>{meta.type}{meta.mimeType ? ` · ${meta.mimeType}` : ''}</dd></div>
+              {meta.size && <div><dt>Size</dt><dd>{meta.size}</dd></div>}
+              <div><dt>Source receipt</dt><dd>{meta.source}</dd></div>
+              {meta.capturedAt && <div><dt>Captured</dt><dd>{fmtDate(meta.capturedAt)}</dd></div>}
               <div><dt>Uploaded</dt><dd>{fmtDate(proof.uploadedAt) || 'Not recorded'}</dd></div>
+              {meta.sha256 && <div><dt>SHA-256</dt><dd className="cmd-mono">{meta.sha256.slice(0, 12)}…</dd></div>}
             </dl>
-            <span className="cmd-file-actions">{proof.link && <a href={proof.link} target="_blank" rel="noreferrer">Open source</a>}<button type="button" onClick={() => downloadText(`dropimus-evidence-${entry.id}-${i + 1}.txt`, [`${proof.title}`, `Type: ${meta.type}`, `Source: ${meta.source}`, `Uploaded: ${proof.uploadedAt}`, '', proof.detail || '', proof.link || ''])}>Download record</button></span></div>
+            <span className="cmd-file-actions">{proof.link && <a href={proof.link} target="_blank" rel="noreferrer">Open source</a>}<button type="button" onClick={() => downloadText(`dropimus-evidence-${entry.id}-${i + 1}.txt`, [`${proof.title}`, `Type: ${meta.type}${meta.mimeType ? ` (${meta.mimeType})` : ''}`, ...(meta.fileName ? [`File: ${meta.fileName}${meta.size ? ` · ${meta.size}` : ''}`] : []), `Source receipt: ${meta.source}`, ...(meta.capturedAt ? [`Source captured: ${meta.capturedAt}`] : []), ...(meta.sha256 ? [`SHA-256: ${meta.sha256}`] : []), `Uploaded: ${proof.uploadedAt}`, '', proof.detail || '', proof.link || ''])}>Download record</button></span></div>
           </article> })}</div> : <p className="cmd-empty">No evidence record yet. Proof lands here, downloadable, as work is done. Never by email.</p>}
         </section>}
         {page === 'activity' && <section className="cmd-ledger cmd-ledger--activity" aria-label="Activity record">
@@ -1170,7 +1232,12 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
             <p>Elapsed time only. Day <b>{entry.window.day}</b> of 7{entry.window?.endsAt ? ` · ends ${fmtDate(entry.window.endsAt)}` : ''}</p>
           </div> : <p className="cmd-pay-note">The seven-day window starts after payment is verified.</p>}
         </section>
+        {entry.renewal?.eligible && <section className="cmd-renewal" aria-label="Renew operating window">
+          <div><p>Next operating window</p><h3>Renew for 7 days</h3><span>Your brief, batches and evidence history stay linked. The new window starts only after payment is verified.</span></div>
+          <div className="cmd-renewal-action"><strong>{entry.renewal.display}</strong><button type="button" className="cmd-approve t-press" disabled={Boolean(renewing)} onClick={() => void renew(entry.id)}>{renewing === entry.id ? 'Opening checkout' : `Renew · ${entry.renewal.display}`}</button></div>
+        </section>}
       </div>)}</div> : null}
+      {renewError && <p role="alert" className="buyer-error">{renewError}</p>}
       <div className="cmd-help">
         <h3>Help</h3>
         <p>Proof and files live in Evidence. Email only notifies you when a decision is needed or evidence lands.</p>

@@ -550,8 +550,8 @@ a.work-row:hover .work-name,a.client-name:hover{color:var(--burnt)}
 .final-card{box-shadow:0 40px 90px rgba(0,0,0,.6),0 14px 44px rgba(0,163,173,.16)}
 @keyframes heroFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
 .hero-art{animation:heroFloat 7s ease-in-out infinite;will-change:transform}
-@keyframes shardPulse{0%,100%{opacity:.85}50%{opacity:1}}
-.hero-shards{animation:shardPulse 6s ease-in-out infinite}
+
+.hero-shards{}
 @media(prefers-reduced-motion:reduce){.hero-art,.hero-shards{animation:none}}
 @media(max-width:900px){.hero-art{animation:none}}
 /* $50k studio operators: editorial product scenes, no SaaS card grid */

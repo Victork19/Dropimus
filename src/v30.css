@@ -281,8 +281,8 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
   box-shadow:inset 3px 0 0 var(--citron);
 }
 .desk-nav button.active span,.desk-nav button.active b{color:var(--white)}
-.desk-live i{background:#7A8496}
-.desk-live i.live{background:var(--citron);box-shadow:0 0 0 3px rgba(215,230,75,.18)}
+
+
 .desk-main{background:linear-gradient(180deg,#FFFFFF,#F4F6FF)}
 .desk-header{background:var(--white);border-bottom-color:var(--line)}
 .desk-panel,.catalog-list,.agent-card,.outcome-card,.stat-card,.invoice-table-wrap,.settings-card,.invoice-paper{

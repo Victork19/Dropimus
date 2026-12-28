@@ -785,7 +785,7 @@ async function promoGuardrails(env, db) {
   assert.equal(r.json.error, "That promo code is not valid for this pilot.");
 }
 
-test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, create update archive delete audit-logged", async () => {
+test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, seventh outcome refused, update archive delete audit-logged", async () => {
   const { env, db } = makeEnv();
   const tool = async (name, args) => toolResult(await mcp(env, "tools/call", { name, arguments: { agent_id: "jacky-main", ...args } }));
   const evidence = "Victor 27 Dec voice: based on my approvals Jacky should delete current outcomes and add new ones through MCP.";
@@ -797,20 +797,17 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, create u
   assert.equal(r.count, 6);
   assert.match(r.offers.find((o) => o.slug === "airdrop-hunting-operator").outcome, /No reward is guaranteed/);
   assert.match(r.offers.find((o) => o.slug === "airdrop-hunting-operator").youSupply, /never your seed phrase/);
-  // Self-asserted approval is dead: no signed token, nothing created.
-  r = await tool("catalog_create", { slug: "test-outcome", offer, approval_evidence: evidence });
-  assert.equal(r.ok, false);
-  assert.match(r.error, /approval_token is required/);
-  // Signed approval for the exact payload creates and is audit-logged.
+  // Victor six-only rule: a seventh outcome cannot be created, even with
+  // signed approval for the exact payload.
   r = await tool("catalog_create", { slug: "test-outcome", offer, approval_evidence: evidence,
     approval_token: await approve({ action: "catalog_create", slug: "test-outcome", offer }) });
-  assert.equal(r.ok, true);
-  assert.equal(r.action, "created");
-  // Duplicate slug refused even with a fresh approval.
-  const again = { name: "Again", outcome: "Again.", pilotNgn: 10000, depositNgn: 5000, pilotUsd: 7 };
-  r = await tool("catalog_create", { slug: "test-outcome", offer: again, approval_evidence: evidence,
-    approval_token: await approve({ action: "catalog_create", slug: "test-outcome", offer: again }) });
   assert.equal(r.ok, false);
+  assert.match(r.error, /exactly six outcomes/);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM outcome_catalog WHERE slug = 'test-outcome'").get().count, 0);
+  // Seed an archived historical row directly to exercise update/archive/delete.
+  db.prepare(`INSERT INTO outcome_catalog
+    (slug, rank, name, outcome, pilot_ngn, deposit_ngn, pilot_usd, active)
+    VALUES ('test-outcome', 9, 'Test Outcome Pilot', 'A test outcome.', 10000, 5000, 7, 0)`).run();
   // Approval bound to a different payload refuses and changes nothing.
   r = await tool("catalog_update", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 10000,
     patch: { pilotNgn: 99999 }, approval_evidence: evidence,
@@ -853,7 +850,7 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, create u
   assert.equal(r.ok, true);
   assert.equal(r.action, "deleted");
   const audit = db.prepare("SELECT action, agent_id FROM catalog_audit ORDER BY created_at, rowid").all();
-  assert.deepEqual(audit.map((a) => a.action), ["create", "update", "archive", "delete"]);
+  assert.deepEqual(audit.map((a) => a.action), ["update", "archive", "delete"]);
   assert.equal(audit.every((a) => a.agent_id === "jacky-main"), true);
 });
 
@@ -1005,10 +1002,10 @@ test("adversarial: deleted catalog never resurrects; desk save keeps alternative
   r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.equal(r.json.offers.length, 0, "archived catalog must stay empty, no hardcoded resurrection");
   r = await call(env, "/api/outcomes/catalog", { method: "POST", headers: { Cookie: cookie },
-    body: { slug: "desk-save", name: "Desk Save Pilot", outcome: "Saved from desk.", pilotNgn: 10000, depositNgn: 5000,
+    body: { slug: "job-application-operator", name: "Desk Save Pilot", outcome: "Saved from desk.", pilotNgn: 10000, depositNgn: 5000,
       pilotUsd: 7, alternative: "Hiring a contractor costs more.", bundle: true, active: true } });
   assert.equal(r.status, 200, r.text);
-  const row = db.prepare("SELECT alternative, bundle, active FROM outcome_catalog WHERE slug = 'desk-save'").get();
+  const row = db.prepare("SELECT alternative, bundle, active FROM outcome_catalog WHERE slug = 'job-application-operator'").get();
   assert.equal(row.alternative, "Hiring a contractor costs more.");
   assert.equal(row.bundle, 1);
   assert.equal(row.active, 1);
@@ -1540,4 +1537,146 @@ test("buyer app shell routes, drp ids, confirmation email state, legacy compatib
     { name: "agent_heartbeat", arguments: { agent_id: "legacy-agent", agent_name: "Legacy Agent" } },
     { Authorization: `Bearer ${legacyToken}` });
   assert.equal(toolResult(beat).ok, true, "legacy vant_agent_ credential preserved");
+});
+
+test("evidence metadata: valid receipt stored, invalid metadata refused", async () => {
+  const { env, db } = makeEnv();
+  await seedOrder(db, { slug: "job-application-operator", offer_name: "Job Application Operator" });
+  const tool = async (name, args) => toolResult(await mcp(env, "tools/call", { name, arguments: { agent_id: "evidence-agent", ...args } }));
+  assert.equal((await tool("prepare_batch", { id: "vo_abcdef0123456789", title: "Applications", summary: "Prepared", count: 2 })).ok, true);
+  assert.equal((await buyerDecide(env, db, "vo_abcdef0123456789", "approve")).status, 200);
+  const invalid = await tool("upload_proof", {
+    id: "vo_abcdef0123456789", title: "Bad receipt", detail: "No",
+    file_name: "receipt.exe", mime_type: "application/x-msdownload", file_size_bytes: 10,
+  });
+  assert.equal(invalid.ok, false);
+  assert.match(invalid.error, /mime_type/);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM outcome_proof").get().count, 0);
+  const sha = "a".repeat(64);
+  const valid = await tool("upload_proof", {
+    id: "vo_abcdef0123456789", title: "Submission receipt", detail: "Submitted",
+    link: "https://example.com/receipt.pdf", file_name: "receipt.pdf",
+    mime_type: "application/pdf", file_size_bytes: 2048,
+    thumbnail_url: "https://example.com/receipt.png", source_label: "Employer portal",
+    source_captured_at: "2026-12-28T12:00:00Z", content_sha256: sha,
+  });
+  assert.equal(valid.ok, true, JSON.stringify(valid));
+  const proof = valid.entry.proof[0];
+  assert.equal(proof.fileName, "receipt.pdf");
+  assert.equal(proof.mimeType, "application/pdf");
+  assert.equal(proof.fileSizeBytes, 2048);
+  assert.equal(proof.thumbnailUrl, "https://example.com/receipt.png");
+  assert.equal(proof.sourceLabel, "Employer portal");
+  assert.equal(proof.contentSha256, sha);
+});
+
+test("renewal: exact price, pending child reused, webhook exactly once, existing account notified", async () => {
+  const { env, db } = makeEnv();
+  env.BREVO_API_KEY = "test-brevo-key";
+  env.BREVO_SENDER_EMAIL = "sender@example.com";
+  await seedOrder(db, { slug: "job-application-operator", offer_name: "Job Application Operator" });
+  const cookie = await buyerCookie(env, db);
+  const sent = [];
+  let checkoutCount = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("brevo")) { sent.push(JSON.parse(init.body)); return Response.json({ messageId: "renewal-1" }); }
+    checkoutCount += 1;
+    return Response.json({ checkout_url: `https://pay.example.test/renew-${checkoutCount}`, checkout_id: `chk_renew_${checkoutCount}` });
+  };
+  try {
+    const renew = () => call(env, "/api/outcomes/account/renew", {
+      method: "POST", headers: { "x-dropimus-buyer": "1", Cookie: cookie },
+      body: { id: "vo_abcdef0123456789" },
+    });
+    const first = await renew();
+    assert.equal(first.status, 200, first.text);
+    assert.equal(first.json.renewal.display, "₦5,000");
+    assert.equal(first.json.parentOrderId, "vo_abcdef0123456789");
+    const second = await renew();
+    assert.equal(second.status, 200, second.text);
+    assert.equal(second.json.id, first.json.id, "pending renewal child reused");
+    assert.equal(db.prepare("SELECT count(*) AS count FROM outcome_orders WHERE parent_order_id = 'vo_abcdef0123456789'").get().count, 1);
+    const child = db.prepare("SELECT * FROM outcome_orders WHERE id = ?").get(first.json.id);
+    const setupBefore = db.prepare("SELECT count(*) AS count FROM buyer_setup_tokens").get().count;
+    const sendWebhook = async () => {
+      const raw = JSON.stringify({ id: "evt_renewal_paid", type: "collection.succeeded",
+        data: { checkout_id: child.provider_reference, reference: child.payment_reference, status: "SUCCEEDED", amount: "5000.00", currency: "NGN" } });
+      const timestamp = Math.floor(Date.now() / 1000);
+      const signature = await hmacHex(`${timestamp}.${raw}`, "test-webhook-secret");
+      return call(env, "/api/webhooks/bachs", { method: "POST", body: raw,
+        headers: { "X-Bachs-Signature-V2": `t=${timestamp},v1=${signature}` } });
+    };
+    assert.equal((await sendWebhook()).status, 200);
+    const paid = db.prepare("SELECT payment_status, paid_at FROM outcome_orders WHERE id = ?").get(first.json.id);
+    assert.equal(paid.payment_status, "Successful");
+    assert.ok(paid.paid_at);
+    assert.equal((await sendWebhook()).status, 200);
+    const replay = db.prepare("SELECT paid_at FROM outcome_orders WHERE id = ?").get(first.json.id);
+    assert.equal(replay.paid_at, paid.paid_at, "webhook replay changes nothing");
+    assert.equal(db.prepare("SELECT count(*) AS count FROM buyer_setup_tokens").get().count, setupBefore,
+      "existing buyer account gets dashboard notice, not a new password link");
+    assert.ok(sent.some((mail) => /renewal confirmed/i.test(mail.subject || "")));
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete env.BREVO_API_KEY;
+    delete env.BREVO_SENDER_EMAIL;
+  }
+});
+
+test("visual debt source: record visuals, pursuit page, labelled sample structure", () => {
+  const source = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/v35.css", import.meta.url), "utf8");
+  assert.ok(!source.includes("img: '/img/jobs.svg'"));
+  assert.ok(!source.includes("fallback: '/op-jobs.jpg'"));
+  assert.match(source, /op-record-visual/);
+  assert.match(source, /Illustrative operating window/);
+  assert.match(source, /Structure only, not a buyer result/);
+  assert.match(source, /id: 'pursuit', label: 'Pursuit'/);
+  assert.match(source, /Open full pursuit record/);
+  assert.match(source, /Source receipt/);
+  assert.match(source, /Renew for 7 days/);
+  assert.match(css, /grid-template-columns:repeat\(6,1fr\)/);
+  assert.ok(!/pulse|pulsing/i.test(css));
+});
+
+test("scroll top and no animated status dots at the root", () => {
+  const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+  const outcomes = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
+  assert.match(main, /scrollRestoration = 'manual'/);
+  assert.match(main, /app\.dropimus\.com/);
+  assert.match(outcomes, /\[loading, account\?\.\email\]/);
+  assert.ok(!desk.includes('desk-live"><i'));
+  assert.ok(!outcomes.includes('cmd-doc-state"><i'));
+  assert.ok(!outcomes.includes('cmd-decision-label"><i'));
+  const css = readdirSync(new URL("../src/", import.meta.url))
+    .filter((name) => name.endsWith(".css"))
+    .map((name) => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8"))
+    .join("\n");
+  assert.ok(!/@keyframes\s+[a-z0-9_-]*(pulse|blink)(?![a-z])/i.test(css));
+  assert.ok(!/animation:[^;}]*\b[a-z0-9_-]*(pulse|blink)(?![a-z])/i.test(css));
+});
+
+test("desk auth: stale legacy cookie cannot shadow valid session; login clears legacy", async () => {
+  const { env } = makeEnv();
+  const login = await call(env, "/api/auth/login", {
+    method: "POST", body: { email: "admin@example.com", password: "correct-horse-battery" },
+  });
+  assert.equal(login.status, 200, login.text);
+  const setCookie = login.headers.get("set-cookie") || "";
+  assert.match(setCookie, /dropimus_desk_session=/);
+  assert.match(setCookie, /vco_desk_session=;.*Max-Age=0/);
+  const valid = setCookie.split(";")[0];
+  const me = await call(env, "/api/auth/me", {
+    headers: { Cookie: `vco_desk_session=stale.invalid; ${valid}` },
+  });
+  assert.equal(me.json.authenticated, true);
+  const invoices = await call(env, "/api/invoices", {
+    headers: { Cookie: `vco_desk_session=stale.invalid; ${valid}` },
+  });
+  assert.equal(invoices.status, 200, invoices.text);
+  const deskSource = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
+  assert.match(deskSource, /Login did not stick in this browser/);
+  assert.match(deskSource, /error\.status === 401/);
 });

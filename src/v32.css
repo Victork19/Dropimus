@@ -247,16 +247,14 @@
 /* Operator indicator: plain words only, truthful state. */
 .cmd-operator{display:flex;align-items:center;gap:16px;margin-bottom:22px;padding:18px 22px;background:linear-gradient(120deg,#FFFFFF 0%,#EDF1FE 58%,#DCE4FC 100%);border:1px solid rgba(64,85,232,.34);
   box-shadow:inset 3px 0 0 #4055E8,inset 0 1px 0 #fff,0 16px 38px rgba(24,34,110,.16),0 36px 72px rgba(24,34,110,.14)}
-.cmd-operator-dot{width:12px;height:12px;flex:none;background:#8E9BFF}
+
 .cmd-operator b{font-family:var(--display);font-size:22px;font-weight:600;letter-spacing:-.02em;color:#090A0D}
 .cmd-operator p{margin:4px 0 0;color:#3E4358;font-size:14px;line-height:1.5}
 .cmd-operator-ago{margin-left:auto;flex:none;font-family:var(--mono,monospace);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#5A6076}
-.cmd-operator.working .cmd-operator-dot{background:#B9C93A;box-shadow:inset 0 0 0 2px #7E8F1F;animation:cmd-pulse 1.8s ease-in-out infinite}
-.cmd-operator.waiting_approval .cmd-operator-dot{background:#090A0D}
-.cmd-operator.evidence_ready .cmd-operator-dot{background:#4055E8;box-shadow:0 0 0 3px rgba(64,85,232,.28)}
-@keyframes cmd-pulse{0%,100%{box-shadow:inset 0 0 0 2px #7E8F1F,0 0 0 0 rgba(185,201,58,.55)}50%{box-shadow:inset 0 0 0 2px #7E8F1F,0 0 0 9px rgba(185,201,58,0)}}
+
+
+
 @media(max-width:900px){.cmd-operator{align-items:flex-start;padding:16px 18px}.cmd-operator b{font-size:20px}.cmd-operator-ago{display:none}}
-@media(prefers-reduced-motion:reduce){.cmd-operator.working .cmd-operator-dot{animation:none}}
 
 .buyer-app h1,.buyer-app h2,.buyer-app h3,.buyer-app h4{color:#090A0D}
 .cmd-decision h3{color:#fff}
@@ -341,7 +339,7 @@
 .cmd-state-tag.hot{box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -2px 0 rgba(9,10,13,.4),0 8px 18px rgba(20,32,140,.34)}
 .cmd-window-segs i{box-shadow:inset 0 1px 0 rgba(255,255,255,.8),inset 0 -1px 0 rgba(24,34,110,.25),0 3px 7px rgba(24,34,110,.16)}
 .cmd-window-segs i.done{box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(9,10,13,.35),0 4px 10px rgba(20,32,140,.34)}
-.cmd-operator-dot{box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -2px 0 rgba(9,10,13,.35),0 4px 10px rgba(24,34,110,.30)}
+
 .cmd-index a{transition:padding-left .16s ease,color .16s ease}
 .cmd-index a:hover{padding-left:8px}
 .cmd-row{transition:background .16s ease,box-shadow .16s ease}
@@ -380,7 +378,7 @@
 .buyer-app .login-tabs button{border-radius:13px}
 .cmd-state-tag{border-radius:999px;padding:8px 14px}
 .cmd-window-segs i{border-radius:999px;height:7px}
-.cmd-operator-dot{border-radius:4px}
+
 .cmd-kicker i,.cmd-state i,.cmd-decision-label i{border-radius:2px}
 .password-eye{border-radius:12px}
 .metric-card,.desk-panel{border-radius:22px}
@@ -493,7 +491,7 @@
 .buyer-app .login-tabs button[aria-selected="true"]{box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 12px 28px rgba(20,32,140,.30)}
 .cmd-decision .cmd-approve:focus-visible,.cmd-decision .cmd-reject:focus-visible{outline-color:#4055E8}
 .cmd-window-segs i.today{box-shadow:inset 0 -3px 0 #D7E64B,0 6px 14px rgba(9,10,13,.20)}
-.cmd-operator.working .cmd-operator-dot{background:#D7E64B}
+
 @media(max-width:900px){
   .cmd-links{display:none}
   .cmd-bar{padding:12px 18px}
@@ -610,8 +608,8 @@
 .cmd-operator{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start;margin:14px 0 0;padding:18px;background:linear-gradient(150deg,#fff,#EEF2FE)}
 .cmd-operator small{display:block;margin-bottom:5px;font-size:10px;font-weight:850;letter-spacing:.16em;text-transform:uppercase;color:#4055E8}
 .cmd-operator-orbit{position:relative;display:grid;place-items:center;width:42px;height:42px;border-radius:15px;background:#090A0D;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 14px 28px rgba(9,10,13,.20)}
-.cmd-operator-dot{width:11px;height:11px;border-radius:4px;background:#8D96C9}
-.cmd-operator.working .cmd-operator-dot{background:#D7E64B;box-shadow:0 0 0 6px rgba(215,230,75,.18)}
+
+
 .cmd-operator-ago{display:flex;align-items:center;gap:6px;grid-column:2;color:#5A6076;font-size:12px;font-weight:700}
 .cmd-operator-ago .cmd-icon{width:15px;height:15px}
 
@@ -656,8 +654,8 @@
 .cmd-doc-body h4{margin:7px 0 0;font-size:18px;line-height:1.2;color:#090A0D}
 .cmd-doc-body p{color:#3E4358;line-height:1.5}
 .cmd-doc-state{display:flex;align-items:center;gap:7px;margin:0;font-size:11px;font-weight:850;letter-spacing:.1em;text-transform:uppercase;color:#5A6076}
-.cmd-doc-state i{width:7px;height:7px;border-radius:2px;background:#AAB4DE}
-.cmd-doc-state i.linked{background:#D7E64B;box-shadow:0 0 0 4px rgba(215,230,75,.18)}
+
+
 .cmd-doc-body .cmd-file-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .cmd-timeline{position:relative}
 .cmd-timeline::before{content:"";position:absolute;left:151px;top:18px;bottom:18px;width:2px;background:linear-gradient(180deg,#4055E8,rgba(64,85,232,.12))}

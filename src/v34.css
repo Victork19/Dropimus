@@ -1,5 +1,5 @@
 /* Victor cleanup, 28 Dec 2026: real dashboard pages, icon navigation,
-   no pulsing dots, distinct login, clean landing masthead, and one
+   no animated status dots, distinct login, clean landing masthead, and one
    sophisticated button language. Black carries structure, white carries
    records, true ultramarine is used deep and sparingly, citron is a
    micro marker only. Copied HorizonX orb, AffectUI grid, Arc/BoardUI
@@ -12,10 +12,7 @@
   --v34-ink-soft:#454B61;
 }
 
-/* No pulsing dots anywhere. Static square markers may remain. */
-.cmd-operator-dot,.desk-live i,.console-head i,.cmd-bottom-nav button i,
-.cmd-doc-state i,.cmd-evidence-summary i{display:none!important}
-.cmd-operator.working .cmd-operator-dot,.work-state.waiting .work-indicator,
+/* No animated status dots anywhere. */
 .dotted-glow{animation:none!important}
 .buyer-app .cmd-links a.active::after,.buyer-app .cmd-bottom-nav a.active::after{display:none!important}
 
@@ -367,3 +364,17 @@
   url('/vendor/grainient-bluerays-01.svg')!important;background-size:cover!important;background-position:76% 42%!important}
 .cmd-summary article{border-color:var(--v34-line)!important;box-shadow:0 14px 34px rgba(9,10,13,.08)!important}
 .outcome-hero .silk-canvas{opacity:.16!important;filter:saturate(.55) brightness(.72)}
+
+/* Orb motion, Victor 28 Dec 2026: the glass shell is stationary and the
+   plasma inside it moves. No bounce, drift, scale movement or animated status dot on
+   the container. The HorizonX engine owns the internal flow and renders a
+   static frame under prefers-reduced-motion. */
+.hero-record-orb,.login-orb,.cmd-operator-orb{
+  animation:none!important;
+  transform:none!important;
+}
+.hero-record-orb .pob-viewport,.login-orb .pob-viewport,
+.cmd-operator-orb .pob-viewport{animation:none!important}
+@media(prefers-reduced-motion:reduce){
+  .hero-record-orb,.login-orb,.cmd-operator-orb{animation:none!important;transform:none!important}
+}

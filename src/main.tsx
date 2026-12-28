@@ -12,6 +12,8 @@ import './v19.css'
 import './v20.css'
 import './v21.css'
 
+try { window.history.scrollRestoration = 'manual' } catch { /* older browser */ }
+if (window.location.hostname === 'app.dropimus.com' || window.location.hostname === 'desk.dropimus.com' || window.location.hash.startsWith('#/dashboard') || window.location.hash.startsWith('#/setup')) window.scrollTo(0, 0)
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
 import './v22.css'
 import './v23.css'
@@ -28,3 +30,4 @@ import './vendor-libraries.css'
 import './v33.css'
 
 import './v34.css'
+import './v35.css'

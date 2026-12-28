@@ -202,6 +202,33 @@ const safeProofLink = (value) => {
     return url.protocol === "https:" && !url.username && !url.password ? url.toString().slice(0, 500) : "";
   } catch { return ""; }
 };
+const EVIDENCE_MIME_TYPES = new Set([
+  "application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif",
+  "text/csv", "text/plain", "application/json", "application/zip",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+]);
+function cleanEvidenceMeta(proof) {
+  const rawName = String(proof.fileName || proof.file_name || "").trim();
+  const fileName = rawName ? rawName.split(/[\/]/).pop().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 160) : null;
+  if (rawName && (!fileName || fileName === "." || fileName === "..")) return { error: "Evidence file_name must be a plain file name, not a path." };
+  const mimeType = String(proof.mimeType || proof.mime_type || "").trim().toLowerCase().split(";")[0].trim() || null;
+  if (mimeType && !EVIDENCE_MIME_TYPES.has(mimeType)) return { error: "Evidence mime_type is not an accepted evidence file type." };
+  const rawSize = proof.fileSizeBytes ?? proof.file_size_bytes;
+  const fileSizeBytes = rawSize === undefined || rawSize === null || rawSize === "" ? null : Number(rawSize);
+  if (fileSizeBytes !== null && (!Number.isInteger(fileSizeBytes) || fileSizeBytes < 0 || fileSizeBytes > 100 * 1024 * 1024))
+    return { error: "Evidence file_size_bytes must be a whole number from 0 to 104857600." };
+  const thumbnailUrl = safeProofLink(proof.thumbnailUrl || proof.thumbnail_url) || null;
+  if ((proof.thumbnailUrl || proof.thumbnail_url) && !thumbnailUrl) return { error: "Evidence thumbnail_url must be an https URL without credentials." };
+  const sourceLabel = String(proof.sourceLabel || proof.source_label || "").trim().slice(0, 120) || null;
+  const rawCaptured = String(proof.sourceCapturedAt || proof.source_captured_at || "").trim();
+  const capturedMs = rawCaptured ? Date.parse(rawCaptured) : NaN;
+  if (rawCaptured && Number.isNaN(capturedMs)) return { error: "Evidence source_captured_at must be a valid date/time." };
+  const contentSha256 = String(proof.contentSha256 || proof.content_sha256 || "").trim().toLowerCase() || null;
+  if (contentSha256 && !/^[a-f0-9]{64}$/.test(contentSha256)) return { error: "Evidence content_sha256 must be 64 lowercase hex characters." };
+  return { fileName, mimeType, fileSizeBytes, thumbnailUrl, sourceLabel,
+    sourceCapturedAt: rawCaptured ? new Date(capturedMs).toISOString() : null, contentSha256 };
+}
 const STATUSES = ["awaiting_payment", "payment_failed", "queued", "agent_working", "awaiting_approval", "approved", "in_delivery", "proof_ready", "needs_info", "rejected_by_user"];
 const STATUS_LABELS = {
   awaiting_payment: "Payment not confirmed yet", payment_failed: "Payment failed",
@@ -586,8 +613,15 @@ async function getOrder(env, id) {
   return env.DB.prepare("SELECT * FROM outcome_orders WHERE id = ?").bind(id).first();
 }
 async function proofFor(env, orderId) {
-  const rows = await env.DB.prepare("SELECT title, detail, link, created_at AS uploadedAt FROM outcome_proof WHERE order_id = ? ORDER BY created_at ASC").bind(orderId).all();
-  return rows.results || [];
+  const rows = await env.DB.prepare("SELECT * FROM outcome_proof WHERE order_id = ? ORDER BY created_at ASC").bind(orderId).all();
+  return (rows.results || []).map((row) => ({
+    id: row.id, title: row.title, detail: row.detail, link: row.link || "",
+    fileName: row.file_name || null, mimeType: row.mime_type || null,
+    fileSizeBytes: row.file_size_bytes === null || row.file_size_bytes === undefined ? null : Number(row.file_size_bytes),
+    thumbnailUrl: row.thumbnail_url || null, sourceLabel: row.source_label || null,
+    sourceCapturedAt: row.source_captured_at || null, contentSha256: row.content_sha256 || null,
+    uploadedAt: row.created_at,
+  }));
 }
 function shapeOrder(row, proof, full, batches) {
   if (!row) return null;
@@ -597,6 +631,7 @@ function shapeOrder(row, proof, full, batches) {
     country: row.country, currency: row.currency,
     pilotDisplay: row.pilot_display, depositDisplay: row.deposit_display,
     promoCode: row.promo_code || null, promoDiscountMinor: Number(row.promo_discount_minor || 0),
+    parentOrderId: row.parent_order_id || null,
     status: row.status, statusLabel: STATUS_LABELS[row.status] || row.status,
     paymentStatus: row.payment_status,
     preparedBatch: row.prepared_batch_json ? JSON.parse(row.prepared_batch_json) : null,
@@ -933,7 +968,13 @@ export async function outcomesPaymentEvent(env, body, event) {
     // re-email a setup link, or re-redeem the promo.
     if (!paid?.meta?.changes) return;
     await autoAssign(env, order.id);
-    try { await issueSetupLink(env, order, env.FRONTEND_ORIGIN || env.PUBLIC_ORIGIN || "https://dropimus.com"); } catch { /* payment return page explains email-code login */ }
+    try {
+      await ensureBuyerTables(env);
+      const account = await env.DB.prepare("SELECT id FROM buyer_accounts WHERE email = ?")
+        .bind(String(order.email || "").toLowerCase()).first().catch(() => null);
+      if (account) await sendDashboardNotification(env, order, order.parent_order_id ? "renewal" : "proof");
+      else await issueSetupLink(env, order, env.FRONTEND_ORIGIN || env.PUBLIC_ORIGIN || "https://dropimus.com");
+    } catch { /* payment return page explains email-code login */ }
     try {
       await env.DB.prepare("UPDATE promo_redemptions SET status = 'redeemed', redeemed_at = CURRENT_TIMESTAMP WHERE order_id = ? AND status = 'reserved'")
         .bind(order.id).run();
@@ -1028,9 +1069,25 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
     preparedJson = JSON.stringify({ title, summary, count, preparedAt, seq, batchId: newBatch.id });
   }
   if (update.proof && typeof update.proof === "object") {
-    await env.DB.prepare("INSERT INTO outcome_proof (id, order_id, title, detail, link) VALUES (?, ?, ?, ?, ?)")
-      .bind(crypto.randomUUID(), id, String(update.proof.title || "Proof").slice(0, 200),
-        String(update.proof.detail || "").slice(0, 2000), safeProofLink(update.proof.link)).run();
+    const meta = cleanEvidenceMeta(update.proof);
+    if (meta.error) return { httpStatus: 400, payload: { ok: false, error: meta.error } };
+    const proofId = crypto.randomUUID();
+    const title = String(update.proof.title || "Proof").slice(0, 200);
+    const detail = String(update.proof.detail || "").slice(0, 2000);
+    const link = safeProofLink(update.proof.link);
+    try {
+      await env.DB.prepare(`INSERT INTO outcome_proof
+        (id, order_id, title, detail, link, file_name, mime_type, file_size_bytes,
+         thumbnail_url, source_label, source_captured_at, content_sha256)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(proofId, id, title, detail, link, meta.fileName, meta.mimeType,
+          meta.fileSizeBytes, meta.thumbnailUrl, meta.sourceLabel,
+          meta.sourceCapturedAt, meta.contentSha256).run();
+    } catch {
+      // Pre-0018 deploy window: proof still lands, metadata waits for migration.
+      await env.DB.prepare("INSERT INTO outcome_proof (id, order_id, title, detail, link) VALUES (?, ?, ?, ?, ?)")
+        .bind(proofId, id, title, detail, link).run();
+    }
   }
   if (next === "in_delivery" || next === "proof_ready") {
     // Keep the open batch row in step; proof_ready closes it.
@@ -1278,6 +1335,7 @@ async function catalogMcp(env, name, args, identity) {
   if (name === "catalog_create") {
     const existing = await catalogRowBySlug(env, slug);
     if (existing) return { ok: false, error: `Refused: slug "${slug}" already exists (${existing.name}). Use catalog_update with an expected snapshot. Nothing was changed.` };
+    if (!MARKETED_SLUGS.includes(slug)) return { ok: false, error: "Refused: Dropimus markets exactly six outcomes. A seventh outcome cannot be created or activated. Nothing was changed." };
     const offer = args.offer || {};
     if (!String(offer.name || "").trim() || !String(offer.outcome || "").trim()) return { ok: false, error: "Refused: offer.name and offer.outcome are required. Nothing was changed." };
     const priceError = validateOfferPrices(offer);
@@ -1293,6 +1351,7 @@ async function catalogMcp(env, name, args, identity) {
   if (name === "catalog_update") {
     const patch = args.patch || {};
     const merged = { ...current, ...patch, slug };
+    if (merged.active !== false && !MARKETED_SLUGS.includes(slug)) return { ok: false, error: "Refused: Dropimus markets exactly six outcomes. This archived outcome cannot be activated. Nothing was changed." };
     const priceError = validateOfferPrices(merged);
     if (priceError) return { ok: false, error: `Refused: ${priceError}` };
     const gate = await consume(); if (gate) return { ok: false, error: gate };
@@ -1326,7 +1385,7 @@ const MCP_TOOLS = [
   { name: "claim_order", description: "Claim one specific paid order by id. Idempotent for the agent already holding it; 409 with the current assignment when another agent holds it.", inputSchema: { type: "object", properties: { id: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id"] } },
   { name: "release_order", description: "Release a claimed order back to the unclaimed pool. Only the claiming agent can release; releasing an unclaimed order is a no-op.", inputSchema: { type: "object", properties: { id: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id"] } },
   { name: "prepare_batch", description: "Prepare the next work batch for buyer approval in their app.dropimus.com dashboard. Email only notifies with a dashboard link; batch detail stays in the dashboard. Sets awaiting_approval and records batch history with a sequence number. Blocked before deposit is verified, while the current batch is open (awaiting approval, approved or in delivery), and while another agent holds the claim; batches never overlap. Pass the same agent_id used to claim.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, summary: { type: "string" }, count: { type: "number" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "summary"] } },
-  { name: "upload_proof", description: "Upload proof and evidence files to the buyer dashboard at app.dropimus.com, where they download and track everything. Email only notifies with a dashboard link, never the proof itself. Approval gate blocks this before buyer approval, and while another agent holds the claim. Pass the same agent_id used to claim.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, detail: { type: "string" }, link: { type: "string" }, status: { type: "string", enum: ["in_delivery", "proof_ready"] }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "detail"] } },
+  { name: "upload_proof", description: "Upload proof and evidence files to the buyer dashboard at app.dropimus.com, where they download and track everything. Email only notifies with a dashboard link, never the proof itself. Approval gate blocks this before buyer approval, and while another agent holds the claim. Pass the same agent_id used to claim.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, detail: { type: "string" }, link: { type: "string" }, file_name: { type: "string" }, mime_type: { type: "string" }, file_size_bytes: { type: "number" }, thumbnail_url: { type: "string" }, source_label: { type: "string" }, source_captured_at: { type: "string" }, content_sha256: { type: "string" }, status: { type: "string", enum: ["in_delivery", "proof_ready"] }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "detail"] } },
   { name: "set_status", description: "Move an order to agent_working or needs_info, with a note the buyer can see.", inputSchema: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["agent_working", "needs_info"] }, note: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "status"] } },
   { name: "agent_heartbeat", description: "Presence heartbeat. Call every few minutes while working so the operator desk shows you connected, with your current order and batch. Report cumulative tokens_spent_total (and input/output totals when known) so the desk shows token spend per agent; never estimate tokens you cannot read. Connected means seen in the last 5 minutes, idle to 30, then offline. Pass the same agent_id on every call for a durable named presence.", inputSchema: { type: "object", properties: { agent_id: { type: "string" }, agent_name: { type: "string" }, current_order_id: { type: "string" }, current_batch_title: { type: "string" }, current_batch_status: { type: "string" }, tokens_spent_total: { type: "number" }, input_tokens_total: { type: "number" }, output_tokens_total: { type: "number" } } } },
   { name: "create_invoice", description: "Create a payable client invoice for direct WhatsApp outreach and return the public payment link plus a ready wa.me send link. Approval gate: nothing is created until the buyer has agreed the exact amount and exact terms. You must pass buyer_agreed_exact_amount_and_terms true, agreement_evidence (for example the buyer WhatsApp reply), terms verbatim, expected_total_minor exactly equal to the items total, and a single-use approval_token Victor issued in the Desk for this exact invoice. Top-agent role only. Any mismatch refuses and creates nothing. Payment counts only on verified Bachs webhook.", inputSchema: { type: "object", properties: { client_name: { type: "string" }, client_email: { type: "string" }, client_whatsapp: { type: "string", description: "International format, for example +2348012345678" }, title: { type: "string" }, description: { type: "string" }, currency: { type: "string", enum: ["NGN", "USD"] }, items: { type: "array", items: { type: "object", properties: { name: { type: "string" }, description: { type: "string" }, quantity: { type: "number" }, unit_price_minor: { type: "number", description: "Exact unit price in kobo or cents" } }, required: ["name", "unit_price_minor"] } }, amount_minor: { type: "number", description: "Single line shortcut instead of items, exact total in minor units" }, item_name: { type: "string" }, discount_minor: { type: "number" }, tax_minor: { type: "number" }, charges_minor: { type: "number" }, expected_total_minor: { type: "number", description: "Exact total the buyer agreed, in minor units. Must equal the computed total." }, terms: { type: "string", description: "Exact agreed terms: what is delivered, deposit or full payment, balance timing" }, buyer_agreed_exact_amount_and_terms: { type: "boolean" }, approval_token: { type: "string", description: "Single-use approval token Victor issued in the Desk for {client_name, currency, expected_total_minor, terms}" }, agreement_evidence: { type: "string", description: "Evidence the buyer agreed, for example their WhatsApp reply with time" }, issue_date: { type: "string" }, due_date: { type: "string" }, idempotency_key: { type: "string", description: "Repeat calls with the same key return the first invoice instead of creating a duplicate" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["client_name", "expected_total_minor", "terms", "buyer_agreed_exact_amount_and_terms", "agreement_evidence", "approval_token"] } },
@@ -1355,7 +1414,7 @@ export function buildConnectionPack(origin, token, agent) {
     "Your identity is bound to this credential. Do not pass a different agent_id; it will be refused.",
     "Schedule this as a recurring task every 5 minutes. Each run: agent_heartbeat, then claim_next repeatedly (max 5 orders) until no work is available. Orders are auto-assigned to connected agents, so check every run even if nobody told you work arrived. If your platform cannot schedule recurring tasks, say so plainly to Victor instead of silently working once.",
     "Prepare the work as a batch with prepare_batch. Nothing sends to the buyer list before buyer approval.",
-    "After approval and delivery, upload_proof with concrete evidence to the buyer dashboard at app.dropimus.com, then release_order. Never email proof to the buyer; email is notification plus dashboard link only.",
+    "After approval and delivery, upload_proof with concrete evidence to the buyer dashboard at app.dropimus.com, then release_order. Include real file_name, mime_type, file_size_bytes, thumbnail_url, source_label, source_captured_at and content_sha256 when known; never invent them. Never email proof to the buyer; email is notification plus dashboard link only.",
     "Heartbeat every few minutes while working, reporting cumulative tokens_spent_total plus input_tokens_total and output_tokens_total when you can read them, never estimated. If no work is available, end that run quietly and wait for the next scheduled run.",
     agent.role === "top"
       ? "As top agent you may also create_invoice and manage the catalog, but only with a single-use approval_token Victor issued in the Desk for the exact payload, plus buyer agreement evidence for invoices. Never create an invoice before the buyer agrees the exact amount and terms."
@@ -1433,7 +1492,7 @@ async function mcpCallTool(env, name, args, identity) {
     return mcpResult({ ...r.payload, httpStatus: r.httpStatus }, r.httpStatus !== 200);
   }
   if (name === "upload_proof") {
-    const r = await applyOperatorUpdate(env, args.id, { status: args.status || "proof_ready", proof: { title: args.title, detail: args.detail, link: args.link } }, identity);
+    const r = await applyOperatorUpdate(env, args.id, { status: args.status || "proof_ready", proof: { title: args.title, detail: args.detail, link: args.link, file_name: args.file_name, mime_type: args.mime_type, file_size_bytes: args.file_size_bytes, thumbnail_url: args.thumbnail_url, source_label: args.source_label, source_captured_at: args.source_captured_at, content_sha256: args.content_sha256 } }, identity);
     await heartbeat(env, identity, "tools/call:upload_proof", { orderId: args.id, batchTitle: args.title, batchStatus: args.status || "proof_ready", countProof: r.httpStatus === 200 });
     return mcpResult({ ...r.payload, httpStatus: r.httpStatus }, r.httpStatus !== 200);
   }
@@ -1636,10 +1695,13 @@ function dashboardUrl(env) {
 }
 function dashboardNotificationEmail(order, kind, url) {
   const approval = kind === "approval";
-  const subject = approval ? "Dropimus: your approval is needed" : "Dropimus: new evidence in your dashboard";
+  const renewal = kind === "renewal";
+  const subject = approval ? "Dropimus: your approval is needed" : renewal ? "Dropimus: renewal confirmed" : "Dropimus: new evidence in your dashboard";
   const line = approval
     ? "Your operator has prepared work for your approval. Nothing sends in your name until you decide."
-    : "Your operator has added new evidence from the work done for you.";
+    : renewal
+      ? "Your renewal payment is confirmed and your next 7-day operating window is queued."
+      : "Your operator has added new evidence from the work done for you.";
   const text = [
     `Hello ${order.name || "there"},`, "", line, "",
     `Open your dashboard to see everything, download your files and track your operator:`,
@@ -1650,7 +1712,7 @@ function dashboardNotificationEmail(order, kind, url) {
     "", `Dropimus`,
   ].join("\n");
   const esc = (v) => String(v || "").replace(/[<>&"]/g, "");
-  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#fff;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">${approval ? "Your approval is needed." : "New evidence is ready."}</h1><p>Hello ${esc(order.name || "there")}, ${line}</p><p><b>Outcome:</b> ${esc(order.offer_name)}<br><b>Order:</b> ${esc(order.id)}</p><p><a href="${url}" style="display:inline-block;background:#4055E8;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold">Open your dashboard</a></p><p style="color:#555">Proof, evidence and downloadable files live in your dashboard, not in email.</p></div></div>`;
+  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#fff;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">${approval ? "Your approval is needed." : renewal ? "Renewal confirmed." : "New evidence is ready."}</h1><p>Hello ${esc(order.name || "there")}, ${line}</p><p><b>Outcome:</b> ${esc(order.offer_name)}<br><b>Order:</b> ${esc(order.id)}</p><p><a href="${url}" style="display:inline-block;background:#4055E8;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold">Open your dashboard</a></p><p style="color:#555">Proof, evidence and downloadable files live in your dashboard, not in email.</p></div></div>`;
   return { subject, text, html };
 }
 async function sendDashboardNotification(env, order, kind) {
@@ -1722,11 +1784,25 @@ async function operatorStateFor(env, row) {
   if (fresh) return { state: "working", label: "Operator working", detail: beat.current_batch_title ? `${stage}: ${String(beat.current_batch_title).slice(0, 90)}` : stage, lastActivityAt };
   return { state: "continue_shortly", label: "Operator will continue shortly", detail: row.status === "queued" ? "Your pursuit is in line. You will be notified when a decision is needed." : "Work is saved. You will be notified when a decision is needed or evidence lands.", lastActivityAt };
 }
+function renewalPrice(offer, currency) {
+  if (!offer) return null;
+  const amountMinor = currency === "NGN" ? Number(offer.depositNgn || 0) * 100 : Math.round(Number(offer.pilotUsd || 0) * 100);
+  return { amountMinor, currency, display: amountMinor === 0 ? "Free" : currency === "NGN" ? ngnFormat(amountMinor / 100) : "$" + (amountMinor / 100).toFixed(2), days: 7 };
+}
 async function accountOrders(env, account) {
   await linkOrdersToAccount(env, account);
   const rows = await env.DB.prepare("SELECT * FROM outcome_orders WHERE account_id = ? ORDER BY created_at DESC").bind(account.id).all();
+  const offers = await catalogOffers(env).catch(() => []);
   const orders = [];
-  for (const row of rows.results || []) { const shaped = shapeOrder(row, await proofFor(env, row.id), false, await batchesFor(env, row.id)); shaped.operatorState = await operatorStateFor(env, row); orders.push(shaped); }
+  for (const row of rows.results || []) {
+    const shaped = shapeOrder(row, await proofFor(env, row.id), false, await batchesFor(env, row.id));
+    shaped.operatorState = await operatorStateFor(env, row);
+    const offer = offers.find((o) => o.slug === row.slug);
+    shaped.renewal = ["Successful", "Free"].includes(row.payment_status) && offer
+      ? { eligible: true, ...renewalPrice(offer, row.checkout_currency === "NGN" ? "NGN" : "USD") }
+      : { eligible: false, days: 7 };
+    orders.push(shaped);
+  }
   return orders;
 }
 async function setupAccount(env, email, name, password) {
@@ -1778,6 +1854,9 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         bachsEnvironment: bachs.bachs_environment,
         bachsVerified: false,
         bachsWebhook: env.BACHS_WEBHOOK_SECRET ? "configured" : "missing",
+        email: emailConfigured(env) ? "brevo-configured-unverified" : "brevo-missing",
+        evidenceMetadata: await env.DB.prepare("SELECT count(*) AS count FROM pragma_table_info('outcome_proof') WHERE name IN ('file_name','mime_type','file_size_bytes','thumbnail_url','source_label','source_captured_at','content_sha256')").first().then((r) => Number(r?.count || 0) === 7 ? "migration-0018" : "migration-pending").catch(() => "unknown"),
+        renewals: await env.DB.prepare("SELECT count(*) AS count FROM pragma_table_info('outcome_orders') WHERE name = 'parent_order_id'").first().then((r) => Number(r?.count || 0) === 1 ? "migration-0018" : "migration-pending").catch(() => "unknown"),
         frontendOrigin: env.FRONTEND_ORIGIN || null,
         operatorDashboard: "per-agent-credentials",
         mcp: "per-agent-credentials",
@@ -2147,6 +2226,62 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         await env.DB.prepare("UPDATE outcome_batches SET status = ?, decided_at = ? WHERE id = (SELECT id FROM outcome_batches WHERE order_id = ? ORDER BY seq DESC LIMIT 1)").bind(next, new Date().toISOString(), row.id).run();
         return json({ ok: true, orders: await accountOrders(env, account) }, 200, cors);
       }
+      if (path === "/api/outcomes/account/renew" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        if (!(await checkRateLimit(env, "buyer-renew", clientIp(request), 10, 3600))) return rateLimited(cors);
+        const account = await buyerFromRequest(request, env);
+        if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
+        const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: false, error: "Could not read renewal." }, 400, cors);
+        await linkOrdersToAccount(env, account);
+        const parent = await getOrder(env, parsed.body.id);
+        if (!parent || parent.account_id !== account.id) return json({ ok: false, error: "Order not found." }, 404, cors);
+        if (!["Successful", "Free"].includes(parent.payment_status))
+          return json({ ok: false, error: "Renewal opens after the current window payment is verified." }, 409, cors);
+        const offers = await catalogOffers(env);
+        const offer = offers.find((o) => o.slug === parent.slug);
+        if (!offer) return json({ ok: false, error: "This operator is not available for renewal right now." }, 409, cors);
+        const currency = parent.checkout_currency === "NGN" ? "NGN" : "USD";
+        const price = renewalPrice(offer, currency);
+        if (!price || price.amountMinor < 0) return json({ ok: false, error: "Renewal price is unavailable." }, 409, cors);
+        const statusToken = randomToken(32);
+        let child = await env.DB.prepare(`SELECT * FROM outcome_orders
+          WHERE parent_order_id = ? AND account_id = ? AND payment_status NOT IN ('Successful','Free')
+          ORDER BY created_at DESC LIMIT 1`).bind(parent.id, account.id).first().catch(() => null);
+        if (child) {
+          await env.DB.prepare(`UPDATE outcome_orders SET token_hash = ?, deposit_minor = ?,
+            deposit_display = ?, pilot_display = ?, checkout_currency = ?, status = 'awaiting_payment',
+            payment_status = 'Unpaid', updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+            .bind(await sha256Hex(statusToken), price.amountMinor, price.display, price.display, currency, child.id).run();
+          child = await getOrder(env, child.id);
+        } else {
+          const id = "drp_" + randomHex(12);
+          const isFree = price.amountMinor === 0;
+          await env.DB.prepare(`INSERT INTO outcome_orders
+            (id, slug, offer_name, name, email, business, role, list_size, details, country, currency,
+             pilot_display, deposit_display, deposit_minor, checkout_currency, status, payment_status,
+             token_hash, account_id, parent_order_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+            .bind(id, parent.slug, offer.name, parent.name, parent.email, parent.business,
+              parent.role, parent.list_size, parent.details, parent.country, parent.currency,
+              price.display, price.display, price.amountMinor, currency,
+              isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid",
+              await sha256Hex(statusToken), account.id, parent.id).run();
+          child = await getOrder(env, id);
+          if (isFree) {
+            await autoAssign(env, id);
+            try { await sendDashboardNotification(env, child, "renewal"); } catch { /* dashboard remains proof home */ }
+            return json({ ok: true, id, parentOrderId: parent.id, renewal: price, checkout_url: null,
+              next: "Renewal confirmed. Your next 7-day window is queued in your dashboard." }, 200, cors);
+          }
+        }
+        const checkout = await createCheckout(env, child, (env.PUBLIC_ORIGIN || "https://dropimus.com").replace(/\/$/, ""), statusToken);
+        if (!checkout.checkout_url) return json({ ok: false, id: child.id, parentOrderId: parent.id, renewal: price,
+          checkout_error: checkout.error || null, checkout_code: checkout.code || null,
+          error: checkout.error || "Checkout could not start. Your renewal is saved and nothing was charged." }, checkout.status || 502, cors);
+        return json({ ok: true, id: child.id, parentOrderId: parent.id, renewal: price,
+          checkout_url: checkout.checkout_url,
+          next: `Pay ${price.display} for the next 7-day window. It starts only after Bachs verifies payment.` }, 200, cors);
+      }
       return json({ ok: false, error: "Not found." }, 404, cors);
     }
     if (path === "/api/outcomes/email-template/confirmation" && request.method === "GET") {
@@ -2172,6 +2307,8 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       if (!String(merged.name || "").trim() || !String(merged.outcome || "").trim()) return json({ ok: false, error: "Name and outcome are required." }, 400, cors);
       const priceError = validateOfferPrices(merged);
       if (priceError) return json({ ok: false, error: priceError }, 400, cors);
+      if (merged.active !== false && !MARKETED_SLUGS.includes(slug))
+        return json({ ok: false, error: "Dropimus markets exactly six outcomes. A seventh outcome cannot be created or activated." }, 400, cors);
       // M3: shared catalogWrite binds every column including alternative.
       const offer = await catalogWrite(env, merged);
       return json({ ok: true, offer }, 200, cors);

@@ -2,7 +2,7 @@ import { handleOutcomes, outcomesPaymentEvent, checkRateLimit, readJsonBody, MCP
 import { resolveBachsConfig, bachsHealth } from './bachs.js'
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...extra } })
 const SECURITY_HEADERS = {
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com https://fonts.googleapis.com; font-src 'self' data: https://cdn.fontshare.com https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' mailto:",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com https://fonts.googleapis.com; font-src 'self' data: https://cdn.fontshare.com https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' mailto:",
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -68,27 +68,38 @@ const moneyString = (minor) => (Number(minor) / 100).toFixed(2)
 const minorUnits = (value) => { const text = String(value ?? '0').trim(); const [whole, fraction = ''] = text.split('.'); return (Number(whole || 0) * 100) + Number((fraction + '00').slice(0, 2)) }
 
 async function sessionFor(request, env) {
-  const raw = request.headers.get('Cookie')?.match(new RegExp(`(?:${cookieName}|${legacyCookieName})=([^;]+)`))?.[1]
-  if (!raw || !env.SESSION_SECRET) return null
-  const [payload, signature] = raw.split('.')
-  if (!payload || !equal(await hmac(payload, env.SESSION_SECRET), signature)) return null
-  let data
-  try { data = JSON.parse(new TextDecoder().decode(unb64(payload))) } catch { return null }
-  if (!(data.exp > Date.now())) return null
-  // M4: server-side session record; logout/revocation kills the cookie.
-  // Pre-0013 cookies have no jti and are refused once the table exists.
-  if (env.DB) {
-    try {
-      const row = data.jti
-        ? await env.DB.prepare('SELECT revoked_at, expires_at FROM admin_sessions WHERE jti = ?').bind(data.jti).first()
-        : null
-      const table = await env.DB.prepare("SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name = 'admin_sessions'").first()
-      if (Number(table?.count || 0) === 1) {
-        if (!row || row.revoked_at || Date.parse(row.expires_at) <= Date.now()) return null
-      }
-    } catch { return null }
+  if (!env.SESSION_SECRET) return null
+  const cookieHeader = request.headers.get('Cookie') || ''
+  const candidates = []
+  for (const part of cookieHeader.split(';')) {
+    const [name, ...rest] = part.trim().split('=')
+    if ((name === cookieName || name === legacyCookieName) && rest.length) {
+      candidates.push({ name, raw: rest.join('=') })
+    }
   }
-  return data
+  // New cookie first. A stale legacy cookie must never shadow a valid
+  // current session when the browser sends both during transition.
+  candidates.sort((a, b) => (a.name === cookieName ? 0 : 1) - (b.name === cookieName ? 0 : 1))
+  for (const { raw } of candidates) {
+    const [payload, signature] = raw.split('.')
+    if (!payload || !equal(await hmac(payload, env.SESSION_SECRET), signature)) continue
+    let data
+    try { data = JSON.parse(new TextDecoder().decode(unb64(payload))) } catch { continue }
+    if (!(data.exp > Date.now())) continue
+    if (env.DB) {
+      try {
+        const row = data.jti
+          ? await env.DB.prepare('SELECT revoked_at, expires_at FROM admin_sessions WHERE jti = ?').bind(data.jti).first()
+          : null
+        const table = await env.DB.prepare("SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name = 'admin_sessions'").first()
+        if (Number(table?.count || 0) === 1) {
+          if (!row || row.revoked_at || Date.parse(row.expires_at) <= Date.now()) continue
+        }
+      } catch { continue }
+    }
+    return data
+  }
+  return null
 }
 async function adminOnly(request, env) { return (await sessionFor(request, env)) ? null : json({ error: 'Unauthorized' }, 401) }
 function adminPasswordConfigured(env) {
@@ -416,7 +427,10 @@ async function handleRequest(request, env) {
       } catch { /* pre-0013: stateless until migration lands */ }
       const payload = b64(bytes(JSON.stringify({ sub: 'admin', jti, exp: Date.now() + maxAge * 1000 })))
       const signature = await hmac(payload, env.SESSION_SECRET)
-      return json({ ok: true }, 200, { ...cors, 'Set-Cookie': `${cookieName}=${payload}.${signature}; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=${maxAge}` })
+      const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors })
+      headers.append('Set-Cookie', `${cookieName}=${payload}.${signature}; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=${maxAge}`)
+      headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`)
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers })
     }
     if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
       const session = await sessionFor(request, env)

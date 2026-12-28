@@ -44,7 +44,7 @@
 .desk-header{background:var(--paper);border-bottom:1px solid var(--line)}
 .desk-header h1{font-size:32px}
 .desk-live{color:var(--muted);font-family:var(--mono);font-size:11px}
-.desk-live i{background:var(--ultra)}
+
 .desk-panel,.catalog-list,.agent-card,.outcome-card,.stat-card,
 .invoice-table-wrap,.settings-card{background:#fff;border:1px solid var(--line);border-radius:2px;box-shadow:none}
 .desk-welcome{background:#090A0D;color:#FFFFFF;border-radius:2px;
