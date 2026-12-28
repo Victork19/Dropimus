@@ -195,14 +195,8 @@ function StorefrontLanding({ proof }: { proof?: React.ReactNode }) {
   </main>
 }
 
-function OperatorIcon({ kind }: { kind: number }) {
-  if (kind === 1) return <svg className="operator-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M8 16h32v24H8zM15 16v-5h18v5M8 25h32M21 25v5h6v-5" /></svg>
-  if (kind === 2) return <svg className="operator-icon" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15" /><path d="m29 19-4 10-10 4 4-10 10-4ZM24 9v5M39 24h-5M24 39v-5M9 24h5" /></svg>
-  return <svg className="operator-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 7 28 20l13 4-13 4-4 13-4-13-13-4 13-4 4-13Z" /><path d="m38 8 1 4 4 1-4 1-1 4-1-4-4-1 4-1 1-4Z" /></svg>
-}
-
 function OperatorCards({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
-  return <div className="operator-cards">{offers.map((offer, index) => <article className="operator-card" key={offer.slug}><div className={`operator-card-art operator-art-${index + 1}`}><OperatorIcon kind={index + 1} /><span>DROPIMUS</span><b>{String(index + 1).padStart(2, '0')}</b></div><div className="operator-card-body"><span className="eyebrow">OPERATOR</span><h3>{offer.name}</h3><p>{offer.outcome}</p><div className="operator-card-foot"><strong>{offer.pilotDisplay}</strong><span>{offer.scope}</span></div><button className="button button-dark" onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>See how it works <span aria-hidden="true">↗</span></button></div></article>)}</div>
+  return <div className="operator-cards">{offers.map((offer, index) => <article className="operator-card" key={offer.slug}><div className={`operator-card-art operator-art-${index + 1}`}><span>DROPIMUS / {String(index + 1).padStart(2, '0')}</span><b>OPERATING WINDOW</b></div><div className="operator-card-body"><span className="eyebrow">OPERATOR</span><h3>{offer.name}</h3><p>{offer.outcome}</p><div className="operator-card-foot"><strong>{offer.pilotDisplay}</strong><span>{offer.scope}</span></div><button className="button button-dark" onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>See how it works <span aria-hidden="true">↗</span></button></div></article>)}</div>
 }
 
 function OperatorCatalogPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
