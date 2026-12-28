@@ -13,6 +13,13 @@ function App() {
   if (path === '/contact') return <ContactPage />
   /* Landing does the landing job: story, demo, CTA. The catalog of
      outcomes being sold lives on /outcomes/ (Victor, 27 Dec). */
+  if (path === '/outcomes/status') {
+    /* Bachs success/cancel landing: no hash fragment in provider URLs.
+       Move id/token into the hash route the status page reads. */
+    const q = window.location.search
+    window.history.replaceState(null, '', `/outcomes/#/status${q}`)
+    return <OutcomesPage />
+  }
   if (path === '/outcomes' || path === '/outcomes/') return <OutcomesPage />
   if (path === '/' || path === '') return <OutcomesPage mode="landing" />
   return <NotFoundPage />

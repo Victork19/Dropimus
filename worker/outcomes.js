@@ -807,27 +807,51 @@ async function releasePromo(env, orderId) {
 // already uses: POST /v1/checkout-sessions with pricing, customer,
 // reference, metadata, success and cancel urls.
 async function createCheckout(env, order, origin, statusToken) {
-  if (!env.BACHS_API_KEY) return { error: "Payment provider is not configured yet. Your place is saved; we will open checkout for you.", status: 503 };
+  if (!env.BACHS_API_KEY) return { error: "Payment provider is not configured on this deployment (BACHS_API_KEY missing). Your order is saved, nothing was charged.", code: "bachs-not-configured", status: 503 };
   const reference = "vo_" + crypto.randomUUID().replaceAll("-", "");
   const amount = (order.deposit_minor / 100).toFixed(2);
-  const success = `${origin}/outcomes/#/status?id=${encodeURIComponent(order.id)}&token=${encodeURIComponent(statusToken)}&checkout_id={CHECKOUT_ID}`;
-  const response = await fetch("https://api.bachs.io/v1/checkout-sessions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${env.BACHS_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      pricing: { currency: order.checkout_currency, amount },
-      customer: { email: order.email, name: order.name },
-      reference,
-      metadata: { outcome_order_id: order.id, slug: order.slug },
-      success_url: success,
-      cancel_url: `${origin}/outcomes/#/status?id=${encodeURIComponent(order.id)}&token=${encodeURIComponent(statusToken)}`,
-    }),
-  });
+  const success = `${origin}/outcomes/status?id=${encodeURIComponent(order.id)}&token=${encodeURIComponent(statusToken)}&checkout_id={CHECKOUT_ID}`;
+  let response;
+  try {
+    response = await fetch("https://api.bachs.io/v1/checkout-sessions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.BACHS_API_KEY}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({
+        pricing: { currency: order.checkout_currency, amount },
+        customer: { email: order.email, name: order.name },
+        reference,
+        metadata: { outcome_order_id: order.id, slug: order.slug },
+        success_url: success,
+        cancel_url: `${origin}/outcomes/status?id=${encodeURIComponent(order.id)}&token=${encodeURIComponent(statusToken)}`,
+      }),
+    });
+  } catch (error) {
+    const timedOut = error && (error.name === "TimeoutError" || error.name === "AbortError");
+    return { error: timedOut ? "Bachs checkout timed out. Your order is saved, nothing was charged. Retry checkout." : "Bachs checkout could not be reached. Your order is saved, nothing was charged. Retry checkout.", code: timedOut ? "bachs-timeout" : "bachs-unreachable", status: 502 };
+  }
   const result = await response.json().catch(() => ({}));
-  const checkoutUrl = result.checkout_url || result.checkoutUrl;
-  const checkoutId = result.checkout_id || result.checkoutId;
+  const payload = result && typeof result.data === "object" && result.data ? result.data : result;
+  const checkoutUrl = payload.checkout_url || payload.checkoutUrl || payload.url;
+  const checkoutId = payload.checkout_id || payload.checkoutId || payload.id;
   if (!response.ok || !checkoutUrl) {
-    return { error: "Checkout could not be created. Your place is saved; try again from your dashboard.", status: 502 };
+    // Surface the provider reason without secrets: status, code and a
+    // short sanitised message only. A 401/403 with credentials set
+    // usually means sandbox key against the live API, a key from a
+    // different Bachs account, or secrets added to the wrong
+    // Cloudflare deployment. Never echo the key itself.
+    const rawMessage = String((result && (result.message || result.error?.message || result.error)) || payload.message || "").slice(0, 160);
+    const safeMessage = rawMessage.replace(/Bearer\s+\S+/gi, "Bearer [redacted]").replace(/sk_[A-Za-z0-9_-]+/g, "[redacted]");
+    const providerCode = String((result && (result.code || result.error?.code)) || payload.code || "").slice(0, 60);
+    const hint = response.status === 401 || response.status === 403
+      ? " Credentials are configured; Bachs still refused this request. Check the Bachs dashboard domain allowlist covers dropimus.com for success and cancel URLs."
+      : "";
+    return {
+      error: `Bachs refused checkout (HTTP ${response.status}${providerCode ? ", " + providerCode : ""})${safeMessage ? ": " + safeMessage : ""}. Your order is saved, nothing was charged.${hint}`,
+      code: `bachs-${response.status}`,
+      provider_status: response.status,
+      status: 502,
+    };
   }
   // H2: every checkout session is its own row. Resuming creates a new
   // session without orphaning the old one; paying either matches.
@@ -840,7 +864,7 @@ async function createCheckout(env, order, origin, statusToken) {
   } catch { /* pre-0013: order references below still carry the latest */ }
   const moved = await env.DB.prepare("UPDATE outcome_orders SET payment_reference = ?, provider_reference = ?, payment_status = 'Pending', status = 'awaiting_payment', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status NOT IN ('Successful', 'Free')")
     .bind(reference, checkoutId || null, order.id).run();
-  if (!moved?.meta?.changes) return { error: "This order is already paid. Open your dashboard.", status: 409 };
+  if (!moved?.meta?.changes) return { error: "This order is already paid. Open your dashboard.", code: "already-paid", status: 409 };
   return { checkout_url: checkoutUrl, checkout_id: checkoutId };
 }
 
@@ -1675,6 +1699,8 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         ok: database === "connected", service: "dropimus-outcomes", database,
         outcomes: (await catalogOffers(env)).length,
         checkout: env.BACHS_API_KEY ? "bachs-direct" : "not-configured",
+        bachsWebhook: env.BACHS_WEBHOOK_SECRET ? "configured" : "missing",
+        frontendOrigin: env.FRONTEND_ORIGIN || null,
         operatorDashboard: "per-agent-credentials",
         mcp: "per-agent-credentials",
         mcpPath: "/mcp", mcpTools: MCP_TOOLS.map((t) => t.name),
@@ -1821,7 +1847,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       }
       const order = await getOrder(env, id);
       if (isFree) { await autoAssign(env, id); try { await issueSetupLink(env, order, origin); } catch { /* status fallback */ } }
-      const checkout = isFree ? { checkout_url: null } : await createCheckout(env, order, origin, statusToken);
+      const checkout = isFree ? { checkout_url: null } : await createCheckout(env, order, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), statusToken);
       if (!checkout.checkout_url && evaluated.code) await releasePromo(env, id);
       return json({
         ok: true, stored: true, id, statusToken,
@@ -1830,6 +1856,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         promoCode: evaluated.code, promoDiscountMinor: evaluated.discountMinor,
         checkout_url: checkout.checkout_url || null,
         checkout_error: checkout.error || null,
+        checkout_code: checkout.code || null,
         next: isFree
           ? "Free outcome queued. An agent will claim it, prepare the work, and nothing sends in your name until you approve the first batch."
           : checkout.checkout_url
@@ -1860,8 +1887,8 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
           Object.assign(row, await getOrder(env, row.id));
         }
       }
-      const checkout = await createCheckout(env, row, origin, String(body.token));
-      if (!checkout.checkout_url) return json({ ok: false, error: checkout.error }, checkout.status || 502, cors);
+      const checkout = await createCheckout(env, row, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), String(body.token));
+      if (!checkout.checkout_url) return json({ ok: false, error: checkout.error, checkout_code: checkout.code || null }, checkout.status || 502, cors);
       return json({ ok: true, checkout_url: checkout.checkout_url }, 200, cors);
     }
 

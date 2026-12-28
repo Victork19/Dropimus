@@ -119,8 +119,8 @@ a{color:inherit}
   background:linear-gradient(90deg,
     transparent 0 var(--gate-pad),
     #4055E8 var(--gate-pad) calc(var(--gate-pad) + 112px),
-    rgba(9,10,13,.22) calc(var(--gate-pad) + 112px) calc(100% - var(--gate-pad) - var(--gate-panel) - 14px),
-    #D7E64B calc(100% - var(--gate-pad) - var(--gate-panel) - 14px) calc(100% - var(--gate-pad) - var(--gate-panel) - 4px),
+    rgba(9,10,13,.22) calc(var(--gate-pad) + 112px) calc(100% - var(--gate-pad) - var(--gate-panel) - 26px),
+    #D7E64B calc(100% - var(--gate-pad) - var(--gate-panel) - 26px) calc(100% - var(--gate-pad) - var(--gate-panel) - 4px),
     transparent calc(100% - var(--gate-pad) - var(--gate-panel) - 4px) calc(100% - var(--gate-pad) - var(--gate-panel)),
     #4055E8 calc(100% - var(--gate-pad) - var(--gate-panel)) calc(100% - var(--gate-pad)),
     transparent calc(100% - var(--gate-pad)) 100%);
@@ -244,8 +244,8 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
 .ledger-brand .brand-word small{color:var(--ultra-soft)}
 .ledger-statement em{
   color:var(--ultra-soft);
-  background-image:linear-gradient(var(--citron),var(--citron)),linear-gradient(rgba(64,85,232,.55),rgba(64,85,232,.55));
-  background-size:34px .11em,100% .11em;
+  background-image:linear-gradient(rgba(64,85,232,.55),rgba(64,85,232,.55));
+  background-size:100% .11em;
   background-position:0 100%,0 100%;
   background-repeat:no-repeat;
 }
@@ -313,8 +313,8 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
     background:linear-gradient(90deg,
       transparent 0 var(--gate-pad),
       #4055E8 var(--gate-pad) calc(var(--gate-pad) + 76px),
-      rgba(9,10,13,.22) calc(var(--gate-pad) + 76px) calc(100% - var(--gate-pad) - var(--gate-panel) - 10px),
-      #D7E64B calc(100% - var(--gate-pad) - var(--gate-panel) - 10px) calc(100% - var(--gate-pad) - var(--gate-panel) - 3px),
+      rgba(9,10,13,.22) calc(var(--gate-pad) + 76px) calc(100% - var(--gate-pad) - var(--gate-panel) - 19px),
+      #D7E64B calc(100% - var(--gate-pad) - var(--gate-panel) - 19px) calc(100% - var(--gate-pad) - var(--gate-panel) - 3px),
       transparent calc(100% - var(--gate-pad) - var(--gate-panel) - 3px) calc(100% - var(--gate-pad) - var(--gate-panel)),
       #4055E8 calc(100% - var(--gate-pad) - var(--gate-panel)) calc(100% - var(--gate-pad)),
       transparent calc(100% - var(--gate-pad)) 100%);
@@ -324,3 +324,100 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
 @media(prefers-reduced-motion:reduce){
   .button,.desk-primary,.chat-choice,.ledger-index a{transition:none!important}
 }
+
+/* Deliberate citron interventions (Victor correction, 28 Dec 2026).
+   Seven visible resting placements, each small enough to remove
+   without touching the black, white and ultramarine identity:
+   masthead notch, hero marker, numbered section chip, primary CTA
+   detail, one artwork bar, footer colophon square, dashboard bar. */
+.outcomes-nav::after,.route-nav::after{height:3px}
+.hero-line-b{position:relative;width:fit-content}
+.hero-line-b::after{
+  content:"";position:absolute;left:2px;bottom:-.14em;
+  width:64px;height:7px;background:var(--citron);
+}
+.operators-scene .scene-head h2::before{
+  content:"01";display:grid;place-items:center;
+  width:36px;height:23px;margin-bottom:20px;
+  background:var(--citron);color:var(--black);
+  font:700 11px var(--mono);letter-spacing:.12em;
+}
+.outcome-hero .outcome-actions .button{
+  background-color:var(--ultra);
+  background-image:linear-gradient(var(--citron),var(--citron));
+  background-size:46px 5px;background-position:0 100%;background-repeat:no-repeat;
+}
+.op-jobs .op-word::after{
+  content:"";display:block;width:56px;height:7px;
+  margin-top:10px;background:var(--citron);
+}
+.ledger-wordmark::after{
+  content:"";display:inline-block;width:14px;height:14px;
+  margin-left:16px;background:var(--citron);
+}
+.dash-next{position:relative;overflow:hidden}
+.dash-next::before{
+  content:"";position:absolute;left:0;top:0;bottom:0;
+  width:6px;background:var(--citron);
+}
+@media(max-width:860px){
+  .hero-line-b::after{width:48px;height:6px;bottom:-.16em}
+  .operators-scene .scene-head h2::before{width:34px;height:22px;margin-bottom:16px}
+  .op-jobs .op-word::after{width:46px;height:6px}
+  .ledger-wordmark::after{width:11px;height:11px;margin-left:12px}
+}
+
+/* Citron inside the dither (Victor idea, 28 Dec 2026): sparse acid
+   pixels living in the field itself, clustered where the field is
+   already densest, near the Access Panel and the hero focal edge.
+   Roughly one pixel per 53px masthead cell and one per 61px hero
+   cell, masked toward the cluster, so ultramarine, black and white
+   stay dominant and copy zones stay clean. One brief flash every
+   nine seconds, never a wash. Reduced motion holds them still. */
+.outcomes-nav::before,.route-nav::before{
+  background-image:
+    radial-gradient(rgba(9,10,13,.24) 1px,transparent 1.45px),
+    radial-gradient(rgba(64,85,232,.56) 1.1px,transparent 1.65px),
+    radial-gradient(rgba(215,230,75,.95) 1.3px,transparent 1.9px);
+  background-size:13px 13px,17px 17px,53px 53px;
+  background-position:0 0,7px 8px,calc(100% - 196px) 11px;
+  animation:citron-dither-flash 9s steps(1,end) infinite;
+}
+.outcomes-nav.nav-scrolled::before,.route-nav.nav-scrolled::before{
+  background-size:10px 10px,13px 13px,53px 53px;
+  animation:none;
+}
+.outcomes-nav.nav-open::before{animation:gate-dither-sweep .58s cubic-bezier(.22,1,.36,1) 1}
+@keyframes gate-dither-sweep{
+  0%{background-position:0 0,7px 8px,calc(100% - 196px) 11px;opacity:.92}
+  45%{opacity:1}
+  100%{background-position:190px 0,197px 8px,calc(100% - 6px) 11px;opacity:.92}
+}
+@keyframes citron-dither-flash{
+  0%,91%{opacity:.92}
+  92%,94%{opacity:1}
+  95%,100%{opacity:.92}
+}
+.outcome-hero::after,.catalog-hero::after{
+  opacity:1;mix-blend-mode:normal;
+  background-image:
+    radial-gradient(rgba(215,230,75,.9) 1.4px,transparent 2px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E");
+  background-size:61px 61px,140px 140px;
+  background-position:calc(100% - 140px) 24px,0 0;
+  -webkit-mask-image:radial-gradient(620px 460px at 90% 8%,#000 0%,rgba(0,0,0,.55) 46%,transparent 74%);
+  mask-image:radial-gradient(620px 460px at 90% 8%,#000 0%,rgba(0,0,0,.55) 46%,transparent 74%);
+  animation:citron-hero-flash 9s steps(1,end) infinite;
+}
+@keyframes citron-hero-flash{
+  0%,91%{opacity:.62}
+  92%,94%{opacity:1}
+  95%,100%{opacity:.62}
+}
+@media(prefers-reduced-motion:reduce){
+  .outcomes-nav::before,.route-nav::before,.outcome-hero::after,.catalog-hero::after{animation:none!important}
+  .outcome-hero::after,.catalog-hero::after{opacity:.62}
+}
+/* Programmatic route focus: heading receives focus on navigation
+   without a mouse-style ring. Keyboard focus-visible still rings. */
+main h1:focus:not(:focus-visible),.chat-q:focus:not(:focus-visible){outline:none}

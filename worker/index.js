@@ -395,7 +395,7 @@ async function handleRequest(request, env) {
       const invoice = await getPublicInvoice(env, decodeURIComponent(url.pathname.split('/').pop() || ''))
       return invoice && invoice.status !== 'Draft' && invoice.status !== 'Cancelled' ? json(shapePublicInvoice(invoice), 200, cors) : json({ error: 'Invoice not found' }, 404, cors)
     }
-    if (url.pathname === '/api/payments/checkout' && request.method === 'POST') return checkout(request, env, origin, cors)
+    if (url.pathname === '/api/payments/checkout' && request.method === 'POST') return checkout(request, env, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ''), cors)
     if (url.pathname === '/api/webhooks/bachs' && request.method === 'POST') return bachsWebhook(request, env)
     if (url.pathname === '/api/mcp-connection' && request.method === 'GET') return mcpConnection(request, env, cors)
     if (url.pathname === '/api/settings' && request.method === 'GET') return getSettings(request, env, cors)

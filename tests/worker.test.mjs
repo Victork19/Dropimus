@@ -1291,3 +1291,60 @@ test("deep audit: agent cannot self-approve, USD full price, Desk-only gates", a
   assert.equal(job.depositDisplay, "$4", "due today equals full window price");
   assert.equal(job.subDisplay, "$4", "renewal flat until tiered pricing approved");
 });
+
+test("checkout failure surfaces exact Bachs reason, never false saved success", async () => {
+  const { env } = makeEnv();
+  const originalFetch = globalThis.fetch;
+  const body = { slug: "job-application-operator", name: "Buyer One", email: "buyer@example.com",
+    details: "Remote Python roles, CV ready, apply daily in approved batches.", consent: true };
+  try {
+    // Bachs refuses: 401 sandbox/live mismatch shape, secret in message redacted.
+    globalThis.fetch = async () => Response.json(
+      { code: "invalid_api_key", message: "Invalid API key Bearer sk_test_secretvalue" }, { status: 401 });
+    let res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
+    assert.equal(res.status, 202);
+    assert.equal(res.json.checkout_url, null);
+    assert.equal(res.json.checkout_code, "bachs-401");
+    assert.match(res.json.checkout_error, /HTTP 401, invalid_api_key/);
+    assert.match(res.json.checkout_error, /domain allowlist covers dropimus\.com/);
+    assert.match(res.json.checkout_error, /nothing was charged/);
+    assert.doesNotMatch(res.json.checkout_error, /sk_test_secretvalue/);
+    // Nested data shape still redirects.
+    globalThis.fetch = async () => Response.json({ data: { checkout_url: "https://pay.example.test/nested", checkout_id: "chk_nested" } });
+    res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.checkout_url, "https://pay.example.test/nested");
+    // Network failure is a named state, not a 500.
+    globalThis.fetch = async () => { throw new Error("socket hang up"); };
+    res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
+    assert.equal(res.status, 202);
+    assert.equal(res.json.checkout_code, "bachs-unreachable");
+    // Missing key names the missing secret, no charge claim.
+    delete env.BACHS_API_KEY;
+    res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
+    assert.equal(res.json.checkout_code, "bachs-not-configured");
+    assert.match(res.json.checkout_error, /BACHS_API_KEY missing/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("checkout success and cancel urls are public origin, no hash fragment", async () => {
+  const { env } = makeEnv();
+  env.FRONTEND_ORIGIN = "https://app.dropimus.com";
+  env.PUBLIC_ORIGIN = "https://dropimus.com";
+  const originalFetch = globalThis.fetch;
+  let payload = null;
+  globalThis.fetch = async (url, init) => { payload = JSON.parse(init.body); return Response.json({ checkout_url: "https://pay.example.test/ok", checkout_id: "chk_ok" }); };
+  try {
+    const res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG", Origin: "https://dropimus.com" },
+      body: { slug: "job-application-operator", name: "Buyer One", email: "buyer@example.com",
+        details: "Remote Python roles, CV ready, apply daily in approved batches.", consent: true } });
+    assert.equal(res.status, 200);
+    assert.match(payload.success_url, /^https:\/\/dropimus\.com\/outcomes\/status\?id=vo_/);
+    assert.match(payload.success_url, /checkout_id=\{CHECKOUT_ID\}$/);
+    assert.doesNotMatch(payload.success_url, /#/);
+    assert.doesNotMatch(payload.cancel_url, /#|app\.dropimus/);
+    assert.equal(payload.pricing.currency, "NGN");
+    assert.equal(payload.pricing.amount, "5000.00");
+    assert.equal(payload.customer.email, "buyer@example.com");
+  } finally { globalThis.fetch = originalFetch; }
+});

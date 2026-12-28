@@ -210,13 +210,54 @@ export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog
   useEffect(() => { fetch(api('/api/outcomes/offers')).then((r) => r.ok ? r.json() : null).then((data) => { if (!data) return; setCurrencyNote(data.note); if (Array.isArray(data.offers) && data.offers.length) setOffers((current) => { const incoming = data.offers as Partial<Offer>[]; const merged = current.map((offer) => { const inc = incoming.find((item) => item.slug === offer.slug) || {}; const clean = Object.fromEntries(Object.entries(inc).filter(([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length))); return normalizeOffer({ ...offer, ...clean } as Offer) }); return merged }); }).catch(() => undefined) }, [])
   const motionKey = path0(hash)
   useMotion(motionKey)
+  /* Route scroll and focus (Victor bug, 28 Dec 2026): hash routes
+     must land at the top of the new page. Without this the browser
+     keeps the catalog scroll position and the shorter intake page
+     opens at the footer. Section anchors keep smooth scrolling. */
+  const firstRoute = useRef(true)
+  useEffect(() => { try { window.history.scrollRestoration = 'manual' } catch { /* older browser */ } }, [])
   useEffect(() => {
     const section = hash.match(/#(outcomes|how|contact|demo|story|start)$/)?.[1]
-    if (!section) return
-    const timer = window.setTimeout(() => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
-    return () => window.clearTimeout(timer)
+    if (section) {
+      firstRoute.current = false
+      const timer = window.setTimeout(() => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+      return () => window.clearTimeout(timer)
+    }
+    const isFirst = firstRoute.current
+    firstRoute.current = false
+    /* GSAP pin cleanup and ScrollTrigger.refresh can re-assert the
+       old scroll position a few hundred ms after the route swap.
+       Hold the top briefly, but yield instantly to real user intent. */
+    let userIntent = false
+    const markIntent = () => { userIntent = true }
+    window.addEventListener('wheel', markIntent, { passive: true, once: true })
+    window.addEventListener('touchmove', markIntent, { passive: true, once: true })
+    window.addEventListener('keydown', markIntent, { once: true })
+    const timers = [0, 60, 220, 460].map((delay) => window.setTimeout(() => {
+      if (userIntent) return
+      window.scrollTo(0, 0)
+      if (delay === 460 && !isFirst) {
+        const heading = document.querySelector<HTMLElement>('main h1')
+        if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }) }
+        window.scrollTo(0, 0)
+      }
+    }, delay))
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t))
+      window.removeEventListener('wheel', markIntent)
+      window.removeEventListener('touchmove', markIntent)
+      window.removeEventListener('keydown', markIntent)
+    }
   }, [hash])
-  const navigate = (next: string) => { window.location.hash = next }
+  const navigate = (next: string) => {
+    if (window.location.hash === next) {
+      window.scrollTo(0, 0)
+      const heading = document.querySelector<HTMLElement>('main h1')
+      if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }) }
+      return
+    }
+    window.location.hash = next
+  }
   const path = hash.replace(/^#/, '').split('?')[0] || (mode === 'dashboard' ? '/dashboard' : '/')
   const selected = offers.find((offer) => `/outcome/${offer.slug}` === path)
   let content: React.ReactNode
@@ -540,6 +581,17 @@ function StartPage({ offer, currencyNote, onNavigate }: { offer: Offer; currency
   const [brief, setBrief] = useState<any>(null)
   const [consent, setConsent] = useState(false)
   const [state, setState] = useState<{ type: 'idle' | 'loading' | 'error' | 'success'; message: string }>({ type: 'idle', message: '' })
+  const [checkoutRetry, setCheckoutRetry] = useState<{ id: string; token: string } | null>(null)
+  const retryCheckout = async () => {
+    if (!checkoutRetry) return
+    setState({ type: 'loading', message: 'Opening secure checkout…' })
+    try {
+      const response = await fetch(api('/api/outcomes/checkout/resume'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(checkoutRetry) })
+      const data = await response.json()
+      if (!response.ok || !data.ok || !data.checkout_url) throw new Error(data.error || 'Checkout did not open.')
+      window.location.assign(data.checkout_url)
+    } catch (error) { setState({ type: 'error', message: error instanceof Error ? error.message : 'Checkout did not open.' }) }
+  }
   const [promo, setPromo] = useState<any>(null)
   const [promoCode, setPromoCode] = useState(() => { try { return (localStorage.getItem('vo_promo') || '').trim().toUpperCase().slice(0, 32) } catch { return '' } })
   const total = 7
@@ -547,6 +599,12 @@ function StartPage({ offer, currencyNote, onNavigate }: { offer: Offer; currency
   const dueDisplay = promo?.ok ? promo.depositDisplay : offer.depositDisplay
   useEffect(() => { if (!promoCode) { setPromo(null); return } const t = setTimeout(async () => { try { const r = await fetch(api('/api/outcomes/promo/validate'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: offer.slug, promoCode }) }); const d = await r.json(); setPromo(d.ok ? d : { ok: false }) } catch { setPromo({ ok: false }) } }, 500); return () => clearTimeout(t) }, [promoCode, offer.slug])
   const pick = (key: string, value: string) => { setAnswers((a) => ({ ...a, [key]: value })); setStep((v) => v + 1) }
+  const firstStep = useRef(true)
+  useEffect(() => {
+    if (firstStep.current) { firstStep.current = false; return }
+    const question = document.querySelector<HTMLElement>('.chat-intake .chat-q')
+    if (question) { question.tabIndex = -1; question.focus({ preventScroll: true }) }
+  }, [step])
   const parseBrief = async (finalAnswers = answers) => {
     try {
       const response = await fetch(api('/api/outcomes/intake/parse'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: offer.slug, answers: finalAnswers }) })
@@ -561,7 +619,10 @@ function StartPage({ offer, currencyNote, onNavigate }: { offer: Offer; currency
       const data = await response.json(); if (!response.ok || !data.ok) throw new Error(data.error || 'Checkout could not be started.')
       sessionStorage.setItem('vo_status', JSON.stringify({ id: data.id, token: data.statusToken }))
       if (data.checkout_url) { window.location.assign(data.checkout_url); return }
-      setState({ type: 'success', message: `${data.next} Check your email for your dashboard link.` })
+      /* Checkout failed after the order saved: say so plainly with
+         the provider reason and a retry, never a false success. */
+      setCheckoutRetry({ id: data.id, token: data.statusToken })
+      setState({ type: 'error', message: `${data.checkout_error || 'Checkout did not open.'} Order ${data.id} is saved and unpaid. Retry checkout below, no need to answer again.` })
     } catch (error) { setState({ type: 'error', message: error instanceof Error ? error.message : 'Checkout could not be started.' }) }
   }
   const choices = (items: [string, string][] | string[], key: string) => <div className="chat-choices">{items.map((item) => { const [label, help] = Array.isArray(item) ? item : [item, '']; return <button type="button" className="chat-choice" key={label} onClick={() => pick(key, label)}>{label}{help && <small>{help}</small>}</button> })}</div>
@@ -596,6 +657,7 @@ function StartPage({ offer, currencyNote, onNavigate }: { offer: Offer; currency
         <p className="intake-note">By paying you agree to the <a href="/terms">terms</a> and <a href="/privacy">privacy policy</a>. No outcome is guaranteed; the work and evidence are.</p>
         <details className="promo-details"><summary>Have a promo code?</summary><label>Promo code<input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Enter code" autoComplete="off" /></label>{promoCode && <p role="status">{promo?.ok ? `Promo applied. Due today ${promo.depositDisplay}.` : promo ? 'That code is not valid for this operator.' : 'Checking code…'}</p>}</details>
         {state.message && <p className={`outcome-message ${state.type}`} role={state.type === 'error' ? 'alert' : 'status'}>{state.message}</p>}
+        {checkoutRetry && state.type === 'error' && <div className="chat-nav"><button className="button button-dark" onClick={retryCheckout}>Retry checkout</button><a className="button button-quiet" href={`#/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}`}>Open order status</a></div>}
         <div className="chat-nav confirm-actions"><button className="button button-dark" disabled={!consent || !priceKnown || (Boolean(promoCode) && !promo?.ok) || state.type === 'loading'} onClick={submit}>{state.type === 'loading' ? 'Opening secure checkout…' : priceKnown ? `Pay ${dueDisplay} for 7 days` : 'Loading price…'}</button><button className="button button-quiet" onClick={() => { setConsent(false); setBrief(null); setStep(0) }}>Change my answers</button></div>
         <p className="intake-note">{currencyNote}</p></>}
       {step > 0 && step < 6 && <div className="chat-nav"><button className="button button-quiet" onClick={() => setStep(step - 1)}>Back</button></div>}
