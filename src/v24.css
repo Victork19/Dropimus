@@ -1,0 +1,95 @@
+/* v24 final visual audit (Victor, 28 Dec 2026): margins, spacing,
+   contrast, alignment across landing, outcomes, detail, intake, confirm,
+   dashboard, desk, contact and legal. Explicit surfaces every state. */
+
+/* Page shell: full-bleed material, one inner measure. Kills black side
+   bars on desktop detail/intake/dashboard/status/operator. */
+.outcome-page{max-width:none;width:100%;margin:0;box-sizing:border-box;
+  padding:clamp(44px,6vw,84px) clamp(20px,5vw,72px) clamp(72px,9vw,120px)}
+.outcome-page-inner{max-width:1240px;margin:0 auto;padding:0;background:none;min-height:0}
+.route-shell{min-height:100svh}
+.route-main{max-width:1240px;margin:0 auto;box-sizing:border-box;
+  padding:clamp(44px,6vw,84px) clamp(20px,5vw,72px) clamp(72px,9vw,120px);background:none;min-height:0}
+.outcome-detail-head{margin-top:clamp(28px,4vw,52px)}
+.detail-meta{line-height:1.5;overflow-wrap:anywhere}
+
+/* Approval demo card: was white heading/labels on white card. */
+.approval-doc{background:linear-gradient(165deg,#FFFFFF 0%,#EFEFE6 100%);color:#090909;
+  border:1px solid #B9B9AE;border-radius:3px}
+.approval-doc-head{color:#23268F}
+.approval-doc h3{color:#090909}
+.approval-doc-lines div{background:#17172B;color:#F5F5F0;border:0}
+.approval-doc-lines span{color:#E3E3DC}
+.approval-doc-lines b{color:#FFFFFF}
+
+/* Empty/status states: sharp, readable, aligned actions. */
+.outcome-state{background:linear-gradient(165deg,#FFFFFF,#EFEFE6);color:#26261F;
+  border:1px solid #B9B9AE;border-radius:3px;padding:28px;gap:20px;flex-wrap:wrap}
+.outcome-state.error{color:#7A2D1D}
+.outcome-state .button{margin-left:auto}
+.status-callout,.dashboard-order,.buyer-auth,.chat-intake{border-radius:3px}
+.status-pill{background:#3438C9;color:#FFFFFF}
+.proof-row span{color:#3F3F3A}
+.proof-row p{color:#2E2E2A}
+.dashboard-order>p,.status-main>p{color:#2E2E2A;overflow-wrap:anywhere}
+.status-top{gap:16px;flex-wrap:wrap}
+.status-top>span:last-child{overflow-wrap:anywhere}
+
+/* Touch targets and link alignment. */
+.outcome-back,.outcome-text-link,.text-link,.scene-more a,.outcomes-footer a,
+.route-nav .text-link,.dashboard-file-actions a,.dashboard-file-actions button,
+.proof-row a{display:inline-flex;align-items:center;min-height:44px}
+.outcomes-footer{gap:8px 32px;padding-top:22px;padding-bottom:22px}
+.outcomes-footer a{color:#E3E3DC}
+.outcomes-footer a:hover,.outcomes-footer a:focus-visible{color:#FFFFFF}
+.tile-actions,.op-row-actions,.outcome-actions{align-items:center}
+.brand{min-height:44px}
+button,a,input,textarea,select,summary{box-sizing:border-box}
+input,textarea,select{max-width:100%}
+img,canvas,video{max-width:100%}
+
+/* Headings and copy measure. */
+.outcome-detail-head h1,.start-head h1{overflow-wrap:break-word}
+.outcome-detail-head>p:last-child{color:#26261F;line-height:1.6}
+.detail-meta span{color:#23268F}
+.chat-intake{width:100%;box-sizing:border-box}
+.confirm-summary dd,.confirm-brief{overflow-wrap:anywhere}
+.contact-form label,.legal-copy p{overflow-wrap:anywhere}
+.legal-copy{max-width:760px}
+.legal-copy h2{margin-top:44px}
+.legal-copy p{color:#2E2E2A;line-height:1.65}
+
+/* Desk: same measure, no cramped tables or clipped actions. */
+.desk-main{box-sizing:border-box}
+.desk-content{max-width:1440px;margin:0 auto;width:100%;box-sizing:border-box}
+.invoice-table-wrap{overflow-x:auto}
+.desk-nav button,.desk-secondary,.desk-primary{min-height:44px}
+.modal-close{min-width:44px;min-height:44px}
+.public-shell .invoice-paper{box-sizing:border-box;overflow-wrap:anywhere}
+
+@media(max-width:640px){
+  .outcome-page,.route-main{padding:36px 20px 76px}
+  .outcome-detail-head{margin-top:26px}
+  .detail-meta{font-size:12px;letter-spacing:.08em}
+  .approval-doc{padding:24px 20px}
+  .approval-doc-lines div{gap:14px;padding:14px 16px}
+  .outcome-state{padding:22px}
+  .outcome-state .button{margin-left:0;width:100%;justify-content:center}
+  .dashboard-order,.buyer-auth{padding:22px}
+  .outcomes-footer{display:flex;flex-wrap:wrap;padding:20px;gap:4px 24px}
+  .outcomes-footer .brand{flex-basis:100%}
+  .outcomes-footer>span{flex-basis:100%;line-height:1.5}
+  .chat-nav .button,.confirm-actions .button{width:100%;justify-content:center}
+  .login-tabs button{flex:1}
+  .desk-login{padding:18px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important}
+}
+.legal-copy a,.contact-form a,.outcome-detail a[href^="mailto:"]{display:inline-flex;align-items:center;min-height:44px}
+.dashboard-order h2{margin:18px 0 10px;line-height:1.05}
+.status-main h2{margin:18px 0 10px;line-height:1.05}
+.status-callout h3{margin:0 0 14px;line-height:1.12}
+.proof-row{border-radius:3px}
+.dashboard-batch{border-radius:3px}
+.buybox-contact a,.contact-form p a{display:inline-flex;align-items:center;min-height:44px}
