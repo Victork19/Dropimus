@@ -310,17 +310,15 @@ function OperatorGrid({ offers, onNavigate }: { offers: Offer[]; onNavigate: (ha
 }
 
 function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; offers: Offer[]; onNavigate: (hash: string) => void }) {
-  const price=offers.find(o=>o.slug==='job-application-operator')?.pilotDisplay
   return <main>
     <section className="outcome-hero">
       <SilkCanvas />
       <div className="outcome-hero-copy">
-        <h1>Choose an<br /><em>outcome.</em></h1>
-        <p className="outcome-lede">An operator works your pursuit daily. Nothing sends without your approval.</p>
+        <h1><span className="hero-line-a">Choose an</span><span className="hero-line-b">OUTCOME.</span></h1>
+        <p className="outcome-lede"><span>An operator works your pursuit daily.</span><span>Nothing moves without your approval.</span></p>
         <div className="outcome-actions">
-          <a className="button button-dark" href="/outcomes/">Hire an operator</a>
+          <a className="button button-dark" href="/outcomes/">Hire an operator <span aria-hidden="true">→</span></a>
         </div>
-        <p className="cta-terms">{price && price!=='—' ? `${price} per 7-day window · ` : ''}Evidence shown.</p>
       </div>
     </section>
 

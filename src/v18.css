@@ -1,0 +1,95 @@
+/* Dropimus v18 complete visual identity (Victor brief 28 Dec 2026).
+   Typography: Clash Display (display) + General Sans (interface),
+   Indian Type Foundry via Fontshare CDN, ITF Free Font License:
+   free personal/commercial, no modification/redistribution of files,
+   so served unmodified from Fontshare, never self-hosted copies.
+   IBM Plex Mono stays for restrained metadata only.
+   Colour system unchanged: obsidian #090909, porcelain #F5F5F0,
+   ultramarine #3438C9, Dither material preserved. */
+:root{
+  --display:"Clash Display","General Sans",system-ui,sans-serif;
+  --sans:"General Sans",system-ui,-apple-system,sans-serif;
+  --serif:"Clash Display","General Sans",system-ui,sans-serif;
+  --work:"General Sans",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --t-micro:160ms;--t-btn:190ms;--t-comp:340ms;--t-page:420ms;
+  --r-sm:2px;--r-md:4px;
+}
+body{font-family:var(--sans);font-size:16.5px;line-height:1.55;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+h1,h2,.scene-head h2,.outcome-detail-head h1,.route-main h1,
+.case-study-main h1,.catalog-hero h1,.final-copy h2,.approval-copy h2,
+.contact-content h2,.section-intro h2,.client-heading h2{
+  font-family:var(--display);font-weight:600;letter-spacing:-.02em}
+h3,.op-row-copy h3,.outcome-step h3,.tile-body h3,.flag-card h3{
+  font-family:var(--display);font-weight:600;letter-spacing:-.015em}
+em{font-family:inherit;font-style:normal;font-weight:inherit}
+.brand{font-family:var(--display);font-weight:600;letter-spacing:-.01em}
+.button{font-family:var(--sans);font-weight:600;letter-spacing:.005em;
+  transition:transform var(--t-btn) var(--ease),background var(--t-btn) var(--ease),
+  color var(--t-btn) var(--ease),box-shadow var(--t-btn) var(--ease)}
+.button:active{transform:translateY(1px) scale(.99)}
+.button:disabled,.button[aria-disabled="true"]{opacity:.45;pointer-events:none}
+.nav-links a{font-family:var(--sans);font-weight:500;
+  transition:background var(--t-micro) var(--ease),color var(--t-micro) var(--ease)}
+input,textarea,select{font-family:var(--sans);font-size:16px}
+label{font-family:var(--sans);font-weight:500}
+.stage-number,.op-word,.work-number{font-family:var(--display);font-weight:600;
+  font-style:normal;letter-spacing:-.02em}
+.op-price strong,.tile-price strong,.flag-price strong,.also-price{
+  font-family:var(--sans);font-weight:600;font-variant-numeric:tabular-nums}
+
+/* ---- hero: typography is the composition, no price, one CTA ---- */
+.outcome-hero-copy h1{font-family:var(--display);font-weight:700;
+  font-size:clamp(76px,9vw,128px);line-height:.94;letter-spacing:-.025em;
+  text-transform:none}
+.hero-line-a{display:block;font-weight:500;color:#F5F5F0}
+.hero-line-b{display:block;font-weight:700;letter-spacing:-.01em;color:#fff}
+.outcome-lede{display:flex;flex-direction:column;gap:10px;margin-top:40px;
+  font-size:clamp(18px,1.7vw,21px);line-height:1.45;color:#E6E6DE;max-width:30em}
+.outcome-lede span:last-child{color:#C9C9FF;font-weight:500}
+.outcome-actions{margin-top:48px}
+.outcome-actions .button{min-height:62px;padding:0 38px;font-size:16.5px}
+.catalog-hero h1{font-size:clamp(52px,7vw,96px);line-height:.96}
+.scene-head h2{font-size:clamp(40px,5.4vw,76px);line-height:.98}
+.route-main h1,.case-study-main h1,.outcome-detail-head h1{
+  font-size:clamp(48px,6.4vw,88px);line-height:.98}
+.op-row-copy h3{font-size:clamp(28px,3vw,40px);line-height:1.05}
+.tile-body h3{font-size:21px;line-height:1.15}
+
+/* ---- dither as material: quieter near copy, light, vignette ---- */
+.outcome-hero:before,.catalog-hero:before{
+  background:radial-gradient(900px 620px at 18% 42%,rgba(52,56,201,.20),transparent 62%),
+  linear-gradient(90deg,rgba(9,9,9,.78),rgba(9,9,9,.30) 56%,rgba(9,9,9,.10)),
+  linear-gradient(0deg,rgba(9,9,9,.92),transparent 46%)}
+.outcome-hero:after,.catalog-hero:after{content:"";position:absolute;inset:0;
+  pointer-events:none;opacity:.5;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E")}
+
+/* ---- dashboard / status / desk hierarchy, states stay honest ---- */
+.status-main h2,.outcome-state{font-family:var(--sans)}
+.status-pill{font-family:var(--sans);font-weight:600;letter-spacing:.02em}
+.status-track div{font-family:var(--sans);font-weight:500}
+.status-track b{font-family:var(--display);font-weight:600}
+.proof-row b{font-family:var(--sans);font-weight:600}
+.acc summary{font-family:var(--sans);font-weight:600;
+  transition:color var(--t-micro) var(--ease)}
+.outcome-tile,.op-evidence,.approval-doc,.outcome-buybox,.outcome-intake{
+  transition:transform var(--t-comp) var(--ease),box-shadow var(--t-comp) var(--ease)}
+:focus-visible{outline:2px solid var(--ultra-soft,#9aa0ff);outline-offset:3px}
+
+@media(max-width:860px){
+  body{font-size:15.5px}
+  .outcome-hero-copy h1{font-size:clamp(56px,15.5vw,72px);line-height:.96}
+  .outcome-lede{margin-top:30px;font-size:17px;gap:8px}
+  .outcome-actions{margin-top:36px}
+  .scene-head h2{font-size:clamp(34px,9.5vw,44px)}
+  .catalog-hero h1{font-size:clamp(42px,11.5vw,56px)}
+  .route-main h1,.case-study-main h1,.outcome-detail-head h1{
+    font-size:clamp(38px,10.5vw,48px)}
+}
+@media(prefers-reduced-motion:reduce){
+  .button,.nav-links a,.outcome-tile,.op-evidence,.approval-doc,
+  .outcome-buybox,.outcome-intake,.acc summary{transition:none}
+}

@@ -1,5 +1,5 @@
 /* Dropimus Desk: calm attention workspace.
-   Signature ink / acid / paper. Clash Display for headings, Satoshi for work.
+   Signature ink / acid / paper. Clash Display for headings, General Sans for work.
    Acid is rationed: active nav, live presence, batches awaiting approval. */
 
 .desk-shell, .desk-login, .desk-loading, .desk-error-screen, .public-shell {
@@ -12,8 +12,8 @@
   --line: #ddd9cf;
   --line-soft: #e7e3d8;
   --danger: #9c4633;
-  --display: 'Clash Display', 'Satoshi', sans-serif;
-  --work: 'Satoshi', Arial, sans-serif;
+  --display: 'Clash Display', 'General Sans', sans-serif;
+  --work: 'General Sans', Arial, sans-serif;
   font-family: var(--work);
   color: var(--ink);
 }
