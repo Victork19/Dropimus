@@ -1,7 +1,7 @@
-// HorizonX Drops: adapted from the HorizonX editor for Dropimus strict palette
+// HorizonX Drops: this engine is copied unchanged from the HorizonX editor
 // (horizonx-frontend src/lib/tools/plasmaOrb.engine.js at 00b7cec).
 // Licensed under the HorizonX Drops License in this repository's LICENSE file.
-// Dropimus adaptation: final composite quantizes to exact palette pixels, no bloom halo.
+// Do not edit here: change it in horizonx-frontend and run scripts/sync-from-horizonx.mjs.
 // --- end of HorizonX Drops banner ---
 /**
  * Plasma Orb: a thick glass sphere ray-traced per pixel, with a volumetric
@@ -290,20 +290,13 @@ in vec2 vUv; out vec4 o;
 float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main(){
 vec4 sc = texture(uScene, vUv);
-// Strict Dropimus palette: no bloom, halo, tint, shade or interpolated blue.
-// The volumetric field only decides which exact palette pixel is shown.
-vec3 hdr = sc.rgb * uDec;
+float fade = 1.0 - smoothstep(0.62, 0.98, length(vUv * 2.0 - 1.0));  // halo dies out before the canvas edge, never a square
+vec3 hdr = (sc.rgb + texture(uBloom, vUv).rgb * uBloomK * fade) * uDec;
 vec3 m = 1.0 - exp(-hdr * uExposure);
 float lit = max(m.r, max(m.g, m.b));
-vec3 exactBlack = vec3(0.035, 0.039, 0.051);
-vec3 exactUltra = vec3(0.251, 0.333, 0.910);
-vec3 exactCitron = vec3(0.843, 0.902, 0.294);
-vec3 exactWhite = vec3(1.0);
-vec3 col = exactBlack;
-if (lit > 0.16) col = exactUltra;
-if (m.g > 0.42 && m.g > m.b * 1.18 && m.r > 0.28) col = exactCitron;
-if (lit > 0.88 && m.r > 0.72 && m.g > 0.72) col = exactWhite;
-o = vec4(col, step(0.5, sc.a));
+m += (hash12(gl_FragCoord.xy) - 0.5) / 255.0 * smoothstep(0.004, 0.03, lit);   // dither only where there is light
+m = max(m, 0.0);
+o = vec4(m, clamp(max(sc.a, max(m.r, max(m.g, m.b))), 0.0, 1.0));
 }`;
 
 export const hexToRgb = (hex) => {

@@ -1,0 +1,24 @@
+/* Victor exceptions, 28 Dec 2026: orb keeps its prior plasma look and
+   hero record card keeps its prior clean Grainient background. UI
+   elsewhere remains strict flat #4055E8. */
+.hero-record{
+  background-image:url('/vendor/grainient-bluerays-prior.svg')!important;
+  background-size:cover!important;
+  background-position:72% 42%!important;
+}
+/* Smaller outcome overlay cards, safely inset from every graphic edge. */
+.op-supplied-visual .op-record-lines{
+  left:28px!important;right:28px!important;bottom:24px!important;
+  gap:8px!important;
+}
+.op-supplied-visual .op-record-lines span{
+  min-height:0!important;padding:8px 10px!important;border-radius:11px!important;
+  font-size:11px!important;line-height:1.25!important;
+}
+.op-supplied-visual .op-record-lines b{margin-bottom:2px!important;font-size:9px!important}
+.op-supplied-visual img{padding:24px 24px 96px!important}
+@media(max-width:760px){
+  .op-supplied-visual .op-record-lines{left:20px!important;right:20px!important;bottom:18px!important;gap:6px!important}
+  .op-supplied-visual .op-record-lines span{padding:7px 8px!important;font-size:10px!important}
+  .op-supplied-visual img{padding:18px 18px 88px!important}
+}

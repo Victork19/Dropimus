@@ -32,6 +32,8 @@ test('strict flat blue: no blue alpha, tint, shade or colour mixing in UI source
     path.join(root, 'public/favicon.svg'),
     path.join(root, 'public/vendor/grainient-bluerays-01.svg'),
   ].filter((file) => /\.(css|tsx|ts|js|html|webmanifest|svg)$/.test(file))
+    // Victor exception: orb keeps prior plasma look; UI elsewhere strict.
+    .filter((file) => !file.endsWith('plasma-orb.engine.js'))
 
   const violations = []
   for (const file of files) {
@@ -83,7 +85,7 @@ test('strict flat blue: no blue alpha, tint, shade or colour mixing in UI source
   assert.deepEqual(violations, [])
 })
 
-test('strict flat blue: shaders, orb, asset and final guard emit exact palette only', async () => {
+test('strict flat blue: shaders and asset exact, orb prior look excepted', async () => {
   const outcomes = await readFile(path.join(root, 'src/outcomes.tsx'), 'utf8')
   const engine = await readFile(path.join(root, 'src/vendor/horizonx/plasma-orb.engine.js'), 'utf8')
   const worker = await readFile(path.join(root, 'worker/outcomes.js'), 'utf8')
@@ -93,9 +95,12 @@ test('strict flat blue: shaders, orb, asset and final guard emit exact palette o
 
   assert.match(outcomes, /Strict palette: exact black, exact #4055E8, or exact white pixels/)
   assert.doesNotMatch(outcomes, /col=mix\(obs,ultra/)
-  assert.match(engine, /Strict Dropimus palette: no bloom, halo, tint, shade or interpolated blue/)
-  assert.match(engine, /vec3 exactUltra = vec3\(0\.251, 0\.333, 0\.910\)/)
-  assert.doesNotMatch(engine, /texture\(uBloom, vUv\)\.rgb \* uBloomK/)
+  assert.match(engine, /copied unchanged from the HorizonX editor/)
+  assert.match(engine, /texture\(uBloom, vUv\)\.rgb \* uBloomK/)
+  const v40 = await readFile(path.join(root, 'src/v40.css'), 'utf8')
+  assert.match(v40, /grainient-bluerays-prior\.svg/)
+  assert.match(v40, /\.op-supplied-visual \.op-record-lines\{[\s\S]*?left:28px!important;right:28px!important;bottom:24px!important/)
+  assert.match(v40, /@media\(max-width:760px\)[\s\S]*?left:20px!important;right:20px!important;bottom:18px!important/)
   assert.match(worker, /border-top:6px solid #4055E8/)
   assert.match(v38, /--strict-ultra:#4055E8/)
   assert.match(v38, /\.silk-canvas\{opacity:1!important;filter:none!important/)
