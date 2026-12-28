@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Mark } from './logo'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
 
 type Offer = {
@@ -29,10 +31,52 @@ const api = (path: string) => API_BASE + path
 
 function useMotion(hash: string) {
   useEffect(() => {
-    const els = document.querySelectorAll('.scroll-reveal,.outcome-step')
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { els.forEach(el=>el.classList.add('is-in')); return }
-    const io = new IntersectionObserver(entries=>entries.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('is-in'); io.unobserve(e.target)} }),{threshold:.12})
-    els.forEach(el=>io.observe(el)); return ()=>io.disconnect()
+    document.querySelectorAll('.scroll-reveal,.outcome-step').forEach(el=>el.classList.add('is-in'))
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    gsap.registerPlugin(ScrollTrigger)
+    gsap.ticker.lagSmoothing(0)
+    const ctx = gsap.context(() => {
+      const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+      tl.from('.outcomes-nav', { y: -28, opacity: 0, duration: .8 })
+        .from('.outcome-hero-copy > *', { y: 56, opacity: 0, duration: 1, stagger: .12 }, '-=.45')
+        .from('.gate', { y: 70, opacity: 0, rotate: 2.5, duration: 1.1, ease: 'back.out(1.4)' }, '-=.75')
+        .from('.channel-tag', { x: 40, opacity: 0, duration: .7 }, '-=.7')
+      gsap.to('.gate', { y: -46, rotate: -1.6, ease: 'none',
+        scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: 'bottom top', scrub: 1 } })
+      gsap.to('.outcome-hero-copy', { y: 70, opacity: .25, ease: 'none',
+        scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: 'bottom top', scrub: 1 } })
+      gsap.to('.hero-giant', { xPercent: -14, ease: 'none',
+        scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: 'bottom top', scrub: 1 } })
+      gsap.utils.toArray<HTMLElement>('.scroll-reveal').forEach(el => {
+        gsap.from(el, { y: 64, opacity: 0, duration: 1.05, ease: 'power3.out',
+          scrollTrigger: { trigger: el, start: 'top 88%' } })
+      })
+      gsap.utils.toArray<HTMLElement>('.op-photo img').forEach(img => {
+        gsap.fromTo(img, { yPercent: -7, scale: 1.16 }, { yPercent: 7, scale: 1.16, ease: 'none',
+          scrollTrigger: { trigger: img.closest('.op-row'), start: 'top bottom', end: 'bottom top', scrub: 1 } })
+      })
+      gsap.utils.toArray<HTMLElement>('.op-word').forEach(word => {
+        gsap.from(word, { x: -70, opacity: 0, duration: 1, ease: 'power3.out',
+          scrollTrigger: { trigger: word.closest('.op-row'), start: 'top 72%' } })
+      })
+      gsap.utils.toArray<HTMLElement>('.outcome-step').forEach((step, i) => {
+        gsap.from(step, { y: 80, opacity: 0, duration: 1, delay: i * .14, ease: 'power3.out',
+          scrollTrigger: { trigger: '.outcome-steps', start: 'top 82%' } })
+        const num = step.querySelector('.stage-number')
+        if (num) gsap.to(num, { y: -34, ease: 'none',
+          scrollTrigger: { trigger: step, start: 'top bottom', end: 'bottom top', scrub: 1 } })
+      })
+      gsap.fromTo('.approval-doc', { rotate: 2.2, y: 50 }, { rotate: -1.2, y: -30, ease: 'none',
+        scrollTrigger: { trigger: '.approval-scene', start: 'top bottom', end: 'bottom top', scrub: 1 } })
+      if (document.querySelector('.guardrail-giant')) gsap.to('.guardrail-giant', { xPercent: -18, ease: 'none',
+        scrollTrigger: { trigger: '.outcome-guardrail', start: 'top bottom', end: 'bottom top', scrub: 1 } })
+      gsap.utils.toArray<HTMLElement>('.work-row,.client-row').forEach((row, i) => {
+        gsap.from(row, { y: 36, opacity: 0, duration: .8, delay: (i % 5) * .06, ease: 'power3.out',
+          scrollTrigger: { trigger: row, start: 'top 94%' } })
+      })
+    })
+    const refresh = window.setTimeout(() => ScrollTrigger.refresh(), 350)
+    return () => { window.clearTimeout(refresh); ctx.revert() }
   },[hash])
 }
 
@@ -55,7 +99,7 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
       </nav>
     </header>
     {children}
-    <footer className="outcomes-footer"><a className="brand" href="/"><Mark /><span>Dropimus</span></a><span>You buy execution. We show the work.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:bigvik.dev@gmail.com">Contact</a></footer>
+    <footer className="outcomes-footer"><a className="brand" href="/"><Mark tone="light" /><span>Dropimus</span></a><span>You buy execution. We show the work.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:bigvik.dev@gmail.com">Contact</a></footer>
   </div>
 }
 
@@ -138,7 +182,7 @@ function SilkCanvas(){
     const uR=gl.getUniformLocation(pr,'r'),uT=gl.getUniformLocation(pr,'t'),uM=gl.getUniformLocation(pr,'m')
     let raf=0,run=true,mx=.35,my=.1,tx=mx,ty=my
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const resize=()=>{const d=Math.min(window.devicePixelRatio||1,1.25);canvas.width=canvas.clientWidth*d;canvas.height=canvas.clientHeight*d;gl.viewport(0,0,canvas.width,canvas.height)}
+    const resize=()=>{const d=Math.min(window.devicePixelRatio||1,1)*0.8;canvas.width=canvas.clientWidth*d;canvas.height=canvas.clientHeight*d;gl.viewport(0,0,canvas.width,canvas.height)}
     resize();window.addEventListener('resize',resize)
     const io=new IntersectionObserver(e=>{run=e[0].isIntersecting;if(run&&!reduced)raf=requestAnimationFrame(frame)},{threshold:.02});io.observe(cv)
     const move=(e:PointerEvent)=>{const b=canvas.getBoundingClientRect();tx=((e.clientX-b.left)/b.width-.5)*1.4;ty=-((e.clientY-b.top)/b.height-.5)}
@@ -173,16 +217,16 @@ function Beams(){return <svg className="beams" aria-hidden="true" viewBox="0 0 1
 function Marquee(){const items=['Jobs worked daily','Grants hunted','Scholarships tracked','Approval before sending','Evidence you keep','7-day operating window']
  return <div className="marquee" aria-hidden="true"><div className="marquee-track">{[...items,...items].map((t,i)=><span key={i}>{t}<i>◆</i></span>)}</div></div>}
 
-const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; word: string; img: string; title: React.ReactNode }[] = [
-  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Careers', word: 'JOBS', img: '/img/jobs.webp', title: <>Job Application Operator</> },
-  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Funding', word: 'FUNDING', img: '/img/funding.webp', title: <>Grant &amp; Scholarship Hunter</> },
-  { slug: 'grant-hunter-operator', variant: 'opportunity', tag: '03 · Discovery', word: 'DISCOVERY', img: '/img/discovery.webp', title: <>Opportunity Hunter</> },
+const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; word: string; img: string; fallback: string; title: React.ReactNode }[] = [
+  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Careers', word: 'JOBS', img: '/img/jobs.svg', fallback: '/op-jobs.jpg', title: <>Job Application Operator</> },
+  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Funding', word: 'FUNDING', img: '/img/funding.svg', fallback: '/op-grant.jpg', title: <>Grant &amp; Scholarship Hunter</> },
+  { slug: 'grant-hunter-operator', variant: 'opportunity', tag: '03 · Discovery', word: 'DISCOVERY', img: '/img/discovery.svg', fallback: '/op-opportunity.jpg', title: <>Opportunity Hunter</> },
 ]
 
 function OperatorCard({ offer, focus, onNavigate }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void }) {
   return <article className={`op-row op-${focus.variant} scroll-reveal`} onPointerMove={(e)=>{const r=e.currentTarget.getBoundingClientRect();e.currentTarget.style.setProperty('--rx',String(-((e.clientY-r.top)/r.height-.5)*5));e.currentTarget.style.setProperty('--ry',String(((e.clientX-r.left)/r.width-.5)*7))}} onPointerLeave={(e)=>{e.currentTarget.style.setProperty('--rx','0');e.currentTarget.style.setProperty('--ry','0')}}>
     <div className="op-evidence" aria-label={`${offer.name} evidence structure`}>
-      <div className="op-photo"><img src={focus.img} alt="" loading="lazy" /><span className="op-word" aria-hidden="true">{focus.word}</span></div>
+      <div className="op-photo"><img src={focus.img} alt="" loading="eager" decoding="async" onError={(e)=>{const t=e.currentTarget; if(!t.src.endsWith(focus.fallback)) t.src=focus.fallback}} /><span className="op-word" aria-hidden="true">{focus.word}</span></div>
       <div className="op-ev-head"><span>{focus.tag}</span><span>Evidence you keep</span></div>
       {offer.proof.map((item, i) => <div className="op-ev-row" key={item}><span className="op-ev-no">{String(i + 1).padStart(2, '0')}</span><span>{item}</span><span className="op-ev-state">{i === offer.proof.length - 1 ? 'Tracked' : 'Shown'}</span></div>)}
       <div className="op-ev-foot"><span>Approval gate</span><strong>Nothing sends without you</strong></div>
@@ -225,7 +269,7 @@ function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; o
   const price=offers.find(o=>o.slug===q.slug)?.pilotDisplay
   return <main>
     <section className="outcome-hero">
-      <SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" /><div className="hero-grain" aria-hidden="true" /><div className="channel-tag" aria-hidden="true">DITHER / 01 · ULTRAMARINE</div>
+      <SilkCanvas /><Beams /><SignalLayers /><div className="hero-spotlight" aria-hidden="true" /><div className="hero-grain" aria-hidden="true" /><div className="channel-tag" aria-hidden="true">DITHER / 01 · ULTRAMARINE</div><div className="hero-giant" aria-hidden="true">DROPIMUS</div>
       <div className="outcome-hero-copy">
         <h1>Choose an<br /><em>outcome.</em></h1>
         <p className="outcome-lede">Tell us what you are pursuing. An operator researches, prepares and executes for a full operating window. You approve anything sent in your name.</p>

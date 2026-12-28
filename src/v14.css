@@ -1,0 +1,68 @@
+/* Dropimus v14 refinement of v13 (Victor 6/10, good base, colour splendid).
+   Steve Jobs pass: remove what confuses, make the one thing unmistakable.
+   Fixes: blacked-out logo (black D was sitting on a black tile),
+   operator images not showing on mobile (mix-blend luminosity + lazy +
+   opacity-0 reveal), bland type (Fraunces editorial italic accents),
+   no motion system (GSAP + ScrollTrigger parallax storytelling in
+   outcomes.tsx useMotion). Dither + ultramarine + obsidian/porcelain kept. */
+:root{--display:"Fraunces",Georgia,serif}
+
+/* Typography: editorial character, dramatic scale contrast */
+em{font-family:var(--display);font-style:italic;font-weight:560;letter-spacing:-.02em}
+h1 em,h2 em{font-size:1.04em}
+.stage-number{font-family:var(--display);font-style:italic;font-weight:500}
+.op-word{font-family:var(--sans);font-weight:750}
+.outcome-lede,.scene-head p{font-size:19px;line-height:1.55;letter-spacing:-.01em}
+.brand{font-weight:720;letter-spacing:-.045em}
+
+/* App bar: exact D, visible, no tile, no filter tricks */
+.brand{gap:11px}
+.brand .mark,.route-nav .mark,.contact-top .mark,.outcomes-footer .mark{
+  width:46px;height:auto;aspect-ratio:480/331;object-fit:contain;
+  background:transparent!important;padding:0!important;filter:none!important;border-radius:0}
+.outcomes-footer .brand{color:var(--paper)}
+.contact-top .mark{width:52px}
+.nav-links a{position:relative;transition:background .25s,color .25s}
+.nav-links a:not(.nav-cta):after{content:"";position:absolute;left:14px;right:14px;bottom:6px;
+  height:2px;background:var(--ultra);transform:scaleX(0);transform-origin:left;
+  transition:transform .35s cubic-bezier(.18,1,.32,1)}
+.nav-links a:not(.nav-cta):hover:after{transform:scaleX(1)}
+.button{transition:transform .3s cubic-bezier(.18,1,.32,1),background .25s,box-shadow .3s}
+.button:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(52,56,201,.35)}
+.button:active{transform:translateY(0) scale(.98)}
+
+/* Hero: cropped giant word, parallax layer, less bland */
+.outcome-hero{overflow:hidden}
+.hero-giant{position:absolute;left:-1vw;bottom:-.16em;z-index:0;pointer-events:none;
+  font-size:clamp(120px,17vw,280px);font-weight:780;letter-spacing:-.05em;line-height:.8;
+  color:transparent;-webkit-text-stroke:1.5px rgba(245,245,240,.20);white-space:nowrap}
+.outcome-hero-copy,.hero-stage{position:relative;z-index:2}
+.channel-tag{z-index:2}
+
+/* Reveal state owned by GSAP from(); content visible if JS fails */
+.scroll-reveal,.outcome-step{opacity:1;transform:none}
+
+/* Operator artwork: images must show on mobile and desktop alike */
+.op-photo{background:var(--ink);min-height:280px}
+.op-photo img{opacity:1!important;mix-blend-mode:normal!important;
+  filter:grayscale(.85) contrast(1.14) brightness(.94);will-change:transform}
+.op-row:hover .op-photo img{filter:grayscale(.25) contrast(1.1) brightness(1)}
+.op-evidence{transition:box-shadow .45s cubic-bezier(.18,1,.32,1)}
+.op-row:hover .op-evidence{box-shadow:26px 26px 0 var(--ultra)}
+.op-photo:before{z-index:1}
+.op-word{z-index:2;text-shadow:0 6px 34px rgba(0,0,0,.55)}
+
+@media(max-width:860px){
+  .brand .mark{width:42px}
+  .hero-giant{font-size:34vw;bottom:-.1em}
+  .op-photo{aspect-ratio:4/3.1;min-height:240px}
+  .op-photo img{object-position:center}
+  .outcome-hero-copy h1{font-size:clamp(60px,17.5vw,88px)}
+  .gate{margin-bottom:56px}
+}
+@media(prefers-reduced-motion:reduce){
+  .hero-giant{transform:none!important}
+  .op-photo img{transform:none!important}
+}
+.op-row-copy li:before{background:var(--ultra)!important}
+.hero-giant{z-index:1}

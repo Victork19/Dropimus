@@ -80,7 +80,7 @@ function ProofSections() {
 
       <section className="contact-section" id="contact">
         <div className="contact-top">
-          <Mark />
+          <Mark tone="light" />
           <span>Dropimus</span>
         </div>
         <div className="contact-content">
