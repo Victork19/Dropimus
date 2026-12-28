@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { PasswordInput } from './password-input'
+import { GridBackground, LibraryMetricCard, RecordComposition } from './library-components'
+
+const PlasmaOrb = lazy(() => import('./vendor/horizonx/plasma-orb'))
 import { Mark } from './logo'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
@@ -206,33 +210,27 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
 function BuyerAppShell({ children, route }: { children: React.ReactNode; route: 'dashboard' | 'setup' }) {
   const host = window.location.hostname
   const site = host.endsWith('dropimus.com') ? 'https://dropimus.com' : ''
-  const jump = (id: string) => {
-    const el = document.getElementById(id)
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    else window.location.hash = '#/dashboard'
+  const [active, setActive] = useState('overview')
+  const go = (id: string) => {
+    setActive(id)
+    document.getElementById(`dashboard-${id}`)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
   }
+  const nav = [
+    ['overview', 'Overview'], ['approvals', 'Approvals'], ['evidence', 'Evidence'], ['activity', 'Activity'],
+  ] as const
   return <div className="buyer-app">
-    <aside className="buyer-app-sidebar">
-      <a className="buyer-app-brand" href="#/dashboard" aria-label="Dropimus dashboard home"><Mark tone="light" /><span>Dropimus<small>DASHBOARD</small></span></a>
-      <nav className="buyer-app-nav" aria-label="Dashboard navigation">
-        <button type="button" className={route === 'dashboard' ? 'active' : ''} onClick={() => jump('dashboard-overview')}><span>01</span>Overview</button>
-        <button type="button" onClick={() => jump('dashboard-approvals')}><span>02</span>Approvals</button>
-        <button type="button" onClick={() => jump('dashboard-evidence')}><span>03</span>Evidence</button>
-        <button type="button" onClick={() => jump('dashboard-activity')}><span>04</span>Activity</button>
-      </nav>
-      <div className="buyer-app-side-foot">
-        <a href={`${site}/outcomes/`}>Hire an operator</a>
+    <header className="cmd-bar">
+      <a className="cmd-brand" href="#/dashboard" aria-label="Dropimus app home"><Mark tone="light" /><span>Dropimus<small>APP</small></span></a>
+      {route === 'dashboard' ? <nav className="cmd-links" aria-label="Dashboard">
+        {nav.map(([id, label]) => <button key={id} type="button" className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => go(id)}>{label}</button>)}
         <a href={`${site}/contact`}>Help</a>
-        <a href={`${site}/`}>Back to Dropimus</a>
-      </div>
-    </aside>
-    <div className="buyer-app-main">
-      <header className="buyer-app-topbar">
-        <span className="buyer-app-topbar-title">{route === 'setup' ? 'Create your password' : 'Your dashboard'}</span>
-        <span className="buyer-app-topbar-note">Approvals, evidence and tracking live here. Email only notifies you.</span>
-      </header>
-      {children}
-    </div>
+        <button type="button" className={active === 'account' ? 'active' : ''} aria-current={active === 'account' ? 'page' : undefined} onClick={() => go('account')}>Account</button>
+      </nav> : <nav className="cmd-links" aria-label="Account setup"><a href={`${site}/contact`}>Help</a></nav>}
+    </header>
+    <div className="buyer-app-main">{children}</div>
+    {route === 'dashboard' && <nav className="cmd-bottom-nav" aria-label="Dashboard mobile">
+      {[...nav, ['account', 'Account'] as const].map(([id, label]) => <button key={id} type="button" className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => go(id)}><i aria-hidden="true" />{label}</button>)}
+    </nav>}
   </div>
 }
 
@@ -854,8 +852,8 @@ function SetupPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
     <h1>Create your password.</h1>
     <p className="outcome-lede">This password logs you in at <strong>app.dropimus.com</strong> with your checkout email. Operator activity, approvals, evidence and files live in that dashboard.</p>
     <form className="auth-form" onSubmit={(e) => void submit(e)} noValidate>
-      <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" autoFocus disabled={busy || Boolean(success)} /></label>
-      <label>Confirm password<input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" disabled={busy || Boolean(success)} /></label>
+      <PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" autoFocus disabled={busy || Boolean(success)} />
+      <PasswordInput label="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" disabled={busy || Boolean(success)} />
       {error && <p className="form-error" role="alert">{error}</p>}
       {success && <p className="auth-success" role="status">{success}</p>}
       <button type="submit" className="button button-dark" disabled={busy || Boolean(success)}>{busy ? 'Creating password...' : success ? 'Password created' : 'Create password'}</button>
@@ -870,6 +868,20 @@ const fmtDate = (value?: string | null) => {
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(date)
 }
 const humanStatus = (status?: string) => String(status || '').replaceAll('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+function evidenceMeta(proof: any) {
+  let source = 'Dashboard'; let type = 'Record'; let isImage = false
+  if (proof?.link) {
+    try {
+      const url = new URL(proof.link)
+      source = url.hostname.replace(/^www\./, '')
+      const ext = decodeURIComponent(url.pathname).match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toUpperCase()
+      const known = ['PDF', 'PNG', 'JPG', 'JPEG', 'WEBP', 'GIF', 'CSV', 'XLSX', 'DOCX', 'TXT', 'ZIP']
+      type = ext && known.includes(ext) ? ext : 'Source link'
+      isImage = Boolean(ext && ['PNG', 'JPG', 'JPEG', 'WEBP', 'GIF'].includes(ext))
+    } catch { source = 'Source attached'; type = 'Source link' }
+  }
+  return { source, type, isImage }
+}
 function downloadText(filename: string, lines: string[]) {
   const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }))
   const link = document.createElement('a')
@@ -895,11 +907,38 @@ function actionTimeline(entry: any): { at: string; label: string; detail?: strin
   return events.sort((a, b) => String(a.at).localeCompare(String(b.at)))
 }
 
+function CmdIcon({ name }: { name: 'shield' | 'stack' | 'doc' | 'receipt' | 'clock' | 'check' }) {
+  const paths = {
+    shield: <><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" /><path d="m9 12 2 2 4-4" /></>,
+    stack: <><path d="m12 3 9 5-9 5-9-5 9-5z" /><path d="m3 13 9 5 9-5" /></>,
+    doc: <><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4M10 12h5M10 16h5" /></>,
+    receipt: <><path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z" /><path d="M9 8h6M9 12h6" /></>,
+    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+    check: <><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 5-5" /></>,
+  }
+  return <svg className="cmd-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
+}
+
+function OperatorIndicator({ entry }: { entry: any }) {
+  const state = entry.operatorState || { state: 'continue_shortly', label: 'Operator will continue shortly', detail: 'Work is saved. You will be notified when a decision is needed or evidence lands.', lastActivityAt: entry.updatedAt }
+  const ago = (() => { if (!state.lastActivityAt) return ''; const t = new Date(String(state.lastActivityAt).includes('T') ? state.lastActivityAt : `${String(state.lastActivityAt).replace(' ', 'T')}Z`).getTime(); if (Number.isNaN(t)) return ''; const mins = Math.max(0, Math.round((Date.now() - t) / 60000)); return mins < 1 ? 'Updated just now' : mins < 60 ? `Updated ${mins} min ago` : `Updated ${fmtDate(state.lastActivityAt)}` })()
+  const orbState = state.state === 'working' ? 'thinking' : state.state === 'waiting_approval' ? 'listening' : state.state === 'evidence_ready' ? 'speaking' : 'idle'
+  return <div className={`cmd-operator ${state.state}`} role="status" aria-live="polite">
+    <span className="cmd-operator-orb" aria-hidden="true">
+      <Suspense fallback={<span className="cmd-operator-fallback"><span className="cmd-operator-dot" /></span>}>
+        <PlasmaOrb state={orbState} size={0.72} background="#090A0D" center="#22339F" glass="#7D8FFF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" glow={0.42} speed={state.state === 'working' ? 0.9 : 0.45} detail="balanced" paused={state.state !== 'working'} interactive={false} />
+      </Suspense>
+    </span>
+    <div><small>Operator status</small><b>{state.label}</b><p>{state.detail}</p>{ago && <span className="cmd-operator-ago"><CmdIcon name="clock" />{ago}</span>}</div>
+  </div>
+}
+
 function DashboardPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
   const [account, setAccount] = useState<any>(null); const [orders, setOrders] = useState<any[]>([]); const [loading, setLoading] = useState(true)
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loadError, setLoadError] = useState(''); const [deciding, setDeciding] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState('')
-  const load = async () => { setLoading(true); try { const response = await fetch(api('/api/outcomes/account/me'), { credentials: 'include' }); const data = await response.json().catch(() => ({})); if (response.ok && data.ok) { setAccount(data.account); setOrders(data.orders || []); setLoadError('') } else if (response.status !== 401) setLoadError('Your dashboard could not load. Check your connection and try again.') } catch { setLoadError('Your dashboard could not load. Check your connection and try again.') } finally { setLoading(false) } }
+  const load = async (silent = false) => { if (!silent) setLoading(true); try { const response = await fetch(api('/api/outcomes/account/me'), { credentials: 'include' }); const data = await response.json().catch(() => ({})); if (response.ok && data.ok) { setAccount(data.account); setOrders(data.orders || []); setLoadError('') } else if (response.status !== 401) setLoadError('Your dashboard could not load. Check your connection and try again.') } catch { setLoadError('Your dashboard could not load. Check your connection and try again.') } finally { if (!silent) setLoading(false) } }
   useEffect(() => { void load() }, [])
+  useEffect(() => { if (!account) return; const timer = setInterval(() => { if (!document.hidden) void load(true) }, 30000); return () => clearInterval(timer) }, [account?.email])
   const login = async (event: FormEvent) => { event.preventDefault(); const response = await fetch(api('/api/outcomes/account/login'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email, password }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Invalid email or password.'); return } setAccount(data.account); setOrders(data.orders || []); setError('') }
   const requestCode = async () => { setCodeSent('Sending your login code...'); try { const response = await fetch(api('/api/outcomes/account/code/request'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email }), signal: AbortSignal.timeout(15000) }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || `Login code failed (HTTP ${response.status}).`); setCodeSent(data.emailConfigured === false ? 'Email sending is not configured yet. Use your password, or the create-password link in your order confirmation email.' : (data.message || 'Code sent. Check your email.')) } catch (e) { setCodeSent(e instanceof Error ? e.message : 'Login code failed. Try again.') } }
   const verifyCode = async (event: FormEvent) => { event.preventDefault(); const response = await fetch(api('/api/outcomes/account/code/verify'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email, code }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Code invalid or expired.'); return } setAccount(data.account); setOrders(data.orders || []); setError('') }
@@ -910,30 +949,176 @@ function DashboardPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
   if (!account) return <main className="outcome-page app-auth"><div className="outcome-page-inner app-auth-inner"><div className="outcome-detail-head"><h1>Your<br /><em>dashboard.</em></h1><p>Login with the email you paid with and the password you created from your confirmation link.</p></div>
     <div className="login-tabs" role="tablist"><button type="button" role="tab" aria-selected={loginMode === 'password'} onClick={() => setLoginMode('password')}>Password</button><button type="button" role="tab" aria-selected={loginMode === 'code'} onClick={() => setLoginMode('code')}>Email code</button></div>
     {loginMode === 'password'
-      ? <form className="buyer-auth" onSubmit={login}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></label>{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark">Login to dashboard</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
+      ? <form className="buyer-auth" onSubmit={login}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark">Login to dashboard</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
       : <form className="buyer-auth" onSubmit={verifyCode}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><button type="button" className="button button-quiet" disabled={!email} onClick={requestCode}>Email me a login code</button>{codeSent && <p role="status">{codeSent}</p>}<label>6 digit code<input value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" required /></label>{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark" disabled={code.length !== 6}>Login with code</button><p>Code expires in 10 minutes and works once.</p></form>}</div></main>
-  return <main className="outcome-page"><div className="outcome-page-inner">
-    <div className="dash-head" id="dashboard-overview"><div><p className="detail-meta"><span>{account.email}</span></p><h1>Your operator, <em>at work.</em></h1><p>Approvals, evidence and tracking live here. Nothing sends in your name without your approval.</p></div>
-    <div className="dashboard-actions"><button className="button button-quiet" onClick={() => void load()} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button><a className="button button-quiet" href="https://dropimus.com/outcomes/">Hire another operator</a><button className="button button-quiet" onClick={logout}>Logout</button></div></div>
+  const primary = orders[0]
+  const pendingCount = orders.reduce((n, entry) => n + Number(entry.records?.awaitingApproval || (entry.status === 'awaiting_approval' ? 1 : 0)), 0)
+  const evidenceCount = orders.reduce((n, entry) => n + Number(entry.records?.evidence ?? entry.proof?.length ?? 0), 0)
+  const batchCount = orders.reduce((n, entry) => n + Number(entry.records?.batches ?? entry.batches?.length ?? 0), 0)
+  const linkedEvidenceCount = orders.reduce((n, entry) => n + (entry.proof || []).filter((proof: any) => proof.link).length, 0)
+  const recordEvidenceCount = Math.max(0, evidenceCount - linkedEvidenceCount)
+  const windowLabel = (entry: any) => entry.window?.state === 'active' ? `Day ${entry.window.day} of 7` : entry.window?.state === 'ended' ? 'Window ended' : 'Starts after payment'
+  const moneyLabel = (entry: any) => entry.payment?.display || entry.depositDisplay || entry.pilotDisplay || 'Recorded at checkout'
+  return <main className="cmd-page">
+    <GridBackground size={56} speed={18} fade={82} />
+    <div className="cmd-head" id="dashboard-overview">
+      <div>
+        <p className="cmd-kicker">Operating workspace</p>
+        <h1>{primary ? primary.offerName : 'Your operator workspace'}</h1>
+        <p className="cmd-sub">{primary ? `${primary.business || 'Your pursuit'} · ${windowLabel(primary)}${primary.window?.endsAt ? ` · ends ${fmtDate(primary.window.endsAt)}` : ''}` : 'Approvals, evidence and activity will live here.'}</p>
+      </div>
+      <div className="cmd-head-actions">
+        <button type="button" onClick={() => void load()} disabled={loading}>{loading ? 'Refreshing' : 'Refresh records'}</button>
+      </div>
+    </div>
     {error && <p role="alert" className="buyer-error">{error}</p>}
-    {orders.length ? orders.map((entry) => <section className="dashboard-order" key={entry.id}>
-      <div className="status-top"><span className="status-pill">{entry.statusLabel}</span><span>{entry.id}</span></div>
-      <h2>{entry.offerName}</h2><p>{entry.business} · {entry.pilotDisplay} per 7-day window · payment {String(entry.paymentStatus).toLowerCase()}</p>
-      {entry.status === 'awaiting_approval' ? <div className="dash-next" role="alert"><div><span>Next action: yours</span><h3>Approve or reject this batch</h3><p>{entry.preparedBatch ? `${entry.preparedBatch.title}. ${entry.preparedBatch.summary}` : 'Your operator prepared work for your decision.'} Nothing sends until you approve.</p></div><div className="status-actions"><button className="button button-dark" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'approve')}>{deciding === entry.id + 'approve' ? 'Approving…' : 'Approve this batch'}</button><button className="button button-quiet" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'reject')}>{deciding === entry.id + 'reject' ? 'Rejecting…' : 'Reject'}</button></div></div> : entry.status === 'needs_info' ? <div className="dash-next" role="alert"><div><span>Next action: yours</span><h3>Your operator needs one thing</h3><p>{entry.operatorNote || 'Check your email or reply to your confirmation email with the missing detail.'}</p></div></div> : <div className="dash-next quiet"><div><span>Next action: operator</span><h3>{entry.status === 'proof_ready' ? 'Evidence is ready below' : entry.agentActivity?.doing || 'Your operator is working your window'}</h3><p>{entry.agentActivity?.updatedAt ? `Updated ${fmtDate(entry.agentActivity.updatedAt)}. ` : ''}You will be notified by email when approval is needed or evidence lands.</p></div></div>}
-      <h3 className="proof-heading" id="dashboard-approvals">Approvals and batches</h3>
-      {entry.batches?.length ? <div className="dashboard-batches">{entry.batches.map((b: any) => <article className="dashboard-batch" key={b.seq}><p><b>Batch {b.seq}</b> {b.title} · {humanStatus(b.status)}{b.count != null ? ` · ${b.count} items` : ''}</p>{b.summary && <p>{b.summary}</p>}<p className="dashboard-meta">Prepared {b.preparedAt ? fmtDate(b.preparedAt) : 'pending'}{b.decidedAt ? ` · decided ${fmtDate(b.decidedAt)}` : ''}{b.proofAt ? ` · evidence ${fmtDate(b.proofAt)}` : ''}</p></article>)}</div> : <p className="outcome-state small">No batch prepared yet. Your operator prepares the first batch here for your approval.</p>}
-      <h3 className="proof-heading" id="dashboard-evidence">Evidence and files</h3>
-      {entry.proof?.length ? <div className="dashboard-actions"><button className="button button-dark" onClick={() => downloadText(`dropimus-proof-${entry.id}.txt`, proofPackLines(entry))}>Download evidence file</button></div> : null}
-      {entry.proof?.length ? entry.proof.map((proof: any, i: number) => <article className="proof-row" key={`${proof.title}-${proof.uploadedAt}`}><b>{proof.title}</b><span>{fmtDate(proof.uploadedAt)}</span><p>{proof.detail}</p><div className="dashboard-file-actions">{proof.link && <a href={proof.link} target="_blank" rel="noreferrer">Open proof file</a>}<button type="button" className="outcome-text-link" onClick={() => downloadText(`dropimus-evidence-${entry.id}-${i + 1}.txt`, [`${proof.title}`, `Uploaded: ${proof.uploadedAt}`, ``, proof.detail || '', proof.link || ''])}>Download evidence</button></div></article>) : <p className="outcome-state small">No evidence uploaded yet. It lands here, downloadable, as work is done.</p>}
-      <h3 className="proof-heading" id="dashboard-activity">Action tracking</h3>
-      <ol className="dashboard-timeline">{actionTimeline(entry).map((e, i) => <li key={`${e.at}-${i}`}><span>{fmtDate(e.at)}</span><b>{e.label}</b>{e.detail && <p>{e.detail}</p>}</li>)}</ol>
-    </section>) : <div className="outcome-state"><div><h2>No operator hired yet</h2><p>Pick one of the six outcomes, confirm the brief, and your approvals and evidence will live here.</p></div><a className="button button-dark" href="https://dropimus.com/outcomes/">See the six operators</a></div>}
-  </div></main>
+    <section className="cmd-summary" aria-label="Workspace records">
+      <LibraryMetricCard label="Approvals" value={pendingCount} context={pendingCount ? 'waiting for your word' : 'nothing waiting'} icon={<CmdIcon name="shield" />} hot={Boolean(pendingCount)}>
+        <em style={{ width: pendingCount ? '100%' : '12%' }} />
+      </LibraryMetricCard>
+      <LibraryMetricCard label="Batches" value={batchCount} context="prepared records" icon={<CmdIcon name="stack" />}>
+        <span className="cmd-ticks" aria-hidden="true">{[0,1,2,3,4].map((n) => <em key={n} className={n < Math.min(batchCount, 5) ? 'on' : ''} />)}</span>
+      </LibraryMetricCard>
+      <LibraryMetricCard label="Evidence" value={evidenceCount} context="files in dashboard" icon={<CmdIcon name="doc" />}>
+        <span className="cmd-evidence-summary"><span className="cmd-evidence-part"><b>{linkedEvidenceCount}</b><span className="cmd-evidence-long">source linked</span><span className="cmd-evidence-short">link</span></span><i aria-hidden="true" /><span className="cmd-evidence-part"><b>{recordEvidenceCount}</b><span className="cmd-evidence-long">dashboard {recordEvidenceCount === 1 ? 'record' : 'records'}</span><span className="cmd-evidence-short">{recordEvidenceCount === 1 ? 'record' : 'records'}</span></span></span>
+      </LibraryMetricCard>
+    </section>
+    {orders.length ? orders.map((entry) => { const day = entry.window?.day; return <section className="cmd-order" key={entry.id}>
+      <aside className="cmd-dossier" aria-label="Pursuit record">
+        <div className="cmd-identity">
+          <div className="cmd-identity-top"><p>Pursuit record</p><span className="cmd-identity-state">{humanStatus(entry.status)}</span></div>
+          <h2>{entry.offerName}</h2>
+          <p className="cmd-pursuit">{entry.business}</p>
+          <div className="cmd-identity-meta"><span>{windowLabel(entry)}</span><span className="cmd-mono">{entry.id}</span></div>
+        </div>
+        {entry.detailsPreview && <div className="cmd-brief"><small>Your brief</small><p>{entry.detailsPreview}{entry.detailsPreview.length >= 240 ? '…' : ''}</p></div>}
+        <dl className="cmd-facts">
+          <div><dt>Order</dt><dd className="cmd-mono">{entry.id}</dd></div>
+          <div><dt>Created</dt><dd>{fmtDate(entry.createdAt) || 'Not recorded'}</dd></div>
+          {entry.country && <div><dt>Country</dt><dd>{entry.country}</dd></div>}
+          {entry.role && <div><dt>Role</dt><dd>{entry.role}</dd></div>}
+        </dl>
+        <RecordComposition columns={[
+          { label: 'Batches', segments: [
+            { label: 'waiting', value: (entry.batches || []).filter((b: any) => b.status === 'awaiting_approval').length, tone: 'waiting' },
+            { label: 'decided', value: (entry.batches || []).filter((b: any) => b.status !== 'awaiting_approval').length, tone: 'decided' },
+          ] },
+          { label: 'Evidence', segments: [
+            { label: 'source linked', value: (entry.proof || []).filter((p: any) => p.link).length, tone: 'linked' },
+            { label: 'dashboard record', value: (entry.proof || []).filter((p: any) => !p.link).length, tone: 'record' },
+          ] },
+          { label: 'Window', segments: [
+            { label: 'days elapsed', value: Math.min(7, Math.max(0, entry.window?.day || 0)), tone: 'event' },
+            { label: 'days left', value: Math.max(0, 7 - Math.min(7, Math.max(0, entry.window?.day || 0))), tone: 'record' },
+          ] },
+        ]} />
+        <OperatorIndicator entry={entry} />
+      </aside>
+      <div className="cmd-stream">
+        {entry.status === 'awaiting_approval' ? <section className="cmd-decision t-panel-slide" id="dashboard-approvals" role="alert" aria-label="Approval needed">
+          <div className="cmd-decision-top"><p className="cmd-decision-label"><i aria-hidden="true" />Approval needed</p>{entry.preparedBatch?.count != null && <span className="cmd-count-chip">{entry.preparedBatch.count} items</span>}</div>
+          <h3>{entry.preparedBatch?.title || 'Approve or reject this batch'}</h3>
+          <p>{entry.preparedBatch?.summary || 'Your operator prepared work for your decision.'}</p>
+          <div className="cmd-decision-preview" aria-label="Prepared batch record">
+            <span className="cmd-preview-icon"><CmdIcon name="shield" /></span>
+            <dl>
+              <div><dt>Record</dt><dd>{entry.currentBatch?.seq ? `Batch ${String(entry.currentBatch.seq).padStart(2, '0')}` : 'Prepared batch'}</dd></div>
+              <div><dt>Items</dt><dd>{entry.preparedBatch?.count ?? entry.currentBatch?.count ?? 'As prepared'}</dd></div>
+              <div><dt>Prepared</dt><dd>{entry.currentBatch?.preparedAt ? fmtDate(entry.currentBatch.preparedAt) : 'Recorded in dashboard'}</dd></div>
+              <div><dt>State</dt><dd>Prepared, not sent</dd></div>
+            </dl>
+          </div>
+          <dl className="cmd-authority">
+            <div><dt>Approving authorises</dt><dd>This batch only, exactly as prepared.</dd></div>
+            <div><dt>Before approval</dt><dd>Nothing sends in your name.</dd></div>
+            <div><dt>Rejecting</dt><dd>Sends the batch back for revision.</dd></div>
+            {entry.currentBatch?.preparedAt && <div><dt>Prepared</dt><dd>{fmtDate(entry.currentBatch.preparedAt)}</dd></div>}
+          </dl>
+          <div className="cmd-decision-actions">
+            <button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'approve')}>{deciding === entry.id + 'approve' ? 'Approving' : 'Approve this batch'}</button>
+            <button type="button" className="cmd-reject t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'reject')}>{deciding === entry.id + 'reject' ? 'Rejecting' : 'Reject and revise'}</button>
+          </div>
+        </section> : entry.status === 'needs_info' ? <section className="cmd-decision dark t-panel-slide" id="dashboard-approvals" role="alert" aria-label="Information needed">
+          <p className="cmd-decision-label"><i aria-hidden="true" />Needed from you</p>
+          <h3>Your operator needs one thing</h3>
+          <p>{entry.operatorNote || 'Reply to your confirmation email with the missing detail.'}</p>
+          <p className="cmd-record-note">Work already prepared stays saved. Nothing sends until the missing detail is resolved and you approve the batch.</p>
+        </section> : <section className="cmd-decision dark t-panel-slide" id="dashboard-approvals" aria-label="Next operator action">
+          <p className="cmd-decision-label"><i aria-hidden="true" />Next operator action</p>
+          <h3>{entry.status === 'proof_ready' ? 'Review the evidence record' : entry.agentActivity?.doing || 'Working your window'}</h3>
+          <p>{entry.agentActivity?.updatedAt ? `Last record update ${fmtDate(entry.agentActivity.updatedAt)}. ` : ''}Email only notifies you when a decision is needed or evidence lands.</p>
+          <dl className="cmd-authority">
+            <div><dt>Approval gate</dt><dd>Every batch waits here before anything sends.</dd></div>
+            <div><dt>Evidence home</dt><dd>Files and proof stay in this dashboard.</dd></div>
+          </dl>
+        </section>}
+        <section className="cmd-ledger" aria-label="Batch records">
+          <header><span>01</span><h3>Batch records</h3><b>{entry.batches?.length || 0}</b></header>
+          {entry.batches?.length ? entry.batches.map((b: any) => <article className="cmd-row t-row-flash" key={b.seq}>
+            <span className="cmd-row-num">{String(b.seq).padStart(2, '0')}</span>
+            <div><h4>{b.title}</h4>{b.summary && <p>{b.summary}</p>}<p className="cmd-meta">Prepared {b.preparedAt ? fmtDate(b.preparedAt) : 'pending'}{b.decidedAt ? ` · decided ${fmtDate(b.decidedAt)}` : ''}{b.proofAt ? ` · evidence ${fmtDate(b.proofAt)}` : ''}</p></div>
+            <span className={`cmd-state-tag ${b.status === 'awaiting_approval' ? 'hot' : ''}`}>{humanStatus(b.status)}{b.count != null ? ` · ${b.count} items` : ''}</span>
+          </article>) : <p className="cmd-empty">No batch record yet. The first prepared batch will appear here with its summary, item count and approval state.</p>}
+        </section>
+        <section className="cmd-ledger" id="dashboard-evidence" aria-label="Evidence records">
+          <header><span>02</span><h3>Evidence and files</h3><b>{entry.proof?.length || 0}</b>
+            {entry.proof?.length ? <button type="button" className="cmd-download-all" onClick={() => downloadText(`dropimus-evidence-${entry.id}.txt`, proofPackLines(entry))}>Download all</button> : null}
+          </header>
+          {entry.proof?.length ? <div className="cmd-evidence-grid">{entry.proof.map((proof: any, i: number) => { const meta = evidenceMeta(proof); return <article className="cmd-evidence-doc t-row-flash" key={`${proof.title}-${proof.uploadedAt}`}>
+            <div className={`cmd-doc-preview${meta.isImage ? ' has-thumbnail' : ''}`}>
+              {meta.isImage ? <img src={proof.link} alt={`Evidence thumbnail: ${proof.title}`} loading="lazy" /> : <><span className="cmd-doc-icon"><CmdIcon name="doc" /></span><span className="cmd-doc-type">{meta.type}</span><span className="cmd-doc-number">Evidence {String(i + 1).padStart(2, '0')}</span></>}
+            </div>
+            <div className="cmd-doc-body"><p className="cmd-doc-state"><i className={proof.link ? 'linked' : ''} />{proof.link ? 'Source attached' : 'Dashboard record'}</p><h4>{proof.title}</h4>{proof.detail && <p>{proof.detail}</p>}
+            <dl className="cmd-doc-meta">
+              <div><dt>Type</dt><dd>{meta.type}</dd></div>
+              <div><dt>Source</dt><dd>{meta.source}</dd></div>
+              <div><dt>Uploaded</dt><dd>{fmtDate(proof.uploadedAt) || 'Not recorded'}</dd></div>
+            </dl>
+            <span className="cmd-file-actions">{proof.link && <a href={proof.link} target="_blank" rel="noreferrer">Open source</a>}<button type="button" onClick={() => downloadText(`dropimus-evidence-${entry.id}-${i + 1}.txt`, [`${proof.title}`, `Type: ${meta.type}`, `Source: ${meta.source}`, `Uploaded: ${proof.uploadedAt}`, '', proof.detail || '', proof.link || ''])}>Download record</button></span></div>
+          </article> })}</div> : <p className="cmd-empty">No evidence record yet. Proof lands here, downloadable, as work is done. Never by email.</p>}
+        </section>
+        <section className="cmd-ledger" id="dashboard-activity" aria-label="Activity record">
+          <header><span>03</span><h3>Activity record</h3><b>{actionTimeline(entry).length}</b></header>
+          {actionTimeline(entry).length ? <ol className="cmd-timeline">{actionTimeline(entry).map((e, i) => <li key={`${e.at}-${i}`}><span className="cmd-time">{fmtDate(e.at)}</span><i className="cmd-node" aria-hidden="true" /><div><b>{e.label}</b>{e.detail && <p>{e.detail}</p>}</div><em>{String(i + 1).padStart(2, '0')}</em></li>)}</ol> : <p className="cmd-empty">No activity recorded yet.</p>}
+        </section>
+      </div>
+    </section> }) : <div className="cmd-empty-state" id="dashboard-approvals">
+      <p className="cmd-kicker">No pursuit running</p>
+      <h2>Pick an outcome. An operator starts.</h2>
+      <p>Confirm a brief, pay for a 7-day window, and every approval, evidence file and activity entry lives here.</p>
+      <a className="cmd-approve" href="https://dropimus.com/outcomes/">See the six operators</a>
+      <div className="cmd-empty-records" id="dashboard-evidence"><span>Approvals</span><span>Evidence</span><span>Activity</span></div>
+    </div>}
+    <section className="cmd-account" id="dashboard-account" aria-label="Account and help">
+      <div><p className="cmd-dossier-label">Account</p><h2>{account.email}</h2><p>Dashboard records are tied to this email. Email only notifies you; proof stays here.</p></div>
+      {orders.length ? <div className="cmd-account-payments">{orders.map((entry) => <div key={entry.id}><p className="cmd-account-payment-title">{entry.offerName}</p>
+        <section className="cmd-paywindow cmd-account-payment" aria-label="Payment and operating window">
+          <header><span><CmdIcon name="receipt" />Payment details</span><b>{humanStatus(entry.payment?.status || entry.paymentStatus)}</b></header>
+          <div className="cmd-pay-amount"><small>Amount</small><strong>{moneyLabel(entry)}</strong>{entry.payment?.promoCode && <em>Promo {entry.payment.promoCode}</em>}</div>
+          <dl>
+            {entry.payment?.paidAt && <div><dt>Paid</dt><dd>{fmtDate(entry.payment.paidAt)}</dd></div>}
+            {entry.window?.startsAt && <div><dt>Starts</dt><dd>{fmtDate(entry.window.startsAt)}</dd></div>}
+            {entry.window?.endsAt && <div><dt>Ends</dt><dd>{fmtDate(entry.window.endsAt)}</dd></div>}
+            <div><dt>Window</dt><dd>{windowLabel(entry)}</dd></div>
+          </dl>
+          {entry.window?.day ? <div className="cmd-window" aria-label={`Day ${entry.window.day} of 7 in this operating window`}>
+            <div className="cmd-window-segs">{[1,2,3,4,5,6,7].map((d) => <i key={d} className={d < entry.window.day ? 'done' : d === entry.window.day ? 'today' : ''}><span>{d}</span></i>)}</div>
+            <p>Elapsed time only. Day <b>{entry.window.day}</b> of 7{entry.window?.endsAt ? ` · ends ${fmtDate(entry.window.endsAt)}` : ''}</p>
+          </div> : <p className="cmd-pay-note">The seven-day window starts after payment is verified.</p>}
+        </section>
+      </div>)}</div> : null}
+      <div className="cmd-account-actions">
+        <a href="https://dropimus.com/contact">Get help</a>
+        <button type="button" onClick={logout}>Log out</button>
+      </div>
+    </section>
+    {!orders.length && <span id="dashboard-activity" />}
+  </main>
 }
 
 function OperatorPage() {
   const [key, setKey] = useState(''); const [entries, setEntries] = useState<any[]>([]); const [message, setMessage] = useState('')
   const load = async (event: FormEvent) => { event.preventDefault(); setMessage('Loading queue…'); try { const response = await fetch(api('/api/outcomes/operator/queue'), { headers: { Authorization: `Bearer ${key}` } }); const data = await response.json(); if (!response.ok || !data.ok) throw new Error(data.error || 'Could not load the queue.'); setEntries(data.entries); setMessage('') } catch (e) { setMessage(e instanceof Error ? e.message : 'Could not load the queue.') } }
   const update = async (id: string, payload: Record<string, unknown>) => { const response = await fetch(api('/api/outcomes/operator/update'), { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ id, ...payload }) }); const data = await response.json(); setMessage(response.ok && data.ok ? `Saved. Status: ${data.entry.statusLabel}` : data.error || 'Update failed.') }
-  return <main className="outcome-page"><div className="outcome-page-inner"><div className="outcome-detail-head"><h1>Operator<br /><em>queue.</em></h1><p>Human fallback for the same approval-gated workflow used by MCP.</p></div><form className="operator-login" onSubmit={load}><label>Agent credential<input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" placeholder="drp_agent_…" /></label><button className="button button-dark">Load queue</button>{message && <p role="alert">{message}</p>}</form><div className="operator-list">{entries.map((entry) => <article className="operator-entry" key={entry.id}><div><h3>{entry.offerName} · {entry.business}</h3><p>{entry.name} · {entry.email}</p><details><summary>Buyer details</summary><p>{entry.details}</p></details></div><div className="operator-actions"><button className="button button-dark" onClick={() => update(entry.id, { status: 'agent_working', note: 'Your operator is working your list now.' })}>Mark working</button><button className="button button-quiet" onClick={() => update(entry.id, { status: 'awaiting_approval', preparedBatch: { title: 'Prepared batch', summary: 'Prepared for your approval.', count: null } })}>Prepare approval</button></div></article>)}</div></div></main>
+  return <main className="outcome-page"><div className="outcome-page-inner"><div className="outcome-detail-head"><h1>Operator<br /><em>queue.</em></h1><p>Human fallback for the same approval-gated workflow used by MCP.</p></div><form className="operator-login" onSubmit={load}><PasswordInput label="Agent credential" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" placeholder="drp_agent_…" /><button className="button button-dark">Load queue</button>{message && <p role="alert">{message}</p>}</form><div className="operator-list">{entries.map((entry) => <article className="operator-entry" key={entry.id}><div><h3>{entry.offerName} · {entry.business}</h3><p>{entry.name} · {entry.email}</p><details><summary>Buyer details</summary><p>{entry.details}</p></details></div><div className="operator-actions"><button className="button button-dark" onClick={() => update(entry.id, { status: 'agent_working', note: 'Your operator is working your list now.' })}>Mark working</button><button className="button button-quiet" onClick={() => update(entry.id, { status: 'awaiting_approval', preparedBatch: { title: 'Prepared batch', summary: 'Prepared for your approval.', count: null } })}>Prepare approval</button></div></article>)}</div></div></main>
 }

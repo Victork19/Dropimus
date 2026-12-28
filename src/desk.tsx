@@ -1,4 +1,5 @@
 import { Component, useEffect, useMemo, useState, type ErrorInfo, type FormEvent, type ReactNode } from 'react'
+import { PasswordInput } from './password-input'
 import './desk.css'
 import './control-room.css'
 import { Mark } from './logo'
@@ -80,7 +81,7 @@ class DeskErrorBoundary extends Component<{ children: ReactNode }, { error: Erro
 function LoginScreen({ onLogin }: { onLogin: () => void }) {
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false)
   const submit = async (event: FormEvent) => { event.preventDefault(); setBusy(true); setError(''); try { await deskApi('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }); onLogin() } catch (err) { setError(err instanceof Error ? err.message : 'Login failed') } finally { setBusy(false) } }
-  return <div className="desk-login"><div className="desk-login-card"><a className="desk-brand" href="/"><Mark /><span>Dropimus <small>Desk</small></span></a><h1>Sign in</h1><p>Approve batches, watch agents, and check proof as work moves.</p><form onSubmit={submit}><label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoFocus autoComplete="email" /></label><label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password" /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="desk-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form></div></div>
+  return <div className="desk-login"><div className="desk-login-card"><a className="desk-brand" href="/"><Mark /><span>Dropimus <small>Desk</small></span></a><h1>Sign in</h1><p>Approve batches, watch agents, and check proof as work moves.</p><form onSubmit={submit}><label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoFocus autoComplete="email" /></label><PasswordInput label="Password" value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password" />{error && <p className="form-error" role="alert">{error}</p>}<button className="desk-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form></div></div>
 }
 
 function DeskApp() {

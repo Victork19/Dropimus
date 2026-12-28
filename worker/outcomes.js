@@ -205,7 +205,7 @@ const safeProofLink = (value) => {
 const STATUSES = ["awaiting_payment", "payment_failed", "queued", "agent_working", "awaiting_approval", "approved", "in_delivery", "proof_ready", "needs_info", "rejected_by_user"];
 const STATUS_LABELS = {
   awaiting_payment: "Payment not confirmed yet", payment_failed: "Payment failed",
-  queued: "In queue", agent_working: "Agent working",
+  queued: "In queue", agent_working: "Operator working",
   awaiting_approval: "Your approval needed", approved: "Approved, delivery running",
   in_delivery: "Delivery running", proof_ready: "Proof uploaded",
   needs_info: "We need one thing from you", rejected_by_user: "You rejected this batch",
@@ -602,6 +602,34 @@ function shapeOrder(row, proof, full, batches) {
     preparedBatch: row.prepared_batch_json ? JSON.parse(row.prepared_batch_json) : null,
     operatorNote: row.operator_note || "", proof: proof || [],
     createdAt: row.created_at, updatedAt: row.updated_at, paidAt: row.paid_at,
+    payment: {
+      status: row.payment_status,
+      amountMinor: row.deposit_minor === null || row.deposit_minor === undefined ? null : Number(row.deposit_minor),
+      currency: row.checkout_currency || row.currency || null,
+      display: row.deposit_display || row.pilot_display || null,
+      paidAt: row.paid_at || null,
+      promoCode: row.promo_code || null,
+      promoDiscountMinor: Number(row.promo_discount_minor || 0),
+    },
+    window: (() => {
+      const startsAt = row.paid_at || null;
+      const startMs = startsAt ? Date.parse(String(startsAt).includes("T") ? startsAt : `${String(startsAt).replace(" ", "T")}Z`) : NaN;
+      const endsAt = Number.isNaN(startMs) ? null : new Date(startMs + 7 * 86400000).toISOString();
+      const now = Date.now();
+      return {
+        days: 7,
+        startsAt,
+        endsAt,
+        state: !startsAt ? "not_started" : now >= Date.parse(endsAt) ? "ended" : "active",
+        day: Number.isNaN(startMs) ? null : Math.min(7, Math.max(1, Math.floor((now - startMs) / 86400000) + 1)),
+      };
+    })(),
+    records: {
+      batches: (batches || []).length,
+      awaitingApproval: (batches || []).filter((b) => b.status === "awaiting_approval").length,
+      approved: (batches || []).filter((b) => ["approved", "in_delivery", "proof_ready"].includes(b.status)).length,
+      evidence: (proof || []).length,
+    },
     batches: batches || [], batchCount: (batches || []).length,
     currentBatch: (batches || []).length ? batches[batches.length - 1] : null,
   };
@@ -617,7 +645,7 @@ function shapeOrder(row, proof, full, batches) {
   } else {
     out.detailsPreview = String(row.details || "").slice(0, 240);
     const a = assignmentOf(row);
-    const doing = { queued: a ? "Agent assigned, starting work" : "Waiting for an agent", agent_working: "Agent is preparing your batch", awaiting_approval: "Batch prepared, waiting for your approval", approved: "Approved, agent delivering", in_delivery: "Agent delivering approved work", proof_ready: "Proof uploaded", needs_info: "Agent needs one thing from you", rejected_by_user: "Batch rejected, agent revising" }[row.status] || row.status;
+    const doing = { queued: a ? "Operator assigned, starting work" : "Waiting for an operator", agent_working: "Operator is preparing your batch", awaiting_approval: "Batch prepared, waiting for your approval", approved: "Approved, operator delivering", in_delivery: "Operator delivering approved work", proof_ready: "Evidence uploaded", needs_info: "Operator needs one thing from you", rejected_by_user: "Batch rejected, operator revising" }[row.status] || row.status;
     out.agentActivity = { agentName: a ? a.agentName : null, startedAt: a ? a.claimedAt : null, doing, updatedAt: row.updated_at };
   }
   return out;
@@ -1666,11 +1694,39 @@ async function linkOrdersToAccount(env, account) {
   await env.DB.prepare("UPDATE outcome_orders SET account_id = ? WHERE account_id IS NULL AND lower(email) = ?")
     .bind(account.id, account.email).run();
 }
+async function operatorStateFor(env, row) {
+  // Buyer-facing operator state (Victor, 28 Dec 2026): plain words only.
+  // "Operator working" is claimed only on a fresh heartbeat tied to this
+  // order. Anything stale or unproven reads "will continue shortly".
+  let beat = null;
+  try {
+    await ensureAgentRegistry(env);
+    beat = await env.DB.prepare(`SELECT last_seen_at, current_order_id, current_batch_title, revoked_at
+      FROM mcp_agents WHERE current_order_id = ? OR (? != '' AND id = ?)
+      ORDER BY last_seen_at DESC LIMIT 1`).bind(row.id, row.assigned_agent_id || "", row.assigned_agent_id || "").first();
+  } catch { beat = null; }
+  const seenMs = beat && !beat.revoked_at ? parseSeenAt(beat.last_seen_at) : null;
+  const fresh = seenMs !== null && Date.now() - seenMs <= CONNECTED_WINDOW_MS;
+  const lastActivityAt = seenMs !== null ? new Date(seenMs).toISOString() : row.updated_at || null;
+  const stage = {
+    queued: "Preparing your first batch",
+    agent_working: "Preparing your batch",
+    approved: "Carrying out your approved batch",
+    in_delivery: "Carrying out your approved batch",
+    rejected_by_user: "Revising the batch you rejected",
+  }[row.status] || "Working your window";
+  if (row.status === "awaiting_approval") return { state: "waiting_approval", label: "Waiting for your approval", detail: "Your batch is ready. Nothing moves until you decide.", lastActivityAt };
+  if (row.status === "needs_info") return { state: "waiting_approval", label: "Waiting for you", detail: "Your operator needs one thing from you.", lastActivityAt };
+  if (row.status === "proof_ready") return { state: "evidence_ready", label: "Evidence ready", detail: "Proof and files are in your dashboard below.", lastActivityAt };
+  if (row.status === "awaiting_payment" || row.status === "payment_failed") return { state: "continue_shortly", label: "Operator will continue shortly", detail: "Your operator starts once payment is confirmed.", lastActivityAt };
+  if (fresh) return { state: "working", label: "Operator working", detail: beat.current_batch_title ? `${stage}: ${String(beat.current_batch_title).slice(0, 90)}` : stage, lastActivityAt };
+  return { state: "continue_shortly", label: "Operator will continue shortly", detail: row.status === "queued" ? "Your pursuit is in line. You will be notified when a decision is needed." : "Work is saved. You will be notified when a decision is needed or evidence lands.", lastActivityAt };
+}
 async function accountOrders(env, account) {
   await linkOrdersToAccount(env, account);
   const rows = await env.DB.prepare("SELECT * FROM outcome_orders WHERE account_id = ? ORDER BY created_at DESC").bind(account.id).all();
   const orders = [];
-  for (const row of rows.results || []) orders.push(shapeOrder(row, await proofFor(env, row.id), false, await batchesFor(env, row.id)));
+  for (const row of rows.results || []) { const shaped = shapeOrder(row, await proofFor(env, row.id), false, await batchesFor(env, row.id)); shaped.operatorState = await operatorStateFor(env, row); orders.push(shaped); }
   return orders;
 }
 async function setupAccount(env, email, name, password) {
