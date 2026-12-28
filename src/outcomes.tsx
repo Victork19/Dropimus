@@ -1036,7 +1036,7 @@ function OperatorIndicator({ entry }: { entry: any }) {
 
 function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigate }: { page: DashboardPageId; offers: Offer[]; currencyNote: string; marketplaceRoute: { kind: 'catalog' | 'start' | 'status'; slug?: string }; onNavigate: (hash: string) => void }) {
   const [account, setAccount] = useState<any>(null); const [orders, setOrders] = useState<any[]>([]); const [loading, setLoading] = useState(true)
-  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loadError, setLoadError] = useState(''); const [deciding, setDeciding] = useState(''); const [renewing, setRenewing] = useState(''); const [authAction, setAuthAction] = useState<'password' | 'code-request' | 'code-verify' | ''>(''); const [packDrafts, setPackDrafts] = useState<Record<string, Record<string, string>>>({}); const [packAction, setPackAction] = useState(''); const [packError, setPackError] = useState(''); const [renewError, setRenewError] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState('')
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loadError, setLoadError] = useState(''); const [deciding, setDeciding] = useState(''); const [renewing, setRenewing] = useState(''); const [authAction, setAuthAction] = useState<'password' | 'code-request' | 'code-verify' | ''>(''); const [packDrafts, setPackDrafts] = useState<Record<string, Record<string, string>>>({}); const [packAction, setPackAction] = useState(''); const [packError, setPackError] = useState(''); const [renewError, setRenewError] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState(''); const [selectedPursuitId, setSelectedPursuitId] = useState('')
   const load = async (silent = false) => { if (!silent) setLoading(true); try { const response = await fetch(api('/api/outcomes/account/me'), { credentials: 'include' }); const data = await response.json().catch(() => ({})); if (response.ok && data.ok) { setAccount(data.account); setOrders(data.orders || []); setLoadError('') } else if (response.status === 401) { setAccount((current: any) => { if (current) setError('Your session expired. Log in again to continue.'); return null }); setOrders([]); setLoadError('') } else setLoadError('Your dashboard could not load. Check your connection and try again.') } catch { setLoadError('Your dashboard could not load. Check your connection and try again.') } finally { if (!silent) setLoading(false) } }
   useEffect(() => { void load() }, [])
   useEffect(() => { window.dispatchEvent(new CustomEvent('dropimus-auth', { detail: Boolean(account) })) }, [account])
@@ -1087,7 +1087,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const moneyLabel = (entry: any) => entry.payment?.display || entry.depositDisplay || entry.pilotDisplay || 'Recorded at checkout'
   const pageCopy: Record<DashboardPageId, { kicker: string; title: string; sub: string }> = {
     overview: { kicker: 'Operating workspace', title: 'Overview', sub: pendingCount ? 'A decision is waiting. Everything else is in its own page.' : 'What needs you now, and nothing repeated from the other pages.' },
-    pursuit: { kicker: 'Full pursuit record', title: 'Pursuit', sub: 'Your brief, record mix and operator detail, kept off Overview so the working page stays short.' },
+    pursuit: { kicker: 'One pursuit, one next step', title: 'Pursuit', sub: 'Status, brief and the next action. Approvals, evidence and activity live on their own pages.' },
     approvals: { kicker: 'Your word first', title: 'Approvals', sub: pendingCount ? `${pendingCount} batch${pendingCount === 1 ? '' : 'es'} waiting for your decision. Nothing sends before you approve.` : 'No batch is waiting. Prepared work will appear here before anything sends.' },
     evidence: { kicker: 'Proof home', title: 'Evidence', sub: evidenceCount ? `${evidenceCount} evidence record${evidenceCount === 1 ? '' : 's'} in your dashboard, ready to inspect and download.` : 'Evidence lands here as work is done. Never by email.' },
     activity: { kicker: 'Recorded in order', title: 'Activity', sub: 'Orders, batches, decisions and evidence uploads, exactly as recorded.' },
@@ -1121,12 +1121,11 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       : marketplaceRoute.kind === 'start'
         ? (() => { const offer = offers.find((item) => item.slug === marketplaceRoute.slug); return offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={onNavigate} account={{ email: account.email, name: orders[0]?.name || account.name || '' }} /> : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} /> })()
         : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} />)
-    : orders.length && page !== 'account' ? orders.map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
+    : orders.length && page !== 'account' ? <>{page === 'pursuit' && orders.length > 1 && <nav className="cmd-pursuit-switcher" aria-label="Choose pursuit">{orders.map((item) => <button key={item.id} type="button" aria-pressed={(orders.find((o) => o.id === selectedPursuitId) || orders[0]).id === item.id} onClick={() => setSelectedPursuitId(item.id)}><span>{item.offerName}</span><small>{humanStatus(item.status)}</small></button>)}</nav>}{(page === 'pursuit' ? [orders.find((o) => o.id === selectedPursuitId) || orders[0]] : orders).map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
       {page === 'pursuit' && <aside className={`cmd-dossier cmd-dossier--${page}`} aria-label="Pursuit record">
         <div className="cmd-identity">
-          <div className="cmd-identity-top"><p>Pursuit record</p><span className="cmd-identity-state">{humanStatus(entry.status)}</span></div>
+          <p className="cmd-identity-eyebrow">Active operator</p>
           <h2>{entry.offerName}</h2>
-          <p className="cmd-pursuit">{entry.business}</p>
           <div className="cmd-identity-meta"><span>{windowLabel(entry)}</span><span className="cmd-mono">{entry.id}</span></div>
         </div>
         <OperatorIndicator entry={entry} />
@@ -1170,29 +1169,21 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           <p>{entry.agentActivity?.updatedAt ? `Last record update ${fmtDate(entry.agentActivity.updatedAt)}. ` : ''}Email only notifies you when a decision is needed or evidence lands.</p>
         </section>)}
         {page === 'pursuit' && <div className="cmd-pursuit-detail">
-          {entry.detailsPreview && <section className="cmd-pursuit-card"><small>Your brief</small><p>{entry.detailsPreview}{entry.detailsPreview.length >= 240 ? '…' : ''}</p></section>}
-          {entry.inputPackStatus !== 'complete' && <section className="cmd-pursuit-card cmd-input-pack-card"><small>Needed before work can start</small><h3>Complete your input pack</h3><p>Your operator cannot claim this pursuit until these fields are complete. Never enter a seed phrase, private key, password or card detail.</p><div className="input-pack-fields">{(offers.find((offer) => offer.slug === entry.slug)?.inputPack || []).map((field) => <label key={field}>{field.replaceAll('_', ' ')}<textarea rows={3} value={(packDrafts[entry.id] || entry.inputPack || {})[field] || ''} onChange={(e) => setPackDrafts((current) => ({ ...current, [entry.id]: { ...(current[entry.id] || entry.inputPack || {}), [field]: e.target.value } }))} placeholder={`Add ${field.replaceAll('_', ' ')}`} /></label>)}</div>{packError && <p role="alert" className="buyer-error">{packError}</p>}<button type="button" className="cmd-approve" disabled={Boolean(packAction) || (offers.find((offer) => offer.slug === entry.slug)?.inputPack || []).some((field) => (((packDrafts[entry.id] || entry.inputPack || {})[field] || '').trim().length < 3))} onClick={() => void completeInputPack(entry)}>{packAction === entry.id ? 'Saving input pack…' : 'Save input pack'}</button></section>}
-          <section className="cmd-pursuit-card"><small>Pursuit facts</small><dl className="cmd-facts">
-            <div><dt>Order</dt><dd className="cmd-mono">{entry.id}</dd></div>
-            <div><dt>Created</dt><dd>{fmtDate(entry.createdAt) || 'Not recorded'}</dd></div>
+          {entry.inputPackStatus !== 'complete' ? <section className="cmd-pursuit-card cmd-input-pack-card cmd-pursuit-action"><small>Your next step</small><h3>Complete your input pack</h3><p>Work starts as soon as these fields are complete. Never enter a seed phrase, private key, password or card detail.</p><div className="input-pack-fields">{(offers.find((offer) => offer.slug === entry.slug)?.inputPack || []).map((field) => <label key={field}>{field.replaceAll('_', ' ')}<textarea rows={3} value={(packDrafts[entry.id] || entry.inputPack || {})[field] || ''} onChange={(e) => setPackDrafts((current) => ({ ...current, [entry.id]: { ...(current[entry.id] || entry.inputPack || {}), [field]: e.target.value } }))} placeholder={`Add ${field.replaceAll('_', ' ')}`} /></label>)}</div>{packError && <p role="alert" className="buyer-error">{packError}</p>}<button type="button" className="cmd-approve" disabled={Boolean(packAction) || (offers.find((offer) => offer.slug === entry.slug)?.inputPack || []).some((field) => (((packDrafts[entry.id] || entry.inputPack || {})[field] || '').trim().length < 3))} onClick={() => void completeInputPack(entry)}>{packAction === entry.id ? 'Saving input pack…' : 'Save and start work'}</button></section>
+          : entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Your next step</small><h3>{entry.status === 'awaiting_approval' ? (entry.preparedBatch?.title || 'Review the prepared batch') : 'Your operator needs one thing'}</h3><p>{entry.status === 'awaiting_approval' ? 'The batch, its summary and your decision are in Approvals. Nothing sends before you approve.' : (entry.operatorNote || 'The missing detail is recorded in Approvals.')}</p><a className="cmd-approve" href="#/dashboard/approvals">Open Approvals</a></section>
+          : entry.status === 'proof_ready' ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Your next step</small><h3>Review the evidence</h3><p>Files, source receipts and downloads are in Evidence.</p><a className="cmd-approve" href="#/dashboard/evidence">Open Evidence</a></section> : null}
+          {entry.detailsPreview && entry.detailsPreview.trim().toLowerCase() !== String(entry.business || '').trim().toLowerCase() && <section className="cmd-pursuit-card cmd-brief-card"><small>Your brief</small><p>{entry.detailsPreview}{entry.detailsPreview.length >= 240 ? '…' : ''}</p></section>}
+          <section className="cmd-pursuit-card cmd-record-links" aria-label="Pursuit records">
+            <a href="#/dashboard/approvals"><CmdIcon name="shield" /><span><b>{entry.records?.awaitingApproval || (entry.status === 'awaiting_approval' ? 1 : 0)}</b><small>waiting for approval</small></span></a>
+            <a href="#/dashboard/evidence"><CmdIcon name="doc" /><span><b>{entry.proof?.length || 0}</b><small>evidence records</small></span></a>
+            <a href="#/dashboard/activity"><CmdIcon name="activity" /><span><b>{actionTimeline(entry).length}</b><small>activity entries</small></span></a>
+          </section>
+          <section className="cmd-pursuit-card cmd-facts-card"><small>Details</small><dl className="cmd-facts">
+            <div><dt>Started</dt><dd>{fmtDate(entry.createdAt) || 'Not recorded'}</dd></div>
+            <div><dt>Input pack</dt><dd>{entry.inputPackStatus === 'complete' ? 'Complete' : 'Incomplete'}</dd></div>
             {entry.country && <div><dt>Country</dt><dd>{entry.country}</dd></div>}
             {entry.role && <div><dt>Role</dt><dd>{entry.role}</dd></div>}
-            <div><dt>Window</dt><dd>{windowLabel(entry)}</dd></div>
-          </dl></section>
-          <section className="cmd-pursuit-card"><RecordComposition columns={[
-            { label: 'Batches', segments: [
-              { label: 'waiting', value: (entry.batches || []).filter((b: any) => b.status === 'awaiting_approval').length, tone: 'waiting' },
-              { label: 'decided', value: (entry.batches || []).filter((b: any) => b.status !== 'awaiting_approval').length, tone: 'decided' },
-            ] },
-            { label: 'Evidence', segments: [
-              { label: 'source linked', value: (entry.proof || []).filter((p: any) => p.link).length, tone: 'linked' },
-              { label: 'dashboard record', value: (entry.proof || []).filter((p: any) => !p.link).length, tone: 'record' },
-            ] },
-            { label: 'Window', segments: [
-              { label: 'days elapsed', value: Math.min(entry.window?.days || 7, Math.max(0, entry.window?.day || 0)), tone: 'event' },
-              { label: 'days left', value: Math.max(0, (entry.window?.days || 7) - Math.min(entry.window?.days || 7, Math.max(0, entry.window?.day || 0))), tone: 'record' },
-            ] },
-          ]} /></section>
+          </dl>{actionTimeline(entry).length > 0 && <p className="cmd-latest-activity"><span>Latest</span>{actionTimeline(entry)[actionTimeline(entry).length - 1].label} · {fmtDate(actionTimeline(entry)[actionTimeline(entry).length - 1].at)}</p>}</section>
         </div>}
         {page === 'approvals' && <section className="cmd-ledger cmd-ledger--batches" aria-label="Batch records">
           <header><span>01</span><h3>Batch records</h3><b>{entry.batches?.length || 0}</b></header>
@@ -1228,7 +1219,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           {actionTimeline(entry).length ? <ol className="cmd-timeline">{actionTimeline(entry).map((e, i) => <li key={`${e.at}-${i}`}><span className="cmd-time">{fmtDate(e.at)}</span><i className="cmd-node" aria-hidden="true" /><div><b>{e.label}</b>{e.detail && <p>{e.detail}</p>}</div><em>{String(i + 1).padStart(2, '0')}</em></li>)}</ol> : <p className="cmd-empty">No activity recorded yet.</p>}
         </section>}
       </div>
-    </section> }) : page !== 'account' ? <div className="cmd-empty-state">
+    </section> })}</> : page !== 'account' ? <div className="cmd-empty-state">
       <p className="cmd-kicker">No pursuit running</p>
       <h2>{page === 'overview' ? 'Pick an outcome. An operator starts.' : `No ${page} yet.`}</h2>
       <p>Confirm a brief, complete the input pack, pay for 7, 14 or 30 days, and every approval, evidence file and activity entry lives here.</p>

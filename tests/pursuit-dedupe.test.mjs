@@ -1,0 +1,27 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const outcomes = readFileSync(new URL('../src/outcomes.tsx', import.meta.url), 'utf8')
+const css = readFileSync(new URL('../src/v54.css', import.meta.url), 'utf8')
+
+test('pursuit page: one selected pursuit, one status, one next action', () => {
+  assert.match(outcomes, /cmd-pursuit-switcher/)
+  assert.match(outcomes, /page === 'pursuit' \? \[orders\.find/)
+  assert.match(outcomes, /One pursuit, one next step/)
+  assert.equal((outcomes.match(/cmd-pursuit-action/g) || []).length, 3, 'input, approval and evidence are mutually exclusive branches')
+  assert.ok(!outcomes.includes('Pursuit record</p><span className="cmd-identity-state"'), 'status chip duplicate removed')
+  assert.ok(!outcomes.includes('<RecordComposition columns={['), 'record composition recount removed from Pursuit')
+  assert.match(outcomes, /cmd-record-links/)
+  assert.match(outcomes, /cmd-latest-activity/)
+  assert.ok(!/cmd-facts-card[\s\S]{0,500}<dt>Order<\/dt>/.test(outcomes), 'order id not repeated in facts')
+  assert.ok(!/cmd-facts-card[\s\S]{0,500}<dt>Window<\/dt>/.test(outcomes), 'window not repeated in facts')
+})
+
+test('pursuit page: responsive containment and strict palette layer', () => {
+  assert.match(css, /@media\(max-width:640px\)/)
+  assert.match(css, /grid-template-columns:1fr/)
+  assert.match(css, /overflow-wrap:anywhere/)
+  assert.match(css, /#4055E8/)
+  assert.ok(!/#[0-9a-f]{6}/i.test(css.replaceAll('#4055E8','').replaceAll('#090A0D','').replaceAll('#FFFFFF','').replaceAll('#444444','').replaceAll('#555555','').replaceAll('#666666','')))
+})
