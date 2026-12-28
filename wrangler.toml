@@ -1,0 +1,20 @@
+name = "dropimus"
+main = "worker/index.js"
+compatibility_date = "2026-12-20"
+workers_dev = true
+keep_vars = true
+
+[vars]
+FRONTEND_ORIGIN = "https://dropimus.pages.dev"
+
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dropimus"
+database_id = "966e39f9-1e57-4ed3-aca6-586ab582622b"
+

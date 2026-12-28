@@ -1,0 +1,21 @@
+.typed-line {
+  display: block;
+  width: auto;
+  max-width: none;
+  overflow: hidden;
+  white-space: nowrap;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typed-line-primary,
+  .typed-line-secondary {
+    width: auto;
+    animation: none !important;
+  }
+
+  .typed-cursor {
+    opacity: 1;
+    animation: none !important;
+  }
+}
