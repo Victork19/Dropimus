@@ -9,7 +9,7 @@ The repository now includes `wrangler.toml` and a Worker entrypoint for Cloudfla
 1. Push this repository to GitHub with the production branch named `main`.
 2. Open **Workers & Pages → Create application → Workers → Connect to Git** and authorize GitHub.
 3. Select the repository and set the Worker name to `dropimus`. The name must match `name` in `wrangler.toml`.
-4. Set the root directory to `/`, the build command to `npm run build`, and the deploy command to `npm run deploy:cloudflare`. Add `dropimus.com`, `app.dropimus.com`, and `desk.dropimus.com` as custom domains for the Worker. This applies the fresh-install D1 baseline to the remote `dropimus` database before deploying the Worker. Do not use `npx wrangler deploy:cloudflare`.
+4. Set the root directory to `/`, the build command to `npm run build`, and the deploy command to `npm run deploy:cloudflare`. This applies the versioned D1 migrations to the remote `dropimus` database before deploying the Worker.
 5. Save and deploy. Future pushes to the connected branch will build and deploy automatically.
 
 The `assets` configuration deploys the Vite `dist` output as Worker Static Assets and enables SPA fallback for direct visits to `/desk` and `/invoice/...`. Cloudflare's current Git integration supports connecting a Worker through **Settings → Builds → Connect** and redeploying on pushes. [Workers Git integration](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/) and [SPA static assets](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/).
@@ -18,7 +18,7 @@ For the public website only, Cloudflare Pages is also valid: use `npm run build`
 
 ## Required before live use
 
-1. Add a Cloudflare Pages Functions or Worker entrypoint and bind a D1 database. Apply the single fresh-install baseline in `migrations/0001_dropimus_baseline.sql` without dropping existing data.
+1. Add a Cloudflare Pages Functions or Worker entrypoint and bind a D1 database. Apply the versioned SQL files in `migrations/` without dropping existing data. The deployment command applies `0001` first and then `0002`; do not run the repair migration by itself.
 2. Move invoice reads/writes, token generation, totals calculation, authentication and payment state into server-side functions. Public tokens should be stored as hashes; the raw token is only returned when issuing a link.
 3. Add the administrator session flow with a password hash, HttpOnly/Secure/SameSite cookie, CSRF protection and rate limiting.
 4. Obtain the actual Bachs API documentation and sandbox credentials. The integration must be implemented only from that contract: initiation URL, auth, verification endpoint, webhook event/signature format and supported currencies are currently unknown.
@@ -30,6 +30,6 @@ The Desk UI is functional as a local workspace: it creates drafts, issues invoic
 
 ## Verification
 
-`npm run build` passes and `npm test` runs Worker tests (approval gate, batch sequence and overlap, webhook amount match, buyer token, MCP tools and presence expiry, login throttle, shaped public invoice, settings) against SQLite with the baseline applied. Live payment, multi-user authorization, D1 persistence, webhook verification, reconciliation, and mobile browser rendering still require the server integration and Bachs contract above.
+`npm run build` passes and `npm test` runs Worker tests (approval gate, batch sequence and overlap, webhook amount match, buyer token, MCP tools and presence expiry, login throttle, shaped public invoice, settings) against SQLite with the real migrations applied. Live payment, multi-user authorization, D1 persistence, webhook verification, reconciliation, and mobile browser rendering still require the server integration and Bachs contract above.
 
-After binding D1 and adding `BACHS_API_KEY`, verify the deployment at `/api/health`. Public callers get only `{ ok, version }` (HTTP 503 when a required binding is missing); the signed-in admin also gets `database: "connected"` and `bachs: "configured"` detail, which the Desk Settings view shows. `/api/auth/status` likewise returns only whether admin auth is configured, never the admin email or which secrets are set.
+After binding D1 and adding `BACHS_API_KEY`, verify the deployment at `/api/health`. Public callers get only `{ ok, version }` (HTTP 503 when a required binding is missing); the signed-in admin also gets `database: "connected"` and `bachs: "configured-unverified"` with `bachs_environment` (`sandbox` or `live`, routed by the `sk_sandbox_` / `sk_live_` key prefix) and `bachs_verified: false`, which the Desk Settings view shows. Presence of the secret is never reported as Bachs having accepted it. `/api/auth/status` likewise returns only whether admin auth is configured, never the admin email or which secrets are set.

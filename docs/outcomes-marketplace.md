@@ -90,8 +90,16 @@ and queue, prepare and proof keep working unclaimed.
   workers.dev Worker that already holds the Bachs secrets), not on Pages.
   Until set, operator dashboard and MCP honestly return not-configured.
 - `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`: already set on that desk Worker
-  and reused as-is. If `BACHS_API_KEY` is missing, intake is still stored
-  and checkout reports not-configured instead of faking payment.
+  and reused as-is. Bachs keys are environment-bound and routed by prefix
+  in `worker/bachs.js`: `sk_sandbox_...` keys call
+  `sandbox-api.bachs.io`, `sk_live_...` keys call `api.bachs.io`, for both
+  outcome checkout and Desk invoice checkout. A sandbox key sent to the
+  live host returns HTTP 401 even though the secret is present. Health
+  therefore reports `configured-unverified` plus the recognised
+  environment, never valid or ready, until Bachs accepts a checkout. An
+  unrecognised key prefix fails before any provider call. If
+  `BACHS_API_KEY` is missing, intake is still stored and checkout reports
+  not-configured instead of faking payment.
 - `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`: required Worker secrets for
   transactional email through Brevo (free plan, 300 emails per day).
   `BREVO_SENDER_EMAIL` must be a verified Brevo sender. Optional:

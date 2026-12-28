@@ -31,6 +31,7 @@
 // Prices approved by Victor 27 Dec 2026. NGN is the approved home price;
 // other countries see an indicative conversion and checkout charges the
 // USD anchor covers the full operating window.
+import { resolveBachsConfig, bachsHealth } from "./bachs.js";
 
 /* Victor 28 Dec 2026: exactly six marketed outcomes. Removed outcomes are
    archived in D1 (active = 0), never deleted, so existing orders, proof
@@ -807,15 +808,16 @@ async function releasePromo(env, orderId) {
 // already uses: POST /v1/checkout-sessions with pricing, customer,
 // reference, metadata, success and cancel urls.
 async function createCheckout(env, order, origin, statusToken) {
-  if (!env.BACHS_API_KEY) return { error: "Payment provider is not configured on this deployment (BACHS_API_KEY missing). Your order is saved, nothing was charged.", code: "bachs-not-configured", status: 503 };
+  const bachs = resolveBachsConfig(env);
+  if (!bachs.ok) return { error: `${bachs.error} Your order is saved, nothing was charged.`, code: bachs.code, status: bachs.status };
   const reference = "vo_" + crypto.randomUUID().replaceAll("-", "");
   const amount = (order.deposit_minor / 100).toFixed(2);
   const success = `${origin}/outcomes/status?id=${encodeURIComponent(order.id)}&token=${encodeURIComponent(statusToken)}&checkout_id={CHECKOUT_ID}`;
   let response;
   try {
-    response = await fetch("https://api.bachs.io/v1/checkout-sessions", {
+    response = await fetch(bachs.checkoutSessionsUrl, {
       method: "POST",
-      headers: { Authorization: `Bearer ${env.BACHS_API_KEY}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${bachs.apiKey}`, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
         pricing: { currency: order.checkout_currency, amount },
@@ -836,16 +838,19 @@ async function createCheckout(env, order, origin, statusToken) {
   const checkoutId = payload.checkout_id || payload.checkoutId || payload.id;
   if (!response.ok || !checkoutUrl) {
     // Surface the provider reason without secrets: status, code and a
-    // short sanitised message only. A 401/403 with credentials set
-    // usually means sandbox key against the live API, a key from a
-    // different Bachs account, or secrets added to the wrong
-    // Cloudflare deployment. Never echo the key itself.
+    // short sanitised message only. The key prefix already routed this
+    // request to its matching Bachs host, so a 401 means Bachs rejected
+    // that key itself: revoked, incomplete copy, or a key belonging to
+    // a different Bachs account or environment than intended. It is not
+    // a success/cancel URL domain problem. Never echo the key itself.
     const rawMessage = String((result && (result.message || result.error?.message || result.error)) || payload.message || "").slice(0, 160);
     const safeMessage = rawMessage.replace(/Bearer\s+\S+/gi, "Bearer [redacted]").replace(/sk_[A-Za-z0-9_-]+/g, "[redacted]");
     const providerCode = String((result && (result.code || result.error?.code)) || payload.code || "").slice(0, 60);
-    const hint = response.status === 401 || response.status === 403
-      ? " Credentials are configured; Bachs still refused this request. Check the Bachs dashboard domain allowlist covers dropimus.com for success and cancel URLs."
-      : "";
+    const hint = response.status === 401
+      ? ` Bachs rejected the ${bachs.environment} API key. Check BACHS_API_KEY is current, copied completely, and is the intended ${bachs.environment} key for this Bachs account.`
+      : response.status === 403
+        ? ` Bachs refused this ${bachs.environment} key permission for checkout. Check the key and account permissions in Bachs.`
+        : "";
     return {
       error: `Bachs refused checkout (HTTP ${response.status}${providerCode ? ", " + providerCode : ""})${safeMessage ? ": " + safeMessage : ""}. Your order is saved, nothing was charged.${hint}`,
       code: `bachs-${response.status}`,
@@ -1693,12 +1698,15 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
           database = Number(r && r.count) === 2 ? "connected" : "migration-pending";
         } catch { database = "error"; }
       }
+      const bachs = bachsHealth(env);
       const isOperator = isTop(await authenticateOperator(request, env, controlRoomAdmin));
       if (!isOperator) return json({ ok: database === "connected", service: "dropimus-outcomes" }, database === "connected" ? 200 : 503, cors);
       return json({
         ok: database === "connected", service: "dropimus-outcomes", database,
         outcomes: (await catalogOffers(env)).length,
-        checkout: env.BACHS_API_KEY ? "bachs-direct" : "not-configured",
+        checkout: bachs.bachs === "configured-unverified" ? `bachs-${bachs.bachs_environment}-unverified` : bachs.bachs,
+        bachsEnvironment: bachs.bachs_environment,
+        bachsVerified: false,
         bachsWebhook: env.BACHS_WEBHOOK_SECRET ? "configured" : "missing",
         frontendOrigin: env.FRONTEND_ORIGIN || null,
         operatorDashboard: "per-agent-credentials",

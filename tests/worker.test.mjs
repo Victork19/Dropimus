@@ -39,7 +39,7 @@ function makeEnv({ throughMigration = "9999" } = {}) {
     ADMIN_EMAIL: "admin@example.com",
     ADMIN_PASSWORD: "correct-horse-battery",
     SESSION_SECRET: "test-session-secret",
-    BACHS_API_KEY: "test-bachs-key",
+    BACHS_API_KEY: "sk_sandbox_testkey",
     BACHS_WEBHOOK_SECRET: "test-webhook-secret",
     FRONTEND_ORIGIN: "https://example.test",
     ASSETS: { fetch: async () => new Response("asset", { status: 404 }) },
@@ -207,7 +207,9 @@ test("login throttle locks after 10 failures per IP and email; settings persist 
 
   const adminHealth = await call(env, "/api/health", { headers: { Cookie: cookie } });
   assert.equal(adminHealth.json.database, "connected");
-  assert.equal(adminHealth.json.bachs, "configured");
+  assert.equal(adminHealth.json.bachs, "configured-unverified");
+  assert.equal(adminHealth.json.bachs_environment, "sandbox");
+  assert.equal(adminHealth.json.bachs_verified, false);
 
   for (let i = 0; i < 10; i += 1) {
     const failed = await login("wrong-password");
@@ -1306,7 +1308,8 @@ test("checkout failure surfaces exact Bachs reason, never false saved success", 
     assert.equal(res.json.checkout_url, null);
     assert.equal(res.json.checkout_code, "bachs-401");
     assert.match(res.json.checkout_error, /HTTP 401, invalid_api_key/);
-    assert.match(res.json.checkout_error, /domain allowlist covers dropimus\.com/);
+    assert.match(res.json.checkout_error, /Bachs rejected the sandbox API key/);
+    assert.doesNotMatch(res.json.checkout_error, /domain allowlist/);
     assert.match(res.json.checkout_error, /nothing was charged/);
     assert.doesNotMatch(res.json.checkout_error, /sk_test_secretvalue/);
     // Nested data shape still redirects.
@@ -1346,5 +1349,67 @@ test("checkout success and cancel urls are public origin, no hash fragment", asy
     assert.equal(payload.pricing.currency, "NGN");
     assert.equal(payload.pricing.amount, "5000.00");
     assert.equal(payload.customer.email, "buyer@example.com");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Bachs key prefix routes sandbox and live hosts; unknown prefix never calls Bachs", async () => {
+  const { env, db } = makeEnv();
+  const originalFetch = globalThis.fetch;
+  const body = { slug: "job-application-operator", name: "Buyer One", email: "buyer@example.com",
+    details: "Remote Python roles, CV ready, apply daily in approved batches.", consent: true };
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), authorization: init.headers.Authorization });
+    return Response.json({ checkout_url: "https://pay.example.test/routed", checkout_id: "chk_routed" });
+  };
+  try {
+    // Sandbox key pasted with whitespace and matching quotes is cleaned
+    // and sent only to the sandbox host.
+    env.BACHS_API_KEY = '  "sk_sandbox_fakekey"  ';
+    let res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
+    assert.equal(res.status, 200);
+    assert.equal(calls.at(-1).url, "https://sandbox-api.bachs.io/v1/checkout-sessions");
+    assert.equal(calls.at(-1).authorization, "Bearer sk_sandbox_fakekey");
+
+    // Live key goes only to the live host.
+    env.BACHS_API_KEY = " 'sk_live_fakekey' ";
+    res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
+    assert.equal(res.status, 200);
+    assert.equal(calls.at(-1).url, "https://api.bachs.io/v1/checkout-sessions");
+    assert.equal(calls.at(-1).authorization, "Bearer sk_live_fakekey");
+
+    // Unknown prefix: clear non-secret error, no provider call, no key echo.
+    env.BACHS_API_KEY = "not-a-bachs-key-value";
+    const before = calls.length;
+    res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
+    assert.equal(res.status, 202);
+    assert.equal(res.json.checkout_url, null);
+    assert.equal(res.json.checkout_code, "bachs-unknown-key-environment");
+    assert.match(res.json.checkout_error, /sk_sandbox_/);
+    assert.match(res.json.checkout_error, /sk_live_/);
+    assert.match(res.json.checkout_error, /nothing was charged/);
+    assert.doesNotMatch(res.json.checkout_error, /not-a-bachs-key-value/);
+    assert.equal(calls.length, before, "unknown key must not reach Bachs");
+
+    // Desk invoice checkout uses the same shared routing.
+    db.prepare("INSERT INTO clients (id, name, email) VALUES ('client-route', 'Client Route', 'client@example.com')").run();
+    db.prepare(`INSERT INTO invoices
+      (id, invoice_number, client_id, public_token_hash, public_token, issue_date, due_date, currency,
+       title, subtotal_minor, total_minor, status)
+      VALUES ('inv-route', 'VCO-2026-0099', 'client-route', ?, 'public-token-route',
+       '2026-12-20', '2027-01-03', 'NGN', 'Pilot build', 100000, 100000, 'Issued')`)
+      .run(await sha256B64Url("public-token-route"));
+    env.BACHS_API_KEY = "sk_sandbox_fakekey";
+    res = await call(env, "/api/payments/checkout", { method: "POST", body: { token: "public-token-route" } });
+    assert.equal(res.status, 200, JSON.stringify(res.json));
+    assert.equal(calls.at(-1).url, "https://sandbox-api.bachs.io/v1/checkout-sessions");
+
+    env.BACHS_API_KEY = "mystery-key-value";
+    const beforeDesk = calls.length;
+    res = await call(env, "/api/payments/checkout", { method: "POST", body: { token: "public-token-route" } });
+    assert.equal(res.status, 503);
+    assert.equal(res.json.code, "bachs-unknown-key-environment");
+    assert.doesNotMatch(res.json.error, /mystery-key-value/);
+    assert.equal(calls.length, beforeDesk, "unknown Desk key must not reach Bachs");
   } finally { globalThis.fetch = originalFetch; }
 });

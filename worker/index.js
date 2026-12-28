@@ -1,4 +1,5 @@
 import { handleOutcomes, outcomesPaymentEvent, checkRateLimit, readJsonBody, MCP_TOOL_NAMES } from './outcomes.js'
+import { resolveBachsConfig, bachsHealth } from './bachs.js'
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...extra } })
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com https://fonts.googleapis.com; font-src 'self' data: https://cdn.fontshare.com https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://vantor.ukovictor8.workers.dev; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' mailto:",
@@ -181,7 +182,9 @@ function shapePublicInvoice(invoice) {
   }
 }
 async function checkout(request, env, origin, cors) {
-  if (!env.DB || !env.BACHS_API_KEY) return json({ error: 'Payment provider is not configured' }, 503, cors)
+  const bachs = resolveBachsConfig(env)
+  if (!env.DB) return json({ error: 'Payment provider is not configured' }, 503, cors)
+  if (!bachs.ok) return json({ error: `${bachs.error} Nothing was charged.`, code: bachs.code }, bachs.status, cors)
   const ip = request.headers.get('cf-connecting-ip') || 'unknown'
   if (!(await checkRateLimit(env, 'invoice-checkout', ip, 20, 3600))) return json({ error: 'Too many checkout attempts. Wait a little and try again.' }, 429, { ...cors, 'Retry-After': '60' })
   const parsed = await readJsonBody(request, 16384)
@@ -190,10 +193,24 @@ async function checkout(request, env, origin, cors) {
   if (!invoice || invoice.status === 'Draft' || invoice.status === 'Cancelled') return json({ error: 'Invoice is not payable' }, 400, cors)
   const amount = Number(invoice.total_minor) - Number(invoice.paid_minor); if (amount <= 0) return json({ error: 'Invoice is already paid' }, 400, cors)
   const reference = `vco_${id().replaceAll('-', '')}`
-  const response = await fetch('https://api.bachs.io/v1/checkout-sessions', { method: 'POST', headers: { Authorization: `Bearer ${env.BACHS_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ pricing: { currency: invoice.currency, amount: moneyString(amount) }, customer: invoice.client_email ? { email: invoice.client_email, name: invoice.client_name } : undefined, reference, metadata: { invoice_id: invoice.id }, success_url: `${origin}/invoice/${encodeURIComponent(body.token)}?checkout_id={CHECKOUT_ID}`, cancel_url: `${origin}/invoice/${encodeURIComponent(body.token)}` }) })
-  const result = await response.json().catch(() => ({})); const checkoutUrl = result.checkout_url || result.checkoutUrl; const checkoutId = result.checkout_id || result.checkoutId
+  let response
+  try {
+    response = await fetch(bachs.checkoutSessionsUrl, { method: 'POST', headers: { Authorization: `Bearer ${bachs.apiKey}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10000), body: JSON.stringify({ pricing: { currency: invoice.currency, amount: moneyString(amount) }, customer: invoice.client_email ? { email: invoice.client_email, name: invoice.client_name } : undefined, reference, metadata: { invoice_id: invoice.id }, success_url: `${origin}/invoice/${encodeURIComponent(body.token)}?checkout_id={CHECKOUT_ID}`, cancel_url: `${origin}/invoice/${encodeURIComponent(body.token)}` }) })
+  } catch (error) {
+    const timedOut = error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+    return json({ error: timedOut ? 'Bachs checkout timed out. Nothing was charged. Please try again.' : 'Bachs checkout could not be reached. Nothing was charged. Please try again.', code: timedOut ? 'bachs-timeout' : 'bachs-unreachable' }, 502, cors)
+  }
+  const result = await response.json().catch(() => ({})); const payload = result && typeof result.data === 'object' && result.data ? result.data : result; const checkoutUrl = payload.checkout_url || payload.checkoutUrl || payload.url; const checkoutId = payload.checkout_id || payload.checkoutId || payload.id
   if (!response.ok || !checkoutUrl) {
-    return json({ error: 'Checkout could not be created. Please try again, or contact us if it keeps failing.' }, 502, cors)
+    const rawMessage = String((result && (result.message || result.error?.message || result.error)) || payload.message || '').slice(0, 160)
+    const safeMessage = rawMessage.replace(/Bearer\s+\S+/gi, 'Bearer [redacted]').replace(/sk_[A-Za-z0-9_-]+/g, '[redacted]')
+    const providerCode = String((result && (result.code || result.error?.code)) || payload.code || '').slice(0, 60)
+    const hint = response.status === 401
+      ? ` Bachs rejected the ${bachs.environment} API key. Check BACHS_API_KEY is current, copied completely, and is the intended ${bachs.environment} key for this Bachs account.`
+      : response.status === 403
+        ? ` Bachs refused this ${bachs.environment} key permission for checkout. Check the key and account permissions in Bachs.`
+        : ' Please try again, or contact us if it keeps failing.'
+    return json({ error: `Bachs refused checkout (HTTP ${response.status}${providerCode ? ', ' + providerCode : ''})${safeMessage ? ': ' + safeMessage : ''}. Nothing was charged.${hint}`, code: `bachs-${response.status}`, provider_status: response.status }, 502, cors)
   }
   await env.DB.prepare('INSERT INTO payments (id, invoice_id, payment_reference, provider_reference, provider, amount_minor, currency, status, provider_metadata_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id(), invoice.id, reference, checkoutId || null, 'bachs', amount, invoice.currency, 'Pending', JSON.stringify(result)).run()
   return json({ checkout_url: checkoutUrl, checkout_id: checkoutId }, 200, cors)
@@ -355,7 +372,7 @@ async function handleRequest(request, env) {
       const requestOrigin = request.headers.get('Origin') || ''
       if (requestOrigin && !allowedOrigins.has(requestOrigin)) return json({ error: 'Cross-site request blocked.' }, 403, cors)
     }
-    if (url.pathname === '/api/health' && request.method === 'GET') { const detail = { worker: 'ok', version: buildVersion, database: 'missing', bachs: env.BACHS_API_KEY ? 'configured' : 'missing' }; if (env.DB) { try { const result = await env.DB.prepare("SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('invoices','payments','payment_events')").first(); detail.database = Number(result?.count || 0) === 3 ? 'connected' : 'incomplete' } catch { detail.database = 'error' } } const healthy = detail.database === 'connected' && detail.bachs === 'configured'; const isAdmin = Boolean(await sessionFor(request, env)); return json(isAdmin ? { ok: healthy, ...detail } : { ok: healthy, version: buildVersion }, healthy ? 200 : 503, cors) }
+    if (url.pathname === '/api/health' && request.method === 'GET') { const detail = { worker: 'ok', version: buildVersion, database: 'missing', ...bachsHealth(env) }; if (env.DB) { try { const result = await env.DB.prepare("SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('invoices','payments','payment_events')").first(); detail.database = Number(result?.count || 0) === 3 ? 'connected' : 'incomplete' } catch { detail.database = 'error' } } const healthy = detail.database === 'connected' && detail.bachs === 'configured-unverified'; const isAdmin = Boolean(await sessionFor(request, env)); return json(isAdmin ? { ok: healthy, ...detail } : { ok: healthy, version: buildVersion }, healthy ? 200 : 503, cors) }
     if (url.pathname === '/api/auth/status' && request.method === 'GET') return json({ ok: true, configured: Boolean(configuredValue(env.ADMIN_EMAIL) && configuredValue(env.SESSION_SECRET) && adminPasswordConfigured(env)) }, 200, cors)
     if (url.pathname === '/api/auth/login' && request.method === 'POST') {
       const body = await request.json().catch(() => ({}))
