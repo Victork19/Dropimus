@@ -101,6 +101,7 @@ function DeskApp() {
   const [outcomes, setOutcomes] = useState<OutcomeEntry[]>([])
   const [controlRoomError, setControlRoomError] = useState('')
   const [catalog, setCatalog] = useState<CatalogOffer[]>([])
+  const [invoiceAction, setInvoiceAction] = useState('')
   const [doctrine, setDoctrine] = useState<DoctrineRegistry | null>(null)
   const [metrics, setMetrics] = useState<any>(null)
   const [metricsError, setMetricsError] = useState('')
@@ -130,10 +131,10 @@ function DeskApp() {
     const matchesQuery = `${invoice.number} ${invoice.client} ${invoice.title}`.toLowerCase().includes(query.toLowerCase())
     return matchesQuery && (filter === 'All' || statusFor(invoice) === filter)
   })
-  const issue = async (invoice: Invoice) => { await deskApi(`/api/invoices/${invoice.id}/issue`, { method: 'POST' }); const rows = await deskApi('/api/invoices'); setInvoices(rows.map(fromApiInvoice)); setNotice('Invoice issued and ready to share'); window.setTimeout(() => setNotice(''), 2400) }
+  const issue = async (invoice: Invoice) => { if (invoiceAction) return; setInvoiceAction(`${invoice.id}:issue`); try { await deskApi(`/api/invoices/${invoice.id}/issue`, { method: 'POST' }); const rows = await deskApi('/api/invoices'); setInvoices(rows.map(fromApiInvoice)); setNotice('Invoice issued and ready to share') } catch (error) { setNotice(error instanceof Error ? error.message : 'Invoice could not be issued') } finally { setInvoiceAction(''); window.setTimeout(() => setNotice(''), 2400) } }
   const updateOutcome = async (id: string, payload: Record<string, unknown>) => { try { await deskApi('/api/outcomes/operator/update', { method: 'POST', body: JSON.stringify({ id, ...payload }) }); setNotice('Outcome updated'); await loadControlRoom() } catch (error) { setNotice(error instanceof Error ? error.message : 'Outcome could not be updated') } window.setTimeout(() => setNotice(''), 2600) }
   const ensureToken = async (invoice: Invoice) => { if (invoice.token) return invoice.token; const result = await deskApi(`/api/invoices/${invoice.id}/public-link`, { method: 'POST' }); setInvoices((current) => current.map((item) => item.id === invoice.id ? { ...item, token: result.token } : item)); return result.token }
-  const copyLink = async (invoice: Invoice) => { try { if (!navigator.clipboard) throw new Error('Clipboard unavailable'); const invoiceToken = await ensureToken(invoice); await navigator.clipboard.writeText(`${window.location.origin}/invoice/${invoiceToken}`); setNotice('Fresh public invoice link copied. Any older copied link for this invoice no longer works.') } catch { setNotice('Copy failed — use the View link to copy it manually') } window.setTimeout(() => setNotice(''), 2400) }
+  const copyLink = async (invoice: Invoice) => { if (invoiceAction) return; setInvoiceAction(`${invoice.id}:copy`); try { if (!navigator.clipboard) throw new Error('Clipboard unavailable'); const invoiceToken = await ensureToken(invoice); await navigator.clipboard.writeText(`${window.location.origin}/invoice/${invoiceToken}`); setNotice('Fresh public invoice link copied. Any older copied link for this invoice no longer works.') } catch { setNotice('Copy failed — use the View link to copy it manually') } finally { setInvoiceAction('') } window.setTimeout(() => setNotice(''), 2400) }
   const openInvoice = async (invoice: Invoice) => { try { const invoiceToken = await ensureToken(invoice); window.location.href = `/invoice/${invoiceToken}` } catch { setNotice('Invoice link could not be generated') } }
   const viewTitle = view === 'overview' ? 'Overview' : view === 'invoices' ? 'Invoices' : view === 'outcomes' ? 'Outcome queue' : view === 'agents' ? 'Agents' : view === 'doctrine' ? 'Operator Doctrine' : view === 'catalog' ? 'Catalog' : 'Settings'
   const liveAgents = agents.filter((agent) => agent.presence === 'connected' || agent.connected).length
@@ -156,7 +157,7 @@ function DeskApp() {
       {notice && <div className="desk-toast">{notice}</div>}
       {loadError && <div className="desk-alert">{loadError} <button onClick={loadInvoices}>Retry</button></div>}
       {view === 'overview' && <Overview invoices={invoices} totals={totals} outcomes={outcomes} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} onOpenOutcomes={() => setView('outcomes')} onOpenAgents={() => setView('agents')} />}
-      {view === 'invoices' && <InvoiceRegister invoices={visible} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} onIssue={issue} onCopy={copyLink} onCreate={() => setShowCreate(true)} />}
+      {view === 'invoices' && <InvoiceRegister invoices={visible} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} onIssue={issue} onCopy={copyLink} invoiceAction={invoiceAction} onCreate={() => setShowCreate(true)} />}
       {view === 'outcomes' && <OutcomesQueue entries={outcomes} error={controlRoomError} onRefresh={loadControlRoom} onUpdate={updateOutcome} />}
       {view === 'agents' && <AgentsView agents={agents} error={controlRoomError} onRefresh={loadControlRoom} />}
       {view === 'doctrine' && <DoctrineView registry={doctrine} error={controlRoomError} onRefresh={loadDoctrine} onRegistry={setDoctrine} />}
@@ -215,9 +216,11 @@ function Overview({ invoices, totals, outcomes, agents, metrics, metricsError, o
 }
 
 function OutcomesQueue({ entries, error, onRefresh, onUpdate }: { entries: OutcomeEntry[]; error: string; onRefresh: () => Promise<unknown>; onUpdate: (id: string, payload: Record<string, unknown>) => Promise<void> }) {
+  const [queueAction, setQueueAction] = useState('')
+  const runQueue = async (key: string, action: () => Promise<unknown>) => { if (queueAction) return; setQueueAction(key); try { await action() } finally { setQueueAction('') } }
   const count = (status: string) => entries.filter((entry) => entry.status === status).length
   const sorted = [...entries].sort((a, b) => (STATUS_PRIORITY[a.status] ?? 10) - (STATUS_PRIORITY[b.status] ?? 10))
-  const decide = async (entry: OutcomeEntry, decision: string) => { await deskApi('/api/outcomes/operator-decide', { method: 'POST', body: JSON.stringify({ id: entry.id, decision }) }); await onRefresh() }
+  const decide = async (entry: OutcomeEntry, decision: string) => runQueue(`${entry.id}:${decision}`, async () => { await deskApi('/api/outcomes/operator-decide', { method: 'POST', body: JSON.stringify({ id: entry.id, decision }) }); await onRefresh() })
   const stateOf = (e: OutcomeEntry): [string, string] => e.status === 'awaiting_approval' ? ['waiting', 'Batch ready. Waiting for approval.'] : e.status === 'approved' || e.status === 'in_delivery' ? ['working', `${e.assignment?.agentName || 'Agent'} delivering approved work`] : e.status === 'agent_working' ? ['working', `${e.assignment?.agentName || 'Agent'} preparing batch`] : e.status === 'proof_ready' ? ['done', 'Completed. Proof uploaded. Ready for next work.'] : e.status === 'queued' ? ['waiting', e.assignment ? `${e.assignment.agentName} assigned, starting` : 'Waiting for an agent'] : e.status === 'rejected_by_user' ? ['working', 'Rejected. Agent revising.'] : ['waiting', e.statusLabel]
   return <div className="desk-content">
     <div className="page-lead"><p>Every pilot in one queue. Batches wait for buyer approval before anything sends, and proof stays attached to the record.</p><button className="desk-secondary" onClick={() => void onRefresh()}>Refresh</button></div>
@@ -246,15 +249,15 @@ function OutcomesQueue({ entries, error, onRefresh, onUpdate }: { entries: Outco
           </div>}
           {entry.operatorNote && <p className="operator-note">{entry.operatorNote}</p>}
           <div className={`work-state ${stateOf(entry)[0]}`}><span className="work-indicator" aria-hidden="true">{stateOf(entry)[0] === 'done' ? <WorkIcon name="check" /> : stateOf(entry)[0] === 'working' ? <WorkIcon name="bolt" /> : <WorkIcon name="clock" />}</span><strong>{stateOf(entry)[1]}</strong></div>
-          {entry.status === 'awaiting_approval' && <div className="queue-actions"><button className="desk-primary" onClick={() => { if (window.confirm('Victor override: approve this batch on the buyer behalf? This bypasses buyer approval and is recorded.')) void decide(entry, 'approve') }}><WorkIcon name="check" /> Victor override approve</button><button className="desk-secondary" onClick={() => void decide(entry, 'reject')}><WorkIcon name="x" /> Reject</button></div>}
+          {entry.status === 'awaiting_approval' && <div className="queue-actions"><button className="desk-primary" disabled={Boolean(queueAction)} onClick={() => { if (window.confirm('Victor override: approve this batch on the buyer behalf? This bypasses buyer approval and is recorded.')) void decide(entry, 'approve') }}><WorkIcon name="check" /> {queueAction === `${entry.id}:approve` ? 'Approving…' : 'Victor override approve'}</button><button className="desk-secondary" disabled={Boolean(queueAction)} onClick={() => void decide(entry, 'reject')}><WorkIcon name="x" /> {queueAction === `${entry.id}:reject` ? 'Rejecting…' : 'Reject'}</button></div>}
         </div>
         <div className="outcome-queue-meta">
           <strong>{entry.pilotDisplay}</strong>
           <span>{entry.depositDisplay} deposit</span>
           <span>Started {dateLabel(entry.createdAt.slice(0, 10))}</span>
           <div className="queue-actions">
-            {entry.status === 'queued' && <button onClick={() => void onUpdate(entry.id, { status: 'agent_working', note: 'Your operator is working your list now.' })}>Start work</button>}
-            {entry.status === 'agent_working' && <button onClick={() => void onUpdate(entry.id, { status: 'awaiting_approval', preparedBatch: { title: 'Prepared batch', summary: 'The agent prepared work for your approval.', count: null } })}>Prepare approval</button>}
+            {entry.status === 'queued' && <button disabled={Boolean(queueAction)} onClick={() => void runQueue(`${entry.id}:start`, () => onUpdate(entry.id, { status: 'agent_working', note: 'Your operator is working your list now.' }))}>{queueAction === `${entry.id}:start` ? 'Starting…' : 'Start work'}</button>}
+            {entry.status === 'agent_working' && <button disabled={Boolean(queueAction)} onClick={() => void runQueue(`${entry.id}:prepare`, () => onUpdate(entry.id, { status: 'awaiting_approval', preparedBatch: { title: 'Prepared batch', summary: 'The agent prepared work for your approval.', count: null } }))}>{queueAction === `${entry.id}:prepare` ? 'Preparing…' : 'Prepare approval'}</button>}
             {entry.status === 'awaiting_approval' && <span>Waiting on buyer</span>}
             {entry.status === 'proof_ready' && <span>Proof delivered</span>}
           </div>
@@ -267,9 +270,9 @@ function OutcomesQueue({ entries, error, onRefresh, onUpdate }: { entries: Outco
 
 function DoctrineView({ registry, error, onRefresh, onRegistry }: { registry: DoctrineRegistry | null; error: string; onRefresh: () => Promise<unknown>; onRegistry: (value: DoctrineRegistry) => void }) {
   const [busy, setBusy] = useState('')
-  const control = async (body: Record<string, unknown>, label: string) => {
-    if (!window.confirm(`${label}? This writes a Doctrine audit event.`)) return
-    setBusy(label)
+  const control = async (body: Record<string, unknown>, label: string, key = label) => {
+    if (busy || !window.confirm(`${label}? This writes a Doctrine audit event.`)) return
+    setBusy(key)
     try { const result = await deskApi('/api/doctrine/control', { method: 'POST', body: JSON.stringify(body) }); if (result.registry) onRegistry(result.registry); else await onRefresh() }
     catch (err) { window.alert(err instanceof Error ? err.message : 'Doctrine control failed') } finally { setBusy('') }
   }
@@ -293,11 +296,11 @@ function DoctrineView({ registry, error, onRefresh, onRegistry }: { registry: Do
         <p><strong>Cap ceiling:</strong> {Object.entries(op.cap || {}).map(([k, v]) => `${k} ${v}`).join(' · ')}</p>
         <ul>{(op.hardRules || []).map((rule: string) => <li key={rule}>{rule}</li>)}</ul>
         <div className="doctrine-skills">{(op.skills || []).map((skill: any) => <div key={skill.name}><strong>{skill.name}</strong><span>{skill.role} · {skill.version} · {String(skill.sha256).slice(0, 12)}…</span></div>)}</div>
-        <button className="desk-secondary" disabled={Boolean(busy)} onClick={() => void control({ action: op.paused ? 'resume' : 'pause', slug: op.slug, reason: op.paused ? 'Resumed in Desk' : 'Paused in Desk' }, `${op.paused ? 'Resume' : 'Pause'} ${op.name}`)}>{op.paused ? 'Resume operator' : 'Pause operator'}</button>
+        <button className="desk-secondary" disabled={Boolean(busy)} onClick={() => void control({ action: op.paused ? 'resume' : 'pause', slug: op.slug, reason: op.paused ? 'Resumed in Desk' : 'Paused in Desk' }, `${op.paused ? 'Resume' : 'Pause'} ${op.name}`, `${op.slug}:${op.paused ? 'resume' : 'pause'}`)}>{busy === `${op.slug}:${op.paused ? 'resume' : 'pause'}` ? (op.paused ? 'Resuming…' : 'Pausing…') : op.paused ? 'Resume operator' : 'Pause operator'}</button>
       </article>)}</div>
     </section>
     <section className="desk-panel"><div className="desk-panel-head"><div><h3>Claim audit</h3><p>Loaded Doctrine hash, acknowledgement state and kill control.</p></div></div>
-      {(registry.claims || []).length ? <div className="doctrine-audit">{registry.claims.map((claim: any) => <div key={claim.id}><strong>{claim.operator_slug}</strong><span>{claim.agent_id} · {claim.state} · {claim.order_id}</span><small>{claim.id} · doctrine {String(claim.doctrine_hash).slice(0, 12)}… · pack {String(claim.pack_hash).slice(0, 12)}… · {new Date(claim.loaded_at).toLocaleString()}</small>{['loaded','acknowledged'].includes(claim.state) && <span className="doctrine-actions"><button onClick={() => void control({ action: 'kill_claim', claim_id: claim.id, reason: 'Killed in Desk' }, 'Kill this claim')}>Kill claim</button><button onClick={() => void control({ action: 'revoke_agent', agent_id: claim.agent_id, reason: 'Revoked in Doctrine Desk' }, `Revoke ${claim.agent_id}`)}>Revoke agent</button></span>}</div>)}</div> : <div className="desk-empty compact"><h4>No Doctrine claims yet.</h4><p>First MCP claim will appear here with exact bundle hashes.</p></div>}
+      {(registry.claims || []).length ? <div className="doctrine-audit">{registry.claims.map((claim: any) => <div key={claim.id}><strong>{claim.operator_slug}</strong><span>{claim.agent_id} · {claim.state} · {claim.order_id}</span><small>{claim.id} · doctrine {String(claim.doctrine_hash).slice(0, 12)}… · pack {String(claim.pack_hash).slice(0, 12)}… · {new Date(claim.loaded_at).toLocaleString()}</small>{['loaded','acknowledged'].includes(claim.state) && <span className="doctrine-actions"><button disabled={Boolean(busy)} onClick={() => void control({ action: 'kill_claim', claim_id: claim.id, reason: 'Killed in Desk' }, 'Kill this claim', `${claim.id}:kill`)}>{busy === `${claim.id}:kill` ? 'Killing…' : 'Kill claim'}</button><button disabled={Boolean(busy)} onClick={() => void control({ action: 'revoke_agent', agent_id: claim.agent_id, reason: 'Revoked in Doctrine Desk' }, `Revoke ${claim.agent_id}`, `${claim.id}:revoke`)}>{busy === `${claim.id}:revoke` ? 'Revoking…' : 'Revoke agent'}</button></span>}</div>)}</div> : <div className="desk-empty compact"><h4>No Doctrine claims yet.</h4><p>First MCP claim will appear here with exact bundle hashes.</p></div>}
     </section>
     <section className="desk-panel"><div className="desk-panel-head"><div><h3>Decision and injection audit</h3><p>Gate results, approval source and blocked retrieved content.</p></div></div>
       {(registry.injectionFlags || []).map((flag: any) => <div className="doctrine-flag" key={flag.id}><strong>Injection blocked</strong><span>{flag.source} · {flag.kinds_json} · {flag.action}</span><small>{flag.order_id || 'no order'} · excerpt hash {String(flag.excerpt_hash).slice(0, 16)}… · {new Date(flag.created_at).toLocaleString()}</small></div>)}
@@ -308,17 +311,19 @@ function DoctrineView({ registry, error, onRefresh, onRegistry }: { registry: Do
 
 function AgentsView({ agents, error, onRefresh }: { agents: Agent[]; error: string; onRefresh: () => Promise<unknown> }) {
   const [control, setControl] = useState<{ id: string; action: 'disconnect' | 'reconnect' | 'delete' } | null>(null)
+  const [acting, setActing] = useState('')
   const [toast, setToast] = useState<{ type: 'loading' | 'success' | 'error'; title: string; detail: string } | null>(null)
   const act = async (agent: Agent, action: 'disconnect' | 'reconnect' | 'delete') => {
+    if (acting) return; setActing(`${agent.id}:${action}`)
     setToast({ type: 'loading', title: action === 'disconnect' ? 'Disconnecting agent' : action === 'delete' ? 'Deleting agent card' : 'Allowing reconnect', detail: `${agent.name} (${agent.id})` })
     try {
       const payload = await deskApi(`/api/agents/${action}`, { method: 'POST', body: JSON.stringify({ id: agent.id, reason: 'Disconnected by operator from Desk' }) })
       setControl(null); await onRefresh()
       setToast({ type: 'success', title: action === 'disconnect' ? 'Agent disconnected' : action === 'delete' ? 'Agent card deleted' : 'Reconnect allowed', detail: action === 'delete' ? `${agent.name} card removed.` : action === 'disconnect' ? `${agent.name} is blocked from heartbeat, claiming and all MCP tools.${payload.releasedClaims ? ` ${payload.releasedClaims} claim${payload.releasedClaims === 1 ? '' : 's'} released.` : ''}` : `${agent.name} can heartbeat and claim work again.` })
       window.setTimeout(() => setToast((c) => c?.type === 'success' ? null : c), 5600)
-    } catch (err) { setToast({ type: 'error', title: 'Control failed', detail: err instanceof Error ? err.message : 'Agent control failed.' }) }
+    } catch (err) { setToast({ type: 'error', title: 'Control failed', detail: err instanceof Error ? err.message : 'Agent control failed.' }) } finally { setActing('') }
   }
-  const presenceOf = (agent: Agent) => agent.revokedAt ? 'disconnected' : agent.presence || (Date.now() - new Date(agent.lastSeenAt).getTime() <= 5 * 60000 ? 'connected' : Date.now() - new Date(agent.lastSeenAt).getTime() <= 30 * 60000 ? 'idle' : 'offline')
+  const presenceOf = (agent: Agent) => agent.revokedAt ? 'disconnected' : agent.presence || (Date.now() - new Date(agent.lastSeenAt).getTime() <= 12 * 60000 ? 'connected' : Date.now() - new Date(agent.lastSeenAt).getTime() <= 45 * 60000 ? 'idle' : 'offline')
   const rank = (agent: Agent) => presenceOf(agent) === 'connected' ? 0 : presenceOf(agent) === 'idle' ? 1 : presenceOf(agent) === 'disconnected' ? 3 : 2
   const sorted = [...agents].sort((a, b) => rank(a) - rank(b) || String(b.lastSeenAt).localeCompare(String(a.lastSeenAt)))
   const live = agents.filter((agent) => presenceOf(agent) === 'connected').length
@@ -332,7 +337,7 @@ function AgentsView({ agents, error, onRefresh }: { agents: Agent[]; error: stri
     return `seen ${dateLabel(String(agent.lastSeenAt).slice(0, 10))}`
   }
   return <div className="desk-content">
-    <div className="page-lead"><p>Agents heartbeat on every MCP call. Connected means seen in the last 5 minutes, idle up to 30 minutes, then offline.</p><button className="desk-secondary" onClick={() => void onRefresh()}>Refresh</button></div>
+    <div className="page-lead"><p>Agents heartbeat on every MCP call. Connected means seen in the last 12 minutes, idle up to 45 minutes, then offline. Heartbeat immediately sweeps claimable work.</p><button className="desk-secondary" onClick={() => void onRefresh()}>Refresh</button></div>
     <ConnectAgentPanel />
     <ApprovalsPanel />
     <section className="summary-strip" aria-label="Agent presence summary">
@@ -357,10 +362,10 @@ function AgentsView({ agents, error, onRefresh }: { agents: Agent[]; error: stri
         <div><strong>{agent.calls ?? 0}</strong><span>Calls</span></div>
       </div>
       {agent.revokedAt
-        ? <div className="agent-control"><p>Disconnected{agent.revokeReason ? `: ${agent.revokeReason}` : ''}. Heartbeat, claiming and tools are blocked.</p><button className="desk-secondary" onClick={() => void act(agent, 'reconnect')} disabled={toast?.type === 'loading'}>Allow reconnect</button><button className="agent-disconnect" onClick={() => void act(agent, 'delete')} disabled={toast?.type === 'loading'}>Delete card</button></div>
+        ? <div className="agent-control"><p>Disconnected{agent.revokeReason ? `: ${agent.revokeReason}` : ''}. Heartbeat, claiming and tools are blocked.</p><button className="desk-secondary" onClick={() => void act(agent, 'reconnect')} disabled={Boolean(acting)}>{acting === `${agent.id}:reconnect` ? 'Allowing…' : 'Allow reconnect'}</button><button className="agent-disconnect" onClick={() => void act(agent, 'delete')} disabled={Boolean(acting)}>{acting === `${agent.id}:delete` ? 'Deleting…' : 'Delete card'}</button></div>
         : control?.id === agent.id
-          ? <div className="agent-control confirm"><p>Disconnect {agent.name}? Its claims release and every MCP call is blocked until you allow reconnect.</p><div><button className="desk-secondary" onClick={() => setControl(null)}>Cancel</button><button className="agent-disconnect" onClick={() => void act(agent, 'disconnect')} disabled={toast?.type === 'loading'}>{toast?.type === 'loading' ? 'Disconnecting…' : 'Disconnect agent'}</button></div></div>
-          : <div className="agent-control"><button className="agent-disconnect quiet" onClick={() => setControl({ id: agent.id, action: 'disconnect' })}>Disconnect agent</button></div>}
+          ? <div className="agent-control confirm"><p>Disconnect {agent.name}? Its claims release and every MCP call is blocked until you allow reconnect.</p><div><button className="desk-secondary" disabled={Boolean(acting)} onClick={() => setControl(null)}>Cancel</button><button className="agent-disconnect" onClick={() => void act(agent, 'disconnect')} disabled={Boolean(acting)}>{acting === `${agent.id}:disconnect` ? 'Disconnecting…' : 'Disconnect agent'}</button></div></div>
+          : <div className="agent-control"><button className="agent-disconnect quiet" disabled={Boolean(acting)} onClick={() => setControl({ id: agent.id, action: 'disconnect' })}>Disconnect agent</button></div>}
     </article> })}</section>
     : <section className="desk-panel"><div className="desk-empty"><h4>No agents registered.</h4><p>When an agent connects over MCP and heartbeats, it will appear here with its presence, current batch, and proof count.</p></div></section>}
     {toast && <div className={`dropimus-toast ${toast.type}`} role={toast.type === 'error' ? 'alert' : 'status'} aria-live="polite"><span className="dropimus-toast-mark" aria-hidden="true">{toast.type === 'loading' ? <i className="dropimus-spinner" /> : toast.type === 'success' ? '✓' : '!'}</span><div><strong>{toast.title}</strong><p>{toast.detail}</p></div>{toast.type !== 'loading' && <button onClick={() => setToast(null)} aria-label="Dismiss">×</button>}</div>}
@@ -386,35 +391,38 @@ function ConnectAgentPanel() {
   const [role, setRole] = useState<'worker' | 'top'>('worker')
   const [operatorScope, setOperatorScope] = useState('all')
   const [issued, setIssued] = useState<IssuedPack | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busyAction, setBusyAction] = useState('')
+  const busy = Boolean(busyAction)
   useEffect(() => {
     deskApi('/api/mcp-connection')
       .then((payload) => { setConnection(payload); setState('') })
       .catch((error: Error) => setState(error.message || 'MCP connection could not be loaded.'))
   }, [])
   const copy = async (label: string, text?: string) => {
-    if (!text) return
+    if (!text || busyAction) return
+    setBusyAction(`copy:${label}`)
     try { await navigator.clipboard.writeText(text); setCopied(`${label} copied. Give it to the agent, then watch this page: it appears here after its first heartbeat.`) }
     catch { setCopied('Copy failed in this browser. Select the text in the box and copy it manually.') }
+    finally { setBusyAction('') }
   }
   const issue = async (rotateAgentId?: string) => {
-    if (busy) return
-    setBusy(true); setCopied('')
+    if (busyAction) return
+    setBusyAction(rotateAgentId ? 'rotate' : 'generate'); setCopied('')
     try {
       const payload = await deskApi('/api/agents/credentials', { method: 'POST', body: JSON.stringify({ ...(rotateAgentId ? { agent_id: rotateAgentId } : {}), name: agentName.trim(), role, operator_scope: operatorScope }) })
       setIssued(payload)
       setCopied(`${payload.generated_agent_id ? 'Agent ID auto-generated' : 'Credential rotated'}: ${payload.agent_id}. Role ${payload.role}, scope ${payload.operator_scope}. Pack shown once; only the credential hash is stored.`)
     } catch (error) { setCopied(error instanceof Error ? error.message : 'Credential could not be issued.') }
-    finally { setBusy(false) }
+    finally { setBusyAction('') }
   }
   const revoke = async () => {
-    if (!issued || busy) return
-    setBusy(true)
+    if (!issued || busyAction) return
+    setBusyAction('revoke')
     try {
       await deskApi('/api/agents/disconnect', { method: 'POST', body: JSON.stringify({ id: issued.agent_id, reason: 'Revoked in Desk connect panel' }) })
       setCopied(`Revoked ${issued.agent_id}. Its credential no longer authenticates. Rotate to issue a fresh credential for the same generated ID.`)
     } catch (error) { setCopied(error instanceof Error ? error.message : 'Revoke failed.') }
-    finally { setBusy(false) }
+    finally { setBusyAction('') }
   }
   return <section className="desk-panel connect-agent" aria-label="Connect an AI agent">
     <div className="desk-panel-head"><div><h3>Connect an AI agent</h3></div>{connection && <span className="status status-paid">MCP ready</span>}</div>
@@ -429,13 +437,13 @@ function ConnectAgentPanel() {
         </div>
         <p className="connect-note">Agent ID and credential are generated automatically. You never type an agent ID.</p>
         <div className="connect-actions">
-          <button className="desk-primary" onClick={() => void issue()} disabled={busy || !agentName.trim()}>{busy ? 'Generating…' : 'Generate agent ID and credential'}</button>
-          {issued && <button className="desk-secondary" onClick={() => void copy('Agent ID', issued.agent_id)}>Copy agent ID</button>}
-          {issued && <button className="desk-secondary" onClick={() => void copy('Connection pack', issued.pack)}>Copy connection pack</button>}
-          {issued && <button className="desk-secondary" onClick={() => void copy('MCP config', issued.config)}>Copy MCP config JSON</button>}
-          {issued && <button className="desk-secondary" onClick={() => void copy('Agent prompt', issued.prompt)}>Copy agent prompt</button>}
-          {issued && <button className="desk-secondary" onClick={() => void issue(issued.agent_id)} disabled={busy}>Rotate credential</button>}
-          {issued && <button className="agent-disconnect" onClick={() => void revoke()} disabled={busy}>Revoke agent</button>}
+          <button className="desk-primary" onClick={() => void issue()} disabled={busy || !agentName.trim()}>{busyAction === 'generate' ? 'Generating…' : 'Generate agent ID and credential'}</button>
+          {issued && <button className="desk-secondary" disabled={busy} onClick={() => void copy('Agent ID', issued.agent_id)}>{busyAction === 'copy:Agent ID' ? 'Copying…' : 'Copy agent ID'}</button>}
+          {issued && <button className="desk-secondary" disabled={busy} onClick={() => void copy('Connection pack', issued.pack)}>{busyAction === 'copy:Connection pack' ? 'Copying…' : 'Copy connection pack'}</button>}
+          {issued && <button className="desk-secondary" disabled={busy} onClick={() => void copy('MCP config', issued.config)}>{busyAction === 'copy:MCP config' ? 'Copying…' : 'Copy MCP config JSON'}</button>}
+          {issued && <button className="desk-secondary" disabled={busy} onClick={() => void copy('Agent prompt', issued.prompt)}>{busyAction === 'copy:Agent prompt' ? 'Copying…' : 'Copy agent prompt'}</button>}
+          {issued && <button className="desk-secondary" onClick={() => void issue(issued.agent_id)} disabled={busy}>{busyAction === 'rotate' ? 'Rotating…' : 'Rotate credential'}</button>}
+          {issued && <button className="agent-disconnect" onClick={() => void revoke()} disabled={busy}>{busyAction === 'revoke' ? 'Revoking…' : 'Revoke agent'}</button>}
         </div>
         {issued && <div className="connect-generated-id"><span>Generated agent ID</span><strong>{issued.agent_id}</strong><small>{issued.name} · {issued.role} · scope {issued.operator_scope}. Credential shown once in the pack below; hash only stored.</small></div>}
         {issued && <details className="connect-details" open><summary>Pack for {issued.name} ({issued.role}), shown once</summary><pre>{issued.pack}</pre></details>}
@@ -452,23 +460,26 @@ function ApprovalsPanel() {
   const [agentId, setAgentId] = useState('')
   const [issued, setIssued] = useState<{ approval_token: string; expires_at: string } | null>(null)
   const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [busyAction, setBusyAction] = useState('')
+  const busy = Boolean(busyAction)
   const issue = async () => {
-    if (busy) return
+    if (busyAction) return
     let payload: unknown
     try { payload = JSON.parse(payloadText) } catch { setMessage('Payload is not valid JSON. Nothing was issued.'); return }
-    setBusy(true); setMessage('')
+    setBusyAction('issue'); setMessage('')
     try {
       const result = await deskApi('/api/approvals', { method: 'POST', body: JSON.stringify({ kind, payload, agent_id: agentId.trim() || undefined }) })
       setIssued(result)
       setMessage(`Approval issued for one exact ${kind} payload. Single use, expires ${new Date(result.expires_at).toLocaleTimeString('en-GB')}. Give the token to the top agent with the exact payload.`)
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Approval could not be issued.') }
-    finally { setBusy(false) }
+    finally { setBusyAction('') }
   }
   const copyToken = async () => {
-    if (!issued) return
+    if (!issued || busyAction) return
+    setBusyAction('copy-token')
     try { await navigator.clipboard.writeText(issued.approval_token); setMessage('Approval token copied.') }
     catch { setMessage('Copy failed. Select the token and copy it manually.') }
+    finally { setBusyAction('') }
   }
   return <section className="desk-panel connect-agent" aria-label="Signed approvals">
     <div className="desk-panel-head"><div><h3>Signed approvals</h3><p>Catalog changes and MCP invoices need your single-use approval token, bound to the exact payload. An agent saying you approved is no longer enough.</p></div></div>
@@ -479,8 +490,8 @@ function ApprovalsPanel() {
         <label className="span-2">Exact payload JSON<textarea rows={7} value={payloadText} onChange={(e) => setPayloadText(e.target.value)} spellCheck={false} /></label>
       </div>
       <div className="connect-actions">
-        <button className="desk-primary" onClick={() => void issue()} disabled={busy}>{busy ? 'Issuing…' : 'Issue approval token'}</button>
-        {issued && <button className="desk-secondary" onClick={() => void copyToken()}>Copy approval token</button>}
+        <button className="desk-primary" onClick={() => void issue()} disabled={busy}>{busyAction === 'issue' ? 'Issuing…' : 'Issue approval token'}</button>
+        {issued && <button className="desk-secondary" disabled={busy} onClick={() => void copyToken()}>{busyAction === 'copy-token' ? 'Copying…' : 'Copy approval token'}</button>}
       </div>
       {issued && <label className="connect-url">Approval token, shown once<input readOnly value={issued.approval_token} onFocus={(e) => e.currentTarget.select()} /></label>}
       {message && <p className="connect-copied" role="status">{message}</p>}
@@ -537,7 +548,7 @@ function CatalogView({ offers, onSaved }: { offers: CatalogOffer[]; onSaved: () 
     } catch (error) { setDeleteError(error instanceof Error ? error.message : 'Catalog entry could not be deleted.') }
     finally { setDeleting(false) }
   }
-  return <div className="desk-content"><section className="control-intro catalog-intro"><div><h2>Catalog</h2><p>Five live operators are protected. Hide an entry first; only hidden entries can be permanently deleted, with order history preserved.</p></div><button className="desk-primary" onClick={() => setDraft(blank)}>Add outcome</button></section><section className="catalog-list">{offers.map((offer) => <article className={`catalog-row ${offer.active ? '' : 'inactive'}`} key={offer.slug}><div className="catalog-row-index">{String(offer.rank).padStart(2, '0')}</div><div className="catalog-row-main"><div><h3>{offer.name}</h3><p>{offer.outcome}</p><small className="catalog-row-meta">{offer.slug} · {offer.references?.orders || 0} order(s) reference this entry{offer.protectedFinalFive ? ' · protected final five' : ''}{offer.active ? ' · hide before delete' : ' · hidden, deletable with confirmation'}</small></div><span className={`status ${offer.active ? 'status-paid' : 'status-draft'}`}>{offer.active ? 'Live' : 'Hidden'}</span></div><div className="catalog-row-price"><strong>₦{offer.pilotNgn.toLocaleString('en-NG')}</strong><span>₦{offer.depositNgn.toLocaleString('en-NG')} deposit</span></div><div className="catalog-row-actions"><button className="desk-secondary" onClick={() => setDraft({ ...offer })}>Edit</button><button className="catalog-delete-button" onClick={() => openDelete(offer)} disabled={offer.active} title={offer.active ? 'Hide this live outcome before deleting it' : 'Permanently delete this hidden catalog entry'}>Delete</button></div></article>)}</section>{draft && <div className="modal-backdrop"><section className="invoice-form-modal catalog-modal" role="dialog" aria-modal="true" aria-labelledby="catalog-editor-title"><header><div><h2 id="catalog-editor-title">{draft.slug ? 'Edit outcome' : 'Add outcome'}</h2></div><button className="modal-close" onClick={() => setDraft(null)} aria-label="Close">×</button></header><div className="form-scroll"><div className="form-grid"><label>Slug<input value={draft.slug} onChange={(e) => setDraft({ ...draft, slug: e.target.value })} placeholder="fee-collection" disabled={Boolean(offers.find((item) => item.slug === draft.slug))} /></label><label>Rank<input type="number" min="1" inputMode="numeric" placeholder="1" value={draft.rank || ''} onChange={(e) => setDraft({ ...draft, rank: e.target.value === '' ? 0 : Number(e.target.value) })} /></label><label className="span-2">Product name<input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Approved operator name" disabled={Boolean(offers.find((item) => item.slug === draft.slug))} /></label><label className="span-2">Outcome promise<textarea rows={3} value={draft.outcome} onChange={(e) => setDraft({ ...draft, outcome: e.target.value })} placeholder="Approved outcome description" disabled={Boolean(offers.find((item) => item.slug === draft.slug))} /></label><label className="span-2">Cost of inaction<textarea rows={3} value={draft.pain || ''} onChange={(e) => setDraft({ ...draft, pain: e.target.value })} placeholder="Approved scope boundary" disabled={Boolean(offers.find((item) => item.slug === draft.slug))} /></label><label>NGN pilot price<input type="number" min="0" inputMode="numeric" placeholder="10000" value={draft.pilotNgn || ''} onChange={(e) => setDraft({ ...draft, pilotNgn: e.target.value === '' ? 0 : Number(e.target.value) })} /></label><label>NGN deposit<input type="number" min="0" inputMode="numeric" placeholder="5000" value={draft.depositNgn || ''} onChange={(e) => setDraft({ ...draft, depositNgn: e.target.value === '' ? 0 : Number(e.target.value) })} /></label><label>USD anchor<input type="number" min="0" inputMode="numeric" placeholder="50" value={draft.pilotUsd || ''} onChange={(e) => setDraft({ ...draft, pilotUsd: e.target.value === '' ? 0 : Number(e.target.value) })} /></label><label>Scope<input value={draft.scope || ''} onChange={(e) => setDraft({ ...draft, scope: e.target.value })} placeholder="7 days operating window" disabled={Boolean(offers.find((item) => item.slug === draft.slug))} /></label><label className="outcome-consent span-2"><input type="checkbox" checked={draft.active} onChange={(e) => setDraft({ ...draft, active: e.target.checked })} /><span>Show this outcome in the public marketplace.</span></label></div></div><footer><span className="currency-note">Approved taxonomy stays locked. Price and visibility publish after save.</span><div><button className="desk-secondary" onClick={() => setDraft(null)}>Cancel</button><button className="desk-primary" onClick={() => void save()} disabled={saving}>{saving ? 'Saving…' : 'Save product'}</button></div></footer></section></div>}{deleteTarget && <div className="modal-backdrop"><section className="invoice-form-modal catalog-delete-modal" role="dialog" aria-modal="true" aria-labelledby="catalog-delete-title"><header><div><h2 id="catalog-delete-title">Delete hidden catalog entry?</h2><p>{deleteTarget.name}</p></div><button className="modal-close" onClick={closeDelete} aria-label="Close" disabled={deleting}>×</button></header><div className="catalog-delete-body">
+  return <div className="desk-content"><section className="control-intro catalog-intro"><div><h2>Catalog</h2><p>Five live operators are protected. Hide an entry first; only hidden entries can be permanently deleted, with order history preserved.</p></div><button className="desk-primary" onClick={() => setDraft(blank)}>Add outcome</button></section><section className="catalog-list">{offers.map((offer) => <article className={`catalog-row ${offer.active ? '' : 'inactive'}`} key={offer.slug}><div className="catalog-row-index">{String(offer.rank).padStart(2, '0')}</div><div className="catalog-row-main"><div><h3>{offer.name}</h3><p>{offer.outcome}</p><small className="catalog-row-meta">{offer.slug} · {offer.references?.orders || 0} order(s) reference this entry{offer.protectedFinalFive ? ' · protected final five' : ''}{offer.active ? ' · hide before delete' : ' · hidden, deletable with confirmation'}</small></div><span className={`status ${offer.active ? 'status-paid' : 'status-draft'}`}>{offer.active ? 'Live' : 'Hidden'}</span></div><div className="catalog-row-price"><strong>₦{offer.pilotNgn.toLocaleString('en-NG')}</strong><span>₦{offer.depositNgn.toLocaleString('en-NG')} deposit</span></div><div className="catalog-row-actions"><button className="desk-secondary" disabled={saving || deleting} onClick={() => setDraft({ ...offer })}>Edit</button><button className="catalog-delete-button" onClick={() => openDelete(offer)} disabled={offer.active || saving || deleting} title={offer.active ? 'Hide this live outcome before deleting it' : 'Permanently delete this hidden catalog entry'}>Delete</button></div></article>)}</section>{draft && <div className="modal-backdrop"><section className="invoice-form-modal catalog-modal" role="dialog" aria-modal="true" aria-labelledby="catalog-editor-title"><header><div><h2 id="catalog-editor-title">{draft.slug ? 'Edit outcome' : 'Add outcome'}</h2></div><button className="modal-close" onClick={() => setDraft(null)} aria-label="Close">×</button></header><div className="form-scroll"><div className="form-grid"><label>Slug<input value={draft.slug} onChange={(e) => setDraft({ ...draft, slug: e.target.value })} placeholder="fee-collection" disabled={Boolean(offers.find((item) => item.slug === draft.slug))} /></label><label>Rank<input type="number" min="1" inputMode="numeric" placeholder="1" value={draft.rank || ''} onChange={(e) => setDraft({ ...draft, rank: e.target.value === '' ? 0 : Number(e.target.value) })} /></label><label className="span-2">Product name<input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Approved operator name" disabled={Boolean(offers.find((item) => item.slug === draft.slug))} /></label><label className="span-2">Outcome promise<textarea rows={3} value={draft.outcome} onChange={(e) => setDraft({ ...draft, outcome: e.target.value })} placeholder="Approved outcome description" disabled={Boolean(offers.find((item) => item.slug === draft.slug))} /></label><label className="span-2">Cost of inaction<textarea rows={3} value={draft.pain || ''} onChange={(e) => setDraft({ ...draft, pain: e.target.value })} placeholder="Approved scope boundary" disabled={Boolean(offers.find((item) => item.slug === draft.slug))} /></label><label>NGN pilot price<input type="number" min="0" inputMode="numeric" placeholder="10000" value={draft.pilotNgn || ''} onChange={(e) => setDraft({ ...draft, pilotNgn: e.target.value === '' ? 0 : Number(e.target.value) })} /></label><label>NGN deposit<input type="number" min="0" inputMode="numeric" placeholder="5000" value={draft.depositNgn || ''} onChange={(e) => setDraft({ ...draft, depositNgn: e.target.value === '' ? 0 : Number(e.target.value) })} /></label><label>USD anchor<input type="number" min="0" inputMode="numeric" placeholder="50" value={draft.pilotUsd || ''} onChange={(e) => setDraft({ ...draft, pilotUsd: e.target.value === '' ? 0 : Number(e.target.value) })} /></label><label>Scope<input value={draft.scope || ''} onChange={(e) => setDraft({ ...draft, scope: e.target.value })} placeholder="7 days operating window" disabled={Boolean(offers.find((item) => item.slug === draft.slug))} /></label><label className="outcome-consent span-2"><input type="checkbox" checked={draft.active} onChange={(e) => setDraft({ ...draft, active: e.target.checked })} /><span>Show this outcome in the public marketplace.</span></label></div></div><footer><span className="currency-note">Approved taxonomy stays locked. Price and visibility publish after save.</span><div><button className="desk-secondary" onClick={() => setDraft(null)}>Cancel</button><button className="desk-primary" onClick={() => void save()} disabled={saving}>{saving ? 'Saving…' : 'Save product'}</button></div></footer></section></div>}{deleteTarget && <div className="modal-backdrop"><section className="invoice-form-modal catalog-delete-modal" role="dialog" aria-modal="true" aria-labelledby="catalog-delete-title"><header><div><h2 id="catalog-delete-title">Delete hidden catalog entry?</h2><p>{deleteTarget.name}</p></div><button className="modal-close" onClick={closeDelete} aria-label="Close" disabled={deleting}>×</button></header><div className="catalog-delete-body">
 <p className="catalog-delete-warning"><strong>Permanent.</strong> This removes <b>{deleteTarget.slug}</b> from Desk catalog clutter. It cannot be undone from Desk.</p>
 <div className="catalog-delete-references" role="status"><strong>Reference check</strong><span>{deleteReferences.orders} order(s), {deleteReferences.paidOrders} paid, {deleteReferences.openOrders} open</span><span>{deleteReferences.activePromoCodes} active promo code(s) will be switched off</span><span>{deleteReferences.doctrineClaims} Doctrine claim record(s) preserved</span></div>
 {deleteReferences.orders > 0 && <><p>Orders will not be deleted. Before the catalog row is removed, Dropimus writes the full catalog snapshot onto every referenced order and into the audit log.</p><label className="catalog-delete-check"><input type="checkbox" checked={acknowledgeHistory} onChange={(e) => setAcknowledgeHistory(e.target.checked)} /><span>I understand {deleteReferences.orders} order(s) reference this entry and their history must be preserved.</span></label></>}
@@ -550,9 +561,9 @@ function CatalogView({ offers, onSaved }: { offers: CatalogOffer[]; onSaved: () 
 function Metric({ label, value, note, tone }: { label: string; value: string; note: string; tone?: string }) { return <article className={`metric-card ${tone || ''}`}><div className="metric-top"><span>{label}</span></div><strong>{value}</strong><small>{note}</small></article> }
 function EmptyInvoices({ onCreate }: { onCreate: () => void }) { return <div className="desk-empty"><div className="empty-glyph">＋</div><h4>Your register is clear.</h4><p>Create your first invoice to start tracking what is owed, received and overdue.</p><button className="desk-secondary" onClick={onCreate}>Create first invoice</button></div> }
 
-function InvoiceRegister({ invoices, query, setQuery, filter, setFilter, onIssue, onCopy, onCreate }: { invoices: Invoice[]; query: string; setQuery: (v: string) => void; filter: 'All' | InvoiceStatus; setFilter: (v: 'All' | InvoiceStatus) => void; onIssue: (invoice: Invoice) => void; onCopy: (invoice: Invoice) => void; onCreate: () => void }) { return <div className="desk-content"><section className="desk-toolbar"><label className="desk-search">⌕<input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search invoices or clients" /></label><CustomSelect value={filter} onChange={(v) => setFilter(v as 'All' | InvoiceStatus)} options={['All','Draft','Issued','Partially Paid','Paid','Overdue','Cancelled'].map((label) => ({ value: label, label }))} /><button className="desk-secondary" onClick={onCreate}>＋ New invoice</button></section><section className="desk-panel register-panel"><div className="desk-panel-head"><div><h3>All invoices</h3></div><span className="desk-table-note">Sorted by newest first</span></div>{invoices.length ? <InvoiceTable invoices={invoices} onIssue={onIssue} onCopy={onCopy} /> : <EmptyInvoices onCreate={onCreate} />}</section></div> }
+function InvoiceRegister({ invoices, query, setQuery, filter, setFilter, onIssue, onCopy, invoiceAction, onCreate }: { invoices: Invoice[]; query: string; setQuery: (v: string) => void; filter: 'All' | InvoiceStatus; setFilter: (v: 'All' | InvoiceStatus) => void; onIssue: (invoice: Invoice) => void; onCopy: (invoice: Invoice) => void; invoiceAction: string; onCreate: () => void }) { return <div className="desk-content"><section className="desk-toolbar"><label className="desk-search">⌕<input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search invoices or clients" /></label><CustomSelect value={filter} onChange={(v) => setFilter(v as 'All' | InvoiceStatus)} options={['All','Draft','Issued','Partially Paid','Paid','Overdue','Cancelled'].map((label) => ({ value: label, label }))} /><button className="desk-secondary" onClick={onCreate}>＋ New invoice</button></section><section className="desk-panel register-panel"><div className="desk-panel-head"><div><h3>All invoices</h3></div><span className="desk-table-note">Sorted by newest first</span></div>{invoices.length ? <InvoiceTable invoices={invoices} onIssue={onIssue} onCopy={onCopy} invoiceAction={invoiceAction} /> : <EmptyInvoices onCreate={onCreate} />}</section></div> }
 
-function InvoiceTable({ invoices, compact, onIssue, onCopy }: { invoices: Invoice[]; compact?: boolean; onIssue?: (invoice: Invoice) => void; onCopy?: (invoice: Invoice) => void }) { return <div className="invoice-table-wrap"><table className="invoice-table"><thead><tr><th>Invoice</th><th>Client</th><th>Issued</th><th>Due</th><th>Total</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{invoices.map((invoice) => { const total = totalOf(invoice); const status = statusFor(invoice); return <tr key={invoice.id}><td><strong>{invoice.number}</strong><small>{invoice.title || 'No description'}</small></td><td>{invoice.client || 'Unnamed client'}</td><td>{dateLabel(invoice.issueDate)}</td><td>{dateLabel(invoice.dueDate)}</td><td><strong>{money(total, invoice.currency)}</strong><small>{invoice.paid ? `${money(invoice.paid, invoice.currency)} paid` : 'Unpaid'}</small></td><td><span className={`status status-${status.toLowerCase().replaceAll(' ', '-')}`}>{status}</span></td><td><div className="row-actions">{!compact && invoice.status === 'Draft' && <button onClick={() => onIssue?.(invoice)}>Issue</button>}{!compact && invoice.status !== 'Draft' && <button onClick={() => onCopy?.(invoice)}>Copy link</button>}<a href={invoice.status === 'Draft' ? '#' : `/invoice/${invoice.token}`} onClick={(e) => invoice.status === 'Draft' && e.preventDefault()}>View</a></div></td></tr> })}</tbody></table></div> }
+function InvoiceTable({ invoices, compact, onIssue, onCopy, invoiceAction = '' }: { invoices: Invoice[]; compact?: boolean; onIssue?: (invoice: Invoice) => void; onCopy?: (invoice: Invoice) => void; invoiceAction?: string }) { return <div className="invoice-table-wrap"><table className="invoice-table"><thead><tr><th>Invoice</th><th>Client</th><th>Issued</th><th>Due</th><th>Total</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{invoices.map((invoice) => { const total = totalOf(invoice); const status = statusFor(invoice); return <tr key={invoice.id}><td><strong>{invoice.number}</strong><small>{invoice.title || 'No description'}</small></td><td>{invoice.client || 'Unnamed client'}</td><td>{dateLabel(invoice.issueDate)}</td><td>{dateLabel(invoice.dueDate)}</td><td><strong>{money(total, invoice.currency)}</strong><small>{invoice.paid ? `${money(invoice.paid, invoice.currency)} paid` : 'Unpaid'}</small></td><td><span className={`status status-${status.toLowerCase().replaceAll(' ', '-')}`}>{status}</span></td><td><div className="row-actions">{!compact && invoice.status === 'Draft' && <button disabled={Boolean(invoiceAction)} onClick={() => onIssue?.(invoice)}>{invoiceAction === `${invoice.id}:issue` ? 'Issuing…' : 'Issue'}</button>}{!compact && invoice.status !== 'Draft' && <button disabled={Boolean(invoiceAction)} onClick={() => onCopy?.(invoice)}>{invoiceAction === `${invoice.id}:copy` ? 'Copying…' : 'Copy link'}</button>}<a href={invoice.status === 'Draft' ? '#' : `/invoice/${invoice.token}`} onClick={(e) => invoice.status === 'Draft' && e.preventDefault()}>View</a></div></td></tr> })}</tbody></table></div> }
 
 function CreateInvoice({ onClose, onSave }: { onClose: () => void; onSave: (invoice: Invoice) => void }) {
   const [client, setClient] = useState(''); const [email, setEmail] = useState(''); const [title, setTitle] = useState(''); const [dueDate, setDueDate] = useState(new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10)); const [issueDate, setIssueDate] = useState(today); const [items, setItems] = useState<LineItem[]>([{ name: '', description: '', quantity: 1, unitPrice: 0 }]); const [discount, setDiscount] = useState(0); const [tax, setTax] = useState(0); const [charges, setCharges] = useState(0); const [error, setError] = useState(''); const [currency, setCurrency] = useState('NGN')

@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+const outcomes = read("src/outcomes.tsx");
+const desk = read("src/desk.tsx");
+const app = read("src/App.tsx");
+const v52 = read("src/v52.css");
+const worker = read("worker/outcomes.js");
+
+test("edge auth/session: expiry clears stale dashboard, per-button auth loading", () => {
+  assert.match(outcomes, /response\.status === 401[\s\S]*Your session expired\. Log in again/);
+  assert.match(outcomes, /setOrders\(\[\]\); setLoadError\(''\)/);
+  assert.match(outcomes, /authAction === 'password' \? 'Logging in/);
+  assert.match(outcomes, /authAction === 'code-request' \? 'Sending code/);
+  assert.match(outcomes, /authAction === 'code-verify' \? 'Logging in/);
+});
+
+test("edge checkout/renewal/redirects: idempotent, draft restored, host aware, clicked button only", () => {
+  assert.match(outcomes, /drp_intake_/);
+  assert.match(outcomes, /idempotencyKey/);
+  assert.match(worker, /checkout_idempotency_hash/);
+  assert.match(worker, /idempotentReplay: true/);
+  assert.match(outcomes, /renewing === `\$\{entry\.id\}:\$\{option\.days\}` \? 'Opening checkout/);
+  assert.doesNotMatch(outcomes, /renewing === entry\.id \? 'Opening checkout'/);
+  assert.match(outcomes, /checkoutAction === 'pay' \? 'Opening secure checkout/);
+  assert.match(outcomes, /checkoutAction === 'retry' \? 'Opening checkout/);
+  assert.match(app, /#\/dashboard\/marketplace\/status/);
+  assert.match(worker, /createCheckout\(env, child,[\s\S]*"app"\)/);
+});
+
+test("edge marketplace/proof: Buy more inside app, plain proof card, free return is paid state", () => {
+  assert.match(outcomes, /id: 'marketplace', label: 'Buy more', icon: 'plus'/);
+  assert.match(outcomes, /variant="app" accountEmail=\{account\.email\}/);
+  assert.match(outcomes, /source: account \? 'app_marketplace' : 'public'/);
+  assert.match(outcomes, /LibraryMetricCard label="Proof" value=\{evidenceCount\} context="proof files in your dashboard"/);
+  assert.doesNotMatch(outcomes, /cmd-evidence-summary/);
+  assert.match(outcomes, /\['Successful', 'Free'\]\.includes\(entry\.paymentStatus\)/);
+  assert.match(outcomes, /No evidence record yet\. Proof lands here/);
+});
+
+test("edge duplicate clicks: repeated Desk and dashboard actions keyed by instance", () => {
+  for (const pattern of [
+    /invoiceAction === `\$\{invoice\.id\}:issue`/,
+    /invoiceAction === `\$\{invoice\.id\}:copy`/,
+    /acting === `\$\{agent\.id\}:reconnect`/,
+    /acting === `\$\{agent\.id\}:delete`/,
+    /busyAction === 'generate'/,
+    /busyAction === 'rotate'/,
+    /busyAction === 'revoke'/,
+    /queueAction === `\$\{entry\.id\}:approve`/,
+    /queueAction === `\$\{entry\.id\}:start`/,
+    /deciding === entry\.id \+ 'approve'/,
+  ]) assert.match(desk + outcomes, pattern);
+});
+
+test("edge empty/long/mobile: wrapping, seven-item nav, thirty-day window grid", () => {
+  assert.match(v52, /grid-template-columns:repeat\(7,1fr\)/);
+  assert.match(v52, /overflow-wrap:anywhere/);
+  assert.match(v52, /cmd-window-segs[\s\S]*auto-fit,minmax\(24px,1fr\)/);
+  assert.match(outcomes, /No pursuit running/);
+  assert.match(outcomes, /Complete your input pack/);
+});
+
+test("edge catalog delete/dispatch/claim/capacity/input pack guards remain wired", () => {
+  assert.match(desk, /Delete permanently/);
+  assert.match(worker, /acknowledge_order_history/);
+  assert.match(worker, /sweepWork/);
+  assert.match(worker, /claimed: false/);
+  assert.match(worker, /capacityFull: true/);
+  assert.match(worker, /missingInputPack/);
+  assert.match(outcomes, /account\/input-pack/);
+});
+
+test("edge deep links/back/refresh: app public paths leave app, setup/status preserve query", () => {
+  assert.match(app, /\['\/terms', '\/privacy', '\/contact', '\/outcomes', '\/outcomes\/'\]/);
+  assert.match(app, /#\/setup\$\{window\.location\.search\}/);
+  assert.match(outcomes, /marketplaceRoute\.kind === 'start'/);
+  assert.match(outcomes, /sessionStorage\.setItem\(draftKey/);
+});

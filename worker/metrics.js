@@ -29,6 +29,9 @@ export async function ensureMetricsSchema(env) {
   await addColumn(env, "outcome_orders", "is_test", "INTEGER NOT NULL DEFAULT 0");
   await addColumn(env, "outcome_orders", "refunded_minor", "INTEGER NOT NULL DEFAULT 0");
   await addColumn(env, "outcome_orders", "refunded_at", "TEXT");
+  await addColumn(env, "outcome_orders", "checkout_idempotency_hash", "TEXT");
+  try { await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_outcome_orders_checkout_idempotency ON outcome_orders(checkout_idempotency_hash) WHERE checkout_idempotency_hash IS NOT NULL").run(); } catch { /* legacy duplicate guard */ }
+  try { await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_outcome_orders_pending_renewal ON outcome_orders(parent_order_id, account_id) WHERE parent_order_id IS NOT NULL AND account_id IS NOT NULL AND payment_status NOT IN ('Successful', 'Free')").run(); } catch { /* legacy duplicates reconciled in Desk */ }
   await addColumn(env, "outcome_checkout_sessions", "environment", "TEXT");
   await addColumn(env, "payments", "environment", "TEXT");
   await addColumn(env, "payments", "refunded_minor", "INTEGER NOT NULL DEFAULT 0");

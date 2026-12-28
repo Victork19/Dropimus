@@ -208,13 +208,14 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
 /* Buyer app shell (Victor, 28 Dec 2026): app.dropimus.com is a separate
    product surface like Desk. Own sidebar/header/navigation, no landing
    masthead, no Operator Ledger footer, no marketing sections. */
-type DashboardPageId = 'overview' | 'pursuit' | 'approvals' | 'evidence' | 'activity' | 'account'
-const DASHBOARD_NAV: { id: DashboardPageId; label: string; icon: 'grid' | 'target' | 'shield' | 'doc' | 'activity' | 'user' }[] = [
+type DashboardPageId = 'overview' | 'pursuit' | 'approvals' | 'evidence' | 'activity' | 'marketplace' | 'account'
+const DASHBOARD_NAV: { id: DashboardPageId; label: string; icon: 'grid' | 'target' | 'shield' | 'doc' | 'activity' | 'plus' | 'user' }[] = [
   { id: 'overview', label: 'Overview', icon: 'grid' },
   { id: 'pursuit', label: 'Pursuit', icon: 'target' },
   { id: 'approvals', label: 'Approvals', icon: 'shield' },
   { id: 'evidence', label: 'Evidence', icon: 'doc' },
   { id: 'activity', label: 'Activity', icon: 'activity' },
+  { id: 'marketplace', label: 'Buy more', icon: 'plus' },
   { id: 'account', label: 'Account', icon: 'user' },
 ]
 function BuyerAppShell({ children, route, page = 'overview' }: { children: React.ReactNode; route: 'dashboard' | 'setup'; page?: DashboardPageId }) {
@@ -331,10 +332,11 @@ export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog
   // The app host never renders marketing: unknown hashes land on the
   // dashboard, setup links keep their token.
   const path = mode === 'dashboard' && rawPath !== '/setup' && !rawPath.startsWith('/dashboard') ? '/dashboard/overview' : rawPath
-  const dashboardPage = (['overview', 'pursuit', 'approvals', 'evidence', 'activity', 'account'].includes(path.split('/')[2]) ? path.split('/')[2] : 'overview') as DashboardPageId
+  const dashboardPage = (['overview', 'pursuit', 'approvals', 'evidence', 'activity', 'marketplace', 'account'].includes(path.split('/')[2]) ? path.split('/')[2] : 'overview') as DashboardPageId
+  const marketplaceRoute = path.startsWith('/dashboard/marketplace/start/') ? { kind: 'start' as const, slug: path.split('/')[4] } : path === '/dashboard/marketplace/status' ? { kind: 'status' as const } : { kind: 'catalog' as const }
   const selected = offers.find((offer) => `/outcome/${offer.slug}` === path)
   let content: React.ReactNode
-  if (path.startsWith('/dashboard')) content = <DashboardPage page={dashboardPage} onNavigate={navigate} />
+  if (path.startsWith('/dashboard')) content = <DashboardPage page={dashboardPage} offers={offers} currencyNote={currencyNote} marketplaceRoute={marketplaceRoute} onNavigate={navigate} />
   else if (path === '/setup') content = <SetupPage onNavigate={navigate} />
   else if (path === '/status') content = <PaymentReturnPage onNavigate={navigate} />
   else if (path === '/operator') content = <OperatorPage />
@@ -588,16 +590,17 @@ function OfferAccordions({ offer }: { offer: Offer }) {
   </div>
 }
 
-function CatalogPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
+function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail }: { offers: Offer[]; onNavigate: (hash: string) => void; variant?: 'public' | 'app'; accountEmail?: string }) {
   const focusBySlug = Object.fromEntries(OPERATOR_FOCUS.map((focus) => [focus.slug, focus]))
   const five = OPERATOR_FOCUS.map((focus) => offers.find((offer) => offer.slug === focus.slug)).filter(Boolean) as Offer[]
-  return <main className="catalog-page catalog-v3">
+  const Root = variant === 'app' ? 'section' : 'main'
+  return <Root className={`catalog-page catalog-v3${variant === 'app' ? ' catalog-app' : ''}`}>
     <section className="catalog-intro">
       <GridBackground size={52} speed={0} direction="diagonal" fade={82} className="catalog-grid" />
       <div className="catalog-intro-copy">
-        <p className="catalog-kicker">Five operators</p>
-        <h1>Choose one pursuit.</h1>
-        <p>An operator works it daily. You approve every batch. Evidence stays in your dashboard.</p>
+        <p className="catalog-kicker">{variant === 'app' ? 'Buy more outcomes' : 'Five operators'}</p>
+        <h1>{variant === 'app' ? 'Add another operator.' : 'Choose one pursuit.'}</h1>
+        <p>{variant === 'app' ? `Same five operators, added to your signed-in account${accountEmail ? ` (${accountEmail})` : ''}. No new password, no landing page detour.` : 'An operator works it daily. You approve every batch. Evidence stays in your dashboard.'}</p>
       </div>
       <p className="catalog-rule-line">7, 14 or 30 days <span>·</span> Manual renewal <span>·</span> No outcome guaranteed</p>
     </section>
@@ -614,11 +617,11 @@ function CatalogPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
         <div className="catalog-prices" aria-label={`${offer.name} prices and windows`}>
           {offer.windows?.map((window) => <span key={window.days}><small>{window.days} days</small><b>{window.display}</b></span>)}
         </div>
-        <a className="button catalog-hire" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire</a>
+        <a className="button catalog-hire" href={variant === 'app' ? `#/dashboard/marketplace/start/${offer.slug}` : `#/start/${offer.slug}`} onClick={() => onNavigate(variant === 'app' ? `#/dashboard/marketplace/start/${offer.slug}` : `#/start/${offer.slug}`)}>Hire</a>
       </article>)}
     </section>
     <p className="catalog-note">Caps are ceilings, not quotas. If eligible supply is short, your operator reports it instead of sending weak work.</p>
-  </main>
+  </Root>
 }
 
 function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currencyNote: string; onNavigate: (hash: string) => void }) {
@@ -660,29 +663,35 @@ const INTAKE: Record<string, { goalQ: string; goals: [string, string][]; readyQ:
   'airdrop-hunting-operator': { goalQ: 'Which reward programmes should the operator work?', goals: [['Biggest potential rewards', 'Quality over quantity'], ['Daily eligibility and tasks', 'Consistency every day'], ['Both, operator balances it', 'Recommended for most wallets']], readyQ: 'What is your wallet situation?', ready: [['Public wallet address ready', 'Never share seed phrase or private key'], ['New wallet, need guidance', 'Operator tells you safe setup steps'], ['One public wallet only', 'Required. Never share seed phrase or private key']], volumeQ: 'How active should reward work be?', volumes: ['Use the cumulative cap for my window', 'Deadlines first inside the cap', 'Lowest risk first inside the cap'], example: 'Example: Base and Solana wallets, 30 minutes a day max, no paid mints.' },
 }
 
-function StartPage({ offer, currencyNote, onNavigate }: { offer: Offer; currencyNote: string; onNavigate: (hash: string) => void }) {
+function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer; currencyNote: string; onNavigate: (hash: string) => void; account?: { email: string; name?: string } }) {
   const script = INTAKE[offer.slug] || INTAKE['job-application-operator']
-  const [step, setStep] = useState(0)
-  const [answers, setAnswers] = useState({ goal: '', readiness: '', volume: '', notes: '', name: '', email: '' })
-  const [windowDays, setWindowDays] = useState(7)
-  const [inputPack, setInputPack] = useState<Record<string, string>>({})
+  const draftKey = `drp_intake_${account ? 'app' : 'public'}_${offer.slug}`
+  const draft = (() => { try { return JSON.parse(sessionStorage.getItem(draftKey) || 'null') || {} } catch { return {} } })()
+  const [step, setStep] = useState(() => Math.min(8, Math.max(0, Number(draft.step) || 0)))
+  const [answers, setAnswers] = useState<{ goal: string; readiness: string; volume: string; notes: string; name: string; email: string }>({ goal: '', readiness: '', volume: '', notes: '', name: account?.name || '', email: account?.email || '', ...(draft.answers || {}), ...(account ? { email: account.email, name: draft.answers?.name || account.name || '' } : {}) })
+  const [windowDays, setWindowDays] = useState([7, 14, 30].includes(draft.windowDays) ? draft.windowDays : 7)
+  const [inputPack, setInputPack] = useState<Record<string, string>>(draft.inputPack || {})
+  const [idempotencyKey] = useState(() => draft.idempotencyKey || (crypto.randomUUID ? crypto.randomUUID() : `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`))
+  useEffect(() => { try { sessionStorage.setItem(draftKey, JSON.stringify({ step, answers, windowDays, inputPack, idempotencyKey })) } catch { /* storage unavailable */ } }, [draftKey, step, answers, windowDays, inputPack, idempotencyKey])
   const [brief, setBrief] = useState<any>(null)
   const [consent, setConsent] = useState(false)
   const [state, setState] = useState<{ type: 'idle' | 'loading' | 'error' | 'success'; message: string }>({ type: 'idle', message: '' })
+  const [checkoutAction, setCheckoutAction] = useState<'pay' | 'retry' | ''>('')
   const [checkoutRetry, setCheckoutRetry] = useState<{ id: string; token: string } | null>(null)
   const retryCheckout = async () => {
-    if (!checkoutRetry) return
+    if (!checkoutRetry || checkoutAction) return
+    setCheckoutAction('retry')
     setState({ type: 'loading', message: 'Opening secure checkout…' })
     try {
-      const response = await fetch(api('/api/outcomes/checkout/resume'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(checkoutRetry) })
+      const response = await fetch(api('/api/outcomes/checkout/resume'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ ...checkoutRetry, source: account ? 'app_marketplace' : 'public' }) })
       const data = await response.json()
       if (!response.ok || !data.ok || !data.checkout_url) throw new Error(data.error || 'Checkout did not open.')
       window.location.assign(data.checkout_url)
-    } catch (error) { setState({ type: 'error', message: error instanceof Error ? error.message : 'Checkout did not open.' }) }
+    } catch (error) { setState({ type: 'error', message: error instanceof Error ? error.message : 'Checkout did not open.' }) } finally { setCheckoutAction('') }
   }
   const [promo, setPromo] = useState<any>(null)
   const [promoCode, setPromoCode] = useState(() => { try { return (localStorage.getItem('drp_promo') || localStorage.getItem('vo_promo') || '').trim().toUpperCase().slice(0, 32) } catch { return '' } })
-  const total = 9
+  const total = account ? 7 : 9
   const selectedWindow = offer.windows?.find((window) => window.days === windowDays) || offer.windows?.[0]
   const priceKnown = Boolean(selectedWindow?.display)
   const dueDisplay = promo?.ok ? promo.depositDisplay : selectedWindow?.display || offer.depositDisplay
@@ -701,36 +710,40 @@ function StartPage({ offer, currencyNote, onNavigate }: { offer: Offer; currency
     } catch { setBrief({ ...finalAnswers, summary: [finalAnswers.goal, finalAnswers.readiness, finalAnswers.volume, finalAnswers.notes].filter(Boolean).join('. ') }) }
   }
   const submit = async () => {
+    if (checkoutAction) return
+    setCheckoutAction('pay')
     setState({ type: 'loading', message: 'Opening secure checkout…' })
     const details = `Goal: ${answers.goal}. Readiness: ${answers.readiness}. Volume: ${answers.volume}. Notes: ${answers.notes || 'none'}. Brief: ${brief?.summary || ''}`
     try {
-      const response = await fetch(api('/api/outcomes/checkout'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: offer.slug, windowDays, inputPack, name: answers.name, email: answers.email, business: `${answers.name} pursuit`, role: '', listSize: answers.volume, details, consent, promoCode: promoCode || undefined }) })
+      const response = await fetch(api('/api/outcomes/checkout'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ slug: offer.slug, windowDays, inputPack, name: answers.name, email: account?.email || answers.email, business: `${answers.name} pursuit`, role: '', listSize: answers.volume, details, consent, promoCode: promoCode || undefined, source: account ? 'app_marketplace' : 'public', idempotencyKey }) })
       const data = await response.json(); if (!response.ok || !data.ok) throw new Error(data.error || 'Checkout could not be started.')
       sessionStorage.setItem('drp_payment_return', JSON.stringify({ id: data.id, token: data.statusToken }))
-      if (data.checkout_url) { window.location.assign(data.checkout_url); return }
-      if (data.status === 'queued') {
+      if (data.checkout_url) { try { sessionStorage.removeItem(draftKey) } catch { /* storage unavailable */ } window.location.assign(data.checkout_url); return }
+      if (data.status === 'queued' || data.idempotentReplay) {
+        try { sessionStorage.removeItem(draftKey) } catch { /* storage unavailable */ }
         setCheckoutRetry(null)
-        setState({ type: 'success', message: data.next || `Order ${data.id} is confirmed. Check ${answers.email} for your order confirmation email with a create-password link, then log in at app.dropimus.com.` })
+        setState({ type: 'success', message: data.next || (account ? `Order ${data.id} is confirmed and added to your dashboard.` : `Order ${data.id} is confirmed. Check ${answers.email} for your order confirmation email with a create-password link, then log in at app.dropimus.com.`) })
         return
       }
       /* Checkout failed after the order saved: say so plainly with
          the provider reason and a retry, never a false success. */
       setCheckoutRetry({ id: data.id, token: data.statusToken })
       setState({ type: 'error', message: `${data.checkout_error || 'Checkout did not open.'} Order ${data.id} is saved and unpaid. Retry checkout below, no need to answer again.` })
-    } catch (error) { setState({ type: 'error', message: error instanceof Error ? error.message : 'Checkout could not be started.' }) }
+    } catch (error) { setState({ type: 'error', message: error instanceof Error ? error.message : 'Checkout could not be started.' }) } finally { setCheckoutAction('') }
   }
   const choices = (items: [string, string][] | string[], key: string) => <div className="chat-choices">{items.map((item) => { const [label, help] = Array.isArray(item) ? item : [item, '']; return <button type="button" className="chat-choice" key={label} onClick={() => pick(key, label)}>{label}{help && <small>{help}</small>}</button> })}</div>
-  return <main className="outcome-page"><div className="outcome-page-inner">
-    <a className="outcome-back" href={`#/outcome/${offer.slug}`} onClick={() => onNavigate(`#/outcome/${offer.slug}`)}>Back to the operator</a>
-    <div className="outcome-detail-head start-head"><h1>Hire the<br /><em>{offer.name}.</em></h1><p>From {offer.windows?.[0]?.display || offer.pilotDisplay}. Choose 7, 14 or 30 days, complete the input pack once, confirm, then pay.</p></div>
+  const Root = account ? 'section' : 'main'
+  return <Root className={`outcome-page${account ? ' outcome-page--app' : ''}`}><div className="outcome-page-inner">
+    <a className="outcome-back" href={account ? '#/dashboard/marketplace' : `#/outcome/${offer.slug}`} onClick={() => onNavigate(account ? '#/dashboard/marketplace' : `#/outcome/${offer.slug}`)}>{account ? 'Back to Buy more' : 'Back to the operator'}</a>
+    <div className="outcome-detail-head start-head"><h1>Hire the<br /><em>{offer.name}.</em></h1><p>From {offer.windows?.[0]?.display || offer.pilotDisplay}. Choose 7, 14 or 30 days, complete the input pack once, confirm, then pay.{account ? ` This order will be added to ${account.email}.` : ''}</p></div>
     <section className="chat-intake" aria-label="Conversational intake">
-      <div className="chat-progress"><i style={{ width: `${Math.min(100, ((step + 1) / total) * 100)}%` }} /></div>
+      <div className="chat-progress"><i style={{ width: `${Math.min(100, (((account && step === 8 ? 6 : step) + 1) / total) * 100)}%` }} /></div>
       {step === 0 && <><h2 className="chat-q">{script.goalQ}</h2><p className="chat-help">Tap one. You can add detail later.</p>{choices(script.goals, 'goal')}</>}
       {step === 1 && <><h2 className="chat-q">{script.readyQ}</h2><p className="chat-help">Honest answer, operator adapts.</p>{choices(script.ready, 'readiness')}</>}
       {step === 2 && <><h2 className="chat-q">{script.volumeQ}</h2><p className="chat-help">Your operator works daily inside the window.</p>{choices(script.volumes, 'volume')}</>}
       {step === 3 && <><h2 className="chat-q">Anything the operator must know?</h2><p className="chat-help">Optional. {script.example}</p><div className="chat-input"><textarea value={answers.notes} onChange={(e) => setAnswers((a) => ({ ...a, notes: e.target.value }))} placeholder={script.example} rows={4} /><div className="chat-nav"><button className="button button-dark" onClick={() => setStep(4)}>{answers.notes.trim() ? 'Continue to input pack' : 'Skip to input pack'}</button></div></div></>}
       {step === 4 && <><h2 className="chat-q">Complete your input pack once.</h2><p className="chat-help">Work cannot start until this is complete. Links or clear summaries are accepted. Never enter a seed phrase, private key, password or card detail.</p><div className="input-pack-fields">{(offer.inputPack || []).map((field) => <label key={field}>{field.replaceAll('_', ' ')}<textarea value={inputPack[field] || ''} onChange={(e) => setInputPack((pack) => ({ ...pack, [field]: e.target.value }))} rows={3} placeholder={`Add ${field.replaceAll('_', ' ')}`} /></label>)}</div><div className="chat-nav"><button className="button button-dark" disabled={(offer.inputPack || []).some((field) => (inputPack[field] || '').trim().length < 3)} onClick={() => setStep(5)}>Input pack complete</button></div></>}
-      {step === 5 && <><h2 className="chat-q">Choose your operating window.</h2><p className="chat-help">{offer.capText} Caps are ceilings, not quotas. Renewal is manual. Unused time and cap do not roll over.</p><div className="window-choices">{offer.windows?.map((window) => <button type="button" key={window.days} className={windowDays === window.days ? 'selected' : ''} onClick={() => { setWindowDays(window.days); setStep(6) }}><strong>{window.days} days</strong><span>{window.display}</span><small>{Object.entries(window.caps).map(([key, value]) => `${value} ${key}`).join(' · ')}</small></button>)}</div></>}
+      {step === 5 && <><h2 className="chat-q">Choose your operating window.</h2><p className="chat-help">{offer.capText} Caps are ceilings, not quotas. Renewal is manual. Unused time and cap do not roll over.</p><div className="window-choices">{offer.windows?.map((window) => <button type="button" key={window.days} className={windowDays === window.days ? 'selected' : ''} onClick={() => { setWindowDays(window.days); if (account) { setStep(8); void parseBrief() } else setStep(6) }}><strong>{window.days} days</strong><span>{window.display}</span><small>{Object.entries(window.caps).map(([key, value]) => `${value} ${key}`).join(' · ')}</small></button>)}</div></>}
       {step === 6 && <><h2 className="chat-q">What is your name?</h2><p className="chat-help">The name that approves the work.</p><div className="chat-input"><input value={answers.name} onChange={(e) => setAnswers((a) => ({ ...a, name: e.target.value }))} autoComplete="name" placeholder="Your full name" /><div className="chat-nav"><button className="button button-dark" disabled={answers.name.trim().length < 2} onClick={() => setStep(7)}>Continue</button></div></div></>}
       {step === 7 && <><h2 className="chat-q">Where do we send your dashboard link?</h2><p className="chat-help">Order confirmation, create-password link and login codes go to this email.</p><div className="chat-input"><input type="email" value={answers.email} onChange={(e) => setAnswers((a) => ({ ...a, email: e.target.value }))} autoComplete="email" placeholder="you@example.com" /><div className="chat-nav"><button className="button button-dark" disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(answers.email)} onClick={() => { setStep(8); void parseBrief() }}>See my summary</button></div></div></>}
       {step === 8 && <><p className="confirm-kicker">Check before you pay</p><h2 className="chat-q">Confirm this is exactly what you want.</h2>
@@ -742,7 +755,7 @@ function StartPage({ offer, currencyNote, onNavigate }: { offer: Offer; currency
             <div><dt>Pace</dt><dd>{answers.volume}</dd></div>
             {answers.notes.trim() && <div><dt>Operator must know</dt><dd>{answers.notes.trim()}</dd></div>}
             <div><dt>Name</dt><dd>{answers.name}</dd></div>
-            <div><dt>Dashboard email</dt><dd>{answers.email}</dd></div>
+            <div><dt>{account ? 'Account email' : 'Dashboard email'}</dt><dd>{account?.email || answers.email}</dd></div>
             <div><dt>Operating window</dt><dd>{windowDays} days</dd></div><div><dt>Cumulative cap</dt><dd>{offer.capText}</dd></div><div><dt>Input pack</dt><dd>Complete</dd></div>
             <div className="confirm-total"><dt>Due today</dt><dd>{priceKnown ? dueDisplay : 'Loading price…'}{promo?.ok ? ` (promo saves ${promo.discountDisplay})` : ''}</dd></div>
           </dl>
@@ -750,20 +763,25 @@ function StartPage({ offer, currencyNote, onNavigate }: { offer: Offer; currency
         </div>
         <div className="confirm-next"><strong>What happens next</strong><ol>
           <li>You pay {priceKnown ? dueDisplay : 'the amount above'} for the {windowDays}-day operating window. Renewal is manual and unused time or cap does not roll over.</li>
-          <li>After payment is verified, your order confirmation email is sent to <strong>{answers.email}</strong> with a create-password link.</li>
-          <li>Create your password from that email, then log in at <strong>app.dropimus.com</strong> with the same email and password.</li>
+          {account ? <>
+            <li>Payment returns to your signed-in dashboard at <strong>app.dropimus.com</strong>. No new password is needed.</li>
+            <li>This operator is added to <strong>{account.email}</strong> beside your existing pursuits.</li>
+          </> : <>
+            <li>After payment is verified, your order confirmation email is sent to <strong>{answers.email}</strong> with a create-password link.</li>
+            <li>Create your password from that email, then log in at <strong>app.dropimus.com</strong> with the same email and password.</li>
+          </>}
           <li>Operator activity, approvals, evidence and downloads live in that dashboard. Email only notifies you; proof is not sent by email.</li>
         </ol></div>
         <label className="outcome-consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /><span>I approve this brief. Nothing sends in my name, and no money decision is made, until I approve it in my dashboard.</span></label>
-        <p className="intake-note">By paying you agree to the <a href="/terms">terms</a> and <a href="/privacy">privacy policy</a>. No outcome is guaranteed; the work and evidence are.</p>
+        <p className="intake-note">By paying you agree to the <a href="https://dropimus.com/terms">terms</a> and <a href="https://dropimus.com/privacy">privacy policy</a>. No outcome is guaranteed; the work and evidence are.</p>
         <details className="promo-details"><summary>Have a promo code?</summary><label>Promo code<input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Enter code" autoComplete="off" /></label>{promoCode && <p role="status">{promo?.ok ? `Promo applied. Due today ${promo.depositDisplay}.` : promo ? 'That code is not valid for this operator.' : 'Checking code…'}</p>}</details>
         {state.message && <p className={`outcome-message ${state.type}`} role={state.type === 'error' ? 'alert' : 'status'}>{state.message}</p>}
-        {checkoutRetry && state.type === 'error' && <div className="chat-nav"><button className="button button-dark" onClick={retryCheckout}>Retry checkout</button><a className="button button-quiet" href={`#/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}`}>Finish payment</a></div>}
-        <div className="chat-nav confirm-actions"><button className="button button-dark" disabled={!consent || !priceKnown || (Boolean(promoCode) && !promo?.ok) || state.type === 'loading'} onClick={submit}>{state.type === 'loading' ? 'Opening secure checkout…' : priceKnown ? `Pay ${dueDisplay} for ${windowDays} days` : 'Loading price…'}</button><button className="button button-quiet" onClick={() => { setConsent(false); setBrief(null); setStep(0) }}>Change my answers</button></div>
+        {checkoutRetry && state.type === 'error' && <div className="chat-nav"><button className="button button-dark" disabled={Boolean(checkoutAction)} onClick={retryCheckout}>{checkoutAction === 'retry' ? 'Opening checkout…' : 'Retry checkout'}</button><a className="button button-quiet" href={account ? `#/dashboard/marketplace/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}` : `#/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}`}>Finish payment</a></div>}
+        <div className="chat-nav confirm-actions"><button className="button button-dark" disabled={!consent || !priceKnown || (Boolean(promoCode) && !promo?.ok) || Boolean(checkoutAction)} onClick={submit}>{checkoutAction === 'pay' ? 'Opening secure checkout…' : priceKnown ? `Pay ${dueDisplay} for ${windowDays} days` : 'Loading price…'}</button><button className="button button-quiet" disabled={Boolean(checkoutAction)} onClick={() => { setConsent(false); setBrief(null); setStep(0) }}>Change my answers</button></div>
         <p className="intake-note">{currencyNote}</p></>}
-      {step > 0 && step < 8 && <div className="chat-nav"><button className="button button-quiet" onClick={() => setStep(step - 1)}>Back</button></div>}
+      {step > 0 && <div className="chat-nav"><button className="button button-quiet" disabled={Boolean(checkoutAction)} onClick={() => setStep(account && step === 8 ? 5 : step - 1)}>Back</button></div>}
     </section>
-  </div></main>
+  </div></Root>
 }
 
 /* Payment return only (Victor, 28 Dec 2026): the old My operator /
@@ -771,7 +789,7 @@ function StartPage({ offer, currencyNote, onNavigate }: { offer: Offer; currency
    exists solely for Bachs success/cancel returns and unpaid retry.
    Activity, approvals, evidence and files live in the dashboard at
    app.dropimus.com; email only notifies. */
-function PaymentReturnPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
+function PaymentReturnPage({ onNavigate, inApp = false }: { onNavigate: (hash: string) => void; inApp?: boolean }) {
   const saved = useMemo(() => { try { return JSON.parse(sessionStorage.getItem('drp_payment_return') || sessionStorage.getItem('vo_status') || 'null') as { id?: string; token?: string } | null } catch { return null } }, [])
   const params = new URLSearchParams(window.location.hash.split('?')[1] || '')
   const [id, setId] = useState(params.get('id') || saved?.id || '')
@@ -792,29 +810,29 @@ function PaymentReturnPage({ onNavigate }: { onNavigate: (hash: string) => void 
   }, [id, token])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
-    if (!data || data.entry?.paymentStatus === 'Successful') return
+    if (!data || ['Successful', 'Free'].includes(data.entry?.paymentStatus)) return
     const timer = setInterval(() => { void load(true) }, 15000)
     return () => clearInterval(timer)
   }, [data, load])
   const payNow = async () => {
     setBusy(true); setPayError('')
     try {
-      const response = await fetch(api('/api/outcomes/checkout/resume'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, token }) })
+      const response = await fetch(api('/api/outcomes/checkout/resume'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, token, source: inApp ? 'app_marketplace' : 'public' }) })
       const payload = await response.json().catch(() => ({}))
       if (!response.ok || !payload.ok || !payload.checkout_url) throw new Error(payload.error || `Checkout did not open (HTTP ${response.status}). Nothing was charged.`)
       window.location.assign(payload.checkout_url)
     } catch (e) { setPayError(e instanceof Error ? e.message : 'Checkout did not open. Nothing was charged.'); setBusy(false) }
   }
-  if (error && !data) return <main className="outcome-page payment-return"><div className="outcome-page-inner payment-return-inner">
+  if (error && !data) return <section className="outcome-page payment-return"><div className="outcome-page-inner payment-return-inner">
     <p className="outcome-kicker">Payment</p><h1>We could not load this order.</h1>
     <p className="outcome-lede" role="alert">{error}</p>
-    <div className="outcome-actions"><a className="button button-dark" href="https://app.dropimus.com/">Log in at app.dropimus.com</a><button type="button" className="outcome-text-link" onClick={() => void load()}>Try again</button></div>
-  </div></main>
-  if (!data) return <main className="outcome-page payment-return"><div className="outcome-page-inner payment-return-inner"><p className="outcome-kicker">Payment</p><h1>Checking your payment...</h1><p className="outcome-lede">One moment. Payment is only confirmed by the verified Bachs webhook.</p></div></main>
+    <div className="outcome-actions">{inApp ? <a className="button button-dark" href="#/dashboard/overview">Open Overview</a> : <a className="button button-dark" href="https://app.dropimus.com/">Log in at app.dropimus.com</a>}<button type="button" className="outcome-text-link" onClick={() => void load()}>Try again</button></div>
+  </div></section>
+  if (!data) return <section className="outcome-page payment-return"><div className="outcome-page-inner payment-return-inner"><p className="outcome-kicker">Payment</p><h1>Checking your payment...</h1><p className="outcome-lede">One moment. Payment is only confirmed by the verified Bachs webhook.</p></div></section>
   const entry = data.entry || {}
   const setup = data.accountSetup || {}
-  const paid = entry.paymentStatus === 'Successful'
-  return <main className="outcome-page payment-return"><div className="outcome-page-inner payment-return-inner">
+  const paid = ['Successful', 'Free'].includes(entry.paymentStatus)
+  return <section className="outcome-page payment-return"><div className="outcome-page-inner payment-return-inner">
     <p className="outcome-kicker">{paid ? 'Payment confirmed' : 'Payment not completed'}</p>
     <h1>{paid ? 'Your operator is queued.' : 'Finish your payment.'}</h1>
     <div className="payment-summary">
@@ -825,17 +843,17 @@ function PaymentReturnPage({ onNavigate }: { onNavigate: (hash: string) => void 
     </div>
     {paid ? <>
       {setup.hasAccount
-        ? <p className="outcome-lede">Your account is ready. Log in at <strong>app.dropimus.com</strong> with your email and password. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you.</p>
+        ? <p className="outcome-lede">{inApp ? 'This operator is now in your signed-in dashboard. Approvals, evidence and files live here. Email only notifies you.' : <>Your account is ready. Log in at <strong>app.dropimus.com</strong> with your email and password. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you.</>}</p>
         : setup.confirmationEmailSent
           ? <p className="outcome-lede">Your order confirmation email was sent to <strong>{setup.email}</strong> with a create-password link. Open that email, create your password, then log in at <strong>app.dropimus.com</strong> with the same email and password. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you; proof is not sent by email.</p>
           : <p className="outcome-lede">Check <strong>{setup.email}</strong> for your order confirmation email with a create-password link, then log in at <strong>app.dropimus.com</strong>. If it has not arrived, use an email login code there instead. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you.</p>}
-      <div className="outcome-actions"><a className="button button-dark" href="https://app.dropimus.com/">Open app.dropimus.com</a></div>
+      <div className="outcome-actions">{inApp ? <><a className="button button-dark" href="#/dashboard/overview">Open Overview</a><a className="button button-quiet" href="#/dashboard/marketplace">Buy more outcomes</a></> : <a className="button button-dark" href="https://app.dropimus.com/">Open app.dropimus.com</a>}</div>
     </> : <>
-      <p className="outcome-lede">This order is saved and unpaid. Nothing has been charged and work has not started. After payment is verified, your order confirmation email will be sent to your checkout email with a create-password link. Create your password, then log in at <strong>app.dropimus.com</strong>. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you.</p>
+      <p className="outcome-lede">{inApp ? 'This order is saved in your account and unpaid. Nothing has been charged and work has not started. Pay now and payment returns to this dashboard.' : <>This order is saved and unpaid. Nothing has been charged and work has not started. After payment is verified, your order confirmation email will be sent to your checkout email with a create-password link. Create your password, then log in at <strong>app.dropimus.com</strong>. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you.</>}</p>
       {payError && <p className="form-error" role="alert">{payError}</p>}
-      <div className="outcome-actions"><button type="button" className="button button-dark" disabled={busy} onClick={() => void payNow()}>{busy ? 'Opening secure checkout...' : 'Pay now'}</button><a className="outcome-text-link" href="https://app.dropimus.com/">Log in at app.dropimus.com</a></div>
+      <div className="outcome-actions"><button type="button" className="button button-dark" disabled={busy} onClick={() => void payNow()}>{busy ? 'Opening secure checkout...' : 'Pay now'}</button>{inApp ? <a className="outcome-text-link" href="#/dashboard/marketplace">Back to Buy more</a> : <a className="outcome-text-link" href="https://app.dropimus.com/">Log in at app.dropimus.com</a>}</div>
     </>}
-  </div></main>
+  </div></section>
 }
 
 /* Create password (Victor live bug, 28 Dec 2026): every click shows
@@ -964,7 +982,7 @@ function actionTimeline(entry: any): { at: string; label: string; detail?: strin
   return events.sort((a, b) => String(a.at).localeCompare(String(b.at)))
 }
 
-function CmdIcon({ name }: { name: 'target' | 'shield' | 'stack' | 'doc' | 'receipt' | 'clock' | 'check' | 'grid' | 'activity' | 'user' | 'help' }) {
+function CmdIcon({ name }: { name: 'target' | 'shield' | 'stack' | 'doc' | 'receipt' | 'clock' | 'check' | 'grid' | 'activity' | 'plus' | 'user' | 'help' }) {
   const paths = {
     target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
     shield: <><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" /><path d="m9 12 2 2 4-4" /></>,
@@ -975,6 +993,7 @@ function CmdIcon({ name }: { name: 'target' | 'shield' | 'stack' | 'doc' | 'rece
     check: <><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 5-5" /></>,
     grid: <><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>,
     activity: <path d="M3 12h4l2.5-6 4 12L16 12h5" />,
+    plus: <><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></>,
     user: <><circle cx="12" cy="8" r="4" /><path d="M4.5 20c1.4-3.4 4-5 7.5-5s6.1 1.6 7.5 5" /></>,
     help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.2A2.7 2.7 0 1 1 12 12.4V14" /><path d="M12 17.2h.01" /></>,
   }
@@ -1004,18 +1023,19 @@ function OperatorIndicator({ entry }: { entry: any }) {
   </div>
 }
 
-function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate: (hash: string) => void }) {
+function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigate }: { page: DashboardPageId; offers: Offer[]; currencyNote: string; marketplaceRoute: { kind: 'catalog' | 'start' | 'status'; slug?: string }; onNavigate: (hash: string) => void }) {
   const [account, setAccount] = useState<any>(null); const [orders, setOrders] = useState<any[]>([]); const [loading, setLoading] = useState(true)
-  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loadError, setLoadError] = useState(''); const [deciding, setDeciding] = useState(''); const [renewing, setRenewing] = useState(''); const [renewError, setRenewError] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState('')
-  const load = async (silent = false) => { if (!silent) setLoading(true); try { const response = await fetch(api('/api/outcomes/account/me'), { credentials: 'include' }); const data = await response.json().catch(() => ({})); if (response.ok && data.ok) { setAccount(data.account); setOrders(data.orders || []); setLoadError('') } else if (response.status !== 401) setLoadError('Your dashboard could not load. Check your connection and try again.') } catch { setLoadError('Your dashboard could not load. Check your connection and try again.') } finally { if (!silent) setLoading(false) } }
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loadError, setLoadError] = useState(''); const [deciding, setDeciding] = useState(''); const [renewing, setRenewing] = useState(''); const [authAction, setAuthAction] = useState<'password' | 'code-request' | 'code-verify' | ''>(''); const [packDrafts, setPackDrafts] = useState<Record<string, Record<string, string>>>({}); const [packAction, setPackAction] = useState(''); const [packError, setPackError] = useState(''); const [renewError, setRenewError] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState('')
+  const load = async (silent = false) => { if (!silent) setLoading(true); try { const response = await fetch(api('/api/outcomes/account/me'), { credentials: 'include' }); const data = await response.json().catch(() => ({})); if (response.ok && data.ok) { setAccount(data.account); setOrders(data.orders || []); setLoadError('') } else if (response.status === 401) { setAccount((current: any) => { if (current) setError('Your session expired. Log in again to continue.'); return null }); setOrders([]); setLoadError('') } else setLoadError('Your dashboard could not load. Check your connection and try again.') } catch { setLoadError('Your dashboard could not load. Check your connection and try again.') } finally { if (!silent) setLoading(false) } }
   useEffect(() => { void load() }, [])
   useEffect(() => { window.dispatchEvent(new CustomEvent('dropimus-auth', { detail: Boolean(account) })) }, [account])
   useEffect(() => { if (!loading) { window.scrollTo(0, 0); requestAnimationFrame(() => window.scrollTo(0, 0)) } }, [loading, account?.email])
   useEffect(() => { if (!account) return; const timer = setInterval(() => { if (!document.hidden) void load(true) }, 30000); return () => clearInterval(timer) }, [account?.email])
-  const login = async (event: FormEvent) => { event.preventDefault(); const response = await fetch(api('/api/outcomes/account/login'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email, password }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Invalid email or password.'); return } setAccount(data.account); setOrders(data.orders || []); setError('') }
-  const requestCode = async () => { setCodeSent('Sending your login code...'); try { const response = await fetch(api('/api/outcomes/account/code/request'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email }), signal: AbortSignal.timeout(15000) }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || `Login code failed (HTTP ${response.status}).`); setCodeSent(data.emailConfigured === false ? 'Email sending is not configured yet. Use your password, or the create-password link in your order confirmation email.' : (data.message || 'Code sent. Check your email.')) } catch (e) { setCodeSent(e instanceof Error ? e.message : 'Login code failed. Try again.') } }
-  const verifyCode = async (event: FormEvent) => { event.preventDefault(); const response = await fetch(api('/api/outcomes/account/code/verify'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email, code }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Code invalid or expired.'); return } setAccount(data.account); setOrders(data.orders || []); setError('') }
-  const renew = async (id: string, windowDays = 7) => { if (renewing) return; setRenewing(id); setRenewError(''); try { const response = await fetch(api('/api/outcomes/account/renew'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, windowDays }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.error || 'Renewal checkout could not start. Nothing was charged.'); if (data.checkout_url) { window.location.href = data.checkout_url; return } await load(true) } catch (e) { setRenewError(e instanceof Error ? e.message : 'Renewal checkout could not start. Nothing was charged.') } finally { setRenewing('') } }
+  const login = async (event: FormEvent) => { event.preventDefault(); if (authAction) return; setAuthAction('password'); try { const response = await fetch(api('/api/outcomes/account/login'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email, password }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Invalid email or password.'); return } setAccount(data.account); setOrders(data.orders || []); setError('') } finally { setAuthAction('') } }
+  const requestCode = async () => { if (authAction) return; setAuthAction('code-request'); setCodeSent('Sending your login code...'); try { const response = await fetch(api('/api/outcomes/account/code/request'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email }), signal: AbortSignal.timeout(15000) }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || `Login code failed (HTTP ${response.status}).`); setCodeSent(data.emailConfigured === false ? 'Email sending is not configured yet. Use your password, or the create-password link in your order confirmation email.' : (data.message || 'Code sent. Check your email.')) } catch (e) { setCodeSent(e instanceof Error ? e.message : 'Login code failed. Try again.') } finally { setAuthAction('') } }
+  const verifyCode = async (event: FormEvent) => { event.preventDefault(); if (authAction) return; setAuthAction('code-verify'); try { const response = await fetch(api('/api/outcomes/account/code/verify'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email, code }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Code invalid or expired.'); return } setAccount(data.account); setOrders(data.orders || []); setError('') } finally { setAuthAction('') } }
+  const renew = async (id: string, windowDays = 7) => { if (renewing) return; setRenewing(`${id}:${windowDays}`); setRenewError(''); try { const response = await fetch(api('/api/outcomes/account/renew'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, windowDays }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.error || 'Renewal checkout could not start. Nothing was charged.'); if (data.checkout_url) { window.location.href = data.checkout_url; return } await load(true) } catch (e) { setRenewError(e instanceof Error ? e.message : 'Renewal checkout could not start. Nothing was charged.') } finally { setRenewing('') } }
+  const completeInputPack = async (entry: any) => { if (packAction) return; setPackAction(entry.id); setPackError(''); try { const response = await fetch(api('/api/outcomes/account/input-pack'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id: entry.id, inputPack: packDrafts[entry.id] || entry.inputPack || {} }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.error || 'Input pack could not be saved.'); setOrders(data.orders || []); setError('') } catch (e) { setPackError(e instanceof Error ? e.message : 'Input pack could not be saved.') } finally { setPackAction('') } }
   const logout = async () => { await fetch(api('/api/outcomes/account/logout'), { method: 'POST', credentials: 'include', headers: { 'x-dropimus-buyer': '1' } }); setAccount(null); setOrders([]) }
   const decide = async (id: string, decision: string) => { if (deciding) return; setDeciding(id + decision); try { const response = await fetch(api('/api/outcomes/account/decide'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, decision }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Could not record decision.'); return } setOrders(data.orders || []); setError('') } finally { setDeciding('') } }
   if (loading && !account) return <main className="outcome-page app-auth"><div className="outcome-page-inner" aria-busy="true"><div className="dash-skeleton"><span /><span /><span /></div><p role="status">Loading your dashboard…</p></div></main>
@@ -1044,16 +1064,14 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
       </div>
       <div className="login-tabs" role="tablist" aria-label="Login method"><button type="button" role="tab" aria-selected={loginMode === 'password'} onClick={() => setLoginMode('password')}>Password</button><button type="button" role="tab" aria-selected={loginMode === 'code'} onClick={() => setLoginMode('code')}>Email code</button></div>
       {loginMode === 'password'
-        ? <form className="buyer-auth" onSubmit={login}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark">Login to dashboard</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
-        : <form className="buyer-auth" onSubmit={verifyCode}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><button type="button" className="button button-quiet" disabled={!email} onClick={requestCode}>Email me a login code</button>{codeSent && <p role="status">{codeSent}</p>}<label>6 digit code<input value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" required /></label>{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark" disabled={code.length !== 6}>Login with code</button><p>Code expires in 10 minutes and works once.</p></form>}
+        ? <form className="buyer-auth" onSubmit={login}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark" disabled={Boolean(authAction)}>{authAction === 'password' ? 'Logging in…' : 'Login to dashboard'}</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
+        : <form className="buyer-auth" onSubmit={verifyCode}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><button type="button" className="button button-quiet" disabled={!email || Boolean(authAction)} onClick={requestCode}>{authAction === 'code-request' ? 'Sending code…' : 'Email me a login code'}</button>{codeSent && <p role="status">{codeSent}</p>}<label>6 digit code<input value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" required /></label>{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark" disabled={code.length !== 6 || Boolean(authAction)}>{authAction === 'code-verify' ? 'Logging in…' : 'Login with code'}</button><p>Code expires in 10 minutes and works once.</p></form>}
     </section>
   </main>
   const primary = orders[0]
   const pendingCount = orders.reduce((n, entry) => n + Number(entry.records?.awaitingApproval || (entry.status === 'awaiting_approval' ? 1 : 0)), 0)
   const evidenceCount = orders.reduce((n, entry) => n + Number(entry.records?.evidence ?? entry.proof?.length ?? 0), 0)
   const batchCount = orders.reduce((n, entry) => n + Number(entry.records?.batches ?? entry.batches?.length ?? 0), 0)
-  const linkedEvidenceCount = orders.reduce((n, entry) => n + (entry.proof || []).filter((proof: any) => proof.link).length, 0)
-  const recordEvidenceCount = Math.max(0, evidenceCount - linkedEvidenceCount)
   const windowLabel = (entry: any) => entry.window?.state === 'active' ? `Day ${entry.window.day} of 7` : entry.window?.state === 'ended' ? 'Window ended' : 'Starts after payment'
   const moneyLabel = (entry: any) => entry.payment?.display || entry.depositDisplay || entry.pilotDisplay || 'Recorded at checkout'
   const pageCopy: Record<DashboardPageId, { kicker: string; title: string; sub: string }> = {
@@ -1062,6 +1080,7 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
     approvals: { kicker: 'Your word first', title: 'Approvals', sub: pendingCount ? `${pendingCount} batch${pendingCount === 1 ? '' : 'es'} waiting for your decision. Nothing sends before you approve.` : 'No batch is waiting. Prepared work will appear here before anything sends.' },
     evidence: { kicker: 'Proof home', title: 'Evidence', sub: evidenceCount ? `${evidenceCount} evidence record${evidenceCount === 1 ? '' : 's'} in your dashboard, ready to inspect and download.` : 'Evidence lands here as work is done. Never by email.' },
     activity: { kicker: 'Recorded in order', title: 'Activity', sub: 'Orders, batches, decisions and evidence uploads, exactly as recorded.' },
+    marketplace: { kicker: 'Same five operators', title: 'Buy more outcomes', sub: 'Add another pursuit to this account. Checkout returns here, never to the landing page.' },
     account: { kicker: 'Account and help', title: 'Account', sub: 'Payment details, operating window and help, kept off the working pages.' },
   }
   return <main className={`cmd-page cmd-page--${page}`}>
@@ -1084,11 +1103,14 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
       <LibraryMetricCard label="Batches" value={batchCount} context="prepared records" icon={<CmdIcon name="stack" />}>
         <span className="cmd-ticks" aria-hidden="true">{[0,1,2,3,4].map((n) => <em key={n} className={n < Math.min(batchCount, 5) ? 'on' : ''} />)}</span>
       </LibraryMetricCard>
-      <LibraryMetricCard label="Evidence" value={evidenceCount} context="files in dashboard" icon={<CmdIcon name="doc" />}>
-        <span className="cmd-evidence-summary"><span className="cmd-evidence-part"><b>{linkedEvidenceCount}</b><span className="cmd-evidence-long">source linked</span><span className="cmd-evidence-short">link</span></span><span className="cmd-evidence-part"><b>{recordEvidenceCount}</b><span className="cmd-evidence-long">dashboard {recordEvidenceCount === 1 ? 'record' : 'records'}</span><span className="cmd-evidence-short">{recordEvidenceCount === 1 ? 'record' : 'records'}</span></span></span>
-      </LibraryMetricCard>
+      <LibraryMetricCard label="Proof" value={evidenceCount} context="proof files in your dashboard" icon={<CmdIcon name="doc" />} />
     </section>}
-    {orders.length && page !== 'account' ? orders.map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
+    {page === 'marketplace' ? (marketplaceRoute.kind === 'status'
+      ? <PaymentReturnPage onNavigate={onNavigate} inApp />
+      : marketplaceRoute.kind === 'start'
+        ? (() => { const offer = offers.find((item) => item.slug === marketplaceRoute.slug); return offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={onNavigate} account={{ email: account.email, name: orders[0]?.name || account.name || '' }} /> : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} /> })()
+        : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} />)
+    : orders.length && page !== 'account' ? orders.map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
       {page === 'pursuit' && <aside className={`cmd-dossier cmd-dossier--${page}`} aria-label="Pursuit record">
         <div className="cmd-identity">
           <div className="cmd-identity-top"><p>Pursuit record</p><span className="cmd-identity-state">{humanStatus(entry.status)}</span></div>
@@ -1101,8 +1123,8 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
       <div className="cmd-stream">
         {page === 'overview' && orderIndex === 0 && <section className="cmd-overview-next" aria-label="Next step">
           <OperatorIndicator entry={entry} />
-          <div><p>{entry.status === 'awaiting_approval' ? 'Approval needed' : entry.status === 'needs_info' ? 'Needed from you' : 'Next step'}</p><h3>{entry.status === 'awaiting_approval' ? (entry.preparedBatch?.title || 'Review the prepared batch') : entry.status === 'needs_info' ? 'Your operator needs one thing' : entry.status === 'proof_ready' ? 'Review the evidence record' : 'Your operator is on it'}</h3><span>{entry.status === 'awaiting_approval' ? 'The full batch and decision live in Approvals.' : entry.status === 'proof_ready' ? 'Files and source receipts live in Evidence.' : 'Pursuit details live in Pursuit. Approvals and evidence have their own pages.'}</span></div>
-          <a className="cmd-approve" href={entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? '#/dashboard/approvals' : entry.status === 'proof_ready' ? '#/dashboard/evidence' : '#/dashboard/pursuit'}>{entry.status === 'awaiting_approval' ? 'Review approval' : entry.status === 'proof_ready' ? 'Open evidence' : 'Open pursuit record'}</a>
+          <div><p>{entry.status === 'awaiting_approval' ? 'Approval needed' : entry.status === 'needs_info' ? 'Needed from you' : 'Next step'}</p><h3>{entry.inputPackStatus !== 'complete' ? 'Complete your input pack' : entry.status === 'awaiting_approval' ? (entry.preparedBatch?.title || 'Review the prepared batch') : entry.status === 'needs_info' ? 'Your operator needs one thing' : entry.status === 'proof_ready' ? 'Review the evidence record' : 'Your operator is on it'}</h3><span>{entry.inputPackStatus !== 'complete' ? 'Work cannot start until the input pack is complete.' : entry.status === 'awaiting_approval' ? 'The full batch and decision live in Approvals.' : entry.status === 'proof_ready' ? 'Files and source receipts live in Evidence.' : 'Pursuit details live in Pursuit. Approvals and evidence have their own pages.'}</span></div>
+          <a className="cmd-approve" href={entry.inputPackStatus !== 'complete' ? '#/dashboard/pursuit' : entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? '#/dashboard/approvals' : entry.status === 'proof_ready' ? '#/dashboard/evidence' : '#/dashboard/pursuit'}>{entry.inputPackStatus !== 'complete' ? 'Complete input pack' : entry.status === 'awaiting_approval' ? 'Review approval' : entry.status === 'proof_ready' ? 'Open evidence' : 'Open pursuit record'}</a>
         </section>}
         {page === 'approvals' && entry.status !== 'awaiting_approval' && entry.status !== 'needs_info' ? null : page === 'approvals' && (entry.status === 'awaiting_approval' ? <section className="cmd-decision t-panel-slide" role="alert" aria-label="Approval needed">
           <div className="cmd-decision-top"><p className="cmd-decision-label">Approval needed</p>{entry.preparedBatch?.count != null && <span className="cmd-count-chip">{entry.preparedBatch.count} items</span>}</div>
@@ -1138,6 +1160,7 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
         </section>)}
         {page === 'pursuit' && <div className="cmd-pursuit-detail">
           {entry.detailsPreview && <section className="cmd-pursuit-card"><small>Your brief</small><p>{entry.detailsPreview}{entry.detailsPreview.length >= 240 ? '…' : ''}</p></section>}
+          {entry.inputPackStatus !== 'complete' && <section className="cmd-pursuit-card cmd-input-pack-card"><small>Needed before work can start</small><h3>Complete your input pack</h3><p>Your operator cannot claim this pursuit until these fields are complete. Never enter a seed phrase, private key, password or card detail.</p><div className="input-pack-fields">{(offers.find((offer) => offer.slug === entry.slug)?.inputPack || []).map((field) => <label key={field}>{field.replaceAll('_', ' ')}<textarea rows={3} value={(packDrafts[entry.id] || entry.inputPack || {})[field] || ''} onChange={(e) => setPackDrafts((current) => ({ ...current, [entry.id]: { ...(current[entry.id] || entry.inputPack || {}), [field]: e.target.value } }))} placeholder={`Add ${field.replaceAll('_', ' ')}`} /></label>)}</div>{packError && <p role="alert" className="buyer-error">{packError}</p>}<button type="button" className="cmd-approve" disabled={Boolean(packAction) || (offers.find((offer) => offer.slug === entry.slug)?.inputPack || []).some((field) => (((packDrafts[entry.id] || entry.inputPack || {})[field] || '').trim().length < 3))} onClick={() => void completeInputPack(entry)}>{packAction === entry.id ? 'Saving input pack…' : 'Save input pack'}</button></section>}
           <section className="cmd-pursuit-card"><small>Pursuit facts</small><dl className="cmd-facts">
             <div><dt>Order</dt><dd className="cmd-mono">{entry.id}</dd></div>
             <div><dt>Created</dt><dd>{fmtDate(entry.createdAt) || 'Not recorded'}</dd></div>
@@ -1155,8 +1178,8 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
               { label: 'dashboard record', value: (entry.proof || []).filter((p: any) => !p.link).length, tone: 'record' },
             ] },
             { label: 'Window', segments: [
-              { label: 'days elapsed', value: Math.min(7, Math.max(0, entry.window?.day || 0)), tone: 'event' },
-              { label: 'days left', value: Math.max(0, 7 - Math.min(7, Math.max(0, entry.window?.day || 0))), tone: 'record' },
+              { label: 'days elapsed', value: Math.min(entry.window?.days || 7, Math.max(0, entry.window?.day || 0)), tone: 'event' },
+              { label: 'days left', value: Math.max(0, (entry.window?.days || 7) - Math.min(entry.window?.days || 7, Math.max(0, entry.window?.day || 0))), tone: 'record' },
             ] },
           ]} /></section>
         </div>}
@@ -1172,7 +1195,7 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
           <header><span>02</span><h3>Evidence and files</h3><b>{entry.proof?.length || 0}</b>
             {entry.proof?.length ? <button type="button" className="cmd-download-all" onClick={() => downloadText(`dropimus-evidence-${entry.id}.txt`, proofPackLines(entry))}>Download all</button> : null}
           </header>
-          {entry.proof?.length ? <div className="cmd-evidence-grid">{entry.proof.map((proof: any, i: number) => { const meta = evidenceMeta(proof); return <article className="cmd-evidence-doc t-row-flash" key={`${proof.title}-${proof.uploadedAt}`}>
+          {entry.proof?.length ? <div className="cmd-evidence-grid">{entry.proof.map((proof: any, i: number) => { const meta = evidenceMeta(proof); return <article className="cmd-evidence-doc t-row-flash" key={`${entry.id}-${i}-${proof.title}-${proof.uploadedAt}`}>
             <div className={`cmd-doc-preview${meta.isImage ? ' has-thumbnail' : ''}`}>
               {meta.isImage ? <img src={meta.thumbnailUrl} alt={`Evidence thumbnail: ${proof.title}`} loading="lazy" /> : <><span className="cmd-doc-icon"><CmdIcon name="doc" /></span><span className="cmd-doc-type">{meta.type}</span><span className="cmd-doc-number">Evidence {String(i + 1).padStart(2, '0')}</span></>}
             </div>
@@ -1198,7 +1221,7 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
       <p className="cmd-kicker">No pursuit running</p>
       <h2>{page === 'overview' ? 'Pick an outcome. An operator starts.' : `No ${page} yet.`}</h2>
       <p>Confirm a brief, complete the input pack, pay for 7, 14 or 30 days, and every approval, evidence file and activity entry lives here.</p>
-      <a className="cmd-approve" href="https://dropimus.com/outcomes/">See the five operators</a>
+      <a className="cmd-approve" href="#/dashboard/marketplace">Buy an outcome</a>
       <div className="cmd-empty-records"><span>Approvals</span><span>Evidence</span><span>Activity</span></div>
     </div> : null}
     {page === 'account' && <section className="cmd-account" aria-label="Account and help">
@@ -1220,7 +1243,7 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
         </section>
         {entry.renewal?.eligible && <section className="cmd-renewal" aria-label="Renew operating window">
           <div><p>Next operating window</p><h3>Renew manually</h3><span>Your brief, input pack, batches and evidence history stay linked. The new window starts only after payment is verified. Unused time and cap do not roll over. Nothing auto-charges.</span></div>
-          <div className="cmd-renewal-options">{(entry.renewal.options || [{ days: 7, display: entry.renewal.display }]).map((option: any) => <button key={option.days} type="button" className="cmd-approve t-press" disabled={Boolean(renewing)} onClick={() => void renew(entry.id, option.days)}>{renewing === entry.id ? 'Opening checkout' : `${option.days} days · ${option.display}`}</button>)}</div>
+          <div className="cmd-renewal-options">{(entry.renewal.options || [{ days: 7, display: entry.renewal.display }]).map((option: any) => <button key={option.days} type="button" className="cmd-approve t-press" disabled={Boolean(renewing)} onClick={() => void renew(entry.id, option.days)}>{renewing === `${entry.id}:${option.days}` ? 'Opening checkout…' : `${option.days} days · ${option.display}`}</button>)}</div>
         </section>}
       </div>)}</div> : null}
       {renewError && <p role="alert" className="buyer-error">{renewError}</p>}
@@ -1229,6 +1252,7 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
         <p>Email only notifies you. Decisions, proof and activity stay in this dashboard.</p>
       </div>
       <div className="cmd-account-actions">
+        <a href="#/dashboard/marketplace">Buy more outcomes</a>
         <a href="https://dropimus.com/contact">Get help</a>
         <button type="button" onClick={logout}>Log out</button>
       </div>

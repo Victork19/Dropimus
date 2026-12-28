@@ -964,12 +964,13 @@ async function releasePromo(env, orderId) {
 // Direct Bachs checkout for the deposit. Same provider contract the desk
 // already uses: POST /v1/checkout-sessions with pricing, customer,
 // reference, metadata, success and cancel urls.
-async function createCheckout(env, order, origin, statusToken) {
+async function createCheckout(env, order, origin, statusToken, returnTo = "public") {
+  const returnOrigin = (returnTo === "app" ? (env.FRONTEND_ORIGIN || "https://app.dropimus.com") : origin).replace(/\/$/, "");
   const bachs = resolveBachsConfig(env);
   if (!bachs.ok) return { error: `${bachs.error} Your order is saved, nothing was charged.`, code: bachs.code, status: bachs.status };
   const reference = "drp_" + crypto.randomUUID().replaceAll("-", "");
   const amount = (order.deposit_minor / 100).toFixed(2);
-  const success = `${origin}/outcomes/status?id=${encodeURIComponent(order.id)}&token=${encodeURIComponent(statusToken)}&checkout_id={CHECKOUT_ID}`;
+  const success = `${returnOrigin}/outcomes/status?id=${encodeURIComponent(order.id)}&token=${encodeURIComponent(statusToken)}&checkout_id={CHECKOUT_ID}`;
   let response;
   try {
     response = await fetch(bachs.checkoutSessionsUrl, {
@@ -982,7 +983,7 @@ async function createCheckout(env, order, origin, statusToken) {
         reference,
         metadata: { outcome_order_id: order.id, slug: order.slug },
         success_url: success,
-        cancel_url: `${origin}/outcomes/status?id=${encodeURIComponent(order.id)}&token=${encodeURIComponent(statusToken)}`,
+        cancel_url: `${returnOrigin}/outcomes/status?id=${encodeURIComponent(order.id)}&token=${encodeURIComponent(statusToken)}`,
       }),
     });
   } catch (error) {
@@ -2212,6 +2213,10 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const parsedCheckout = await readJsonBody(request, 32768);
       if (parsedCheckout.error) return json({ ok: false, error: "Checkout details could not be read." }, 400, cors);
       const body = parsedCheckout.body;
+      const buyerAccount = await buyerFromRequest(request, env).catch(() => null);
+      const appMarketplace = body.source === "app_marketplace";
+      if (appMarketplace && !buyerAccount)
+        return json({ ok: false, error: "Log in at app.dropimus.com before buying from the in-app marketplace. Nothing was stored." }, 401, cors);
       const offers = await catalogOffers(env);
       const offer = offers.find((o) => o.slug === body.slug);
       if (!offer) return json({ ok: false, error: "Pick one of the five outcomes first." }, 400, cors);
@@ -2222,6 +2227,8 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const details = String(body.details || "").trim().slice(0, 4000);
       if (name.length < 2) return json({ ok: false, error: "Your name is needed so we know who approves the work." }, 400, cors);
       if (!emailOk(email)) return json({ ok: false, error: "A working email is needed for checkout and your dashboard." }, 400, cors);
+      if (buyerAccount && email !== String(buyerAccount.email || "").toLowerCase())
+        return json({ ok: false, error: "This checkout is tied to your signed-in account email. Use that email, or log out before buying for a different account. Nothing was stored." }, 409, cors);
       const businessFinal = business.length >= 2 ? business : `${name} pursuit`;
       if (details.length < 20) return json({ ok: false, error: "Pick a goal above or tell us a little more about your pursuit." }, 400, cors);
       if (body.consent !== true) return json({ ok: false, error: "Approval gate consent is required: nothing sends in your name until you approve it." }, 400, cors);
@@ -2230,6 +2237,24 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const inputPack = validateInputPack(body.slug, body.inputPack);
       if (!inputPack.ok) return json({ ok: false, error: inputPack.error, missingInputPack: inputPack.missing }, 400, cors);
       await ensureMetricsSchema(env);
+      await ensureBuyerTables(env);
+      const idempotencyKey = String(body.idempotencyKey || "").trim();
+      if (idempotencyKey && !/^[A-Za-z0-9_-]{16,96}$/.test(idempotencyKey))
+        return json({ ok: false, error: "Checkout session expired. Refresh and try again. Nothing was stored." }, 400, cors);
+      const idempotencyHash = idempotencyKey ? await sha256Hex(idempotencyKey) : null;
+      if (idempotencyHash) {
+        const existing = await env.DB.prepare("SELECT * FROM outcome_orders WHERE checkout_idempotency_hash = ?").bind(idempotencyHash).first().catch(() => null);
+        if (existing) {
+          if (existing.slug !== body.slug || String(existing.email || "").toLowerCase() !== email || Number(existing.window_days || 7) !== Number(body.windowDays || 7))
+            return json({ ok: false, error: "This checkout session was already used for a different order. Refresh before buying again. Nothing new was stored." }, 409, cors);
+          if (["Successful", "Free"].includes(existing.payment_status))
+            return json({ ok: true, stored: true, id: existing.id, idempotentReplay: true, checkout_url: null, accountLinked: Boolean(existing.account_id), returnTo: existing.account_id || buyerAccount ? "app" : "public", next: existing.account_id || buyerAccount ? "Order already confirmed in your signed-in dashboard." : "Order already confirmed. Check your email for the create-password link, then log in at app.dropimus.com." }, 200, cors);
+          const replayToken = randomToken(32);
+          await env.DB.prepare("UPDATE outcome_orders SET token_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(await sha256Hex(replayToken), existing.id).run();
+          const replayCheckout = await createCheckout(env, existing, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), replayToken, existing.account_id || buyerAccount ? "app" : "public");
+          return json({ ok: true, stored: true, id: existing.id, statusToken: replayToken, idempotentReplay: true, checkout_url: replayCheckout.checkout_url || null, checkout_error: replayCheckout.error || null, checkout_code: replayCheckout.code || null, accountLinked: Boolean(existing.account_id || buyerAccount), returnTo: existing.account_id || buyerAccount ? "app" : "public", next: "Your saved order was reopened. No duplicate order was created." }, replayCheckout.checkout_url ? 200 : 202, cors);
+        }
+      }
       const capacity = await capacityState(env);
       const active = capacity.active;
       const activeClient = capacity.clientPipeline;
@@ -2262,27 +2287,27 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         await env.DB.prepare(`INSERT INTO outcome_orders
           (id, slug, offer_name, name, email, business, role, list_size, details, country, currency,
            pilot_display, deposit_display, deposit_minor, checkout_currency, status, payment_status, token_hash,
-           promo_code, promo_discount_minor, deposit_before_promo_minor, window_days, input_pack_json, input_pack_status, is_test)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+           promo_code, promo_discount_minor, deposit_before_promo_minor, window_days, input_pack_json, input_pack_status, is_test, account_id, checkout_idempotency_hash)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
           .bind(id, body.slug, chosen.name, name, email, businessFinal,
             String(body.role || "").slice(0, 120), String(body.listSize || "").slice(0, 80), details,
             p.country, p.currency, priced.pilotDisplay, depositDisplay,
             depositMinor, checkoutCurrency, isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid", await sha256Hex(statusToken),
-            evaluated.code, evaluated.discountMinor, depositBeforePromoMinor, selectedWindow.days, JSON.stringify(inputPack.clean), "complete", isTestEmail(email) ? 1 : 0).run();
+            evaluated.code, evaluated.discountMinor, depositBeforePromoMinor, selectedWindow.days, JSON.stringify(inputPack.clean), "complete", isTestEmail(email) ? 1 : 0, buyerAccount?.id || null, idempotencyHash).run();
       } else {
         await env.DB.prepare(`INSERT INTO outcome_orders
           (id, slug, offer_name, name, email, business, role, list_size, details, country, currency,
-           pilot_display, deposit_display, deposit_minor, checkout_currency, status, payment_status, token_hash, window_days, input_pack_json, input_pack_status, is_test)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+           pilot_display, deposit_display, deposit_minor, checkout_currency, status, payment_status, token_hash, window_days, input_pack_json, input_pack_status, is_test, account_id, checkout_idempotency_hash)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
           .bind(id, body.slug, chosen.name, name, email, businessFinal,
             String(body.role || "").slice(0, 120), String(body.listSize || "").slice(0, 80), details,
             p.country, p.currency, priced.pilotDisplay, depositDisplay,
-            depositMinor, checkoutCurrency, isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid", await sha256Hex(statusToken), selectedWindow.days, JSON.stringify(inputPack.clean), "complete", isTestEmail(email) ? 1 : 0).run();
+            depositMinor, checkoutCurrency, isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid", await sha256Hex(statusToken), selectedWindow.days, JSON.stringify(inputPack.clean), "complete", isTestEmail(email) ? 1 : 0, buyerAccount?.id || null, idempotencyHash).run();
       }
       const order = await getOrder(env, id);
       let setupEmail = null;
-      if (isFree) { await autoAssign(env, id); try { setupEmail = await issueSetupLink(env, order, origin); } catch { /* payment return page explains email-code login */ } }
-      const checkout = isFree ? { checkout_url: null } : await createCheckout(env, order, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), statusToken);
+      if (isFree) { await autoAssign(env, id); if (!buyerAccount) { try { setupEmail = await issueSetupLink(env, order, origin); } catch { /* payment return page explains email-code login */ } } }
+      const checkout = isFree ? { checkout_url: null } : await createCheckout(env, order, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), statusToken, buyerAccount ? "app" : "public");
       if (!checkout.checkout_url && evaluated.code) await releasePromo(env, id);
       return json({
         ok: true, stored: true, id, statusToken,
@@ -2294,7 +2319,15 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         checkout_code: checkout.code || null,
         confirmationEmailSent: setupEmail ? setupEmail.emailSent : null,
         buyerEmail: email,
-        next: isFree
+        accountLinked: Boolean(buyerAccount),
+        returnTo: buyerAccount ? "app" : "public",
+        next: buyerAccount
+          ? isFree
+            ? "Order confirmed and added to your signed-in dashboard. Operator activity, approvals and evidence live there; email only notifies you."
+            : checkout.checkout_url
+            ? "Pay by direct checkout. Payment returns to your signed-in dashboard at app.dropimus.com. No new password is needed."
+            : "Your order is saved in your account and unpaid. Retry checkout to finish payment."
+          : isFree
           ? setupEmail?.emailSent
             ? `Order confirmed. We sent your confirmation email to ${email} with a create-password link. Create your password, then log in at app.dropimus.com. Operator activity, approvals and evidence live in that dashboard; email only notifies you.`
             : `Order confirmed. Check ${email} for your create-password link, then log in at app.dropimus.com. If it does not arrive, use an email code there. Operator activity, approvals and evidence live in that dashboard; email only notifies you.`
@@ -2326,9 +2359,11 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
           Object.assign(row, await getOrder(env, row.id));
         }
       }
-      const checkout = await createCheckout(env, row, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), String(body.token));
+      const buyerAccount = await buyerFromRequest(request, env).catch(() => null);
+      const returnTo = row.account_id || (buyerAccount && String(row.email || "").toLowerCase() === String(buyerAccount.email || "").toLowerCase()) ? "app" : "public";
+      const checkout = await createCheckout(env, row, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), String(body.token), returnTo);
       if (!checkout.checkout_url) return json({ ok: false, error: checkout.error, checkout_code: checkout.code || null }, checkout.status || 502, cors);
-      return json({ ok: true, checkout_url: checkout.checkout_url }, 200, cors);
+      return json({ ok: true, checkout_url: checkout.checkout_url, returnTo }, 200, cors);
     }
 
     if (path === "/api/outcomes/status" && request.method === "GET") {
@@ -2348,6 +2383,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
           statusLabel: STATUS_LABELS[row.status] || row.status,
           paymentStatus: row.payment_status, depositDisplay: row.deposit_display,
           pilotDisplay: row.pilot_display },
+        returnTo: row.account_id || account ? "app" : "public",
         accountSetup: { needed: ["Successful", "Free"].includes(row.payment_status) && !account,
           hasAccount: Boolean(account), email: row.email,
           confirmationEmailSent: Boolean(setup?.email_sent_at),
@@ -2559,21 +2595,28 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
               parent.role, parent.list_size, parent.details, parent.country, parent.currency,
               price.display, price.display, price.amountMinor, currency,
               isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid",
-              await sha256Hex(statusToken), account.id, parent.id, price.days, parent.input_pack_json || null, parent.input_pack_status || "missing", isTestEmail(parent.email) ? 1 : 0).run();
-          child = await getOrder(env, id);
+              await sha256Hex(statusToken), account.id, parent.id, price.days, parent.input_pack_json || null, parent.input_pack_status || "missing", isTestEmail(parent.email) ? 1 : 0).run()
+            .catch(async (error) => {
+              const pending = await env.DB.prepare(`SELECT * FROM outcome_orders WHERE parent_order_id = ? AND account_id = ? AND payment_status NOT IN ('Successful','Free') ORDER BY created_at DESC LIMIT 1`).bind(parent.id, account.id).first().catch(() => null);
+              if (!pending) throw error;
+              await env.DB.prepare(`UPDATE outcome_orders SET token_hash = ?, deposit_minor = ?, deposit_display = ?, pilot_display = ?, checkout_currency = ?, status = 'awaiting_payment', payment_status = 'Unpaid', window_days = ?, input_pack_json = ?, input_pack_status = ?, is_test = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+                .bind(await sha256Hex(statusToken), price.amountMinor, price.display, price.display, currency, price.days, parent.input_pack_json || null, parent.input_pack_status || "missing", isTestEmail(parent.email) ? 1 : 0, pending.id).run();
+              return { meta: { changes: 1 }, reusedPendingId: pending.id };
+            });
+          child = await getOrder(env, id) || await env.DB.prepare(`SELECT * FROM outcome_orders WHERE parent_order_id = ? AND account_id = ? AND payment_status NOT IN ('Successful','Free') ORDER BY created_at DESC LIMIT 1`).bind(parent.id, account.id).first();
           if (isFree) {
             await autoAssign(env, id);
             try { await sendDashboardNotification(env, child, "renewal"); } catch { /* dashboard remains proof home */ }
-            return json({ ok: true, id, parentOrderId: parent.id, renewal: price, checkout_url: null,
+            return json({ ok: true, id: child.id, parentOrderId: parent.id, renewal: price, checkout_url: null, returnTo: "app",
               next: `Renewal confirmed. Your next ${price.days}-day window is queued in your dashboard. Unused time and cap do not roll over.` }, 200, cors);
           }
         }
-        const checkout = await createCheckout(env, child, (env.PUBLIC_ORIGIN || "https://dropimus.com").replace(/\/$/, ""), statusToken);
+        const checkout = await createCheckout(env, child, (env.PUBLIC_ORIGIN || "https://dropimus.com").replace(/\/$/, ""), statusToken, "app");
         if (!checkout.checkout_url) return json({ ok: false, id: child.id, parentOrderId: parent.id, renewal: price,
           checkout_error: checkout.error || null, checkout_code: checkout.code || null,
           error: checkout.error || "Checkout could not start. Your renewal is saved and nothing was charged." }, checkout.status || 502, cors);
         return json({ ok: true, id: child.id, parentOrderId: parent.id, renewal: price,
-          checkout_url: checkout.checkout_url,
+          checkout_url: checkout.checkout_url, returnTo: "app",
           next: `Pay ${price.display} for the next ${price.days}-day window. It starts only after Bachs verifies payment. Renewal is manual and unused time or cap does not roll over.` }, 200, cors);
       }
       return json({ ok: false, error: "Not found." }, 404, cors);

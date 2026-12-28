@@ -1897,3 +1897,101 @@ test("dashboard dedupe: pursuit facts live on Pursuit, spacing layer present", (
   assert.match(css, /--cmd-gap:24px/);
   assert.match(css, /--cmd-gap:16px/);
 });
+
+test("edge: app marketplace checkout requires session, links account, returns app host; public returns public host", async () => {
+  const { env, db } = makeEnv();
+  env.PUBLIC_ORIGIN = "https://dropimus.com";
+  env.FRONTEND_ORIGIN = "https://app.dropimus.com";
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { calls.push(JSON.parse(init.body)); return Response.json({ checkout_url: "https://pay.example.test/checkout", checkout_id: `chk_${calls.length}` }); };
+  try {
+    const body = { slug: "job-application-operator", name: "Buyer One", email: "buyer@example.com", details: "Remote roles in my field, CV ready, operator decides strongest matches.", consent: true, source: "app_marketplace" };
+    let r = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "x-dropimus-buyer": "1", Origin: "https://app.dropimus.com" }, body });
+    assert.equal(r.status, 401);
+    assert.equal(db.prepare("SELECT count(*) AS c FROM outcome_orders").get().c, 0);
+    const cookie = await buyerCookie(env, db);
+    r = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "x-dropimus-buyer": "1", Cookie: cookie, Origin: "https://app.dropimus.com" }, body: { ...body, email: "other@example.com" } });
+    assert.equal(r.status, 409);
+    assert.equal(db.prepare("SELECT count(*) AS c FROM outcome_orders").get().c, 0);
+    r = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "x-dropimus-buyer": "1", Cookie: cookie, Origin: "https://app.dropimus.com" }, body });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.json.accountLinked, true);
+    assert.equal(r.json.returnTo, "app");
+    assert.ok(db.prepare("SELECT account_id FROM outcome_orders WHERE id = ?").get(r.json.id).account_id);
+    assert.match(calls.at(-1).success_url, /^https:\/\/app\.dropimus\.com\/outcomes\/status\?/);
+    assert.match(calls.at(-1).cancel_url, /^https:\/\/app\.dropimus\.com\/outcomes\/status\?/);
+    const pub = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { Origin: "https://dropimus.com" }, body: { ...body, source: "public", email: "public@example.com" } });
+    assert.equal(pub.status, 200, pub.text);
+    assert.equal(pub.json.returnTo, "public");
+    assert.match(calls.at(-1).success_url, /^https:\/\/dropimus\.com\/outcomes\/status\?/);
+    assert.match(calls.at(-1).cancel_url, /^https:\/\/dropimus\.com\/outcomes\/status\?/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("edge: renewal longer window returns app host and resume host follows account link, not source claim", async () => {
+  const { env, db } = makeEnv();
+  env.PUBLIC_ORIGIN = "https://dropimus.com";
+  env.FRONTEND_ORIGIN = "https://app.dropimus.com";
+  await seedOrder(db);
+  const cookie = await buyerCookie(env, db);
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { calls.push(JSON.parse(init.body)); return Response.json({ checkout_url: "https://pay.example.test/renew", checkout_id: `chk_r${calls.length}` }); };
+  try {
+    const r = await call(env, "/api/outcomes/account/renew", { method: "POST", headers: { "x-dropimus-buyer": "1", Cookie: cookie, Origin: "https://app.dropimus.com" }, body: { id: "vo_abcdef0123456789", windowDays: 30 } });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.json.returnTo, "app");
+    assert.equal(r.json.renewal.display, "₦15,000");
+    assert.match(calls.at(-1).success_url, /^https:\/\/app\.dropimus\.com\/outcomes\/status\?/);
+    assert.match(calls.at(-1).cancel_url, /^https:\/\/app\.dropimus\.com\/outcomes\/status\?/);
+    const child = db.prepare("SELECT token_hash FROM outcome_orders WHERE id = ?").get(r.json.id);
+    assert.ok(child.token_hash);
+    // Public unlinked order cannot force app host by claiming app source.
+    const pub = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { Origin: "https://dropimus.com" }, body: { slug: "airdrop-hunting-operator", name: "Public Buyer", email: "public2@example.com", details: "Daily eligibility and tasks for one public wallet only.", consent: true, source: "public" } });
+    assert.equal(pub.status, 200, pub.text);
+    const resumed = await call(env, "/api/outcomes/checkout/resume", { method: "POST", headers: { "x-dropimus-buyer": "1", Origin: "https://app.dropimus.com" }, body: { id: pub.json.id, token: pub.json.statusToken, source: "app_marketplace" } });
+    assert.equal(resumed.status, 200, resumed.text);
+    assert.equal(resumed.json.returnTo, "public");
+    assert.match(calls.at(-1).success_url, /^https:\/\/dropimus\.com\/outcomes\/status\?/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("edge: checkout idempotency replays one order, rejects key reuse for different order", async () => {
+  const { env, db } = makeEnv();
+  const originalFetch = globalThis.fetch;
+  let count = 0;
+  globalThis.fetch = async () => Response.json({ checkout_url: `https://pay.example.test/${++count}`, checkout_id: `chk_i${count}` });
+  try {
+    const body = { slug: "scholarship-operator", name: "Buyer One", email: "buyer@example.com", details: "Masters data science, documents ready, multiple eligible scholarships.", consent: true, idempotencyKey: "checkout-key-1234567890" };
+    const first = await call(env, "/api/outcomes/checkout", { method: "POST", body });
+    const second = await call(env, "/api/outcomes/checkout", { method: "POST", body });
+    assert.equal(first.status, 200, first.text);
+    assert.equal(second.status, 200, second.text);
+    assert.equal(second.json.id, first.json.id);
+    assert.equal(second.json.idempotentReplay, true);
+    assert.equal(db.prepare("SELECT count(*) AS c FROM outcome_orders").get().c, 1);
+    const clash = await call(env, "/api/outcomes/checkout", { method: "POST", body: { ...body, slug: "grant-hunter-operator" } });
+    assert.equal(clash.status, 409);
+    assert.equal(db.prepare("SELECT count(*) AS c FROM outcome_orders").get().c, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("edge: capacity full blocks checkout before payment; input pack owner-only completion; expired session refused", async () => {
+  const { env, db } = makeEnv();
+  for (let i = 0; i < 5; i++) await seedOrder(db, { id: `vo_capacity0000000${i}`, email: `cap${i}@example.com`, payment_reference: `cap_pay_${i}`, provider_reference: `cap_chk_${i}` });
+  let r = await call(env, "/api/outcomes/checkout", { method: "POST", body: { slug: "job-application-operator", name: "Buyer One", email: "buyer@example.com", details: "Remote roles in my field, CV ready, strongest matches first.", consent: true } });
+  assert.equal(r.status, 409);
+  assert.equal(r.json.capacityFull, true);
+  db.prepare("UPDATE outcome_orders SET input_pack_status = 'missing', input_pack_json = NULL WHERE id = 'vo_capacity00000000'").run();
+  const cookie = await buyerCookie(env, db, "cap0@example.com", "vo_capacity00000000");
+  r = await call(env, "/api/outcomes/account/input-pack", { method: "POST", headers: { "x-dropimus-buyer": "1", Cookie: cookie }, body: { id: "vo_capacity00000001", inputPack: INPUT_PACKS["job-application-operator"] } });
+  assert.equal(r.status, 404);
+  r = await call(env, "/api/outcomes/account/input-pack", { method: "POST", headers: { "x-dropimus-buyer": "1", Cookie: cookie }, body: { id: "vo_capacity00000000", inputPack: { cv_or_profile: "x" } } });
+  assert.equal(r.status, 400);
+  r = await call(env, "/api/outcomes/account/input-pack", { method: "POST", headers: { "x-dropimus-buyer": "1", Cookie: cookie }, body: { id: "vo_capacity00000000", inputPack: INPUT_PACKS["job-application-operator"] } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(db.prepare("SELECT input_pack_status FROM outcome_orders WHERE id = 'vo_capacity00000000'").get().input_pack_status, "complete");
+  r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: "dropimus_buyer_session=expired-or-bogus" } });
+  assert.equal(r.status, 401);
+});
