@@ -1,11 +1,11 @@
 /* v20 buyer dashboard + account setup. Identity preserved. */
-.buyer-auth{max-width:520px;display:grid;gap:18px;background:linear-gradient(165deg,#fff,#F4F6FF);padding:32px;box-shadow:18px 18px 0 #4055E8}
+.buyer-auth{max-width:520px;display:grid;gap:18px;background:linear-gradient(165deg,#FFFFFF,color-mix(in srgb,#4055E8 7%,#FFFFFF));padding:32px;box-shadow:18px 18px 0 #4055E8}
 .buyer-auth label,.buyer-setup label{display:grid;gap:8px;font-weight:600;color:#090A0D}
-.buyer-auth input,.buyer-setup input{padding:14px 16px;border:1px solid #C9C7C0;background:#fff;color:#090A0D;font:inherit}
-.buyer-auth input:focus,.buyer-setup input:focus{outline:3px solid rgba(64,85,232,.35);border-color:#4055E8}
-.buyer-error{color:#B3261E;font-weight:600}
+.buyer-auth input,.buyer-setup input{padding:14px 16px;border:1px solid color-mix(in srgb,#090A0D 23%,#FFFFFF);background:#FFFFFF;color:#090A0D;font:inherit}
+.buyer-auth input:focus,.buyer-setup input:focus{outline:3px solid rgba(64,85,232,0.35);border-color:#4055E8}
+.buyer-error{color:color-mix(in srgb,#4055E8 76%,#090A0D);font-weight:600}
 .dashboard-actions{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 36px}
-.dashboard-order{background:linear-gradient(165deg,#fff,#F4F6FF);padding:32px;margin:0 0 36px;box-shadow:14px 14px 0 rgba(64,85,232,.85);color:#090A0D}
+.dashboard-order{background:linear-gradient(165deg,#FFFFFF,color-mix(in srgb,#4055E8 7%,#FFFFFF));padding:32px;margin:0 0 36px;box-shadow:14px 14px 0 rgba(64,85,232,0.85);color:#090A0D}
 .dashboard-order h2{font-size:clamp(28px,3.4vw,44px)}
-.dashboard-batches{border-top:1px solid #DCE2F2;margin-top:20px;padding-top:14px}
+.dashboard-batches{border-top:1px solid color-mix(in srgb,#4055E8 22%,#FFFFFF);margin-top:20px;padding-top:14px}
 @media(max-width:640px){.buyer-auth,.dashboard-order{padding:22px;box-shadow:8px 8px 0 #4055E8}}

@@ -1,5 +1,5 @@
 # Dropimus Studio System
-Tokens: stage #040607, orange #FF5A00, teal #00A3AD, bright teal #00C2CC, chalk #F1EFE8.
+Tokens: black #090A0D, white #FFFFFF, exact ultramarine #4055E8 only, acid citron #D7E64B micro-accent. No other blue anywhere.
 Type specimen: Manrope 800 italic display, Instrument Serif accent, IBM Plex Mono metadata.
 Motion identity: masked line reveal, shard parallax, gradient shadow drift, operator tilt/distortion, process pin, approval stamp, magnetic CTA, Lenis desktop, WebGL shader hero, preloader D reveal, custom cursor, kinetic marquee, grain.
 Component states: focus orange ring, form teal glow, disabled wait, loading/empty/error outcome-state, accordion spring, nav shrink blur, mobile menu.

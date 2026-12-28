@@ -14,24 +14,24 @@
 .detail-meta{line-height:1.5;overflow-wrap:anywhere}
 
 /* Approval demo card: was white heading/labels on white card. */
-.approval-doc{background:linear-gradient(165deg,#FFFFFF 0%,#F4F6FF 100%);color:#090A0D;
-  border:1px solid #C8CFE0;border-radius:3px}
-.approval-doc-head{color:#2436A8}
+.approval-doc{background:linear-gradient(165deg,#FFFFFF 0%,color-mix(in srgb,#4055E8 7%,#FFFFFF) 100%);color:#090A0D;
+  border:1px solid color-mix(in srgb,#4055E8 35%,#FFFFFF);border-radius:3px}
+.approval-doc-head{color:color-mix(in srgb,#4055E8 72%,#090A0D)}
 .approval-doc h3{color:#090A0D}
-.approval-doc-lines div{background:#12172B;color:#FFFFFF;border:0}
-.approval-doc-lines span{color:#E8ECF5}
+.approval-doc-lines div{background:color-mix(in srgb,#4055E8 20%,#090A0D);color:#FFFFFF;border:0}
+.approval-doc-lines span{color:color-mix(in srgb,#4055E8 14%,#FFFFFF)}
 .approval-doc-lines b{color:#FFFFFF}
 
 /* Empty/status states: sharp, readable, aligned actions. */
-.outcome-state{background:linear-gradient(165deg,#FFFFFF,#F4F6FF);color:#1B2029;
-  border:1px solid #C8CFE0;border-radius:3px;padding:28px;gap:20px;flex-wrap:wrap}
-.outcome-state.error{color:#7A2D1D}
+.outcome-state{background:linear-gradient(165deg,#FFFFFF,color-mix(in srgb,#4055E8 7%,#FFFFFF));color:color-mix(in srgb,#4055E8 21%,#090A0D);
+  border:1px solid color-mix(in srgb,#4055E8 35%,#FFFFFF);border-radius:3px;padding:28px;gap:20px;flex-wrap:wrap}
+.outcome-state.error{color:color-mix(in srgb,#4055E8 53%,#090A0D)}
 .outcome-state .button{margin-left:auto}
 .status-callout,.dashboard-order,.buyer-auth,.chat-intake{border-radius:3px}
 .status-pill{background:#4055E8;color:#FFFFFF}
-.proof-row span{color:#454E5E}
-.proof-row p{color:#343B47}
-.dashboard-order>p,.status-main>p{color:#343B47;overflow-wrap:anywhere}
+.proof-row span{color:color-mix(in srgb,#090A0D 68%,#FFFFFF)}
+.proof-row p{color:color-mix(in srgb,#090A0D 76%,#FFFFFF)}
+.dashboard-order>p,.status-main>p{color:color-mix(in srgb,#090A0D 76%,#FFFFFF);overflow-wrap:anywhere}
 .status-top{gap:16px;flex-wrap:wrap}
 .status-top>span:last-child{overflow-wrap:anywhere}
 
@@ -40,7 +40,7 @@
 .route-nav .text-link,.dashboard-file-actions a,.dashboard-file-actions button,
 .proof-row a{display:inline-flex;align-items:center;min-height:44px}
 .outcomes-footer{gap:8px 32px;padding-top:22px;padding-bottom:22px}
-.outcomes-footer a{color:#E8ECF5}
+.outcomes-footer a{color:color-mix(in srgb,#4055E8 14%,#FFFFFF)}
 .outcomes-footer a:hover,.outcomes-footer a:focus-visible{color:#FFFFFF}
 .tile-actions,.op-row-actions,.outcome-actions{align-items:center}
 .brand{min-height:44px}
@@ -50,14 +50,14 @@ img,canvas,video{max-width:100%}
 
 /* Headings and copy measure. */
 .outcome-detail-head h1,.start-head h1{overflow-wrap:break-word}
-.outcome-detail-head>p:last-child{color:#1B2029;line-height:1.6}
-.detail-meta span{color:#2436A8}
+.outcome-detail-head>p:last-child{color:color-mix(in srgb,#4055E8 21%,#090A0D);line-height:1.6}
+.detail-meta span{color:color-mix(in srgb,#4055E8 72%,#090A0D)}
 .chat-intake{width:100%;box-sizing:border-box}
 .confirm-summary dd,.confirm-brief{overflow-wrap:anywhere}
 .contact-form label,.legal-copy p{overflow-wrap:anywhere}
 .legal-copy{max-width:760px}
 .legal-copy h2{margin-top:44px}
-.legal-copy p{color:#343B47;line-height:1.65}
+.legal-copy p{color:color-mix(in srgb,#090A0D 76%,#FFFFFF);line-height:1.65}
 
 /* Desk: same measure, no cramped tables or clipped actions. */
 .desk-main{box-sizing:border-box}

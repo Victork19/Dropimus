@@ -11,15 +11,15 @@
   --ink:#090A0D;
   --paper:#FFFFFF;
   --paper-raised:#FFFFFF;
-  --ultra-deep:#2436A8;
-  --ultra-strong:#2E43C7;
-  --ultra-soft:#8FA0FF;
-  --ultra-pale:#DCE2FF;
-  --ultra-wash:#EEF1FF;
-  --muted:#525B6B;
-  --faint:#7A8496;
-  --line:#DCE2F2;
-  --line-soft:#E8ECF5;
+  --ultra-deep:color-mix(in srgb,#4055E8 72%,#090A0D);
+  --ultra-strong:color-mix(in srgb,#4055E8 86%,#090A0D);
+  --ultra-soft:color-mix(in srgb,#4055E8 66%,#FFFFFF);
+  --ultra-pale:color-mix(in srgb,#4055E8 21%,#FFFFFF);
+  --ultra-wash:color-mix(in srgb,#4055E8 10%,#FFFFFF);
+  --muted:color-mix(in srgb,#090A0D 63%,#FFFFFF);
+  --faint:color-mix(in srgb,#090A0D 47%,#FFFFFF);
+  --line:color-mix(in srgb,#4055E8 22%,#FFFFFF);
+  --line-soft:color-mix(in srgb,#4055E8 14%,#FFFFFF);
   --acid:#D7E64B;
 }
 html{background:var(--white)}
@@ -32,47 +32,47 @@ body{background:var(--white);color:var(--black)}
    never citron fields. */
 .operators-scene,.approval-scene,.outcome-catalog,.outcome-page,.route-shell,.catalog-page .outcome-how{
   background:
-    radial-gradient(1100px 620px at 88% -8%,rgba(64,85,232,.30),transparent 62%),
-    radial-gradient(900px 560px at -12% 108%,rgba(64,85,232,.20),transparent 64%),
-    radial-gradient(700px 420px at 50% 42%,rgba(255,255,255,.88),transparent 70%),
-    radial-gradient(rgba(9,10,13,.11) 1.1px,transparent 1.7px),
-    linear-gradient(180deg,#EEF1FF 0%,#E2E7FF 34%,#FFFFFF 68%,#E6EAFF 100%);
+    radial-gradient(1100px 620px at 88% -8%,rgba(64,85,232,0.3),transparent 62%),
+    radial-gradient(900px 560px at -12% 108%,rgba(64,85,232,0.2),transparent 64%),
+    radial-gradient(700px 420px at 50% 42%,rgba(255,255,255,0.88),transparent 70%),
+    radial-gradient(rgba(9,10,13,0.11) 1.1px,transparent 1.7px),
+    linear-gradient(180deg,color-mix(in srgb,#4055E8 10%,#FFFFFF) 0%,color-mix(in srgb,#4055E8 17%,#FFFFFF) 34%,#FFFFFF 68%,color-mix(in srgb,#4055E8 15%,#FFFFFF) 100%);
   background-size:auto,auto,auto,16px 16px,auto;
   color:var(--black);
 }
 .process-scene,.outcome-how,.faq-scene,.outcome-guardrail{
   background:
-    radial-gradient(1000px 560px at 12% -10%,rgba(64,85,232,.42),transparent 62%),
-    radial-gradient(rgba(255,255,255,.13) 1.1px,transparent 1.7px),
-    linear-gradient(165deg,#11172E 0%,#090A0D 58%,#2436A8 138%);
+    radial-gradient(1000px 560px at 12% -10%,rgba(64,85,232,0.42),transparent 62%),
+    radial-gradient(rgba(255,255,255,0.13) 1.1px,transparent 1.7px),
+    linear-gradient(165deg,color-mix(in srgb,#4055E8 21%,#090A0D) 0%,#090A0D 58%,color-mix(in srgb,#4055E8 72%,#090A0D) 138%);
   background-size:auto,16px 16px,auto;
   color:var(--white);
 }
 .final-scene{
   background:
-    radial-gradient(900px 540px at 86% -10%,rgba(255,255,255,.22),transparent 60%),
-    radial-gradient(rgba(255,255,255,.13) 1px,transparent 1.4px),
-    linear-gradient(155deg,#4055E8 0%,#2E43C7 58%,#2436A8 100%);
+    radial-gradient(900px 540px at 86% -10%,rgba(255,255,255,0.22),transparent 60%),
+    radial-gradient(rgba(255,255,255,0.13) 1px,transparent 1.4px),
+    linear-gradient(155deg,#4055E8 0%,color-mix(in srgb,#4055E8 86%,#090A0D) 58%,color-mix(in srgb,#4055E8 72%,#090A0D) 100%);
   background-size:auto,18px 18px,auto;
   color:var(--white);
 }
 .outcome-hero,.catalog-hero{background:var(--black);color:var(--white)}
 .outcome-hero:before,.catalog-hero:before{
-  background:radial-gradient(900px 620px at 18% 42%,rgba(64,85,232,.24),transparent 62%),
-  linear-gradient(90deg,rgba(9,10,13,.78),rgba(9,10,13,.30) 56%,rgba(9,10,13,.10)),
-  linear-gradient(0deg,rgba(9,10,13,.92),transparent 46%);
+  background:radial-gradient(900px 620px at 18% 42%,rgba(64,85,232,0.24),transparent 62%),
+  linear-gradient(90deg,rgba(9,10,13,0.78),rgba(9,10,13,0.3) 56%,rgba(9,10,13,0.1)),
+  linear-gradient(0deg,rgba(9,10,13,0.92),transparent 46%);
 }
 .hero-line-a{color:var(--white)}
 .hero-line-b{color:var(--white)}
-.outcome-lede{color:#EEF1FF}
+.outcome-lede{color:color-mix(in srgb,#4055E8 10%,#FFFFFF)}
 .outcome-lede span:last-child{color:var(--ultra-pale)}
 .catalog-hero h1 em,.outcome-hero-copy h1 em{color:var(--ultra-soft)}
 .catalog-hero:before{
-  background:radial-gradient(900px 620px at 18% 42%,rgba(64,85,232,.20),transparent 62%),
-  linear-gradient(90deg,rgba(9,10,13,.86),rgba(9,10,13,.48) 58%,rgba(9,10,13,.14)),
-  linear-gradient(0deg,rgba(9,10,13,.92),transparent 46%);
+  background:radial-gradient(900px 620px at 18% 42%,rgba(64,85,232,0.2),transparent 62%),
+  linear-gradient(90deg,rgba(9,10,13,0.86),rgba(9,10,13,0.48) 58%,rgba(9,10,13,0.14)),
+  linear-gradient(0deg,rgba(9,10,13,0.92),transparent 46%);
 }
-.catalog-hero-copy p{text-shadow:0 1px 18px rgba(9,10,13,.72)}
+.catalog-hero-copy p{text-shadow:0 1px 18px rgba(9,10,13,0.72)}
 
 /* Buttons: ultramarine or black fills only. Citron appears as a
    three-pixel detail on interaction, never as the button itself. */
@@ -80,7 +80,7 @@ body{background:var(--white);color:var(--black)}
   background:var(--ultra);
   color:var(--white);
   border-color:var(--ultra);
-  box-shadow:inset 0 -3px 0 rgba(9,10,13,.22);
+  box-shadow:inset 0 -3px 0 rgba(9,10,13,0.22);
 }
 .button:hover,.button:focus-visible,.desk-primary:hover,.desk-primary:focus-visible{
   background:var(--black);
@@ -93,7 +93,7 @@ body{background:var(--white);color:var(--black)}
 .outcome-actions .button,.final-copy .button{background:var(--ultra);color:var(--white);border-color:var(--ultra)}
 .outcome-actions .button:hover,.outcome-actions .button:focus-visible,
 .final-copy .button:hover,.final-copy .button:focus-visible{background:var(--black);border-color:var(--black);box-shadow:inset 0 -3px 0 var(--citron)}
-.button-quiet,.desk-secondary{background:var(--white);color:var(--black);border:1px solid #C8CFE0}
+.button-quiet,.desk-secondary{background:var(--white);color:var(--black);border:1px solid color-mix(in srgb,#4055E8 35%,#FFFFFF)}
 .button-quiet:hover,.button-quiet:focus-visible,.desk-secondary:hover,.desk-secondary:focus-visible{
   background:var(--ultra-wash);color:var(--ultra-deep);border-color:var(--ultra);
 }
@@ -106,20 +106,20 @@ a{color:inherit}
 .outcomes-nav,.route-nav{
   color:var(--black);
   background:
-    radial-gradient(520px 150px at calc(100% - 92px) 54%,rgba(64,85,232,.34),transparent 68%),
-    radial-gradient(420px 120px at 8% 118%,rgba(64,85,232,.14),transparent 70%),
-    linear-gradient(180deg,#FFFFFF 0%,#F4F6FF 52%,#E2E7FF 100%);
+    radial-gradient(520px 150px at calc(100% - 92px) 54%,rgba(64,85,232,0.34),transparent 68%),
+    radial-gradient(420px 120px at 8% 118%,rgba(64,85,232,0.14),transparent 70%),
+    linear-gradient(180deg,#FFFFFF 0%,color-mix(in srgb,#4055E8 7%,#FFFFFF) 52%,color-mix(in srgb,#4055E8 17%,#FFFFFF) 100%);
 }
 .outcomes-nav::before,.route-nav::before{
   background-image:
-    radial-gradient(rgba(9,10,13,.24) 1px,transparent 1.45px),
-    radial-gradient(rgba(64,85,232,.56) 1.1px,transparent 1.65px);
+    radial-gradient(rgba(9,10,13,0.24) 1px,transparent 1.45px),
+    radial-gradient(rgba(64,85,232,0.56) 1.1px,transparent 1.65px);
 }
 .outcomes-nav::after,.route-nav::after{
   background:linear-gradient(90deg,
     transparent 0 var(--gate-pad),
     #4055E8 var(--gate-pad) calc(var(--gate-pad) + 112px),
-    rgba(9,10,13,.22) calc(var(--gate-pad) + 112px) calc(100% - var(--gate-pad) - var(--gate-panel) - 26px),
+    rgba(9,10,13,0.22) calc(var(--gate-pad) + 112px) calc(100% - var(--gate-pad) - var(--gate-panel) - 26px),
     #D7E64B calc(100% - var(--gate-pad) - var(--gate-panel) - 26px) calc(100% - var(--gate-pad) - var(--gate-panel) - 4px),
     transparent calc(100% - var(--gate-pad) - var(--gate-panel) - 4px) calc(100% - var(--gate-pad) - var(--gate-panel)),
     #4055E8 calc(100% - var(--gate-pad) - var(--gate-panel)) calc(100% - var(--gate-pad)),
@@ -127,8 +127,8 @@ a{color:inherit}
 }
 .outcomes-nav.nav-scrolled,.route-nav.nav-scrolled{
   background:
-    radial-gradient(460px 132px at calc(100% - 92px) 54%,rgba(64,85,232,.15),transparent 68%),
-    linear-gradient(180deg,#FFFFFF 0%,#FFFFFF 72%,#F4F6FF 100%);
+    radial-gradient(460px 132px at calc(100% - 92px) 54%,rgba(64,85,232,0.15),transparent 68%),
+    linear-gradient(180deg,#FFFFFF 0%,#FFFFFF 72%,color-mix(in srgb,#4055E8 7%,#FFFFFF) 100%);
 }
 .outcomes-nav.nav-scrolled::before,.route-nav.nav-scrolled::before{
   opacity:.34;
@@ -143,38 +143,38 @@ a{color:inherit}
 .masthead-cta:hover{color:var(--ultra-deep);border-bottom-color:var(--ultra-deep)}
 .nav-menu-btn{
   color:var(--black);
-  background:rgba(255,255,255,.78);
-  border-color:rgba(9,10,13,.42);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 10px 28px rgba(64,85,232,.16);
+  background:rgba(255,255,255,0.78);
+  border-color:rgba(9,10,13,0.42);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.8),0 10px 28px rgba(64,85,232,0.16);
 }
 .nav-menu-btn::before{
   background-image:
-    radial-gradient(rgba(64,85,232,.62) 1px,transparent 1.45px),
-    radial-gradient(rgba(9,10,13,.34) 1px,transparent 1.4px),
-    radial-gradient(rgba(215,230,75,.9) 1px,transparent 1.5px);
+    radial-gradient(rgba(64,85,232,0.62) 1px,transparent 1.45px),
+    radial-gradient(rgba(9,10,13,0.34) 1px,transparent 1.4px),
+    radial-gradient(rgba(215,230,75,0.9) 1px,transparent 1.5px);
   background-size:9px 9px,13px 13px,43px 43px;
   background-position:0 0,5px 6px,31px 9px;
 }
-.nav-menu-btn:hover,.nav-menu-btn:focus-visible{border-color:var(--ultra);box-shadow:inset 0 1px 0 #fff,0 12px 32px rgba(64,85,232,.24)}
+.nav-menu-btn:hover,.nav-menu-btn:focus-visible{border-color:var(--ultra);box-shadow:inset 0 1px 0 #FFFFFF,0 12px 32px rgba(64,85,232,0.24)}
 .nav-menu-btn:hover .menu-divider,.nav-menu-btn:focus-visible .menu-divider{background:var(--ultra)}
 .nav-menu-btn:active{background:var(--ultra);border-color:var(--ultra);color:var(--white)}
 .nav-open .nav-menu-btn{background:var(--black);color:var(--white);border-color:var(--black)}
 .nav-open .nav-menu-btn .menu-divider{background:var(--citron)}
 .outcomes-nav .nav-links{
   background:
-    radial-gradient(760px 300px at 92% -18%,rgba(64,85,232,.50),transparent 66%),
-    radial-gradient(rgba(255,255,255,.11) 1px,transparent 1.4px),
-    linear-gradient(180deg,#0D1017 0%,#090A0D 100%);
+    radial-gradient(760px 300px at 92% -18%,rgba(64,85,232,0.5),transparent 66%),
+    radial-gradient(rgba(255,255,255,0.11) 1px,transparent 1.4px),
+    linear-gradient(180deg,color-mix(in srgb,#4055E8 11%,#090A0D) 0%,#090A0D 100%);
   background-size:auto,18px 18px,auto;
   color:var(--white);
 }
-.outcomes-nav .nav-links a,.outcomes-nav .nav-links .nav-logout{color:var(--white);border-left-color:rgba(255,255,255,.14)}
+.outcomes-nav .nav-links a,.outcomes-nav .nav-links .nav-logout{color:var(--white);border-left-color:rgba(255,255,255,0.14)}
 .outcomes-nav .nav-links a small,.outcomes-nav .nav-links .nav-logout small{color:var(--ultra-soft)}
 .outcomes-nav .nav-links a:hover small,.outcomes-nav .nav-links a:focus-visible small,
 .outcomes-nav .nav-links .nav-logout:hover small,.outcomes-nav .nav-links .nav-logout:focus-visible small{color:var(--citron)}
 .outcomes-nav .nav-links a:hover,.outcomes-nav .nav-links a:focus-visible,
 .outcomes-nav .nav-links .nav-logout:hover,.outcomes-nav .nav-links .nav-logout:focus-visible{
-  background:linear-gradient(180deg,rgba(64,85,232,.42),rgba(64,85,232,.18));color:var(--white);
+  background:linear-gradient(180deg,rgba(64,85,232,0.42),rgba(64,85,232,0.18));color:var(--white);
 }
 .outcomes-nav .nav-links .nav-cta{background:var(--ultra);color:var(--white)!important}
 .outcomes-nav .nav-links .nav-cta:hover,.outcomes-nav .nav-links .nav-cta:focus-visible{background:var(--white);color:var(--black)!important}
@@ -183,18 +183,18 @@ a{color:inherit}
 /* Cards and evidence: white or black structure, ultramarine identity.
    Citron only as a short hover indicator on the active card. */
 .outcome-tile,.approval-doc,.outcome-state,.chat-intake,.dashboard-order,.buyer-auth,.outcome-buybox,.outcome-intake,.status-callout{
-  background:linear-gradient(165deg,#FFFFFF 0%,#F4F6FF 100%);
+  background:linear-gradient(165deg,#FFFFFF 0%,color-mix(in srgb,#4055E8 7%,#FFFFFF) 100%);
   color:var(--black);
-  border-color:#C8CFE0;
+  border-color:color-mix(in srgb,#4055E8 35%,#FFFFFF);
 }
 .outcome-tile:hover,.outcome-tile:focus-within{
-  background:linear-gradient(165deg,#FFFFFF,#E6EAFF);
+  background:linear-gradient(165deg,#FFFFFF,color-mix(in srgb,#4055E8 15%,#FFFFFF));
   box-shadow:inset 0 3px 0 var(--ultra),inset 34px 3px 0 -31px var(--citron);
 }
 .outcome-tile .tile-no{color:var(--ultra-deep)}
 .outcome-tile .outcome-text-link{color:var(--black);text-decoration-color:var(--ultra)}
 .op-evidence,.detail-evidence{
-  background:linear-gradient(165deg,#11141B 0%,#090A0D 65%,#2436A8 140%);
+  background:linear-gradient(165deg,color-mix(in srgb,#4055E8 13%,#090A0D) 0%,#090A0D 65%,color-mix(in srgb,#4055E8 72%,#090A0D) 140%);
   color:var(--white);
 }
 .op-evidence .op-ev-no{color:var(--ultra-soft)}
@@ -205,13 +205,13 @@ a{color:inherit}
   filter:grayscale(1) sepia(1) hue-rotate(222deg) saturate(2.9) contrast(1.18) brightness(.92)!important;
 }
 .approval-doc-head{color:var(--ultra-deep)}
-.approval-doc-lines div{background:#12172B;color:var(--white)}
+.approval-doc-lines div{background:color-mix(in srgb,#4055E8 20%,#090A0D);color:var(--white)}
 .status-pill{background:var(--ultra);color:var(--white)}
 
 /* Intake and selection: selected means ultramarine, citron is the
    narrow edge that marks the choice. */
-.chat-intake{box-shadow:18px 18px 0 var(--ultra);border-color:#C8CFE0}
-.chat-progress{background:#DCE2F2}
+.chat-intake{box-shadow:18px 18px 0 var(--ultra);border-color:color-mix(in srgb,#4055E8 35%,#FFFFFF)}
+.chat-progress{background:color-mix(in srgb,#4055E8 22%,#FFFFFF)}
 .chat-progress i{background:var(--ultra);box-shadow:3px 0 0 var(--citron)}
 .chat-choice{background:var(--white);color:var(--black);border-color:var(--black)}
 .chat-choice:hover,.chat-choice:focus-visible{
@@ -225,43 +225,43 @@ a{color:inherit}
   box-shadow:inset 0 -3px 0 var(--citron);
 }
 .confirm-next{background:var(--ultra-wash);color:var(--black);border-left-color:var(--ultra)}
-.confirm-brief{background:#12172B;color:var(--white)!important}
+.confirm-brief{background:color-mix(in srgb,#4055E8 20%,#090A0D);color:var(--white)!important}
 .confirm-operator span,.confirm-brief span,.confirm-summary dt{color:var(--ultra-soft)}
-input,textarea,select{background:var(--white);color:var(--black);border-color:#C8CFE0}
-input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px solid rgba(64,85,232,.24)}
+input,textarea,select{background:var(--white);color:var(--black);border-color:color-mix(in srgb,#4055E8 35%,#FFFFFF)}
+input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px solid rgba(64,85,232,0.24)}
 
 /* Footer: black ledger, ultramarine light, one citron underline
    segment and citron numbers only while a link is active. */
 .ledger-footer{
   background:
-    radial-gradient(900px 480px at 12% -10%,rgba(64,85,232,.40),transparent 60%),
-    radial-gradient(700px 420px at 96% 110%,rgba(64,85,232,.24),transparent 62%),
-    linear-gradient(180deg,#0D1017 0%,#090A0D 55%,#060709 100%);
+    radial-gradient(900px 480px at 12% -10%,rgba(64,85,232,0.4),transparent 60%),
+    radial-gradient(700px 420px at 96% 110%,rgba(64,85,232,0.24),transparent 62%),
+    linear-gradient(180deg,color-mix(in srgb,#4055E8 11%,#090A0D) 0%,#090A0D 55%,#090A0D 100%);
   color:var(--white);
-  border-top-color:rgba(255,255,255,.14);
+  border-top-color:rgba(255,255,255,0.14);
 }
 .ledger-brand .brand{color:var(--white)}
 .ledger-brand .brand-word small{color:var(--ultra-soft)}
 .ledger-statement em{
   color:var(--ultra-soft);
-  background-image:linear-gradient(rgba(64,85,232,.55),rgba(64,85,232,.55));
+  background-image:linear-gradient(rgba(64,85,232,0.55),rgba(64,85,232,0.55));
   background-size:100% .11em;
   background-position:0 100%,0 100%;
   background-repeat:no-repeat;
 }
-.ledger-sub,.ledger-note p{color:#DCE2F2}
+.ledger-sub,.ledger-note p{color:color-mix(in srgb,#4055E8 22%,#FFFFFF)}
 .ledger-cta{background:var(--ultra);color:var(--white)}
 .ledger-cta:hover,.ledger-cta:focus-visible{background:var(--white);color:var(--black);box-shadow:inset 0 -3px 0 var(--citron)}
-.ledger-index a{color:var(--white);border-top-color:rgba(255,255,255,.16)}
-.ledger-index a:last-child{border-bottom-color:rgba(255,255,255,.16)}
+.ledger-index a{color:var(--white);border-top-color:rgba(255,255,255,0.16)}
+.ledger-index a:last-child{border-bottom-color:rgba(255,255,255,0.16)}
 .ledger-index a small{color:var(--ultra-soft)}
 .ledger-index a:hover,.ledger-index a:focus-visible{color:var(--ultra-pale)}
 .ledger-index a:hover small,.ledger-index a:focus-visible small{color:var(--citron)}
 .ledger-note-label{color:var(--ultra-soft)}
 .ledger-note a{color:var(--white);border-bottom-color:var(--ultra)}
-.ledger-wordmark{-webkit-text-stroke-color:rgba(255,255,255,.42)}
-.ledger-legal{color:#B9C2D8}
-.ledger-legal a{color:#DCE2F2}
+.ledger-wordmark{-webkit-text-stroke-color:rgba(255,255,255,0.42)}
+.ledger-legal{color:color-mix(in srgb,#4055E8 45%,#FFFFFF)}
+.ledger-legal a{color:color-mix(in srgb,#4055E8 22%,#FFFFFF)}
 
 /* Desk and dashboard: same architecture. Active navigation is black
    with ultramarine structure and a citron edge, never a citron slab.
@@ -269,21 +269,21 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
 .desk-shell,.public-shell{background:var(--white);color:var(--black)}
 .desk-sidebar{
   background-color:var(--black);color:var(--white);
-  background-image:radial-gradient(rgba(255,255,255,.14) 1px,transparent 1.4px),
-    radial-gradient(rgba(64,85,232,.62) 1px,transparent 1.6px);
+  background-image:radial-gradient(rgba(255,255,255,0.14) 1px,transparent 1.4px),
+    radial-gradient(rgba(64,85,232,0.62) 1px,transparent 1.6px);
 }
 .desk-brand{color:var(--white)}
-.desk-brand small,.desk-side-bottom{color:#B9C2D8}
-.desk-nav button{color:#DCE2F2}
-.desk-nav button:hover{background:rgba(255,255,255,.08);color:var(--white)}
+.desk-brand small,.desk-side-bottom{color:color-mix(in srgb,#4055E8 45%,#FFFFFF)}
+.desk-nav button{color:color-mix(in srgb,#4055E8 22%,#FFFFFF)}
+.desk-nav button:hover{background:rgba(255,255,255,0.08);color:var(--white)}
 .desk-nav button.active{
-  background:rgba(64,85,232,.24);color:var(--white);
+  background:rgba(64,85,232,0.24);color:var(--white);
   box-shadow:inset 3px 0 0 var(--citron);
 }
 .desk-nav button.active span,.desk-nav button.active b{color:var(--white)}
 
 
-.desk-main{background:linear-gradient(180deg,#FFFFFF,#F4F6FF)}
+.desk-main{background:linear-gradient(180deg,#FFFFFF,color-mix(in srgb,#4055E8 7%,#FFFFFF))}
 .desk-header{background:var(--white);border-bottom-color:var(--line)}
 .desk-panel,.catalog-list,.agent-card,.outcome-card,.stat-card,.invoice-table-wrap,.settings-card,.invoice-paper{
   background:var(--white);border-color:var(--line);color:var(--black);
@@ -291,17 +291,17 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
 .desk-welcome{background-color:var(--black);color:var(--white)}
 .desk-login{
   background-color:var(--black);color:var(--white);
-  background-image:radial-gradient(rgba(255,255,255,.15) 1px,transparent 1.4px),
-    radial-gradient(rgba(64,85,232,.62) 1px,transparent 1.6px);
+  background-image:radial-gradient(rgba(255,255,255,0.15) 1px,transparent 1.4px),
+    radial-gradient(rgba(64,85,232,0.62) 1px,transparent 1.6px);
 }
 .desk-login-card{background:var(--white);color:var(--black);border-top-color:var(--ultra)}
 .status-awaiting{background:var(--ultra);color:var(--white)}
 .status-paid{background:var(--black);color:var(--white)}
 .status-issued{background:var(--ultra-wash);color:var(--ultra-deep)}
-.status-idle,.status-partially-paid{background:#EEF1F6;color:#454E5E}
+.status-idle,.status-partially-paid{background:color-mix(in srgb,#4055E8 11%,#FFFFFF);color:color-mix(in srgb,#090A0D 68%,#FFFFFF)}
 .dropimus-toast-mark{background:var(--ultra);color:var(--white)}
 .desk-admin>span{background:var(--ultra);color:var(--white)}
-.desk-welcome:after{color:rgba(143,160,255,.30)}
+.desk-welcome:after{color:rgba(64,85,232,0.24)}
 .agent-tokens strong{color:var(--ultra-deep)}
 .metric-card.green .metric-top i{background:var(--ultra);border-color:var(--ultra)}
 .metric-card.yellow .metric-top i{background:var(--ultra-soft);border-color:var(--ultra-soft)}
@@ -313,7 +313,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
     background:linear-gradient(90deg,
       transparent 0 var(--gate-pad),
       #4055E8 var(--gate-pad) calc(var(--gate-pad) + 76px),
-      rgba(9,10,13,.22) calc(var(--gate-pad) + 76px) calc(100% - var(--gate-pad) - var(--gate-panel) - 19px),
+      rgba(9,10,13,0.22) calc(var(--gate-pad) + 76px) calc(100% - var(--gate-pad) - var(--gate-panel) - 19px),
       #D7E64B calc(100% - var(--gate-pad) - var(--gate-panel) - 19px) calc(100% - var(--gate-pad) - var(--gate-panel) - 3px),
       transparent calc(100% - var(--gate-pad) - var(--gate-panel) - 3px) calc(100% - var(--gate-pad) - var(--gate-panel)),
       #4055E8 calc(100% - var(--gate-pad) - var(--gate-panel)) calc(100% - var(--gate-pad)),
@@ -376,9 +376,9 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
    nine seconds, never a wash. Reduced motion holds them still. */
 .outcomes-nav::before,.route-nav::before{
   background-image:
-    radial-gradient(rgba(9,10,13,.24) 1px,transparent 1.45px),
-    radial-gradient(rgba(64,85,232,.56) 1.1px,transparent 1.65px),
-    radial-gradient(rgba(215,230,75,.95) 1.3px,transparent 1.9px);
+    radial-gradient(rgba(9,10,13,0.24) 1px,transparent 1.45px),
+    radial-gradient(rgba(64,85,232,0.56) 1.1px,transparent 1.65px),
+    radial-gradient(rgba(215,230,75,0.95) 1.3px,transparent 1.9px);
   background-size:13px 13px,17px 17px,53px 53px;
   background-position:0 0,7px 8px,calc(100% - 196px) 11px;
   animation:citron-dither-flash 9s steps(1,end) infinite;
@@ -401,12 +401,12 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
 .outcome-hero::after,.catalog-hero::after{
   opacity:1;mix-blend-mode:normal;
   background-image:
-    radial-gradient(rgba(215,230,75,.9) 1.4px,transparent 2px),
+    radial-gradient(rgba(215,230,75,0.9) 1.4px,transparent 2px),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E");
   background-size:61px 61px,140px 140px;
   background-position:calc(100% - 140px) 24px,0 0;
-  -webkit-mask-image:radial-gradient(620px 460px at 90% 8%,#000 0%,rgba(0,0,0,.55) 46%,transparent 74%);
-  mask-image:radial-gradient(620px 460px at 90% 8%,#000 0%,rgba(0,0,0,.55) 46%,transparent 74%);
+  -webkit-mask-image:radial-gradient(620px 460px at 90% 8%,#090A0D 0%,rgba(9,10,13,0.55) 46%,transparent 74%);
+  mask-image:radial-gradient(620px 460px at 90% 8%,#090A0D 0%,rgba(9,10,13,0.55) 46%,transparent 74%);
   animation:citron-hero-flash 9s steps(1,end) infinite;
 }
 @keyframes citron-hero-flash{

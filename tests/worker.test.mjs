@@ -785,7 +785,7 @@ async function promoGuardrails(env, db) {
   assert.equal(r.json.error, "That promo code is not valid for this pilot.");
 }
 
-test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, seventh outcome refused, update archive delete audit-logged", async () => {
+test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, another outcome refused, update archive delete audit-logged", async () => {
   const { env, db } = makeEnv();
   const tool = async (name, args) => toolResult(await mcp(env, "tools/call", { name, arguments: { agent_id: "jacky-main", ...args } }));
   const evidence = "Victor 27 Dec voice: based on my approvals Jacky should delete current outcomes and add new ones through MCP.";
@@ -794,15 +794,15 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, seventh 
   // Seeded catalog lists with the provider-cost comparison.
   let r = await tool("catalog_list", {});
   assert.equal(r.ok, true);
-  assert.equal(r.count, 6);
+  assert.equal(r.count, 5);
   assert.match(r.offers.find((o) => o.slug === "airdrop-hunting-operator").outcome, /No reward is guaranteed/);
   assert.match(r.offers.find((o) => o.slug === "airdrop-hunting-operator").youSupply, /never your seed phrase/);
-  // Victor six-only rule: a seventh outcome cannot be created, even with
+  // Victor five-only rule: another outcome cannot be created, even with
   // signed approval for the exact payload.
   r = await tool("catalog_create", { slug: "test-outcome", offer, approval_evidence: evidence,
     approval_token: await approve({ action: "catalog_create", slug: "test-outcome", offer }) });
   assert.equal(r.ok, false);
-  assert.match(r.error, /exactly six outcomes/);
+  assert.match(r.error, /exactly five outcomes/);
   assert.equal(db.prepare("SELECT count(*) AS count FROM outcome_catalog WHERE slug = 'test-outcome'").get().count, 0);
   // Seed an archived historical row directly to exercise update/archive/delete.
   db.prepare(`INSERT INTO outcome_catalog
@@ -835,7 +835,7 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, seventh 
   assert.equal(r.ok, true);
   const pub = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.equal(pub.json.offers.some((o) => o.slug === "test-outcome"), false);
-  assert.equal(pub.json.offers.length, 6);
+  assert.equal(pub.json.offers.length, 5);
   // Delete refused while an order references the slug.
   await seedOrder(db, { id: "vo_catalogorder00001", slug: "test-outcome" });
   r = await tool("catalog_delete", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000,
@@ -997,7 +997,7 @@ test("adversarial: deleted catalog never resurrects; desk save keeps alternative
   const { env, db } = makeEnv();
   const cookie = await adminCookie(env);
   let r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
-  assert.equal(r.json.offers.length, 6);
+  assert.equal(r.json.offers.length, 5);
   db.prepare("UPDATE outcome_catalog SET active = 0").run();
   r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.equal(r.json.offers.length, 0, "archived catalog must stay empty, no hardcoded resurrection");
@@ -1096,18 +1096,18 @@ test("desk host routing: root login, /desk redirects, login path preserved", asy
   assert.equal(foreign.status, 403);
 });
 
-test("six outcomes only: removed archived not deleted, old orders preserved, airdrop honest", async () => {
+test("five outcomes only: removed archived not deleted, old orders preserved, airdrop honest", async () => {
   const { env, db } = makeEnv();
   // Simulate pre-reduction production: a removed outcome row + its order.
   let r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
-  assert.deepEqual(r.json.offers.map((o) => o.slug).sort(), ["airdrop-hunting-operator", "client-acquisition-operator", "grant-hunter-operator", "job-application-operator", "scholarship-operator", "visa-operator"]);
+  assert.deepEqual(r.json.offers.map((o) => o.slug).sort(), ["airdrop-hunting-operator", "client-acquisition-operator", "grant-hunter-operator", "job-application-operator", "scholarship-operator"]);
   const airdrop = r.json.offers.find((o) => o.slug === "airdrop-hunting-operator");
   assert.match(airdrop.outcome, /points are worth zero until paid/);
   assert.ok(airdrop.notIncluded.some((x) => /seed phrase/.test(x)));
   db.prepare("INSERT INTO outcome_catalog (slug, rank, name, outcome, pilot_ngn, deposit_ngn, pilot_usd, active) VALUES ('admissions', 1, 'Admissions Push Pilot', 'Old.', 5000, 5000, 4, 1)").run();
   await seedOrder(db);
   r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
-  assert.equal(r.json.offers.length, 6, "removed outcome leaves marketed catalog");
+  assert.equal(r.json.offers.length, 5, "removed outcome leaves marketed catalog");
   assert.ok(db.prepare("SELECT slug FROM outcome_catalog WHERE slug = 'admissions'").get(), "removed row preserved, never deleted; migration 0016 archives it in production and public reads filter it out");
   assert.ok(db.prepare("SELECT id FROM outcome_orders WHERE slug = 'admissions'").get(), "existing order preserved");
   const refused = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" },
@@ -1622,6 +1622,55 @@ test("renewal: exact price, pending child reused, webhook exactly once, existing
     delete env.BREVO_API_KEY;
     delete env.BREVO_SENDER_EMAIL;
   }
+});
+
+
+test("revised taxonomy: exact five, stable slugs/prices, scholarship distinct, old orders display new name", async () => {
+  const { env, db } = makeEnv();
+  const r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
+  assert.deepEqual(r.json.offers.map((o) => [o.slug, o.name, o.pilotDisplay]), [
+    ["job-application-operator", "Career Applications Operator", "₦5,000"],
+    ["scholarship-operator", "Scholarship Operator", "₦5,000"],
+    ["grant-hunter-operator", "Grant Operator", "₦5,000"],
+    ["client-acquisition-operator", "Client Pipeline Operator", "₦5,000"],
+    ["airdrop-hunting-operator", "Airdrop Rewards Operator", "₦5,000"],
+  ]);
+  const scholarship = r.json.offers[1];
+  assert.match(scholarship.outcome, /profile and documents once/i);
+  assert.match(scholarship.outcome, /multiple eligible scholarships/i);
+  assert.match(scholarship.outcome, /Personal education funding only/i);
+  const grant = r.json.offers[2];
+  assert.match(grant.outcome, /project or business profile once/i);
+  assert.match(grant.outcome, /Not personal study funding/i);
+  assert.ok(grant.included.some((x) => /budgets/.test(x)));
+  // Existing order row keeps its historical offer_name and ID. Every
+  // buyer/Desk surface displays the approved name by stable slug.
+  await seedOrder(db, { slug: "scholarship-operator", offer_name: "Scholarship Application Operator" });
+  const cookie = await buyerCookie(env, db);
+  const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
+  assert.equal(me.json.orders[0].id, "vo_abcdef0123456789");
+  assert.equal(me.json.orders[0].offerName, "Scholarship Operator");
+  assert.equal(db.prepare("SELECT offer_name FROM outcome_orders WHERE id = 'vo_abcdef0123456789'").get().offer_name, "Scholarship Application Operator");
+  const status = await call(env, "/api/outcomes/status?id=vo_abcdef0123456789&token=buyer-token");
+  assert.equal(status.json.entry.offerName, "Scholarship Operator");
+  const queue = await call(env, "/api/outcomes/operator/queue", { headers: { Cookie: await adminCookie(env) } });
+  assert.equal(queue.json.entries.find((e) => e.id === "vo_abcdef0123456789").offerName, "Scholarship Operator");
+  const outcomes = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const workerSource = readFileSync(new URL("../worker/outcomes.js", import.meta.url), "utf8");
+  for (const oldName of ["Job Application Operator", "Grant Hunter", "Client Acquisition Operator", "Visa Application Operator", "Scholarship Application Operator", "Airdrop Hunting Operator", "Airdrop Claims Operator"]) {
+    assert.ok(!outcomes.includes(oldName), `${oldName} absent from frontend`);
+    assert.ok(!app.includes(oldName), `${oldName} absent from legal copy`);
+    assert.ok(!workerSource.includes(oldName), `${oldName} absent from worker`);
+  }
+  assert.match(outcomes, /slug: 'grant-hunter-operator'[^\n]*image: '\/img\/grant-bank-coins\.svg'/);
+  assert.ok(!/slug: 'scholarship-operator'[^\n]*grant-bank-coins/.test(outcomes), "scholarship never uses grant image");
+  assert.equal((outcomes.match(/showSuppliedImages \/>/g) || []).length, 1, "supplied images only in landing outcome descriptions");
+  assert.match(workerSource, /Never collapse Scholarship and Grant/);
+  assert.ok(!r.json.offers.some((o) => o.slug === "visa-operator"), "Visa not marketed");
+  const visaCheckout = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" },
+    body: { slug: "visa-operator", name: "Buyer One", email: "buyer@example.com", business: "Buyer pursuit", consent: true, details: "Visa checkout attempt should be refused." } });
+  assert.equal(visaCheckout.status, 400, "Visa not purchasable");
 });
 
 test("visual debt source: record visuals, pursuit page, labelled sample structure", () => {

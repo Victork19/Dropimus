@@ -3,21 +3,21 @@
 .dash-head{display:flex;justify-content:space-between;align-items:end;gap:28px;flex-wrap:wrap;margin:0 0 30px}
 .dash-head h1{font-family:var(--display);font-size:clamp(34px,4.6vw,58px);line-height:1.02;letter-spacing:-.03em;margin:10px 0}
 .dash-head h1 em{color:#4055E8;font-style:normal}
-.dash-head p{color:#343B47;max-width:560px;line-height:1.55;margin:0}
+.dash-head p{color:color-mix(in srgb,#090A0D 76%,#FFFFFF);max-width:560px;line-height:1.55;margin:0}
 .dash-head .dashboard-actions{margin:0}
 .dash-next{display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;
   background:#090A0D;color:#FFFFFF;border-radius:3px;padding:24px;margin:22px 0}
-.dash-next span{font:11px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:#B7C2FF}
+.dash-next span{font:11px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:color-mix(in srgb,#4055E8 43%,#FFFFFF)}
 .dash-next h3{font-size:clamp(22px,2.6vw,32px);margin:8px 0;line-height:1.1}
-.dash-next p{color:#E8ECF5;margin:0;max-width:620px;line-height:1.55}
-.dash-next.quiet{background:#F4F6FF;color:#090A0D;border:1px solid #C8CFE0}
-.dash-next.quiet span{color:#2436A8}
-.dash-next.quiet p{color:#343B47}
+.dash-next p{color:color-mix(in srgb,#4055E8 14%,#FFFFFF);margin:0;max-width:620px;line-height:1.55}
+.dash-next.quiet{background:color-mix(in srgb,#4055E8 7%,#FFFFFF);color:#090A0D;border:1px solid color-mix(in srgb,#4055E8 35%,#FFFFFF)}
+.dash-next.quiet span{color:color-mix(in srgb,#4055E8 72%,#090A0D)}
+.dash-next.quiet p{color:color-mix(in srgb,#090A0D 76%,#FFFFFF)}
 .dash-next .status-actions{flex-wrap:wrap}
 .dash-next .button{min-height:48px}
 .dash-skeleton{display:grid;gap:16px;margin:40px 0 20px}
 .dash-skeleton span{display:block;height:110px;border-radius:3px;
-  background:linear-gradient(100deg,#E7E7DE 40%,#FFFFFF 50%,#E7E7DE 60%);
+  background:linear-gradient(100deg,color-mix(in srgb,#090A0D 11%,#FFFFFF) 40%,#FFFFFF 50%,color-mix(in srgb,#090A0D 11%,#FFFFFF) 60%);
   background-size:200% 100%;}
 @media(max-width:640px){
   .dash-head{align-items:start}

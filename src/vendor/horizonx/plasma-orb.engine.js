@@ -24,12 +24,12 @@ export const DEFAULT_PLASMA_ORB_CONFIG = {
   viewportWidth: 620,
   viewportHeight: 620,
   size: 0.55,
-  background: '#000000',
-  center: '#1a4fe6',
-  glass: '#4fa8ff',
-  rim: '#92dcff',
-  plasma: '#6fd0ff',
-  accent: '#ff8fc8',
+  background: '#090A0D',
+  center: '#4055E8',
+  glass: '#FFFFFF',
+  rim: '#D7E64B',
+  plasma: '#4055E8',
+  accent: '#D7E64B',
   energy: 0.4,
   swirl: 0,
   glow: 0.55,
@@ -300,7 +300,7 @@ o = vec4(m, clamp(max(sc.a, max(m.r, max(m.g, m.b))), 0.0, 1.0));
 }`;
 
 export const hexToRgb = (hex) => {
-  const h = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#000000';
+  const h = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#090A0D';
   return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 };
 

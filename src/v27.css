@@ -3,17 +3,17 @@
    Access Panel right: MENU in General Sans, thin vertical divider,
    two unequal strokes. Subtle cutline beneath spanning the grid.
    No pill, glass, hamburger or decorative icons. */
-.outcomes-nav,.route-nav{border-bottom:1px solid rgba(9,10,13,.16)}
+.outcomes-nav,.route-nav{border-bottom:1px solid rgba(9,10,13,0.16)}
 .outcomes-nav::after,.route-nav::after{content:"";position:absolute;left:clamp(20px,4vw,56px);
   bottom:-1px;width:72px;height:2px;background:#4055E8}
 .nav-menu-btn{display:flex;align-items:center;gap:16px;min-height:48px;
   padding:0 20px;background:transparent;color:#090A0D;
-  border:1px solid rgba(9,10,13,.32);border-radius:6px;cursor:pointer;
+  border:1px solid rgba(9,10,13,0.32);border-radius:6px;cursor:pointer;
   font-family:var(--sans);transition:background .2s ease,color .2s ease,border-color .2s ease}
 .nav-menu-btn:hover{background:#090A0D;color:#FFFFFF;border-color:#090A0D}
 .nav-menu-btn:focus-visible{background:#090A0D;color:#FFFFFF;
   outline:2px solid #4055E8;outline-offset:3px}
-.nav-menu-btn:active{background:#4055E8;border-color:#4055E8;color:#fff}
+.nav-menu-btn:active{background:#4055E8;border-color:#4055E8;color:#FFFFFF}
 .nav-open .nav-menu-btn{background:#090A0D;color:#FFFFFF;border-color:#090A0D}
 .menu-word{font-family:var(--sans);font-size:13px;font-weight:600;
   letter-spacing:.18em;color:inherit;min-width:52px;text-align:left}

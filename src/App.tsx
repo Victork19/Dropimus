@@ -30,8 +30,8 @@ function NotFoundPage() {
     <RouteShell>
       <main className="route-main">
         <h1>That page<br /><em>is not here.</em></h1>
-        <p className="route-intro">The link may be old or mistyped. The six operators live on the outcomes page.</p>
-        <p><a className="button button-dark" href="/outcomes/">See the six operators</a></p>
+        <p className="route-intro">The link may be old or mistyped. The five operators live on the outcomes page.</p>
+        <p><a className="button button-dark" href="/outcomes/">See the five operators</a></p>
       </main>
     </RouteShell>
   )
@@ -76,7 +76,7 @@ function ContactPage() {
         <p className="route-intro">Tell us the outcome you want worked. We will point you to the right operator, or say plainly if none fits.</p>
         <form className="contact-form" action="mailto:contact@dropimus.com" method="post" encType="text/plain">
           <label>Full name<input name="full_name" required /></label>
-          <label>Outcome you want<input name="outcome" required placeholder="Job applications, scholarship, grant, visa" /></label>
+          <label>Outcome you want<input name="outcome" required placeholder="Career applications, scholarship, grant, client pipeline" /></label>
           <label>Email<input type="email" name="email" required /></label>
           <label>Where are you starting from?<input name="starting_point" placeholder="CV ready, profile ready, list ready" /></label>
           <label className="full-field">What should your operator work on?<textarea name="pursuit" rows={5} required /></label>
@@ -90,7 +90,8 @@ function ContactPage() {
 
 const TERMS_SECTIONS: [string, string[]][] = [
   ['What Dropimus sells', [
-    'Dropimus sells operator execution over a paid operating window, not software access and not a guaranteed result. The six operators are Job Application, Grant Hunter, Client Acquisition, Visa Application, Scholarship Application and Airdrop Hunting.',
+    'Dropimus sells operator execution over a paid operating window, not software access and not a guaranteed result. The five operators are Career Applications Operator, Scholarship Operator, Grant Operator, Client Pipeline Operator and Airdrop Rewards Operator.',
+    'Scholarship Operator is personal education funding: you supply your profile and documents once, and multiple eligible scholarships can be prepared, approved, submitted and tracked. Grant Operator is project, business or nonprofit funding, not personal study funding.',
     'Each window is 7 days unless the checkout summary says otherwise. The price you pay is the price shown on the confirm screen before checkout: NGN 5,000 in Nigeria, or the USD anchor shown for other countries. Renewal is manual. We never auto-charge you.',
   ]],
   ['How the work runs', [
@@ -99,14 +100,14 @@ const TERMS_SECTIONS: [string, string[]][] = [
     'Evidence of work done, approvals, files and action tracking live in your dashboard. Email only notifies you that something needs your attention or that new evidence is ready. Proof itself is not sent by email.',
   ]],
   ['No outcome is guaranteed', [
-    'We guarantee the work and the evidence, never the result. No operator can promise a job, interview, grant, scholarship, visa, client, revenue, airdrop, token or reward. Anyone who promises you those is lying to you.',
-    'Airdrop points are worth zero until a reward is actually paid to your wallet. Visa decisions belong to the issuing authority. Grant and scholarship decisions belong to the funder. Hiring decisions belong to the employer.',
+    'We guarantee the work and the evidence, never the result. No operator can promise a job, interview, grant, scholarship, client, revenue, airdrop, token or reward. Anyone who promises you those is lying to you.',
+    'Airdrop points are worth zero until a reward is actually paid to your wallet. Grant and scholarship decisions belong to the funder. Hiring decisions belong to the employer.',
   ]],
   ['Your responsibilities', [
     'Give true information and real documents. We will not invent experience, credentials, transcripts, traction, documents or history, and we will stop work that asks us to.',
-    'For Airdrop Hunting, give a public wallet address only. Never give Dropimus, or anyone, your seed phrase or private key. We will never ask for them. No Sybil farming, no breaking programme rules, and nothing is signed or spent without your approval. Gas and any programme costs are yours and need your approval first.',
-    'For Client Acquisition, outreach goes only to people with a real reason to hear from you, in batches you approve. No spam blasts, no bought lists.',
-    'External fees are never included: application fees, visa fees, exam fees, gas and similar costs are paid by you, only with your approval.',
+    'For Airdrop Rewards Operator, give a public wallet address only. Never give Dropimus, or anyone, your seed phrase or private key. We will never ask for them. No Sybil farming, no breaking programme rules, and nothing is signed or spent without your approval. Gas and any programme costs are yours and need your approval first.',
+    'For Client Pipeline Operator, one offer and one channel are worked per window. Outreach goes only to people with a real reason to hear from you, in batches you approve. No spam blasts, no bought lists.',
+    'External fees are never included: application fees, exam fees, gas and similar costs are paid by you, only with your approval.',
   ]],
   ['Payments and refunds', [
     'Checkout is handled by Bachs. Dropimus does not see or store your card details. Payment counts only when Bachs verifies it to us.',
@@ -127,7 +128,7 @@ const TERMS_SECTIONS: [string, string[]][] = [
 
 const PRIVACY_SECTIONS: [string, string[]][] = [
   ['What we collect', [
-    'Intake answers: your name, email, the outcome you are pursuing, your starting point, pace and anything you tell the operator. Order records: operator, price, payment status and order id. Dashboard records: batches prepared, your approvals and rejections, evidence and files, action tracking.',
+    'Intake answers: your name, email, the outcome you are pursuing, your starting point, pace and anything you tell the operator. Scholarship work may use the profile and documents you supply once across multiple applications you approve. Grant work may use your project or business profile and budgets. Airdrop Rewards work uses a public wallet address only. Order records: operator, price, payment status and order id. Dashboard records: batches prepared, your approvals and rejections, evidence and files, action tracking.',
     'Account records: your email, a salted hash of your password (never the password itself), login sessions and login codes stored as hashes. Payment card details are never collected by Dropimus; Bachs handles checkout.',
     'Technical records: IP address for rate limiting and security, browser storage for your promo code and, in the same tab only, your order status token.',
   ]],
@@ -138,7 +139,7 @@ const PRIVACY_SECTIONS: [string, string[]][] = [
   ['Who processes it', [
     'Bachs processes payments. Brevo sends transactional email: order confirmation, create-password link, login codes and dashboard notifications. Cloudflare hosts the site, worker and database.',
     'Intake answers stay with Dropimus: the guided intake builds your operator brief directly and you confirm the summary before paying. No third-party service parses your intake. Do not put seed phrases, private keys, passwords or card details in intake answers. We never need them.',
-    'Operators and agents working your window see the brief and evidence they need for your order, under the approval gate. Nothing is shared with employers, funders, schools, embassies or prospects except what you approve in a batch.',
+    'Operators and agents working your window see the brief and evidence they need for your order, under the approval gate. Nothing is shared with employers, funders, schools or prospects except what you approve in a batch.',
   ]],
   ['Cookies and storage', [
     'A secure, HttpOnly session cookie keeps you logged in to your dashboard and, for our team, the Desk. Your browser may store a promo code and your order status token for the tab session. No advertising or cross-site tracking cookies.',
@@ -162,7 +163,7 @@ function LegalPage({ type }: { type: 'privacy' | 'terms' }) {
         <h1>{privacy ? <>Privacy, by<br /><em>design.</em></> : <>Clear terms for<br /><em>clear work.</em></>}</h1>
         <p className="route-intro">{privacy
           ? 'What Dropimus collects when you hire an operator, why, who processes it, and the rights you keep. Last updated 28 December 2026.'
-          : 'The basis on which Dropimus runs operator windows: six outcomes, approval before anything sends, evidence in your dashboard, no guaranteed results. Last updated 28 December 2026.'}</p>
+          : 'The basis on which Dropimus runs operator windows: five outcomes, approval before anything sends, evidence in your dashboard, no guaranteed results. Last updated 28 December 2026.'}</p>
         <div className="legal-copy">
           {sections.map(([heading, paragraphs]) => (
             <section key={heading}>

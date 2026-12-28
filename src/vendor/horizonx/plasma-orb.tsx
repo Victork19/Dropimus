@@ -72,7 +72,7 @@ function toConfig(props: PlasmaOrbProps): Partial<PlasmaOrbConfig> {
 const CSS = `
 .pob-viewport{position:relative;box-sizing:border-box;width:100%;height:100%;overflow:hidden;isolation:isolate}
 .pob-stage{position:absolute;inset:0;touch-action:manipulation}
-.pob-status{position:absolute;inset:0;display:grid;place-items:center;padding:24px;color:#b4b4bc;font:14px/1.5 system-ui,sans-serif;text-align:center;pointer-events:none}
+.pob-status{position:absolute;inset:0;display:grid;place-items:center;padding:24px;color:rgba(255,255,255,0.72);font:14px/1.5 system-ui,sans-serif;text-align:center;pointer-events:none}
 .pob-status:empty{display:none}
 `;
 

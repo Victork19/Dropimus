@@ -33,24 +33,31 @@
 // USD anchor covers the full operating window.
 import { resolveBachsConfig, bachsHealth } from "./bachs.js";
 
-/* Victor 28 Dec 2026: exactly six marketed outcomes. Removed outcomes are
+/* Victor 28 Dec 2026: exactly five marketed outcomes. Removed outcomes are
    archived in D1 (active = 0), never deleted, so existing orders, proof
    and status routes keep working. */
-const MARKETED_SLUGS = ["job-application-operator", "grant-hunter-operator", "client-acquisition-operator", "visa-operator", "scholarship-operator", "airdrop-hunting-operator"];
+const MARKETED_SLUGS = ["job-application-operator", "scholarship-operator", "grant-hunter-operator", "client-acquisition-operator", "airdrop-hunting-operator"];
+/* Victor approved revised five, 28 Dec 2026. Slugs, order IDs and prices
+   stay stable; names and scope boundaries are canonical by slug. */
 const OFFERS = [
-  { slug: "job-application-operator", rank: 1, name: "Job Application Operator", outcome: "Give your CV once. Agent searches daily, tailors and applies, tracks replies and interviews for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 5000], subUsd: [4, 4], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "grant-hunter-operator", rank: 2, name: "Grant Hunter", outcome: "Give your profile once. Agent hunts grants and fellowships daily, checks eligibility, submits approved applications for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 5000], subUsd: [4, 4], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "client-acquisition-operator", rank: 3, name: "Client Acquisition Operator", outcome: "Give your offer once. Agent finds prospects, sends approved outreach, handles replies and books calls for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 5000], subUsd: [4, 4], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "visa-operator", rank: 4, name: "Visa Application Operator", outcome: "Give documents once. Agent monitors slots, prepares forms and books appointments for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 5000], subUsd: [4, 4], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "scholarship-operator", rank: 5, name: "Scholarship Application Operator", outcome: "Give student profile once. Agent hunts scholarships, checks eligibility, drafts and submits applications for 7 days.", alternative: "Doing this manually takes hours daily. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 5000], subUsd: [4, 4], subNote: "per 7 day window, renew anytime", bundle: false },
-  { slug: "airdrop-hunting-operator", rank: 6, name: "Airdrop Hunting Operator", outcome: "Give your public wallet address and targets once. Agent hunts airdrops and testnets daily, checks eligibility and deadlines, prepares each task batch for your approval, and tracks claims for 7 days. No reward is guaranteed and points are worth zero until paid.", alternative: "Hunting manually means daily checking across chains and deadlines. Agent operates 7 days at a fixed \u20a65,000, renew to keep it working. Rewards are never guaranteed.", scope: "7 days operating window", pilotNgn: 5000, depositNgn: 5000, pilotUsd: 4, subNgn: [5000, 5000], subUsd: [4, 4], subNote: "per 7 day window, renew anytime", bundle: false,
-    pain: "Airdrops reward daily consistency. Most people farm for a week, miss deadlines and eligibility windows, then stop.",
-    buyer: "Crypto users who want airdrops and testnets worked daily without living on X",
-    included: ["Public wallet address and target chains set up once", "Daily hunt across airdrops, testnets and points programmes", "Eligibility, deadlines and cost checked before any task", "Task batches prepared for your approval before anything is signed or spent", "Claims and snapshots tracked with evidence"],
-    notIncluded: ["Guaranteeing any airdrop, token or reward", "Treating points as money: points are zero until paid", "Ever asking for or holding your seed phrase or private key", "Spending your funds or signing anything without your approval", "Sybil farming or breaking a programme rules"],
-    proof: ["Programmes found and scored, with dates", "Tasks completed in approved batches", "Eligibility and deadline status per programme", "Claims tracked, rewards only counted when paid"],
-    youSupply: "Your public wallet address only, never your seed phrase or private key. Plus target chains, any budget cap for gas, and programmes to avoid." },
+  {"slug": "job-application-operator", "rank": 1, "name": "Career Applications Operator", "outcome": "Give your CV and target roles once. Your operator finds matched roles daily, tailors each application, submits approved batches, and tracks replies and interviews.", "alternative": "Doing this manually takes hours daily. Your operator works the pursuit for 7 days at a fixed ₦5,000. Renew to keep it working.", "scope": "7 days operating window", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "per 7 day window, renew anytime", "bundle": false, "pain": "Everyone applying manually stops. Forms eat hours, deadlines pass, momentum dies.", "buyer": "People pursuing matched roles without daily application fatigue", "included": ["CV and target roles set up once", "Matched roles found daily", "Applications tailored and submitted in approved batches", "Replies and interview invites tracked", "Evidence of every submission"], "notIncluded": ["Inventing experience or credentials", "Applying outside your agreed target", "Guaranteeing interviews or offers"], "proof": ["Roles found and matched", "Applications submitted with dates", "Replies received", "Interviews booked"], "youSupply": "Your CV, target roles, locations you accept, and anything an application must never claim."},
+  {"slug": "scholarship-operator", "rank": 2, "name": "Scholarship Operator", "outcome": "Give your profile and documents once. Your operator finds multiple eligible scholarships, prepares each application for approval, submits before deadlines, and tracks responses. Personal education funding only.", "alternative": "Doing this manually takes hours daily. Your operator works the pursuit for 7 days at a fixed ₦5,000. Renew to keep it working.", "scope": "7 days operating window", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "per 7 day window, renew anytime", "bundle": false, "pain": "Scholarships reward whoever finishes every application before every deadline. Most people stop.", "buyer": "Students and applicants pursuing personal education funding", "included": ["Profile and documents set up once", "Multiple eligible scholarships matched to your field and level", "Applications and essays prepared for your approval", "Approved applications submitted before deadlines", "Responses and next steps tracked"], "notIncluded": ["Project or business funding, which belongs to Grant Operator", "Ghostwriting your personal story or fabricating transcripts", "Applying where you are not eligible", "Guaranteeing an award"], "proof": ["Scholarships matched to your profile", "Applications prepared and approved", "Applications submitted with dates", "Responses received"], "youSupply": "Your profile and documents once: transcripts, CV, identification and study goals where relevant, plus countries and fields you accept."},
+  {"slug": "grant-hunter-operator", "rank": 3, "name": "Grant Operator", "outcome": "Give your project or business profile once. Your operator finds eligible grants, checks fit, prepares applications and budgets for approval, submits, and tracks decisions. Not personal study funding.", "alternative": "Doing this manually takes hours daily. Your operator works the pursuit for 7 days at a fixed ₦5,000. Renew to keep it working.", "scope": "7 days operating window", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "per 7 day window, renew anytime", "bundle": false, "pain": "Grant money exists. Finding fit, proving eligibility and finishing before deadlines is the whole job.", "buyer": "Founders, projects, businesses and nonprofits pursuing grant funding", "included": ["Project or business profile set up once", "Eligible grants matched and fit checked", "Applications and budgets prepared for your approval", "Approved applications submitted before deadlines", "Decisions and follow-ups tracked"], "notIncluded": ["Personal scholarships or study funding, which belongs to Scholarship Operator", "Inventing impact, budgets, traction or registration", "Applying where you are not eligible", "Guaranteeing an award"], "proof": ["Grants matched to your project or business", "Fit checks and deadlines", "Applications submitted with dates", "Decisions received"], "youSupply": "Your project or business profile once, registration status where relevant, budget needs, evidence of work, and funding you must not pursue."},
+  {"slug": "client-acquisition-operator", "rank": 4, "name": "Client Pipeline Operator", "outcome": "Give your offer and ideal client once. Your operator builds a prospect list, sends approved outreach, handles replies, and works toward booked calls.", "alternative": "Doing this manually takes hours daily. Your operator works the pursuit for 7 days at a fixed ₦5,000. Renew to keep it working.", "scope": "7 days operating window", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "per 7 day window, renew anytime", "bundle": false, "pain": "Prospecting stops the moment delivery gets busy, so pipeline dies in cycles.", "buyer": "Businesses and freelancers who need a worked client pipeline", "included": ["One offer and one channel set up once", "Prospects researched with a written reason each", "Outreach sent only in approved batches", "Replies handled and calls pursued", "Evidence of every send and reply"], "notIncluded": ["Spam blasts or bought lists", "Promising clients or revenue", "Discounting in your name without approval"], "proof": ["Prospects researched, with reasons", "Messages sent with dates", "Replies received", "Calls booked"], "youSupply": "Your offer, ideal client, proof you can stand behind, one channel, and who must never be contacted."},
+  {"slug": "airdrop-hunting-operator", "rank": 5, "name": "Airdrop Rewards Operator", "outcome": "Give your public wallet and targets once. Your operator finds eligible programmes, prepares approved tasks before deadlines, and tracks claims. No reward is guaranteed and points are worth zero until paid.", "alternative": "Checking eligible programmes, tasks and deadlines manually takes daily attention. Your operator works approved batches for 7 days at a fixed ₦5,000. Rewards are never guaranteed.", "scope": "7 days operating window", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "per 7 day window, renew anytime", "bundle": false, "pain": "Airdrops reward daily consistency. Most people miss eligibility windows, then stop.", "buyer": "Crypto users who want eligible programmes, tasks, deadlines and claims worked daily", "included": ["Public wallet and target chains set up once", "Eligibility, deadlines and costs checked daily", "Task batches prepared for your approval", "Claims and snapshots tracked", "Evidence of every completed step"], "notIncluded": ["Guaranteeing any airdrop, token or reward", "Treating points as money: points are zero until paid", "Ever asking for or holding your seed phrase or private key", "Signing or spending without your approval", "Sybil farming or breaking programme rules"], "proof": ["Programmes checked, with dates", "Tasks completed in approved batches", "Eligibility and claim status", "Rewards only counted when paid"], "youSupply": "Your public wallet address only, never your seed phrase or private key. Plus target chains, gas budget cap, and programmes to avoid."},
 ];
+const CANONICAL_BY_SLUG = new Map(OFFERS.map((offer) => [offer.slug, offer]));
+const DISPLAY_NAME_BY_SLUG = new Map([...CANONICAL_BY_SLUG.values()].map((offer) => [offer.slug, offer.name]));
+DISPLAY_NAME_BY_SLUG.set("visa-operator", "Visa Case Operator"); // archived, existing orders only
+const canonicalOfferName = (slug, fallback) => DISPLAY_NAME_BY_SLUG.get(slug) || fallback;
+const canonicalOffer = (offer) => {
+  const canonical = CANONICAL_BY_SLUG.get(offer.slug);
+  if (!canonical) return offer;
+  return { ...offer, rank: canonical.rank, name: canonical.name, outcome: canonical.outcome,
+    pain: canonical.pain, buyer: canonical.buyer, scope: canonical.scope, subNote: canonical.subNote,
+    included: canonical.included, notIncluded: canonical.notIncluded, proof: canonical.proof,
+    youSupply: canonical.youSupply, alternative: canonical.alternative, bundle: false };
+};
 
 let catalogReady;
 let catalogReadyFor;
@@ -105,7 +112,7 @@ async function ensureCatalog(env) {
   await catalogReady;
 }
 async function catalogOffers(env, includeInactive = false) {
-  if (!env.DB) return OFFERS;
+  if (!env.DB) return OFFERS.map(canonicalOffer);
   // M2: a DB error or an all-archived/emptied catalog returns nothing.
   // Deleted outcomes must never come back purchasable via a fallback.
   await ensureCatalog(env);
@@ -116,7 +123,7 @@ async function catalogOffers(env, includeInactive = false) {
   const rows = includeInactive
     ? await env.DB.prepare("SELECT * FROM outcome_catalog ORDER BY rank ASC, name ASC").all()
     : await env.DB.prepare(`SELECT * FROM outcome_catalog WHERE active = 1 AND slug IN (${MARKETED_SLUGS.map(() => "?").join(",")}) ORDER BY rank ASC, name ASC`).bind(...MARKETED_SLUGS).all();
-  return (rows.results || []).map(catalogRow);
+  return (rows.results || []).map(catalogRow).map(canonicalOffer).sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
 }
 // Catalog price validation (low finding): positive integer prices, deposit
 // positive and never above pilot, USD anchor positive so non-NG checkout
@@ -626,7 +633,7 @@ async function proofFor(env, orderId) {
 function shapeOrder(row, proof, full, batches) {
   if (!row) return null;
   const out = {
-    id: row.id, slug: row.slug, offerName: row.offer_name, name: row.name, email: row.email,
+    id: row.id, slug: row.slug, offerName: canonicalOfferName(row.slug, row.offer_name), name: row.name, email: row.email,
     business: row.business, role: row.role, listSize: row.list_size,
     country: row.country, currency: row.currency,
     pilotDisplay: row.pilot_display, depositDisplay: row.deposit_display,
@@ -1335,7 +1342,7 @@ async function catalogMcp(env, name, args, identity) {
   if (name === "catalog_create") {
     const existing = await catalogRowBySlug(env, slug);
     if (existing) return { ok: false, error: `Refused: slug "${slug}" already exists (${existing.name}). Use catalog_update with an expected snapshot. Nothing was changed.` };
-    if (!MARKETED_SLUGS.includes(slug)) return { ok: false, error: "Refused: Dropimus markets exactly six outcomes. A seventh outcome cannot be created or activated. Nothing was changed." };
+    if (!MARKETED_SLUGS.includes(slug)) return { ok: false, error: "Refused: Dropimus markets exactly five outcomes. Another outcome cannot be created or activated. Nothing was changed." };
     const offer = args.offer || {};
     if (!String(offer.name || "").trim() || !String(offer.outcome || "").trim()) return { ok: false, error: "Refused: offer.name and offer.outcome are required. Nothing was changed." };
     const priceError = validateOfferPrices(offer);
@@ -1351,7 +1358,7 @@ async function catalogMcp(env, name, args, identity) {
   if (name === "catalog_update") {
     const patch = args.patch || {};
     const merged = { ...current, ...patch, slug };
-    if (merged.active !== false && !MARKETED_SLUGS.includes(slug)) return { ok: false, error: "Refused: Dropimus markets exactly six outcomes. This archived outcome cannot be activated. Nothing was changed." };
+    if (merged.active !== false && !MARKETED_SLUGS.includes(slug)) return { ok: false, error: "Refused: Dropimus markets exactly five outcomes. This archived outcome cannot be activated. Nothing was changed." };
     const priceError = validateOfferPrices(merged);
     if (priceError) return { ok: false, error: `Refused: ${priceError}` };
     const gate = await consume(); if (gate) return { ok: false, error: gate };
@@ -1414,6 +1421,7 @@ export function buildConnectionPack(origin, token, agent) {
     "Your identity is bound to this credential. Do not pass a different agent_id; it will be refused.",
     "Schedule this as a recurring task every 5 minutes. Each run: agent_heartbeat, then claim_next repeatedly (max 5 orders) until no work is available. Orders are auto-assigned to connected agents, so check every run even if nobody told you work arrived. If your platform cannot schedule recurring tasks, say so plainly to Victor instead of silently working once.",
     "Prepare the work as a batch with prepare_batch. Nothing sends to the buyer list before buyer approval.",
+    "Approved operator taxonomy: Career Applications Operator (matched roles and tailored applications), Scholarship Operator (profile and documents once, multiple eligible personal-education scholarships prepared, approved, submitted and tracked), Grant Operator (project or business funding, never personal study funding), Client Pipeline Operator (one offer, one channel, approved outreach toward booked calls), Airdrop Rewards Operator (public wallet only, eligible programmes, approved tasks, deadlines and claims tracked; no reward guarantee, points zero until paid). Never collapse Scholarship and Grant. Visa is archived and not purchasable; preserve existing Visa orders only.",
     "After approval and delivery, upload_proof with concrete evidence to the buyer dashboard at app.dropimus.com, then release_order. Include real file_name, mime_type, file_size_bytes, thumbnail_url, source_label, source_captured_at and content_sha256 when known; never invent them. Never email proof to the buyer; email is notification plus dashboard link only.",
     "Heartbeat every few minutes while working, reporting cumulative tokens_spent_total plus input_tokens_total and output_tokens_total when you can read them, never estimated. If no work is available, end that run quietly and wait for the next scheduled run.",
     agent.role === "top"
@@ -1624,11 +1632,12 @@ async function hashPassword(password, saltB64) {
 }
 const passwordOk = (password) => typeof password === "string" && password.length >= 10 && password.length <= 200;
 function confirmationEmail(order, setupUrl) {
-  const subject = `Dropimus order confirmed: ${order.offer_name}`;
+  const offerName = canonicalOfferName(order.slug, order.offer_name);
+  const subject = `Dropimus order confirmed: ${offerName}`;
   const text = [
     `Hello ${order.name || "there"},`, "",
     `Your payment is confirmed and your operator is queued.`,
-    `Outcome: ${order.offer_name}`,
+    `Outcome: ${offerName}`,
     `Order: ${order.id}`, "",
     `Next step: create your password, then log in at app.dropimus.com with this email address and that password.`,
     setupUrl, "",
@@ -1637,7 +1646,7 @@ function confirmationEmail(order, setupUrl) {
     `Nothing sends in your name without your approval.`, "",
     `Dropimus`,
   ].join("\n");
-  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#fff;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Order confirmed.</h1><p>Hello ${String(order.name || "there").replace(/[<>&]/g, "")}, your payment is confirmed and your operator is queued.</p><p><b>Outcome:</b> ${String(order.offer_name).replace(/[<>&]/g, "")}<br><b>Order:</b> ${order.id}</p><p><b>Next step:</b> create your password, then log in at <b>app.dropimus.com</b> with this email address and that password. Operator activity, approvals, evidence, files and tracking live in that dashboard. Email only notifies you; proof is not sent by email.</p><p><a href="${setupUrl}" style="display:inline-block;background:#4055E8;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold">Create password and open dashboard</a></p><p style="color:#555">This create-password link works once and expires in 72 hours. After that, log in at app.dropimus.com with an email code. Nothing sends in your name without your approval.</p></div></div>`;
+  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#FFFFFF;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Order confirmed.</h1><p>Hello ${String(order.name || "there").replace(/[<>&]/g, "")}, your payment is confirmed and your operator is queued.</p><p><b>Outcome:</b> ${String(offerName).replace(/[<>&]/g, "")}<br><b>Order:</b> ${order.id}</p><p><b>Next step:</b> create your password, then log in at <b>app.dropimus.com</b> with this email address and that password. Operator activity, approvals, evidence, files and tracking live in that dashboard. Email only notifies you; proof is not sent by email.</p><p><a href="${setupUrl}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Create password and open dashboard</a></p><p style="color:rgba(9,10,13,0.667)">This create-password link works once and expires in 72 hours. After that, log in at app.dropimus.com with an email code. Nothing sends in your name without your approval.</p></div></div>`;
   return { subject, text, html };
 }
 // Brevo transactional email (Victor decision, 28 Dec 2026: free plan,
@@ -1694,6 +1703,7 @@ function dashboardUrl(env) {
   return "https://app.dropimus.com/";
 }
 function dashboardNotificationEmail(order, kind, url) {
+  const offerName = canonicalOfferName(order.slug, order.offer_name);
   const approval = kind === "approval";
   const renewal = kind === "renewal";
   const subject = approval ? "Dropimus: your approval is needed" : renewal ? "Dropimus: renewal confirmed" : "Dropimus: new evidence in your dashboard";
@@ -1706,13 +1716,13 @@ function dashboardNotificationEmail(order, kind, url) {
     `Hello ${order.name || "there"},`, "", line, "",
     `Open your dashboard to see everything, download your files and track your operator:`,
     url, "",
-    `Outcome: ${order.offer_name}`,
+    `Outcome: ${offerName}`,
     `Order: ${order.id}`, "",
     `Proof and files live in your dashboard, not in email.`,
     "", `Dropimus`,
   ].join("\n");
   const esc = (v) => String(v || "").replace(/[<>&"]/g, "");
-  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#fff;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">${approval ? "Your approval is needed." : renewal ? "Renewal confirmed." : "New evidence is ready."}</h1><p>Hello ${esc(order.name || "there")}, ${line}</p><p><b>Outcome:</b> ${esc(order.offer_name)}<br><b>Order:</b> ${esc(order.id)}</p><p><a href="${url}" style="display:inline-block;background:#4055E8;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold">Open your dashboard</a></p><p style="color:#555">Proof, evidence and downloadable files live in your dashboard, not in email.</p></div></div>`;
+  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#FFFFFF;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">${approval ? "Your approval is needed." : renewal ? "Renewal confirmed." : "New evidence is ready."}</h1><p>Hello ${esc(order.name || "there")}, ${line}</p><p><b>Outcome:</b> ${esc(offerName)}<br><b>Order:</b> ${esc(order.id)}</p><p><a href="${url}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Open your dashboard</a></p><p style="color:rgba(9,10,13,0.667)">Proof, evidence and downloadable files live in your dashboard, not in email.</p></div></div>`;
   return { subject, text, html };
 }
 async function sendDashboardNotification(env, order, kind) {
@@ -1827,7 +1837,7 @@ async function sendLoginCodeEmail(env, email, code) {
   return sendTransactionalEmail(env, { toEmail: email,
     subject: "Your Dropimus login code",
     text: `Your Dropimus login code is ${code}. It expires in 10 minutes and works once. If you did not ask for it, ignore this email.`,
-    html: `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:480px;margin:auto;background:#fff;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="color:#090A0D">Your login code</h1><p style="font-size:36px;letter-spacing:8px;font-weight:bold;color:#090A0D">${code}</p><p style="color:#444">Expires in 10 minutes. Works once. If you did not ask for it, ignore this email.</p></div></div>` });
+    html: `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:480px;margin:auto;background:#FFFFFF;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="color:#090A0D">Your login code</h1><p style="font-size:36px;letter-spacing:8px;font-weight:bold;color:#090A0D">${code}</p><p style="color:rgba(9,10,13,0.733)">Expires in 10 minutes. Works once. If you did not ask for it, ignore this email.</p></div></div>` });
 }
 
 export async function handleOutcomes(request, env, url, cors, controlRoomAdmin = false) {
@@ -1951,7 +1961,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const body = parsedCheckout.body;
       const offers = await catalogOffers(env);
       const offer = offers.find((o) => o.slug === body.slug);
-      if (!offer) return json({ ok: false, error: "Pick one of the six outcomes first." }, 400, cors);
+      if (!offer) return json({ ok: false, error: "Pick one of the five outcomes first." }, 400, cors);
       const chosen = offer;
       const name = String(body.name || "").trim().slice(0, 120);
       const email = String(body.email || "").trim().toLowerCase().slice(0, 200);
@@ -2067,7 +2077,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       // Payment return only. Activity, approvals, batches, evidence and
       // files are dashboard-only and are never shaped into this payload.
       return json({ ok: true,
-        entry: { id: row.id, offerName: row.offer_name, status: row.status,
+        entry: { id: row.id, offerName: canonicalOfferName(row.slug, row.offer_name), status: row.status,
           statusLabel: STATUS_LABELS[row.status] || row.status,
           paymentStatus: row.payment_status, depositDisplay: row.deposit_display,
           pilotDisplay: row.pilot_display },
@@ -2287,7 +2297,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
     if (path === "/api/outcomes/email-template/confirmation" && request.method === "GET") {
       const auth = await authenticateOperator(request, env, controlRoomAdmin);
       if (!isTop(auth)) return json({ ok: false, error: "Desk only." }, 403, cors);
-      const mail = confirmationEmail({ id: "drp_preview", name: "Buyer", offer_name: "Job Application Operator" }, `${origin}/outcomes/#/setup?token=PREVIEW`);
+      const mail = confirmationEmail({ id: "drp_preview", name: "Buyer", slug: "job-application-operator", offer_name: "Career Applications Operator" }, `${origin}/outcomes/#/setup?token=PREVIEW`);
       return new Response(mail.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", ...cors } });
     }
 
@@ -2308,7 +2318,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const priceError = validateOfferPrices(merged);
       if (priceError) return json({ ok: false, error: priceError }, 400, cors);
       if (merged.active !== false && !MARKETED_SLUGS.includes(slug))
-        return json({ ok: false, error: "Dropimus markets exactly six outcomes. A seventh outcome cannot be created or activated." }, 400, cors);
+        return json({ ok: false, error: "Dropimus markets exactly five outcomes. Another outcome cannot be created or activated." }, 400, cors);
       // M3: shared catalogWrite binds every column including alternative.
       const offer = await catalogWrite(env, merged);
       return json({ ok: true, offer }, 200, cors);

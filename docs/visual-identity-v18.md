@@ -17,7 +17,7 @@ core system, dashboard/operator, secondary screens, motion/responsive.
   cdn.fontshare.com. Fraunces and Instrument Sans removed.
 
 ## Colour and material (unchanged)
-Obsidian #090909, porcelain #F5F5F0, ultramarine #3438C9. Dither
+Black #090A0D, white #FFFFFF, exact ultramarine #4055E8 only, acid citron #D7E64B micro-accent. No other blue anywhere. Dither
 preserved as material: quieter near copy, localised ultramarine light,
 grain, vignette. Desk keeps its existing palette; only its typeface
 moved Satoshi to General Sans.

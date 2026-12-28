@@ -3,9 +3,13 @@
 Marketing and checkout live on dropimus.com. The buyer dashboard is a
 separate app shell at app.dropimus.com (create password, login,
 approvals, evidence, files, tracking) with no landing masthead or
-footer. Desk is separate at desk.dropimus.com. Six outcomes only:
-Job Application, Grant Hunter, Client Acquisition, Visa Application,
-Scholarship Application, Airdrop Hunting. Nigeria sees naira prices;
+footer. Desk is separate at desk.dropimus.com. Five outcomes only, Victor approved revised taxonomy 28 Dec 2026:
+Career Applications Operator, Scholarship Operator, Grant Operator,
+Client Pipeline Operator, Airdrop Rewards Operator. Visa is archived inactive and not purchasable; existing Visa orders are preserved.
+Scholarship is personal education funding with profile and documents
+supplied once for multiple eligible applications. Grant is project,
+business or nonprofit funding, not personal study funding. Slugs, order
+IDs and prices remain stable. Nigeria sees naira prices;
 other countries see the USD anchor.
 
 ## Direct checkout, not invoice

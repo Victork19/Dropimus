@@ -1,12 +1,12 @@
 /* v22 dashboard proof home: files, downloads, batches, action tracking.
    Explicit colours every state, contrast checked against white order card. */
-.dashboard-batch{border-top:1px solid #DCE2F2;padding:14px 0;color:#090A0D}
-.dashboard-batch p{color:#1B2029;margin:6px 0}
-.dashboard-meta{font:11px var(--mono);color:#454E5E;text-transform:uppercase;letter-spacing:.04em}
+.dashboard-batch{border-top:1px solid color-mix(in srgb,#4055E8 22%,#FFFFFF);padding:14px 0;color:#090A0D}
+.dashboard-batch p{color:color-mix(in srgb,#4055E8 21%,#090A0D);margin:6px 0}
+.dashboard-meta{font:11px var(--mono);color:color-mix(in srgb,#090A0D 68%,#FFFFFF);text-transform:uppercase;letter-spacing:.04em}
 .dashboard-file-actions{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-top:10px}
-.dashboard-file-actions a{color:#2436A8;font-weight:700}
+.dashboard-file-actions a{color:color-mix(in srgb,#4055E8 72%,#090A0D);font-weight:700}
 .dashboard-file-actions button{background:none;border:0;padding:0;cursor:pointer;font:inherit;color:#090A0D;text-decoration:underline;text-decoration-color:#4055E8;text-underline-offset:4px}
 .dashboard-timeline{list-style:none;margin:0;padding:0}
-.dashboard-timeline li{border-top:1px solid #DCE2F2;padding:12px 0;color:#090A0D}
-.dashboard-timeline span{display:block;font:11px var(--mono);color:#454E5E;margin-bottom:4px}
-.dashboard-timeline p{color:#1B2029;margin:4px 0 0}
+.dashboard-timeline li{border-top:1px solid color-mix(in srgb,#4055E8 22%,#FFFFFF);padding:12px 0;color:#090A0D}
+.dashboard-timeline span{display:block;font:11px var(--mono);color:color-mix(in srgb,#090A0D 68%,#FFFFFF);margin-bottom:4px}
+.dashboard-timeline p{color:color-mix(in srgb,#4055E8 21%,#090A0D);margin:4px 0 0}
