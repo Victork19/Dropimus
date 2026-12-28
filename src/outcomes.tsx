@@ -84,7 +84,7 @@ function useMotion(hash: string) {
         gsap.from(el, { y: 64, opacity: 0, duration: 1.05, ease: 'power3.out',
           scrollTrigger: { trigger: el, start: 'top 88%' } })
       })
-      gsap.utils.toArray<HTMLElement>('.op-record-visual').forEach(img => {
+      gsap.utils.toArray<HTMLElement>('.op-supplied-visual img').forEach(img => {
         gsap.fromTo(img, { yPercent: -7, scale: 1.16 }, { yPercent: 7, scale: 1.16, ease: 'none',
           scrollTrigger: { trigger: img.closest('.op-row'), start: 'top bottom', end: 'bottom top', scrub: 1 } })
       })
@@ -432,18 +432,17 @@ function Beams(){return <svg className="beams" aria-hidden="true" viewBox="0 0 1
  {[80,220,390,560,730,900,1070,1240,1380].map((x,i)=><path key={x} className="beam" style={{animationDelay:`${i*0.55}s`}} d={`M ${x} -120 C ${x+70} 240, ${x-60} 560, ${x+40} 980`} />)}
 </svg>}
 
-const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; word: string; record: string[]; title: React.ReactNode }[] = [
-  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Careers', word: 'JOBS', record: ['Role matched', 'CV tailored', 'Approval first'], title: <>Job Application Operator</> },
-  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Funding', word: 'FUNDING', record: ['Eligibility checked', 'Essay reviewed', 'Deadline tracked'], title: <>Scholarship Application Operator</> },
-  { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '03 · Airdrops', word: 'AIRDROP', record: ['Deadline tracked', 'Task approved', 'Claim evidenced'], title: <>Airdrop Hunting Operator</> },
+const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; image: string; alt: string; record: string[]; title: React.ReactNode }[] = [
+  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Careers', image: '/img/job-briefcase-cv.svg', alt: 'Blue briefcase beside a CV under a magnifying glass', record: ['Role matched', 'CV tailored', 'Approval first'], title: <>Job Application Operator</> },
+  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Funding', image: '/img/grant-bank-coins.svg', alt: 'Bank building with gold coins and a blue rising arrow', record: ['Eligibility checked', 'Essay reviewed', 'Deadline tracked'], title: <>Scholarship Application Operator</> },
+  { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '03 · Airdrops', image: '/img/airdrop-parachute.svg', alt: 'Blue and white parachute carrying a blue package', record: ['Deadline tracked', 'Task approved', 'Claim evidenced'], title: <>Airdrop Hunting Operator</> },
 ]
 
 function OperatorCard({ offer, focus, onNavigate }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void }) {
   return <article className={`op-row op-${focus.variant} scroll-reveal`} onPointerMove={(e)=>{const r=e.currentTarget.getBoundingClientRect();e.currentTarget.style.setProperty('--rx',String(-((e.clientY-r.top)/r.height-.5)*5));e.currentTarget.style.setProperty('--ry',String(((e.clientX-r.left)/r.width-.5)*7))}} onPointerLeave={(e)=>{e.currentTarget.style.setProperty('--rx','0');e.currentTarget.style.setProperty('--ry','0')}}>
     <div className="op-evidence" aria-label={`${offer.name} evidence structure`}>
-      <div className="op-record-visual" aria-hidden="true">
-        <span className="op-record-orb"><i /><i /><i /></span>
-        <span className="op-word">{focus.word}</span>
+      <div className="op-supplied-visual">
+        <img src={focus.image} alt={focus.alt} loading="lazy" />
         <span className="op-record-lines">{focus.record.map((line, i) => <span key={line}><b>{String(i + 1).padStart(2, '0')}</b>{line}</span>)}</span>
       </div>
       <div className="op-ev-head"><span>{focus.tag}</span><span>Evidence record structure</span></div>
@@ -488,10 +487,10 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
         </div>
       </div>
       <aside className="hero-record" aria-label="How an operating window runs">
-        <div className="hero-record-orb" aria-hidden="true">
-          <Suspense fallback={null}>
-            <PlasmaOrb state="idle" size={0.8} background="#090A0D" center="#22339F" glass="#8FA0FF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" energy={0.54} swirl={0.4} glow={0.44} speed={0.72} detail="balanced" interactive={false} />
-          </Suspense>
+        <div className="hero-supplied-images" aria-label="Job, funding and airdrop operator visuals">
+          <img src="/img/job-briefcase-cv.svg" alt="Blue briefcase beside a CV under a magnifying glass" />
+          <img src="/img/grant-bank-coins.svg" alt="Bank building with gold coins and a blue rising arrow" />
+          <img src="/img/airdrop-parachute.svg" alt="Blue and white parachute carrying a blue package" />
         </div>
         <div className="hero-record-copy">
           <p>Illustrative operating window</p>
@@ -998,16 +997,16 @@ function OperatorIndicator({ entry }: { entry: any }) {
   // The shell stays fixed. Only the plasma inside moves: calm at idle,
   // visibly stronger and faster only on a truthful working heartbeat.
   const orbMotion = state.state === 'working'
-    ? { energy: 0.86, swirl: 1, glow: 0.58, speed: 1.35 }
+    ? { energy: 0.86, swirl: 1, glow: 0.58, speed: 1.35, center: '#4055E8', glass: '#B7C2FF', plasma: '#D7E64B', accent: '#FFFFFF', rim: '#D7E64B' }
     : state.state === 'waiting_approval'
-      ? { energy: 0.56, swirl: 0.34, glow: 0.4, speed: 0.68 }
+      ? { energy: 0.56, swirl: 0.34, glow: 0.4, speed: 0.68, center: '#22339F', glass: '#8FA0FF', plasma: '#4055E8', accent: '#D7E64B', rim: '#D7E64B' }
       : state.state === 'evidence_ready'
-        ? { energy: 0.64, swirl: 0.5, glow: 0.46, speed: 0.8 }
-        : { energy: 0.52, swirl: 0.38, glow: 0.42, speed: 0.66 }
+        ? { energy: 0.64, swirl: 0.5, glow: 0.46, speed: 0.8, center: '#22339F', glass: '#B7C2FF', plasma: '#4055E8', accent: '#FFFFFF', rim: '#FFFFFF' }
+        : { energy: 0.52, swirl: 0.38, glow: 0.42, speed: 0.66, center: '#22339F', glass: '#7D8FFF', plasma: '#4055E8', accent: '#D7E64B', rim: '#D7E64B' }
   return <div className={`cmd-operator ${state.state}`} role="status" aria-live="polite">
     <span className="cmd-operator-orb" aria-hidden="true">
       <Suspense fallback={<span className="cmd-operator-fallback" aria-hidden="true" />}>
-        <PlasmaOrb state={orbState} size={0.72} background="#090A0D" center="#22339F" glass="#7D8FFF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" {...orbMotion} detail="balanced" interactive={false} />
+        <PlasmaOrb state={orbState} size={0.72} background="#090A0D" {...orbMotion} detail="balanced" interactive={false} />
       </Suspense>
     </span>
     <div><small>Operator status</small><b>{state.label}</b><p>{state.detail}</p>{ago && <span className="cmd-operator-ago"><CmdIcon name="clock" />{ago}</span>}</div>

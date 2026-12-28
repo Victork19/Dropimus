@@ -1629,7 +1629,10 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
   const css = readFileSync(new URL("../src/v35.css", import.meta.url), "utf8");
   assert.ok(!source.includes("img: '/img/jobs.svg'"));
   assert.ok(!source.includes("fallback: '/op-jobs.jpg'"));
-  assert.match(source, /op-record-visual/);
+  assert.match(source, /op-supplied-visual/);
+  assert.match(source, /grant-bank-coins/);
+  assert.match(source, /job-briefcase-cv/);
+  assert.match(source, /airdrop-parachute/);
   assert.match(source, /Illustrative operating window/);
   assert.match(source, /Structure only, not a buyer result/);
   assert.match(source, /id: 'pursuit', label: 'Pursuit'/);

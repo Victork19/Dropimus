@@ -6,9 +6,10 @@ const outcomes = await readFile(new URL('../src/outcomes.tsx', import.meta.url),
 const css = await readFile(new URL('../src/v34.css', import.meta.url), 'utf8')
 const engine = await readFile(new URL('../src/vendor/horizonx/plasma-orb.engine.js', import.meta.url), 'utf8')
 
-test('landing and login orbs flow internally at calm idle', () => {
+test('login orb flows internally at calm idle and landing has no orb', () => {
   const idleOrbs = outcomes.match(/<PlasmaOrb state="idle"[^>]+>/g) || []
-  assert.equal(idleOrbs.length, 2)
+  assert.equal(idleOrbs.length, 1)
+  assert.doesNotMatch(outcomes, /hero-record-orb/)
   for (const orb of idleOrbs) {
     assert.match(orb, /energy=\{0\.54\}/)
     assert.match(orb, /swirl=\{0\.4\}/)
@@ -19,7 +20,7 @@ test('landing and login orbs flow internally at calm idle', () => {
 })
 
 test('dashboard orb is calm unless truthfully working, then stronger and faster', () => {
-  assert.match(outcomes, /state\.state === 'working'\s*\? \{ energy: 0\.86, swirl: 1, glow: 0\.58, speed: 1\.35 \}/)
+  assert.match(outcomes, /state\.state === 'working'[\s\S]*?energy: 0\.86, swirl: 1, glow: 0\.58, speed: 1\.35, center: '#4055E8'[\s\S]*?plasma: '#D7E64B', accent: '#FFFFFF'/)
   assert.match(outcomes, /state\.state === 'waiting_approval'[\s\S]*?energy: 0\.56, swirl: 0\.34, glow: 0\.4, speed: 0\.68/)
   assert.match(outcomes, /energy: 0\.52, swirl: 0\.38, glow: 0\.42, speed: 0\.66/)
   assert.doesNotMatch(outcomes, /paused=\{state\.state !== 'working'\}/)
