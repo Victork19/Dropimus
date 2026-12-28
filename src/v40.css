@@ -22,3 +22,30 @@
   .op-supplied-visual .op-record-lines span{padding:7px 8px!important;font-size:10px!important}
   .op-supplied-visual img{padding:18px 18px 88px!important}
 }
+
+/* App-bar icons: balanced larger presence. */
+.buyer-app .cmd-links a{gap:9px!important;padding:11px 14px!important}
+.buyer-app .cmd-links a .cmd-icon{width:22px!important;height:22px!important;flex:0 0 22px}
+.buyer-app .cmd-bottom-nav a{gap:4px!important;min-height:58px!important;font-size:11px!important}
+.buyer-app .cmd-bottom-nav a .cmd-icon{width:24px!important;height:24px!important}
+/* No browser text-selection or tap highlights on interactive UI.
+   Designed press motion and visible focus remain. Body and evidence
+   text stay selectable below. */
+button,a,[role="button"],[role="tab"],summary,label,
+.cmd-bar,.cmd-links,.cmd-bottom-nav,.masthead,.route-nav,.outcomes-nav,
+.button,.cmd-approve,.cmd-reject,.op-row-actions,.login-tabs,
+.cmd-summary,.cmd-overview-next,.op-supplied-visual .op-record-lines{
+  -webkit-tap-highlight-color:transparent!important;
+  -webkit-user-select:none!important;
+  user-select:none!important;
+}
+button::selection,a::selection,[role="button"]::selection,[role="tab"]::selection,
+summary::selection,label::selection,.cmd-bar::selection,.cmd-bottom-nav::selection{
+  background:transparent!important;color:inherit!important;
+}
+input,textarea,select,[contenteditable="true"],
+.cmd-evidence-doc,.cmd-pursuit-card,.cmd-decision p,.cmd-record-note,
+article p,main p,main li,main dd,main td{
+  -webkit-user-select:text;
+  user-select:text;
+}

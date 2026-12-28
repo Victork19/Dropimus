@@ -1695,6 +1695,13 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
   assert.match(source, /Structure only, not a buyer result/);
   assert.match(source, /id: 'pursuit', label: 'Pursuit'/);
   assert.match(source, /cmd-overview-next/);
+  assert.equal((source.match(/Open pursuit record/g) || []).length, 1, 'pursuit record prompt appears once');
+  assert.match(source, /page === 'overview' && orderIndex === 0/);
+  const v40 = readFileSync(new URL("../src/v40.css", import.meta.url), "utf8");
+  assert.match(v40, /cmd-links a \.cmd-icon\{width:22px/);
+  assert.match(v40, /cmd-bottom-nav a \.cmd-icon\{width:24px/);
+  assert.match(v40, /-webkit-tap-highlight-color:transparent/);
+  assert.match(v40, /\.cmd-evidence-doc[\s\S]*?user-select:text/);
   assert.match(source, /Source receipt/);
   assert.match(source, /Renew for 7 days/);
   assert.match(css, /grid-template-columns:repeat\(6,1fr\)/);

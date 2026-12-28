@@ -1092,7 +1092,7 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
         <span className="cmd-evidence-summary"><span className="cmd-evidence-part"><b>{linkedEvidenceCount}</b><span className="cmd-evidence-long">source linked</span><span className="cmd-evidence-short">link</span></span><span className="cmd-evidence-part"><b>{recordEvidenceCount}</b><span className="cmd-evidence-long">dashboard {recordEvidenceCount === 1 ? 'record' : 'records'}</span><span className="cmd-evidence-short">{recordEvidenceCount === 1 ? 'record' : 'records'}</span></span></span>
       </LibraryMetricCard>
     </section>}
-    {orders.length && page !== 'account' ? orders.map((entry) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
+    {orders.length && page !== 'account' ? orders.map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
       {page === 'pursuit' && <aside className={`cmd-dossier cmd-dossier--${page}`} aria-label="Pursuit record">
         <div className="cmd-identity">
           <div className="cmd-identity-top"><p>Pursuit record</p><span className="cmd-identity-state">{humanStatus(entry.status)}</span></div>
@@ -1103,10 +1103,10 @@ function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate
         <OperatorIndicator entry={entry} />
       </aside>}
       <div className="cmd-stream">
-        {page === 'overview' && <section className="cmd-overview-next" aria-label="Next step">
+        {page === 'overview' && orderIndex === 0 && <section className="cmd-overview-next" aria-label="Next step">
           <OperatorIndicator entry={entry} />
-          <div><p>{entry.status === 'awaiting_approval' ? 'Approval needed' : entry.status === 'needs_info' ? 'Needed from you' : 'Next step'}</p><h3>{entry.status === 'awaiting_approval' ? (entry.preparedBatch?.title || 'Review the prepared batch') : entry.status === 'needs_info' ? 'Your operator needs one thing' : entry.status === 'proof_ready' ? 'Review the evidence record' : 'Open your pursuit record'}</h3><span>{entry.status === 'awaiting_approval' ? 'The full batch and decision live in Approvals.' : entry.status === 'proof_ready' ? 'Files and source receipts live in Evidence.' : 'Pursuit details live in Pursuit. Approvals and evidence have their own pages.'}</span></div>
-          <a className="cmd-approve" href={entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? '#/dashboard/approvals' : entry.status === 'proof_ready' ? '#/dashboard/evidence' : '#/dashboard/pursuit'}>{entry.status === 'awaiting_approval' ? 'Review approval' : entry.status === 'proof_ready' ? 'Open evidence' : 'Open pursuit'}</a>
+          <div><p>{entry.status === 'awaiting_approval' ? 'Approval needed' : entry.status === 'needs_info' ? 'Needed from you' : 'Next step'}</p><h3>{entry.status === 'awaiting_approval' ? (entry.preparedBatch?.title || 'Review the prepared batch') : entry.status === 'needs_info' ? 'Your operator needs one thing' : entry.status === 'proof_ready' ? 'Review the evidence record' : 'Your operator is on it'}</h3><span>{entry.status === 'awaiting_approval' ? 'The full batch and decision live in Approvals.' : entry.status === 'proof_ready' ? 'Files and source receipts live in Evidence.' : 'Pursuit details live in Pursuit. Approvals and evidence have their own pages.'}</span></div>
+          <a className="cmd-approve" href={entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? '#/dashboard/approvals' : entry.status === 'proof_ready' ? '#/dashboard/evidence' : '#/dashboard/pursuit'}>{entry.status === 'awaiting_approval' ? 'Review approval' : entry.status === 'proof_ready' ? 'Open evidence' : 'Open pursuit record'}</a>
         </section>}
         {page === 'approvals' && entry.status !== 'awaiting_approval' && entry.status !== 'needs_info' ? null : page === 'approvals' && (entry.status === 'awaiting_approval' ? <section className="cmd-decision t-panel-slide" role="alert" aria-label="Approval needed">
           <div className="cmd-decision-top"><p className="cmd-decision-label">Approval needed</p>{entry.preparedBatch?.count != null && <span className="cmd-count-chip">{entry.preparedBatch.count} items</span>}</div>
