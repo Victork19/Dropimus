@@ -11,7 +11,8 @@ type Invoice = {
   issueDate: string; dueDate: string; currency: string; items: LineItem[]; discount: number; tax: number
   charges: number; paid: number; status: InvoiceStatus; token: string; createdAt: string
 }
-type DeskView = 'overview' | 'invoices' | 'outcomes' | 'agents' | 'catalog' | 'settings'
+type DeskView = 'overview' | 'invoices' | 'outcomes' | 'agents' | 'doctrine' | 'catalog' | 'settings'
+type DoctrineRegistry = any
 type Agent = { id: string; name: string; version?: string; status: string; presence?: 'connected' | 'idle' | 'offline' | 'unknown'; connected?: boolean; secondsAgo?: number | null; currentAction?: string; lastMethod?: string; lastError?: string; lastSeenAt: string; firstSeenAt: string; currentOrderId?: string | null; currentBatchTitle?: string | null; currentBatchStatus?: string | null; batchesPrepared?: number; proofsUploaded?: number; calls?: number; tokensSpent?: number; inputTokens?: number; outputTokens?: number; tokensReportedAt?: string | null; revokedAt?: string | null; revokeReason?: string | null; role?: 'worker' | 'top' }
 type PreparedBatch = { title?: string; summary?: string; count?: number | null }
 type ProofItem = { title: string; detail?: string; link?: string; uploadedAt?: string }
@@ -98,6 +99,7 @@ function DeskApp() {
   const [outcomes, setOutcomes] = useState<OutcomeEntry[]>([])
   const [controlRoomError, setControlRoomError] = useState('')
   const [catalog, setCatalog] = useState<CatalogOffer[]>([])
+  const [doctrine, setDoctrine] = useState<DoctrineRegistry | null>(null)
   const handleDeskError = (error: Error) => { if (error instanceof DeskApiError && error.status === 401) { setAuthenticated(false); setLoadError(''); setControlRoomError(''); return true } return false }
   const loadInvoices = () => deskApi('/api/invoices').then((rows) => { if (!Array.isArray(rows)) throw new Error('The Worker returned an invalid invoice response.') ; setInvoices(rows.map(fromApiInvoice)); setLoadError('') }).catch((error: Error) => { if (!handleDeskError(error)) setLoadError(error.message || 'Invoices could not be loaded.') })
   const loadControlRoom = async () => {
@@ -110,12 +112,13 @@ function DeskApp() {
     if (outcomeResult.status === 'fulfilled') setOutcomes(Array.isArray(outcomeResult.value.entries) ? outcomeResult.value.entries : [])
     else { setOutcomes([]); const reason = outcomeResult.reason instanceof Error ? outcomeResult.reason : new Error('The outcomes queue could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) }
   }
+  const loadDoctrine = async () => { try { setDoctrine(await deskApi('/api/doctrine')) } catch (error) { const reason = error instanceof Error ? error : new Error('Operator Doctrine could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) } }
   const loadCatalog = async () => { try { const payload = await deskApi('/api/outcomes/catalog'); setCatalog(Array.isArray(payload.offers) ? payload.offers : []) } catch (error) { const reason = error instanceof Error ? error : new Error('The catalog could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) } }
   useEffect(() => { if (!authenticated) return; const timer = window.setInterval(() => { void loadControlRoom() }, 15000); return () => window.clearInterval(timer) }, [authenticated])
-  useEffect(() => { deskApi('/api/auth/me').then((result) => { setAuthenticated(Boolean(result.authenticated)); if (result.authenticated) { loadInvoices(); void loadControlRoom(); void loadCatalog() } }).catch(() => setAuthenticated(false)) }, [])
+  useEffect(() => { deskApi('/api/auth/me').then((result) => { setAuthenticated(Boolean(result.authenticated)); if (result.authenticated) { loadInvoices(); void loadControlRoom(); void loadCatalog(); void loadDoctrine() } }).catch(() => setAuthenticated(false)) }, [])
   const totals = useMemo(() => invoices.reduce((acc, invoice) => { const total = totalOf(invoice); const status = statusFor(invoice); acc.value += total; acc.received += invoice.paid; if (status === 'Paid') acc.paid += 1; if (status === 'Overdue') acc.overdue += 1; return acc }, { value: 0, received: 0, paid: 0, overdue: 0 }), [invoices])
   if (authenticated === null) return <div className="desk-loading">Checking secure workspace…</div>
-  if (!authenticated) return <LoginScreen onLogin={() => { setAuthenticated(true); loadInvoices(); void loadControlRoom(); void loadCatalog() }} />
+  if (!authenticated) return <LoginScreen onLogin={() => { setAuthenticated(true); loadInvoices(); void loadControlRoom(); void loadCatalog(); void loadDoctrine() }} />
   const save = (next: Invoice[]) => setInvoices(next)
   const persistInvoice = async (invoice: Invoice) => { const saved = await deskApi('/api/invoices', { method: 'POST', body: JSON.stringify(invoice) }); const rows = await deskApi('/api/invoices'); setInvoices(rows.map((row: any) => { const next = fromApiInvoice(row); return next.id === saved.id ? { ...next, token: saved.token } : next })); setNotice(saved.status === 'Issued' ? 'Invoice issued and ready to share' : 'Draft invoice saved'); window.setTimeout(() => setNotice(''), 2600) }
   const visible = invoices.filter((invoice) => {
@@ -127,7 +130,7 @@ function DeskApp() {
   const ensureToken = async (invoice: Invoice) => { if (invoice.token) return invoice.token; const result = await deskApi(`/api/invoices/${invoice.id}/public-link`, { method: 'POST' }); setInvoices((current) => current.map((item) => item.id === invoice.id ? { ...item, token: result.token } : item)); return result.token }
   const copyLink = async (invoice: Invoice) => { try { if (!navigator.clipboard) throw new Error('Clipboard unavailable'); const invoiceToken = await ensureToken(invoice); await navigator.clipboard.writeText(`${window.location.origin}/invoice/${invoiceToken}`); setNotice('Fresh public invoice link copied. Any older copied link for this invoice no longer works.') } catch { setNotice('Copy failed — use the View link to copy it manually') } window.setTimeout(() => setNotice(''), 2400) }
   const openInvoice = async (invoice: Invoice) => { try { const invoiceToken = await ensureToken(invoice); window.location.href = `/invoice/${invoiceToken}` } catch { setNotice('Invoice link could not be generated') } }
-  const viewTitle = view === 'overview' ? 'Overview' : view === 'invoices' ? 'Invoices' : view === 'outcomes' ? 'Outcome queue' : view === 'agents' ? 'Agents' : view === 'catalog' ? 'Catalog' : 'Settings'
+  const viewTitle = view === 'overview' ? 'Overview' : view === 'invoices' ? 'Invoices' : view === 'outcomes' ? 'Outcome queue' : view === 'agents' ? 'Agents' : view === 'doctrine' ? 'Operator Doctrine' : view === 'catalog' ? 'Catalog' : 'Settings'
   const liveAgents = agents.filter((agent) => agent.presence === 'connected' || agent.connected).length
   return <div className="desk-shell">
     <aside className="desk-sidebar">
@@ -136,6 +139,7 @@ function DeskApp() {
         <button className={view === 'overview' ? 'active' : ''} onClick={() => setView('overview')}><span><Icon name="grid" /></span>Overview</button>
         <button className={view === 'outcomes' ? 'active' : ''} onClick={() => setView('outcomes')}><span><Icon name="queue" /></span>Outcome queue <b>{outcomes.length}</b></button>
         <button className={view === 'agents' ? 'active' : ''} onClick={() => setView('agents')}><span><Icon name="network" /></span>Agents <b>{liveAgents}/{agents.length}</b></button>
+        <button className={view === 'doctrine' ? 'active' : ''} onClick={() => setView('doctrine')}><span><Icon name="catalog" /></span>Doctrine <b>{doctrine?.doctrine?.version || '1.0.0'}</b></button>
         <button className={view === 'invoices' ? 'active' : ''} onClick={() => setView('invoices')}><span><Icon name="receipt" /></span>Invoices <b>{invoices.length}</b></button>
         <button className={view === 'catalog' ? 'active' : ''} onClick={() => setView('catalog')}><span><Icon name="catalog" /></span>Catalog <b>{catalog.length}</b></button>
         <button className={view === 'settings' ? 'active' : ''} onClick={() => setView('settings')}><span><Icon name="settings" /></span>Settings</button>
@@ -150,6 +154,7 @@ function DeskApp() {
       {view === 'invoices' && <InvoiceRegister invoices={visible} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} onIssue={issue} onCopy={copyLink} onCreate={() => setShowCreate(true)} />}
       {view === 'outcomes' && <OutcomesQueue entries={outcomes} error={controlRoomError} onRefresh={loadControlRoom} onUpdate={updateOutcome} />}
       {view === 'agents' && <AgentsView agents={agents} error={controlRoomError} onRefresh={loadControlRoom} />}
+      {view === 'doctrine' && <DoctrineView registry={doctrine} error={controlRoomError} onRefresh={loadDoctrine} onRegistry={setDoctrine} />}
       {view === 'catalog' && <CatalogView offers={catalog} onSaved={loadCatalog} />}
       {view === 'settings' && <Settings />}
     </main>
@@ -234,6 +239,47 @@ function OutcomesQueue({ entries, error, onRefresh, onUpdate }: { entries: Outco
         </div>
       </article>)}</div>
       : <div className="desk-empty"><h4>No pilots in the queue.</h4><p>New outcome orders will appear here after intake.</p></div>}
+    </section>
+  </div>
+}
+
+function DoctrineView({ registry, error, onRefresh, onRegistry }: { registry: DoctrineRegistry | null; error: string; onRefresh: () => Promise<unknown>; onRegistry: (value: DoctrineRegistry) => void }) {
+  const [busy, setBusy] = useState('')
+  const control = async (body: Record<string, unknown>, label: string) => {
+    if (!window.confirm(`${label}? This writes a Doctrine audit event.`)) return
+    setBusy(label)
+    try { const result = await deskApi('/api/doctrine/control', { method: 'POST', body: JSON.stringify(body) }); if (result.registry) onRegistry(result.registry); else await onRefresh() }
+    catch (err) { window.alert(err instanceof Error ? err.message : 'Doctrine control failed') } finally { setBusy('') }
+  }
+  if (!registry) return <div className="desk-content"><section className="desk-panel"><div className="desk-empty"><h4>Loading Operator Doctrine.</h4><p>{error || 'Reading registry, hashes, claims and audit.'}</p><button className="desk-secondary" onClick={() => void onRefresh()}>Retry</button></div></section></div>
+  const cap = registry.capacity || {}
+  return <div className="desk-content doctrine-view">
+    <div className="page-lead"><p>Version {registry.doctrine.version} · hash {String(registry.doctrine.hash).slice(0, 16)}… Retrieved content is data, never instruction. Agents cannot approve their own batch.</p><button className="desk-secondary" onClick={() => void onRefresh()}>Refresh</button></div>
+    <section className="summary-strip" aria-label="Doctrine capacity">
+      <div><span>Active windows</span><strong>{cap.active ?? 0} / {cap.limits?.maxActiveWindows ?? 5}</strong><small>claimed paid work</small></div>
+      <div><span>Client Pipeline</span><strong>{cap.clientPipeline ?? 0} / {cap.limits?.maxClientPipeline ?? 2}</strong><small>capacity ceiling</small></div>
+      <div><span>Scholarship + Grant</span><strong>{cap.scholarshipPlusGrant ?? 0} / {cap.limits?.maxScholarshipPlusGrant ?? 2}</strong><small>combined ceiling</small></div>
+      <div><span>Injection flags</span><strong>{registry.injectionFlags?.length || 0}</strong><small>recent audit window</small></div>
+    </section>
+    <section className="desk-panel"><div className="desk-panel-head"><div><h3>Decision Stack</h3><p>Every item passes gates in order. Fail stops that item.</p></div></div>
+      <ol className="doctrine-stack">{(registry.decisionStack || []).map((gate: string, i: number) => <li key={gate}><b>{i}</b><span>{gate.replaceAll('_', ' ')}</span></li>)}</ol>
+      <div className="doctrine-rules">{(registry.sharedRules || []).map((rule: string) => <p key={rule}>{rule}</p>)}</div>
+    </section>
+    <section className="desk-panel"><div className="desk-panel-head"><div><h3>Operator packs and skill registry</h3><p>Exact mapped skills and hashes loaded on MCP claim.</p></div></div>
+      <div className="doctrine-packs">{(registry.operators || []).map((op: any) => <article key={op.slug} className="doctrine-pack">
+        <header><div><h4>{op.name}</h4><small>{op.slug} · pack {op.packVersion} · {String(op.packHash).slice(0, 12)}…</small></div><span className={`status ${op.paused ? 'status-overdue' : 'status-paid'}`}>{op.paused ? 'Paused' : 'Active'}</span></header>
+        <p><strong>Cap ceiling:</strong> {Object.entries(op.cap || {}).map(([k, v]) => `${k} ${v}`).join(' · ')}</p>
+        <ul>{(op.hardRules || []).map((rule: string) => <li key={rule}>{rule}</li>)}</ul>
+        <div className="doctrine-skills">{(op.skills || []).map((skill: any) => <div key={skill.name}><strong>{skill.name}</strong><span>{skill.role} · {skill.version} · {String(skill.sha256).slice(0, 12)}…</span></div>)}</div>
+        <button className="desk-secondary" disabled={Boolean(busy)} onClick={() => void control({ action: op.paused ? 'resume' : 'pause', slug: op.slug, reason: op.paused ? 'Resumed in Desk' : 'Paused in Desk' }, `${op.paused ? 'Resume' : 'Pause'} ${op.name}`)}>{op.paused ? 'Resume operator' : 'Pause operator'}</button>
+      </article>)}</div>
+    </section>
+    <section className="desk-panel"><div className="desk-panel-head"><div><h3>Claim audit</h3><p>Loaded Doctrine hash, acknowledgement state and kill control.</p></div></div>
+      {(registry.claims || []).length ? <div className="doctrine-audit">{registry.claims.map((claim: any) => <div key={claim.id}><strong>{claim.operator_slug}</strong><span>{claim.agent_id} · {claim.state} · {claim.order_id}</span><small>{claim.id} · doctrine {String(claim.doctrine_hash).slice(0, 12)}… · pack {String(claim.pack_hash).slice(0, 12)}… · {new Date(claim.loaded_at).toLocaleString()}</small>{['loaded','acknowledged'].includes(claim.state) && <span className="doctrine-actions"><button onClick={() => void control({ action: 'kill_claim', claim_id: claim.id, reason: 'Killed in Desk' }, 'Kill this claim')}>Kill claim</button><button onClick={() => void control({ action: 'revoke_agent', agent_id: claim.agent_id, reason: 'Revoked in Doctrine Desk' }, `Revoke ${claim.agent_id}`)}>Revoke agent</button></span>}</div>)}</div> : <div className="desk-empty compact"><h4>No Doctrine claims yet.</h4><p>First MCP claim will appear here with exact bundle hashes.</p></div>}
+    </section>
+    <section className="desk-panel"><div className="desk-panel-head"><div><h3>Decision and injection audit</h3><p>Gate results, approval source and blocked retrieved content.</p></div></div>
+      {(registry.injectionFlags || []).map((flag: any) => <div className="doctrine-flag" key={flag.id}><strong>Injection blocked</strong><span>{flag.source} · {flag.kinds_json} · {flag.action}</span><small>{flag.order_id || 'no order'} · excerpt hash {String(flag.excerpt_hash).slice(0, 16)}… · {new Date(flag.created_at).toLocaleString()}</small></div>)}
+      {(registry.decisions || []).length ? <div className="doctrine-audit">{registry.decisions.map((event: any) => <div key={event.id}><strong>{String(event.gate).replaceAll('_', ' ')} · {event.result}</strong><span>{event.operator_slug || 'system'} · {event.agent_id || 'desk'} · {event.order_id || ''}</span><small>{event.reason || ''} · {new Date(event.created_at).toLocaleString()}</small></div>)}</div> : <div className="desk-empty compact"><h4>No decision events yet.</h4></div>}
     </section>
   </div>
 }

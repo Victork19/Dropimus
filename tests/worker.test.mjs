@@ -139,17 +139,29 @@ async function issueApproval(env, kind, payload, agentId) {
 async function mcp(env, method, params, headers = {}) {
   const agentId = params?.arguments?.agent_id || "test-agent";
   const auth = headers.Authorization ? {} : await agentHeaders(env, agentId, "top", params?.arguments?.agent_name);
-  return call(env, "/mcp", {
+  const rawCall = (p) => call(env, "/mcp", {
     method: "POST",
     headers: { ...auth, "user-agent": "test-agent/1.0", ...headers },
-    body: { jsonrpc: "2.0", id: 1, method, params },
+    body: { jsonrpc: "2.0", id: 1, method, params: p },
   });
+  const ackBundle = async (res) => {
+    const bundle = res.json?.result?.structuredContent?.doctrineBundle;
+    if (bundle?.audit?.claimId) await rawCall({ name: "doctrine_acknowledge", arguments: {
+      claim_id: bundle.audit.claimId, doctrine_version: bundle.doctrine.version,
+      doctrine_hash: bundle.doctrine.hash, agent_id: agentId } });
+    return res;
+  };
+  if (method === "tools/call" && ["prepare_batch", "upload_proof", "set_status"].includes(params?.name) && params.arguments?.id) {
+    const claim = await rawCall({ name: "claim_order", arguments: { id: params.arguments.id, agent_id: agentId, agent_name: params.arguments.agent_name } });
+    await ackBundle(claim);
+  }
+  return ackBundle(await rawCall(params));
 }
 const toolResult = (res) => res.json.result.structuredContent;
 
 async function seedOrder(db, overrides = {}) {
   const row = {
-    id: "vo_abcdef0123456789", slug: "admissions", offer_name: "Admissions Push Pilot",
+    id: "vo_abcdef0123456789", slug: "job-application-operator", offer_name: "Career Applications Operator",
     name: "Buyer One", email: "buyer@example.com", business: "Buyer School",
     details: "We hold a list of parent enquiries and follow up by hand today.",
     deposit_minor: 500000, checkout_currency: "NGN",
@@ -1105,7 +1117,7 @@ test("five outcomes only: removed archived not deleted, old orders preserved, ai
   assert.match(airdrop.outcome, /points are worth zero until paid/);
   assert.ok(airdrop.notIncluded.some((x) => /seed phrase/.test(x)));
   db.prepare("INSERT INTO outcome_catalog (slug, rank, name, outcome, pilot_ngn, deposit_ngn, pilot_usd, active) VALUES ('admissions', 1, 'Admissions Push Pilot', 'Old.', 5000, 5000, 4, 1)").run();
-  await seedOrder(db);
+  await seedOrder(db, { slug: "admissions", offer_name: "Admissions Push Pilot" });
   r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.equal(r.json.offers.length, 5, "removed outcome leaves marketed catalog");
   assert.ok(db.prepare("SELECT slug FROM outcome_catalog WHERE slug = 'admissions'").get(), "removed row preserved, never deleted; migration 0016 archives it in production and public reads filter it out");
