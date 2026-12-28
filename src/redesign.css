@@ -640,3 +640,46 @@ a.work-row:hover .work-name,a.client-name:hover{color:var(--burnt)}
 .outcome-card{padding-top:clamp(42px,5vw,72px);padding-bottom:clamp(42px,5vw,72px)}
 .outcome-card-art::before{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(520px 340px at 72% 18%,rgba(255,255,255,.28),transparent 58%),linear-gradient(180deg,transparent 52%,rgba(0,0,0,.58)),linear-gradient(112deg,rgba(0,194,204,.18),transparent 42%,rgba(255,90,0,.2));mix-blend-mode:screen}
 .hero-art{filter:contrast(1.05) saturate(1.12)}
+
+/* V4 Steve Jobs cleanup: remove until it breaks. Static depth, no WebGL,
+   no Lenis, no cursor, no preloader, no marquee. One message, one CTA. */
+.mark-tile{display:inline-grid;place-items:center;width:58px;height:44px;background:#000;border:1px solid rgba(241,239,232,.28);border-radius:10px;flex:none;overflow:hidden}
+.mark-tile .mark{width:50px;height:35px;object-fit:contain;display:block}
+.outcomes-shell .outcomes-nav{height:76px;padding:0 clamp(20px,5vw,64px);display:flex;align-items:center;gap:48px;background:rgba(5,7,8,.72)!important;border-bottom:1px solid rgba(241,239,232,.08);backdrop-filter:blur(14px)}
+.outcomes-shell .outcomes-nav.nav-scrolled{background:rgba(5,7,8,.94)!important;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.outcomes-nav .brand{gap:14px;font-size:21px;letter-spacing:-.035em}
+.outcomes-shell .outcomes-nav .nav-links{margin:0 auto;gap:40px}
+.outcomes-shell .outcomes-nav .nav-links a{font-size:14px;font-weight:600;color:rgba(241,239,232,.72)}
+.outcomes-nav .nav-cta{padding:12px 22px;border-radius:999px;font-size:14px;box-shadow:0 10px 34px rgba(255,90,0,.28)}
+.outcome-hero{display:block;min-height:92svh;padding:190px clamp(20px,7vw,110px) 110px;background:
+ radial-gradient(900px 560px at 86% -10%,rgba(0,163,173,.42),transparent 62%),
+ radial-gradient(760px 520px at -10% 110%,rgba(255,90,0,.24),transparent 58%),
+ linear-gradient(118deg,#040607 0%,#071417 52%,#0a2b30 78%,#160b06 100%)}
+.outcome-hero::before{content:'';position:absolute;inset:0;background:linear-gradient(112deg,transparent 54%,rgba(0,163,173,.16) 54.2%,rgba(0,163,173,.05) 68%,transparent 68.2%),linear-gradient(112deg,transparent 74%,rgba(255,90,0,.20) 74.2%,rgba(255,90,0,.04) 88%,transparent 88.2%);pointer-events:none}
+.outcome-hero::after{display:none}
+.outcome-hero-copy{max-width:980px;padding:0}
+.outcome-hero h1{font-size:clamp(72px,10vw,158px)}
+.outcome-lede{max-width:620px;font-size:clamp(19px,2vw,24px);line-height:1.45;color:rgba(241,239,232,.78);margin-top:36px}
+.outcome-actions{margin-top:44px}
+.button-slant{border-radius:999px!important;clip-path:none!important;padding:18px 34px!important;font-size:16px;box-shadow:0 16px 44px rgba(255,90,0,.32)}
+.scroll-reveal,.outcome-card,.outcome-step{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s cubic-bezier(.22,1,.36,1)}
+.scroll-reveal.is-in,.outcome-card.is-in,.outcome-step.is-in{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){.scroll-reveal,.outcome-card,.outcome-step{opacity:1;transform:none;transition:none}}
+@media(max-width:900px){
+ .outcomes-shell .outcomes-nav{height:68px;padding:0 18px;gap:14px}
+ .mark-tile{width:52px;height:40px;border-radius:9px}.mark-tile .mark{width:45px;height:31px}
+ .outcomes-nav .brand{font-size:19px;gap:11px}
+ .nav-menu-btn{margin-left:auto;display:block;padding:10px 16px;border-radius:999px;border:1px solid rgba(241,239,232,.28);background:rgba(255,255,255,.04);color:var(--chalk);font:700 13px var(--sans)}
+ .outcomes-shell .outcomes-nav .nav-links{display:none}
+ .outcomes-shell .outcomes-nav.nav-open .nav-links{display:flex;position:absolute;top:calc(100% + 10px);left:14px;right:14px;flex-direction:column;gap:0;padding:10px;background:#0b1012;border:1px solid rgba(241,239,232,.14);border-radius:20px;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+ .outcomes-shell .outcomes-nav.nav-open .nav-links a{padding:17px 18px;font-size:19px;font-weight:700;color:var(--chalk);border-bottom:1px solid rgba(241,239,232,.08)}
+ .outcomes-shell .outcomes-nav.nav-open .nav-links a:last-child{border-bottom:0}
+ .outcome-hero{padding:150px 20px 84px;min-height:auto}
+ .outcome-hero h1{font-size:clamp(64px,17vw,92px)}
+}
+.outcome-hero{background:radial-gradient(980px 620px at 88% -8%,rgba(0,190,200,.55),transparent 60%),radial-gradient(820px 560px at -8% 112%,rgba(255,90,0,.34),transparent 56%),linear-gradient(118deg,#030506 0%,#06181b 48%,#0a343a 76%,#1c0d05 100%)}
+.outcome-hero-copy::after{content:'';position:absolute;right:-52vw;top:50%;width:min(760px,58vw);aspect-ratio:880/607;transform:translateY(-50%);background:url('/logo.svg') center/contain no-repeat;opacity:.14;pointer-events:none;filter:drop-shadow(0 40px 90px rgba(0,0,0,.6))}
+@media(max-width:900px){.outcome-hero-copy::after{right:-70vw;width:120vw;opacity:.10}}
+.cta-reassure{display:block;margin-top:18px;font:500 13px var(--sans);color:rgba(241,239,232,.62);letter-spacing:.01em}
+.outcome-actions{display:block}
+.final-card{border:1px solid rgba(241,239,232,.10)}

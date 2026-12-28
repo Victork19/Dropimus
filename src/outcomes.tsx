@@ -1,11 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import gsap from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import Lenis from 'lenis'
 import './outcomes.css'
 import { Mark } from './logo'
 
-gsap.registerPlugin(ScrollTrigger)
 
 type Offer = {
   slug: string; rank: number; name: string; outcome: string; buyer: string; pain: string; scope: string
@@ -34,47 +30,11 @@ const api = (path: string) => API_BASE + path
 
 function useMotion(hash: string) {
   useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    let cleanupPointer: (() => void) | undefined; let magHandlers: (()=>void)[]=[]; let tiltHandlers: (()=>void)[]=[]; let lenis: Lenis|undefined; let raf=0
-    const ctx = gsap.context(() => {
-      const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
-      tl.from('.hero-line span', { yPercent: 115, duration: .95, stagger: .1 })
-        .from('.outcome-lede, .outcome-actions, .outcome-hero-points li', { y: 24, opacity: 0, duration: .75, stagger: .07 }, '-=.5')
-        .from('.hero-console', { y: 56, opacity: 0, duration: .95 }, '-=.65')
-        .from('.console-row', { x: 24, opacity: 0, duration: .5, stagger: .07 }, '-=.5')
-      gsap.to('.hero-orb-a', { yPercent: 42, xPercent: -18, ease: 'none', scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: 'bottom top', scrub: 1 } })
-      gsap.to('.hero-orb-b', { yPercent: -55, xPercent: 24, ease: 'none', scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: 'bottom top', scrub: 1 } })
-      gsap.to('.hero-giant', { xPercent: -22, ease: 'none', scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: 'bottom top', scrub: 1 } })
-      gsap.to('.hero-console', { y: -56, ease: 'none', scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: 'bottom top', scrub: 1 } })
-      gsap.to('.outcome-hero-copy', { y: 48, opacity: .3, ease: 'none', scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: 'bottom top', scrub: 1 } })
-      gsap.utils.toArray<HTMLElement>('.scroll-reveal').forEach((el) => {
-        gsap.from(el, { y: 56, opacity: 0, duration: .95, ease: 'power3.out', scrollTrigger: { trigger: el, start: 'top 86%' } })
-      })
-      gsap.utils.toArray<HTMLElement>('.outcome-card').forEach((card, i) => {
-        gsap.from(card, { y: 90, opacity: 0, rotate: i % 2 ? .7 : -.7, duration: .9, ease: 'power3.out', scrollTrigger: { trigger: card, start: 'top 92%' } })
-        gsap.to(card.querySelector('.outcome-card-index'), { y: -14, ease: 'none', scrollTrigger: { trigger: card, start: 'top bottom', end: 'bottom top', scrub: 1 } })
-      })
-      gsap.fromTo('.how-progress i', { scaleY: 0 }, { scaleY: 1, ease: 'none', scrollTrigger: { trigger: '.outcome-steps', start: 'top 72%', end: 'bottom 45%', scrub: .6 } })
-      gsap.utils.toArray<HTMLElement>('.outcome-step').forEach((step) => {
-        gsap.from(step, { x: 70, opacity: 0, duration: .9, ease: 'power3.out', scrollTrigger: { trigger: step, start: 'top 84%' } })
-      })
-      gsap.to('.guardrail-giant', { xPercent: -18, ease: 'none', scrollTrigger: { trigger: '.outcome-guardrail', start: 'top bottom', end: 'bottom top', scrub: 1 } })
-      const desktop = window.matchMedia('(pointer:fine) and (min-width:901px)').matches
-      if (desktop) { lenis = new Lenis({ lerp: .09, wheelMultiplier: 1 }); lenis.on('scroll', ScrollTrigger.update); const loop=(t:number)=>{ lenis?.raf(t); raf=requestAnimationFrame(loop) }; raf=requestAnimationFrame(loop) }
-      gsap.utils.toArray<HTMLElement>('.op-giant').forEach(el=>gsap.to(el,{xPercent:-14,ease:'none',scrollTrigger:{trigger:el,start:'top bottom',end:'bottom top',scrub:1}}))
-      gsap.utils.toArray<HTMLElement>('.outcome-card-art svg').forEach(el=>gsap.fromTo(el,{yPercent:-6,scale:1.12},{yPercent:6,scale:1.12,ease:'none',scrollTrigger:{trigger:el,start:'top bottom',end:'bottom top',scrub:1}}))
-      gsap.from('.approval-doc-lines div',{x:44,opacity:0,stagger:.14,duration:.7,scrollTrigger:{trigger:'.approval-doc',start:'top 78%'}})
-      gsap.from('.approval-stamp',{scale:2.2,rotate:-14,opacity:0,duration:.55,ease:'power4.in',scrollTrigger:{trigger:'.approval-doc',start:'top 62%'}})
-      if (desktop) gsap.to('.outcome-steps',{scrollTrigger:{trigger:'.process-scene',start:'top 18%',end:'+=420',pin:true,scrub:false}})
-      const magnetics = desktop ? gsap.utils.toArray<HTMLElement>('.button-slant,.outcome-card-arrow,.nav-cta,.final-mail b') : []
-      magHandlers = magnetics.map(el=>{ const move=(e:PointerEvent)=>{const r=el.getBoundingClientRect();gsap.to(el,{x:(e.clientX-r.left-r.width/2)*.18,y:(e.clientY-r.top-r.height/2)*.18,duration:.4})}; const leave=()=>gsap.to(el,{x:0,y:0,duration:.6,ease:'elastic.out(1,.45)'}); el.addEventListener('pointermove',move); el.addEventListener('pointerleave',leave); return ()=>{el.removeEventListener('pointermove',move);el.removeEventListener('pointerleave',leave)} })
-      const tilts = desktop ? gsap.utils.toArray<HTMLElement>('.outcome-card-art') : []
-      tiltHandlers = tilts.map(el=>{ const move=(e:PointerEvent)=>{const r=el.getBoundingClientRect();const x=(e.clientX-r.left)/r.width-.5;const y=(e.clientY-r.top)/r.height-.5;gsap.to(el,{rotateY:x*7,rotateX:-y*7,transformPerspective:1100,duration:.5});el.style.setProperty('--distort',String(Math.abs(x)*18))}; const leave=()=>gsap.to(el,{rotateY:0,rotateX:0,duration:.7}); el.addEventListener('pointermove',move); el.addEventListener('pointerleave',leave); return ()=>{el.removeEventListener('pointermove',move);el.removeEventListener('pointerleave',leave)} })
-      const hero=document.querySelector<HTMLElement>('.outcome-hero'); const onMove=(e:PointerEvent)=>{ if(!hero) return; const r=hero.getBoundingClientRect(); hero.style.setProperty('--mx',String((e.clientX-r.left)/r.width-.5)); hero.style.setProperty('--my',String((e.clientY-r.top)/r.height-.5)) }; hero?.addEventListener('pointermove',onMove); cleanupPointer=()=>hero?.removeEventListener('pointermove',onMove)
-      gsap.to('.scroll-progress i', { scaleX: 1, ease: 'none', scrollTrigger: { start: 0, end: 'max', scrub: .3 } })
-    })
-    return () => { cleanupPointer?.(); magHandlers.forEach(f=>f()); tiltHandlers.forEach(f=>f()); cancelAnimationFrame(raf); lenis?.destroy(); ctx.revert() }
-  }, [hash])
+    const els = document.querySelectorAll('.scroll-reveal,.outcome-card,.outcome-step')
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { els.forEach(el=>el.classList.add('is-in')); return }
+    const io = new IntersectionObserver(entries=>entries.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('is-in'); io.unobserve(e.target)} }),{threshold:.12})
+    els.forEach(el=>io.observe(el)); return ()=>io.disconnect()
+  },[hash])
 }
 
 /* Adaptive app bar contrast, Victor 27 Dec: white background behind the bar
@@ -137,16 +97,6 @@ function useNavContrast() {
 }
 
 
-function StudioChrome(){
-  const [gone,setGone]=useState(()=>{try{return sessionStorage.getItem('dropimus-loaded')==='1'}catch{return false}})
-  useEffect(()=>{ if(gone) return; const t=setTimeout(()=>{setGone(true);try{sessionStorage.setItem('dropimus-loaded','1')}catch{}},950); return ()=>clearTimeout(t)},[gone])
-  useEffect(()=>{ const cur=document.querySelector<HTMLElement>('.studio-cursor'); if(!cur||!window.matchMedia('(pointer:fine)').matches) return; const move=(e:PointerEvent)=>{cur.style.transform=`translate(${e.clientX}px,${e.clientY}px)`; const t=e.target as HTMLElement; cur.classList.toggle('is-hot',!!t.closest('a,button,summary'))}; window.addEventListener('pointermove',move); return ()=>window.removeEventListener('pointermove',move)},[])
-  return <><div className={`studio-preloader ${gone?'is-gone':''}`} aria-hidden="true"><Mark/><span>Dropimus</span><i/></div><div className="studio-cursor" aria-hidden="true"/><div className="studio-grain" aria-hidden="true"/></>
-}
-function ShaderCanvas(){
-  useEffect(()=>{ const canvas=document.querySelector<HTMLCanvasElement>('.hero-shader'); if(!canvas) return; const gl=canvas.getContext('webgl'); if(!gl) return; const vs='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'; const fs=`precision highp float;uniform float t;uniform vec2 r;uniform vec2 m;float n(vec2 p){return sin(p.x)*sin(p.y);}void main(){vec2 uv=gl_FragCoord.xy/r;vec2 p=uv*3.2+m*.35;float v=n(p+vec2(t*.14,t*.09))+n(p*1.7-vec2(t*.1,0.));float diag=smoothstep(.25,.95,uv.x*.72+uv.y*.45+v*.14);vec3 ink=vec3(.016,.024,.027);vec3 teal=vec3(0.,.64,.68);vec3 orange=vec3(1.,.35,0.);vec3 col=mix(ink,teal,diag*.62);col=mix(col,orange,smoothstep(.78,1.08,uv.x+uv.y*.28+v*.1)*.72);col*= .82+.18*sin((uv.x+uv.y)*22.+t*.6);gl_FragColor=vec4(col,1.);}`; const sh=(type:number,src:string)=>{const x=gl.createShader(type)!;gl.shaderSource(x,src);gl.compileShader(x);return x}; const prog=gl.createProgram()!;gl.attachShader(prog,sh(gl.VERTEX_SHADER,vs));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);gl.useProgram(prog);const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);const loc=gl.getAttribLocation(prog,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);const tLoc=gl.getUniformLocation(prog,'t'),rLoc=gl.getUniformLocation(prog,'r'),mLoc=gl.getUniformLocation(prog,'m');let raf=0,mx=0,my=0;const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;const resize=()=>{const d=Math.min(devicePixelRatio||1,1.5);canvas.width=canvas.clientWidth*d;canvas.height=canvas.clientHeight*d;gl.viewport(0,0,canvas.width,canvas.height)};resize();window.addEventListener('resize',resize);const move=(e:PointerEvent)=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5};window.addEventListener('pointermove',move);const draw=(ms:number)=>{gl.uniform1f(tLoc,reduced?2:ms/1000);gl.uniform2f(rLoc,canvas.width,canvas.height);gl.uniform2f(mLoc,mx,my);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);if(!reduced)raf=requestAnimationFrame(draw)};raf=requestAnimationFrame(draw);return ()=>{cancelAnimationFrame(raf);window.removeEventListener('resize',resize);window.removeEventListener('pointermove',move)}},[])
-  return <canvas className="hero-shader" aria-hidden="true"/>
-}
 
 function OutcomeShell({ children }: { children: React.ReactNode }) {
   const navOnLight = useNavContrast()
@@ -158,14 +108,13 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
-  return <div className="outcomes-shell"><StudioChrome /><div className="scroll-progress" aria-hidden="true"><i /></div>
+  return <div className="outcomes-shell"><div className="scroll-progress" aria-hidden="true"><i /></div>
     <header className={`nav outcomes-nav ${navOnLight ? 'nav-on-light' : 'nav-on-dark'} ${scrolled ? 'nav-scrolled' : ''} ${menuOpen ? 'nav-open' : ''}`}>
       <a className="brand" href="/" aria-label="Dropimus home"><Mark /><span>Dropimus</span></a>
       <button className="nav-menu-btn" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>{menuOpen ? 'Close' : 'Menu'}</button>
       <nav className="nav-links" aria-label="Outcomes navigation" onClick={() => setMenuOpen(false)}>
         <a href="/outcomes/">Operators</a>
         <a href="/#how">How it works</a>
-        <a href="/#work">Work</a>
         <a href="/outcomes/#/status">My operator</a>
       </nav>
       <a className="nav-cta" href="/outcomes/">Choose an outcome</a>
@@ -207,40 +156,6 @@ export function OutcomesPage({ proof, mode = 'catalog' }: { proof?: React.ReactN
 
 /* Deterministic geometric artwork, Kingfisher palette. No stock, no bird,
    no generated imagery: layered architectural forms, incomplete to complete. */
-function HeroSculpture() {
-  return <svg className="hero-sculpture" viewBox="0 0 720 640" role="img" aria-label="Abstract kingfisher-colour shards rising from dark rock, execution taking form">
-    <defs>
-      <linearGradient id="hs-teal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#37d6dd" /><stop offset=".45" stopColor="#168B91" /><stop offset="1" stopColor="#063a40" /></linearGradient>
-      <linearGradient id="hs-deep" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#0e5a63" /><stop offset="1" stopColor="#04181c" /></linearGradient>
-      <linearGradient id="hs-burnt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffb199" /><stop offset=".35" stopColor="#f26a2e" /><stop offset="1" stopColor="#a83212" /></linearGradient>
-      <linearGradient id="hs-rock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3a4145" /><stop offset=".4" stopColor="#171b1e" /><stop offset="1" stopColor="#050708" /></linearGradient>
-      <radialGradient id="hs-glow" cx=".62" cy=".3" r=".55"><stop offset="0" stopColor="#168B91" stopOpacity=".55" /><stop offset="1" stopColor="#168B91" stopOpacity="0" /></radialGradient>
-      <filter id="hs-soft"><feGaussianBlur stdDeviation="18" /></filter>
-    </defs>
-    <rect width="720" height="640" fill="url(#hs-glow)" />
-    <polygon points="430,0 720,0 720,640 560,640" fill="url(#hs-deep)" opacity=".55" />
-    <polygon points="720,120 720,430 470,640 610,300" fill="url(#hs-burnt)" opacity=".92" />
-    <polygon points="120,640 470,120 560,120 300,640" fill="url(#hs-teal)" opacity=".28" />
-    <g filter="url(#hs-soft)" opacity=".7"><ellipse cx="470" cy="250" rx="190" ry="240" fill="#0e6b73" /><ellipse cx="520" cy="430" rx="150" ry="170" fill="#c2410c" /></g>
-    {/* feather shards, abstract kingfisher colours, no literal bird */}
-    <g>
-      <polygon points="300,430 520,90 575,120 390,470" fill="url(#hs-teal)" />
-      <polygon points="350,460 560,150 610,185 430,500" fill="url(#hs-deep)" />
-      <polygon points="395,485 595,215 640,255 470,520" fill="url(#hs-teal)" opacity=".92" />
-      <polygon points="430,510 620,300 655,345 500,545" fill="url(#hs-burnt)" />
-      <polygon points="255,455 455,160 500,185 330,495" fill="#0b4f57" />
-      <polygon points="470,535 635,390 660,435 525,565" fill="url(#hs-burnt)" opacity=".9" />
-    </g>
-    <g stroke="rgba(241,239,232,.5)" strokeWidth="1.5"><line x1="520" y1="90" x2="390" y2="470" /><line x1="595" y1="215" x2="470" y2="520" /></g>
-    <path d="M70 640 L210 520 L360 478 L520 500 L660 560 L720 640 Z" fill="url(#hs-rock)" />
-    <path d="M210 520 L360 478 L430 545 L300 600 L150 600 Z" fill="#232a2e" opacity=".8" />
-    <path d="M360 478 L520 500 L580 575 L430 545 Z" fill="#101416" />
-    <g fill="rgba(241,239,232,.35)"><circle cx="300" cy="545" r="3" /><circle cx="420" cy="530" r="2.5" /><circle cx="520" cy="560" r="3" /><circle cx="240" cy="580" r="2" /></g>
-    <g stroke="#82C9C1" strokeWidth="2" strokeLinecap="round"><line x1="620" y1="70" x2="620" y2="118" /><line x1="596" y1="94" x2="644" y2="94" /></g>
-    <circle cx="620" cy="94" r="5" fill="#F1EFE8" />
-  </svg>
-}
-
 function OperatorArt({ variant }: { variant: 'jobs' | 'grant' | 'opportunity' }) {
   const defs = <defs>
     <linearGradient id={`oa-bg-${variant}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#1c2a2d" /><stop offset="1" stopColor="#07090a" /></linearGradient>
@@ -336,24 +251,15 @@ function OperatorGrid({ offers, onNavigate }: { offers: Offer[]; onNavigate: (ha
 function LandingPage({ proof, offers, onNavigate }: { proof?: React.ReactNode; offers: Offer[]; onNavigate: (hash: string) => void }) {
   return <main>
     <section className="outcome-hero">
-      <ShaderCanvas /><div className="hero-shards" aria-hidden="true" />
+      
       <div className="outcome-hero-copy">
         
         <h1><span className="hero-line"><span>Choose <i>an</i></span></span><span className="hero-line hero-line-fire"><span>outcome.</span></span></h1>
         <p className="outcome-lede">Tell us what you want to achieve. We find the right operator, do the work, and bring you the evidence.</p>
         <div className="outcome-actions">
-          <a className="button button-slant" href="/outcomes/">Explore operators <span aria-hidden="true">→</span></a>
-          <a className="outcome-play" href="#how"><span aria-hidden="true">▶</span> See how it works</a>
+          <a className="button button-slant" href="/outcomes/">Explore operators <span aria-hidden="true">→</span></a><span className="cta-reassure">Approval first. Evidence shown.</span>
         </div>
       </div>
-      <div className="hero-art"><HeroSculpture /></div>
-    </section>
-    <div className="kinetic-marquee" aria-hidden="true"><div>{Array.from({length:2}).map((_,i)=><span key={i}>APPROVAL FIRST · REAL EXECUTION · PROOF ALWAYS · CHOOSE AN OUTCOME · </span>)}</div></div>
-    <section className="trust-strip" aria-label="How Dropimus protects you">
-      <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v6c0 5-3.5 9-8 11C7.5 20 4 16 4 11V5z" fill="none" stroke="currentColor" strokeWidth="2"/><path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="currentColor" strokeWidth="2"/></svg><p><strong>Approval first</strong><span>You decide before we act</span></p></div>
-      <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z" fill="currentColor"/></svg><p><strong>Real execution</strong><span>Get actual work done</span></p></div>
-      <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2"/><path d="M7 6V3h14v14h-4" fill="none" stroke="currentColor" strokeWidth="2"/></svg><p><strong>Proof always</strong><span>See the evidence</span></p></div>
-      <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" fill="none" stroke="currentColor" strokeWidth="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="2"/></svg><p><strong>Secure and transparent</strong><span>Approval gate, evidence kept</span></p></div>
     </section>
 
     <section className="scene operators-scene" id="outcomes">

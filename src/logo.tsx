@@ -1,1 +1,1 @@
-export const Mark = () => <img className="mark" src="/dropimus-logo.png" alt="" aria-hidden="true" />
+export const Mark = () => <span className="mark-tile" aria-hidden="true"><img className="mark" src="/logo.svg" alt="" width="58" height="40" /></span>
