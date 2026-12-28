@@ -152,7 +152,12 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
   )
   return <div className="outcomes-shell"><div className="scroll-progress" aria-hidden="true"><span /></div>
     <header className={`nav outcomes-nav ${menuOpen ? 'nav-open' : ''} ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
-      <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="dark" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
+      <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
+      <nav className="masthead-inline" aria-label="Primary">
+        <a href={`${site}/outcomes/`}>Operators</a>
+        <a href={`${site}/#how`}>How it works</a>
+        <a href={`${app}/`}>Dashboard</a>
+      </nav>
       <div className="masthead-actions">
         <a className="masthead-cta" href={`${site}/outcomes/`}>Hire an operator</a>
         <button className="nav-menu-btn" aria-expanded={menuOpen} aria-controls="masthead-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}><span className="menu-word">{menuOpen ? 'CLOSE' : 'MENU'}</span><span className="menu-divider" aria-hidden="true" /><span className="menu-lines" aria-hidden="true"><i /><i /></span></button>
@@ -207,29 +212,35 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
 /* Buyer app shell (Victor, 28 Dec 2026): app.dropimus.com is a separate
    product surface like Desk. Own sidebar/header/navigation, no landing
    masthead, no Operator Ledger footer, no marketing sections. */
-function BuyerAppShell({ children, route }: { children: React.ReactNode; route: 'dashboard' | 'setup' }) {
+type DashboardPageId = 'overview' | 'approvals' | 'evidence' | 'activity' | 'account'
+const DASHBOARD_NAV: { id: DashboardPageId; label: string; icon: 'grid' | 'shield' | 'doc' | 'activity' | 'user' }[] = [
+  { id: 'overview', label: 'Overview', icon: 'grid' },
+  { id: 'approvals', label: 'Approvals', icon: 'shield' },
+  { id: 'evidence', label: 'Evidence', icon: 'doc' },
+  { id: 'activity', label: 'Activity', icon: 'activity' },
+  { id: 'account', label: 'Account', icon: 'user' },
+]
+function BuyerAppShell({ children, route, page = 'overview' }: { children: React.ReactNode; route: 'dashboard' | 'setup'; page?: DashboardPageId }) {
   const host = window.location.hostname
   const site = host.endsWith('dropimus.com') ? 'https://dropimus.com' : ''
-  const [active, setActive] = useState('overview')
-  const go = (id: string) => {
-    setActive(id)
-    document.getElementById(`dashboard-${id}`)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
-  }
-  const nav = [
-    ['overview', 'Overview'], ['approvals', 'Approvals'], ['evidence', 'Evidence'], ['activity', 'Activity'],
-  ] as const
+  const [authed, setAuthed] = useState(false)
+  useEffect(() => {
+    const onAuth = (event: Event) => setAuthed(Boolean((event as CustomEvent).detail))
+    window.addEventListener('dropimus-auth', onAuth)
+    return () => window.removeEventListener('dropimus-auth', onAuth)
+  }, [])
+  const showNav = route === 'dashboard' && authed
   return <div className="buyer-app">
     <header className="cmd-bar">
-      <a className="cmd-brand" href="#/dashboard" aria-label="Dropimus app home"><Mark tone="light" /><span>Dropimus<small>APP</small></span></a>
-      {route === 'dashboard' ? <nav className="cmd-links" aria-label="Dashboard">
-        {nav.map(([id, label]) => <button key={id} type="button" className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => go(id)}>{label}</button>)}
-        <a href={`${site}/contact`}>Help</a>
-        <button type="button" className={active === 'account' ? 'active' : ''} aria-current={active === 'account' ? 'page' : undefined} onClick={() => go('account')}>Account</button>
-      </nav> : <nav className="cmd-links" aria-label="Account setup"><a href={`${site}/contact`}>Help</a></nav>}
+      <a className="cmd-brand" href="#/dashboard/overview" aria-label="Dropimus app home"><Mark tone="light" /><span>Dropimus<small>APP</small></span></a>
+      {showNav ? <nav className="cmd-links" aria-label="Dashboard">
+        {DASHBOARD_NAV.map((item) => <a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined}><CmdIcon name={item.icon} /><span>{item.label}</span></a>)}
+        <a href={`${site}/contact`}><CmdIcon name="help" /><span>Help</span></a>
+      </nav> : <nav className="cmd-links cmd-links--quiet" aria-label="Account help"><a href={`${site}/contact`}><CmdIcon name="help" /><span>Help</span></a></nav>}
     </header>
     <div className="buyer-app-main">{children}</div>
-    {route === 'dashboard' && <nav className="cmd-bottom-nav" aria-label="Dashboard mobile">
-      {[...nav, ['account', 'Account'] as const].map(([id, label]) => <button key={id} type="button" className={active === id ? 'active' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => go(id)}><i aria-hidden="true" />{label}</button>)}
+    {showNav && <nav className="cmd-bottom-nav" aria-label="Dashboard mobile">
+      {DASHBOARD_NAV.map((item) => <a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined}><CmdIcon name={item.icon} /><span>{item.label}</span></a>)}
     </nav>}
   </div>
 }
@@ -248,7 +259,7 @@ function PaymentShell({ children }: { children: React.ReactNode }) {
   </div>
 }
 
-function path0(hash: string) { const p = hash.replace(/^#/, '').split('?')[0] || '/'; return p.startsWith('/outcome/') || p.startsWith('/start/') || p === '/status' || p === '/operator' || p === '/dashboard' || p === '/setup' ? p : 'home' }
+function path0(hash: string) { const p = hash.replace(/^#/, '').split('?')[0] || '/'; return p.startsWith('/outcome/') || p.startsWith('/start/') || p === '/status' || p === '/operator' || p.startsWith('/dashboard') || p === '/setup' ? p : 'home' }
 
 export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog' | 'dashboard' } = {}) {
   const [hash, setHash] = useState(window.location.hash || (mode === 'dashboard' ? '#/dashboard' : '#/'))
@@ -313,26 +324,27 @@ export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog
   const rawPath = hash.replace(/^#/, '').split('?')[0] || (mode === 'dashboard' ? '/dashboard' : '/')
   const host = window.location.hostname
   const isMarketingHost = host === 'dropimus.com' || host === 'www.dropimus.com'
-  const isAppRoute = mode === 'dashboard' || rawPath === '/dashboard' || rawPath === '/setup'
+  const isAppRoute = mode === 'dashboard' || rawPath.startsWith('/dashboard') || rawPath === '/setup'
   // Marketing-host dashboard/setup hash routes belong to the app host.
   useEffect(() => {
-    if (isMarketingHost && (rawPath === '/dashboard' || rawPath === '/setup')) {
+    if (isMarketingHost && (rawPath.startsWith('/dashboard') || rawPath === '/setup')) {
       window.location.replace(`https://app.dropimus.com/${window.location.hash}`)
     }
   }, [isMarketingHost, rawPath])
   // The app host never renders marketing: unknown hashes land on the
   // dashboard, setup links keep their token.
-  const path = mode === 'dashboard' && rawPath !== '/setup' && rawPath !== '/dashboard' ? '/dashboard' : rawPath
+  const path = mode === 'dashboard' && rawPath !== '/setup' && !rawPath.startsWith('/dashboard') ? '/dashboard/overview' : rawPath
+  const dashboardPage = (['overview', 'approvals', 'evidence', 'activity', 'account'].includes(path.split('/')[2]) ? path.split('/')[2] : 'overview') as DashboardPageId
   const selected = offers.find((offer) => `/outcome/${offer.slug}` === path)
   let content: React.ReactNode
-  if (path === '/dashboard') content = <DashboardPage onNavigate={navigate} />
+  if (path.startsWith('/dashboard')) content = <DashboardPage page={dashboardPage} onNavigate={navigate} />
   else if (path === '/setup') content = <SetupPage onNavigate={navigate} />
   else if (path === '/status') content = <PaymentReturnPage onNavigate={navigate} />
   else if (path === '/operator') content = <OperatorPage />
   else if (path.startsWith('/start/')) { const slug = path.split('/')[2]; const offer = offers.find((o) => o.slug === slug); content = offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={navigate} /> : <CatalogPage offers={offers} onNavigate={navigate} /> }
   else if (selected) content = <DetailPage offer={selected} currencyNote={currencyNote} onNavigate={navigate} />
   else content = mode === 'landing' ? <LandingPage offers={offers} onNavigate={navigate} /> : <CatalogPage offers={offers} onNavigate={navigate} />
-  if (isAppRoute) return <BuyerAppShell route={path === '/setup' ? 'setup' : 'dashboard'}>{content}</BuyerAppShell>
+  if (isAppRoute) return <BuyerAppShell route={path === '/setup' ? 'setup' : 'dashboard'} page={dashboardPage}>{content}</BuyerAppShell>
   if (path === '/status') return <PaymentShell>{content}</PaymentShell>
   return <OutcomeShell>{content}</OutcomeShell>
 }
@@ -467,8 +479,25 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
         <p className="outcome-lede"><span>An operator works your pursuit daily.</span><span>Nothing moves without your approval.</span></p>
         <div className="outcome-actions">
           <a className="button button-dark" href="/outcomes/">Hire an operator</a>
+          <a className="hero-text-link" href="#how">How it works</a>
         </div>
       </div>
+      <aside className="hero-record" aria-label="How an operating window runs">
+        <div className="hero-record-orb" aria-hidden="true">
+          <Suspense fallback={null}>
+            <PlasmaOrb state="idle" size={0.82} background="#090A0D" center="#22339F" glass="#8FA0FF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" glow={0.34} speed={0.42} detail="balanced" paused interactive={false} />
+          </Suspense>
+        </div>
+        <div className="hero-record-copy">
+          <p>Your operating window</p>
+          <h2>Work prepared.<br />You approve.</h2>
+        </div>
+        <ol className="hero-record-rows">
+          <li><span>01</span><div><b>Operator works daily</b><small>Search, preparation and follow-through</small></div></li>
+          <li><span>02</span><div><b>Batch waits for you</b><small>Nothing sends in your name first</small></div></li>
+          <li><span>03</span><div><b>Evidence stays yours</b><small>Files and activity in your dashboard</small></div></li>
+        </ol>
+      </aside>
     </section>
 
     <section className="scene operators-scene" id="outcomes">
@@ -907,7 +936,7 @@ function actionTimeline(entry: any): { at: string; label: string; detail?: strin
   return events.sort((a, b) => String(a.at).localeCompare(String(b.at)))
 }
 
-function CmdIcon({ name }: { name: 'shield' | 'stack' | 'doc' | 'receipt' | 'clock' | 'check' }) {
+function CmdIcon({ name }: { name: 'shield' | 'stack' | 'doc' | 'receipt' | 'clock' | 'check' | 'grid' | 'activity' | 'user' | 'help' }) {
   const paths = {
     shield: <><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" /><path d="m9 12 2 2 4-4" /></>,
     stack: <><path d="m12 3 9 5-9 5-9-5 9-5z" /><path d="m3 13 9 5 9-5" /></>,
@@ -915,6 +944,10 @@ function CmdIcon({ name }: { name: 'shield' | 'stack' | 'doc' | 'receipt' | 'clo
     receipt: <><path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z" /><path d="M9 8h6M9 12h6" /></>,
     clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
     check: <><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 5-5" /></>,
+    grid: <><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>,
+    activity: <path d="M3 12h4l2.5-6 4 12L16 12h5" />,
+    user: <><circle cx="12" cy="8" r="4" /><path d="M4.5 20c1.4-3.4 4-5 7.5-5s6.1 1.6 7.5 5" /></>,
+    help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.2A2.7 2.7 0 1 1 12 12.4V14" /><path d="M12 17.2h.01" /></>,
   }
   return <svg className="cmd-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }
@@ -925,7 +958,7 @@ function OperatorIndicator({ entry }: { entry: any }) {
   const orbState = state.state === 'working' ? 'thinking' : state.state === 'waiting_approval' ? 'listening' : state.state === 'evidence_ready' ? 'speaking' : 'idle'
   return <div className={`cmd-operator ${state.state}`} role="status" aria-live="polite">
     <span className="cmd-operator-orb" aria-hidden="true">
-      <Suspense fallback={<span className="cmd-operator-fallback"><span className="cmd-operator-dot" /></span>}>
+      <Suspense fallback={<span className="cmd-operator-fallback" aria-hidden="true" />}>
         <PlasmaOrb state={orbState} size={0.72} background="#090A0D" center="#22339F" glass="#7D8FFF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" glow={0.42} speed={state.state === 'working' ? 0.9 : 0.45} detail="balanced" paused={state.state !== 'working'} interactive={false} />
       </Suspense>
     </span>
@@ -933,11 +966,12 @@ function OperatorIndicator({ entry }: { entry: any }) {
   </div>
 }
 
-function DashboardPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
+function DashboardPage({ page, onNavigate }: { page: DashboardPageId; onNavigate: (hash: string) => void }) {
   const [account, setAccount] = useState<any>(null); const [orders, setOrders] = useState<any[]>([]); const [loading, setLoading] = useState(true)
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loadError, setLoadError] = useState(''); const [deciding, setDeciding] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState('')
   const load = async (silent = false) => { if (!silent) setLoading(true); try { const response = await fetch(api('/api/outcomes/account/me'), { credentials: 'include' }); const data = await response.json().catch(() => ({})); if (response.ok && data.ok) { setAccount(data.account); setOrders(data.orders || []); setLoadError('') } else if (response.status !== 401) setLoadError('Your dashboard could not load. Check your connection and try again.') } catch { setLoadError('Your dashboard could not load. Check your connection and try again.') } finally { if (!silent) setLoading(false) } }
   useEffect(() => { void load() }, [])
+  useEffect(() => { window.dispatchEvent(new CustomEvent('dropimus-auth', { detail: Boolean(account) })) }, [account])
   useEffect(() => { if (!account) return; const timer = setInterval(() => { if (!document.hidden) void load(true) }, 30000); return () => clearInterval(timer) }, [account?.email])
   const login = async (event: FormEvent) => { event.preventDefault(); const response = await fetch(api('/api/outcomes/account/login'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email, password }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Invalid email or password.'); return } setAccount(data.account); setOrders(data.orders || []); setError('') }
   const requestCode = async () => { setCodeSent('Sending your login code...'); try { const response = await fetch(api('/api/outcomes/account/code/request'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email }), signal: AbortSignal.timeout(15000) }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || `Login code failed (HTTP ${response.status}).`); setCodeSent(data.emailConfigured === false ? 'Email sending is not configured yet. Use your password, or the create-password link in your order confirmation email.' : (data.message || 'Code sent. Check your email.')) } catch (e) { setCodeSent(e instanceof Error ? e.message : 'Login code failed. Try again.') } }
@@ -946,11 +980,34 @@ function DashboardPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
   const decide = async (id: string, decision: string) => { if (deciding) return; setDeciding(id + decision); try { const response = await fetch(api('/api/outcomes/account/decide'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, decision }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Could not record decision.'); return } setOrders(data.orders || []); setError('') } finally { setDeciding('') } }
   if (loading && !account) return <main className="outcome-page app-auth"><div className="outcome-page-inner" aria-busy="true"><div className="dash-skeleton"><span /><span /><span /></div><p role="status">Loading your dashboard…</p></div></main>
   if (loadError && !account) return <main className="outcome-page app-auth"><div className="outcome-page-inner"><div className="outcome-state error" role="alert">{loadError}<button className="button button-dark" onClick={() => void load()}>Try again</button></div></div></main>
-  if (!account) return <main className="outcome-page app-auth"><div className="outcome-page-inner app-auth-inner"><div className="outcome-detail-head"><h1>Your<br /><em>dashboard.</em></h1><p>Login with the email you paid with and the password you created from your confirmation link.</p></div>
-    <div className="login-tabs" role="tablist"><button type="button" role="tab" aria-selected={loginMode === 'password'} onClick={() => setLoginMode('password')}>Password</button><button type="button" role="tab" aria-selected={loginMode === 'code'} onClick={() => setLoginMode('code')}>Email code</button></div>
-    {loginMode === 'password'
-      ? <form className="buyer-auth" onSubmit={login}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark">Login to dashboard</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
-      : <form className="buyer-auth" onSubmit={verifyCode}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><button type="button" className="button button-quiet" disabled={!email} onClick={requestCode}>Email me a login code</button>{codeSent && <p role="status">{codeSent}</p>}<label>6 digit code<input value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" required /></label>{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark" disabled={code.length !== 6}>Login with code</button><p>Code expires in 10 minutes and works once.</p></form>}</div></main>
+  if (!account) return <main className="login-page">
+    <section className="login-identity" aria-label="Dropimus dashboard">
+      <div className="login-orb" aria-hidden="true">
+        <Suspense fallback={null}>
+          <PlasmaOrb state="idle" size={0.9} background="#090A0D" center="#22339F" glass="#8FA0FF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" glow={0.36} speed={0.42} detail="balanced" paused interactive={false} />
+        </Suspense>
+      </div>
+      <p className="login-kicker">Operator workspace</p>
+      <h1>Your work,<br />under your<br />approval.</h1>
+      <p className="login-identity-copy">Approvals, evidence and activity live here. Email only notifies you.</p>
+      <ul className="login-records">
+        <li><CmdIcon name="shield" /><span><b>Approvals</b><small>Nothing sends without you</small></span></li>
+        <li><CmdIcon name="doc" /><span><b>Evidence</b><small>Files you can inspect and keep</small></span></li>
+        <li><CmdIcon name="activity" /><span><b>Activity</b><small>Every recorded step, in order</small></span></li>
+      </ul>
+    </section>
+    <section className="login-panel" aria-label="Log in">
+      <div className="login-panel-head">
+        <p>Welcome back</p>
+        <h2>Log in to your dashboard</h2>
+        <span>Use the email you paid with.</span>
+      </div>
+      <div className="login-tabs" role="tablist" aria-label="Login method"><button type="button" role="tab" aria-selected={loginMode === 'password'} onClick={() => setLoginMode('password')}>Password</button><button type="button" role="tab" aria-selected={loginMode === 'code'} onClick={() => setLoginMode('code')}>Email code</button></div>
+      {loginMode === 'password'
+        ? <form className="buyer-auth" onSubmit={login}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark">Login to dashboard</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
+        : <form className="buyer-auth" onSubmit={verifyCode}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><button type="button" className="button button-quiet" disabled={!email} onClick={requestCode}>Email me a login code</button>{codeSent && <p role="status">{codeSent}</p>}<label>6 digit code<input value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" required /></label>{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark" disabled={code.length !== 6}>Login with code</button><p>Code expires in 10 minutes and works once.</p></form>}
+    </section>
+  </main>
   const primary = orders[0]
   const pendingCount = orders.reduce((n, entry) => n + Number(entry.records?.awaitingApproval || (entry.status === 'awaiting_approval' ? 1 : 0)), 0)
   const evidenceCount = orders.reduce((n, entry) => n + Number(entry.records?.evidence ?? entry.proof?.length ?? 0), 0)
@@ -959,20 +1016,27 @@ function DashboardPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
   const recordEvidenceCount = Math.max(0, evidenceCount - linkedEvidenceCount)
   const windowLabel = (entry: any) => entry.window?.state === 'active' ? `Day ${entry.window.day} of 7` : entry.window?.state === 'ended' ? 'Window ended' : 'Starts after payment'
   const moneyLabel = (entry: any) => entry.payment?.display || entry.depositDisplay || entry.pilotDisplay || 'Recorded at checkout'
-  return <main className="cmd-page">
+  const pageCopy: Record<DashboardPageId, { kicker: string; title: string; sub: string }> = {
+    overview: { kicker: 'Operating workspace', title: primary ? primary.offerName : 'Your operator workspace', sub: primary ? `${primary.business || 'Your pursuit'} · ${windowLabel(primary)}${primary.window?.endsAt ? ` · ends ${fmtDate(primary.window.endsAt)}` : ''}` : 'Approvals, evidence and activity will live here.' },
+    approvals: { kicker: 'Your word first', title: 'Approvals', sub: pendingCount ? `${pendingCount} batch${pendingCount === 1 ? '' : 'es'} waiting for your decision. Nothing sends before you approve.` : 'No batch is waiting. Prepared work will appear here before anything sends.' },
+    evidence: { kicker: 'Proof home', title: 'Evidence', sub: evidenceCount ? `${evidenceCount} evidence record${evidenceCount === 1 ? '' : 's'} in your dashboard, ready to inspect and download.` : 'Evidence lands here as work is done. Never by email.' },
+    activity: { kicker: 'Recorded in order', title: 'Activity', sub: 'Orders, batches, decisions and evidence uploads, exactly as recorded.' },
+    account: { kicker: 'Account and help', title: 'Account', sub: 'Payment details, operating window and help, kept off the working pages.' },
+  }
+  return <main className={`cmd-page cmd-page--${page}`}>
     <GridBackground size={56} speed={18} fade={82} />
-    <div className="cmd-head" id="dashboard-overview">
+    <div className="cmd-head">
       <div>
-        <p className="cmd-kicker">Operating workspace</p>
-        <h1>{primary ? primary.offerName : 'Your operator workspace'}</h1>
-        <p className="cmd-sub">{primary ? `${primary.business || 'Your pursuit'} · ${windowLabel(primary)}${primary.window?.endsAt ? ` · ends ${fmtDate(primary.window.endsAt)}` : ''}` : 'Approvals, evidence and activity will live here.'}</p>
+        <p className="cmd-kicker">{pageCopy[page].kicker}</p>
+        <h1>{pageCopy[page].title}</h1>
+        <p className="cmd-sub">{pageCopy[page].sub}</p>
       </div>
       <div className="cmd-head-actions">
         <button type="button" onClick={() => void load()} disabled={loading}>{loading ? 'Refreshing' : 'Refresh records'}</button>
       </div>
     </div>
     {error && <p role="alert" className="buyer-error">{error}</p>}
-    <section className="cmd-summary" aria-label="Workspace records">
+    {page === 'overview' && <section className="cmd-summary" aria-label="Workspace records">
       <LibraryMetricCard label="Approvals" value={pendingCount} context={pendingCount ? 'waiting for your word' : 'nothing waiting'} icon={<CmdIcon name="shield" />} hot={Boolean(pendingCount)}>
         <em style={{ width: pendingCount ? '100%' : '12%' }} />
       </LibraryMetricCard>
@@ -982,9 +1046,9 @@ function DashboardPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
       <LibraryMetricCard label="Evidence" value={evidenceCount} context="files in dashboard" icon={<CmdIcon name="doc" />}>
         <span className="cmd-evidence-summary"><span className="cmd-evidence-part"><b>{linkedEvidenceCount}</b><span className="cmd-evidence-long">source linked</span><span className="cmd-evidence-short">link</span></span><i aria-hidden="true" /><span className="cmd-evidence-part"><b>{recordEvidenceCount}</b><span className="cmd-evidence-long">dashboard {recordEvidenceCount === 1 ? 'record' : 'records'}</span><span className="cmd-evidence-short">{recordEvidenceCount === 1 ? 'record' : 'records'}</span></span></span>
       </LibraryMetricCard>
-    </section>
-    {orders.length ? orders.map((entry) => { const day = entry.window?.day; return <section className="cmd-order" key={entry.id}>
-      <aside className="cmd-dossier" aria-label="Pursuit record">
+    </section>}
+    {orders.length && page !== 'account' ? orders.map((entry) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
+      {page === 'overview' && <aside className="cmd-dossier" aria-label="Pursuit record">
         <div className="cmd-identity">
           <div className="cmd-identity-top"><p>Pursuit record</p><span className="cmd-identity-state">{humanStatus(entry.status)}</span></div>
           <h2>{entry.offerName}</h2>
@@ -1013,9 +1077,9 @@ function DashboardPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
           ] },
         ]} />
         <OperatorIndicator entry={entry} />
-      </aside>
+      </aside>}
       <div className="cmd-stream">
-        {entry.status === 'awaiting_approval' ? <section className="cmd-decision t-panel-slide" id="dashboard-approvals" role="alert" aria-label="Approval needed">
+        {(page === 'overview' || page === 'approvals') && (entry.status === 'awaiting_approval' ? <section className="cmd-decision t-panel-slide" role="alert" aria-label="Approval needed">
           <div className="cmd-decision-top"><p className="cmd-decision-label"><i aria-hidden="true" />Approval needed</p>{entry.preparedBatch?.count != null && <span className="cmd-count-chip">{entry.preparedBatch.count} items</span>}</div>
           <h3>{entry.preparedBatch?.title || 'Approve or reject this batch'}</h3>
           <p>{entry.preparedBatch?.summary || 'Your operator prepared work for your decision.'}</p>
@@ -1038,12 +1102,12 @@ function DashboardPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
             <button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'approve')}>{deciding === entry.id + 'approve' ? 'Approving' : 'Approve this batch'}</button>
             <button type="button" className="cmd-reject t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'reject')}>{deciding === entry.id + 'reject' ? 'Rejecting' : 'Reject and revise'}</button>
           </div>
-        </section> : entry.status === 'needs_info' ? <section className="cmd-decision dark t-panel-slide" id="dashboard-approvals" role="alert" aria-label="Information needed">
+        </section> : entry.status === 'needs_info' ? <section className="cmd-decision dark t-panel-slide" role="alert" aria-label="Information needed">
           <p className="cmd-decision-label"><i aria-hidden="true" />Needed from you</p>
           <h3>Your operator needs one thing</h3>
           <p>{entry.operatorNote || 'Reply to your confirmation email with the missing detail.'}</p>
           <p className="cmd-record-note">Work already prepared stays saved. Nothing sends until the missing detail is resolved and you approve the batch.</p>
-        </section> : <section className="cmd-decision dark t-panel-slide" id="dashboard-approvals" aria-label="Next operator action">
+        </section> : <section className="cmd-decision dark t-panel-slide" aria-label="Next operator action">
           <p className="cmd-decision-label"><i aria-hidden="true" />Next operator action</p>
           <h3>{entry.status === 'proof_ready' ? 'Review the evidence record' : entry.agentActivity?.doing || 'Working your window'}</h3>
           <p>{entry.agentActivity?.updatedAt ? `Last record update ${fmtDate(entry.agentActivity.updatedAt)}. ` : ''}Email only notifies you when a decision is needed or evidence lands.</p>
@@ -1051,16 +1115,16 @@ function DashboardPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
             <div><dt>Approval gate</dt><dd>Every batch waits here before anything sends.</dd></div>
             <div><dt>Evidence home</dt><dd>Files and proof stay in this dashboard.</dd></div>
           </dl>
-        </section>}
-        <section className="cmd-ledger" aria-label="Batch records">
+        </section>)}
+        {page === 'approvals' && <section className="cmd-ledger cmd-ledger--batches" aria-label="Batch records">
           <header><span>01</span><h3>Batch records</h3><b>{entry.batches?.length || 0}</b></header>
           {entry.batches?.length ? entry.batches.map((b: any) => <article className="cmd-row t-row-flash" key={b.seq}>
             <span className="cmd-row-num">{String(b.seq).padStart(2, '0')}</span>
             <div><h4>{b.title}</h4>{b.summary && <p>{b.summary}</p>}<p className="cmd-meta">Prepared {b.preparedAt ? fmtDate(b.preparedAt) : 'pending'}{b.decidedAt ? ` · decided ${fmtDate(b.decidedAt)}` : ''}{b.proofAt ? ` · evidence ${fmtDate(b.proofAt)}` : ''}</p></div>
             <span className={`cmd-state-tag ${b.status === 'awaiting_approval' ? 'hot' : ''}`}>{humanStatus(b.status)}{b.count != null ? ` · ${b.count} items` : ''}</span>
           </article>) : <p className="cmd-empty">No batch record yet. The first prepared batch will appear here with its summary, item count and approval state.</p>}
-        </section>
-        <section className="cmd-ledger" id="dashboard-evidence" aria-label="Evidence records">
+        </section>}
+        {page === 'evidence' && <section className="cmd-ledger cmd-ledger--evidence" aria-label="Evidence records">
           <header><span>02</span><h3>Evidence and files</h3><b>{entry.proof?.length || 0}</b>
             {entry.proof?.length ? <button type="button" className="cmd-download-all" onClick={() => downloadText(`dropimus-evidence-${entry.id}.txt`, proofPackLines(entry))}>Download all</button> : null}
           </header>
@@ -1076,20 +1140,20 @@ function DashboardPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
             </dl>
             <span className="cmd-file-actions">{proof.link && <a href={proof.link} target="_blank" rel="noreferrer">Open source</a>}<button type="button" onClick={() => downloadText(`dropimus-evidence-${entry.id}-${i + 1}.txt`, [`${proof.title}`, `Type: ${meta.type}`, `Source: ${meta.source}`, `Uploaded: ${proof.uploadedAt}`, '', proof.detail || '', proof.link || ''])}>Download record</button></span></div>
           </article> })}</div> : <p className="cmd-empty">No evidence record yet. Proof lands here, downloadable, as work is done. Never by email.</p>}
-        </section>
-        <section className="cmd-ledger" id="dashboard-activity" aria-label="Activity record">
+        </section>}
+        {page === 'activity' && <section className="cmd-ledger cmd-ledger--activity" aria-label="Activity record">
           <header><span>03</span><h3>Activity record</h3><b>{actionTimeline(entry).length}</b></header>
           {actionTimeline(entry).length ? <ol className="cmd-timeline">{actionTimeline(entry).map((e, i) => <li key={`${e.at}-${i}`}><span className="cmd-time">{fmtDate(e.at)}</span><i className="cmd-node" aria-hidden="true" /><div><b>{e.label}</b>{e.detail && <p>{e.detail}</p>}</div><em>{String(i + 1).padStart(2, '0')}</em></li>)}</ol> : <p className="cmd-empty">No activity recorded yet.</p>}
-        </section>
+        </section>}
       </div>
-    </section> }) : <div className="cmd-empty-state" id="dashboard-approvals">
+    </section> }) : page !== 'account' ? <div className="cmd-empty-state">
       <p className="cmd-kicker">No pursuit running</p>
-      <h2>Pick an outcome. An operator starts.</h2>
+      <h2>{page === 'overview' ? 'Pick an outcome. An operator starts.' : `No ${page} yet.`}</h2>
       <p>Confirm a brief, pay for a 7-day window, and every approval, evidence file and activity entry lives here.</p>
       <a className="cmd-approve" href="https://dropimus.com/outcomes/">See the six operators</a>
-      <div className="cmd-empty-records" id="dashboard-evidence"><span>Approvals</span><span>Evidence</span><span>Activity</span></div>
-    </div>}
-    <section className="cmd-account" id="dashboard-account" aria-label="Account and help">
+      <div className="cmd-empty-records"><span>Approvals</span><span>Evidence</span><span>Activity</span></div>
+    </div> : null}
+    {page === 'account' && <section className="cmd-account" aria-label="Account and help">
       <div><p className="cmd-dossier-label">Account</p><h2>{account.email}</h2><p>Dashboard records are tied to this email. Email only notifies you; proof stays here.</p></div>
       {orders.length ? <div className="cmd-account-payments">{orders.map((entry) => <div key={entry.id}><p className="cmd-account-payment-title">{entry.offerName}</p>
         <section className="cmd-paywindow cmd-account-payment" aria-label="Payment and operating window">
@@ -1107,12 +1171,16 @@ function DashboardPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
           </div> : <p className="cmd-pay-note">The seven-day window starts after payment is verified.</p>}
         </section>
       </div>)}</div> : null}
+      <div className="cmd-help">
+        <h3>Help</h3>
+        <p>Proof and files live in Evidence. Email only notifies you when a decision is needed or evidence lands.</p>
+        <p>Anything sent in your name waits in Approvals first.</p>
+      </div>
       <div className="cmd-account-actions">
         <a href="https://dropimus.com/contact">Get help</a>
         <button type="button" onClick={logout}>Log out</button>
       </div>
-    </section>
-    {!orders.length && <span id="dashboard-activity" />}
+    </section>}
   </main>
 }
 
