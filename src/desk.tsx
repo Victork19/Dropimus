@@ -216,7 +216,7 @@ function OutcomesQueue({ entries, error, onRefresh, onUpdate }: { entries: Outco
           </div>}
           {entry.operatorNote && <p className="operator-note">{entry.operatorNote}</p>}
           <div className={`work-state ${stateOf(entry)[0]}`}><span className="work-indicator" aria-hidden="true">{stateOf(entry)[0] === 'done' ? <WorkIcon name="check" /> : stateOf(entry)[0] === 'working' ? <><i /><i /><i /></> : <WorkIcon name="clock" />}</span><strong>{stateOf(entry)[1]}</strong></div>
-          {entry.status === 'awaiting_approval' && <div className="queue-actions"><button className="desk-primary" onClick={() => void decide(entry, 'approve')}><WorkIcon name="check" /> Approve batch</button><button className="desk-secondary" onClick={() => void decide(entry, 'reject')}><WorkIcon name="x" /> Reject</button></div>}
+          {entry.status === 'awaiting_approval' && <div className="queue-actions"><button className="desk-primary" onClick={() => { if (window.confirm('Victor override: approve this batch on the buyer behalf? This bypasses buyer approval and is recorded.')) void decide(entry, 'approve') }}><WorkIcon name="check" /> Victor override approve</button><button className="desk-secondary" onClick={() => void decide(entry, 'reject')}><WorkIcon name="x" /> Reject</button></div>}
         </div>
         <div className="outcome-queue-meta">
           <strong>{entry.pilotDisplay}</strong>
