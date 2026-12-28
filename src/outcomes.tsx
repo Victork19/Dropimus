@@ -30,6 +30,8 @@ const STORE_OFFERS: Offer[] = [
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '')
 const APP_ORIGIN = window.location.hostname === 'dropimus.com' || window.location.hostname === 'www.dropimus.com' ? 'https://app.dropimus.com' : ''
 const appPath = (path: string) => `${APP_ORIGIN}${path}`
+const publicHome = window.location.hostname === 'dropimus.com' || window.location.hostname === 'www.dropimus.com' ? '/' : 'https://dropimus.com/'
+const appOutcomes = window.location.hostname === 'dropimus.com' || window.location.hostname === 'www.dropimus.com' ? 'https://app.dropimus.com/outcomes/' : '/outcomes/'
 const api = (path: string) => API_BASE + path
 
 function useMotion(hash: string) {
@@ -129,11 +131,11 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
   const navOnLight = useNavContrast()
   return <div className="outcomes-shell"><div className="scroll-progress" aria-hidden="true"><i /></div>
     <header className={`nav outcomes-nav ${navOnLight ? 'nav-on-light' : 'nav-on-dark'}`}>
-      <a className="brand" href="/" aria-label="Dropimus home"><Mark /><span>Dropimus</span></a>
+      <a className="brand" href={publicHome} aria-label="Dropimus home"><Mark /><span>Dropimus</span></a>
       <nav className="nav-links" aria-label="Outcomes navigation">
-        <a href={appPath('/outcomes/')}>Outcomes</a>
-        <a href="/#demo">The loop</a>
-        <a href="/#work">Work</a>
+        <a href={appOutcomes}>Outcomes</a>
+        <a href={`${appOutcomes}#how`}>How it works</a>
+        <a href="https://dropimus.com/#work">Work</a>
         <a href={appPath('/outcomes/#/status')}>My pilot</a>
       </nav>
       <a className="nav-cta" href={appPath('/outcomes/')}>Choose an outcome</a>

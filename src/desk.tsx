@@ -20,6 +20,7 @@ type CatalogOffer = { slug: string; rank: number; name: string; outcome: string;
 
 const STORAGE_KEY = 'dropimus-desk-invoices-v1'
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+const PUBLIC_HOME = 'https://dropimus.com/'
 let activePublicToken = ''
 const alert = (message: string) => {
   if (message === 'Payment provider configuration is required before checkout can be enabled.') return void startBachsCheckout(activePublicToken)
@@ -77,7 +78,7 @@ class DeskErrorBoundary extends Component<{ children: ReactNode }, { error: Erro
 function LoginScreen({ onLogin }: { onLogin: () => void }) {
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false)
   const submit = async (event: FormEvent) => { event.preventDefault(); setBusy(true); setError(''); try { await deskApi('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }); onLogin() } catch (err) { setError(err instanceof Error ? err.message : 'Login failed') } finally { setBusy(false) } }
-  return <div className="desk-login"><div className="desk-login-card"><a className="desk-brand" href="/"><Mark /><span>Dropimus <small>Desk</small></span></a><h1>Sign in</h1><p>Approve batches, watch agents, and check proof as work moves.</p><form onSubmit={submit}><label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoFocus autoComplete="email" /></label><label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password" /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="desk-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form></div></div>
+  return <div className="desk-login"><div className="desk-login-card"><a className="desk-brand" href={PUBLIC_HOME}><Mark /><span>Dropimus <small>Desk</small></span></a><h1>Sign in</h1><p>Approve batches, watch agents, and check proof as work moves.</p><form onSubmit={submit}><label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoFocus autoComplete="email" /></label><label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password" /></label>{error && <p className="form-error" role="alert">{error}</p>}<button className="desk-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form></div></div>
 }
 
 function DeskApp() {
@@ -125,7 +126,7 @@ function DeskApp() {
   const liveAgents = agents.filter((agent) => agent.presence === 'connected' || agent.connected).length
   return <div className="desk-shell">
     <aside className="desk-sidebar">
-      <a className="desk-brand" href="/"><Mark /><span>Dropimus <small>Desk</small></span></a>
+      <a className="desk-brand" href={PUBLIC_HOME}><Mark /><span>Dropimus <small>Desk</small></span></a>
       <nav className="desk-nav" aria-label="Desk navigation">
         <button className={view === 'overview' ? 'active' : ''} onClick={() => setView('overview')}><span><Icon name="grid" /></span>Overview</button>
         <button className={view === 'outcomes' ? 'active' : ''} onClick={() => setView('outcomes')}><span><Icon name="queue" /></span>Outcome queue <b>{outcomes.length}</b></button>
