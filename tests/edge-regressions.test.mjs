@@ -11,9 +11,9 @@ const worker = read("worker/outcomes.js");
 test("edge auth/session: expiry clears stale dashboard, per-button auth loading", () => {
   assert.match(outcomes, /response\.status === 401[\s\S]*Your session expired\. Log in again/);
   assert.match(outcomes, /setOrders\(\[\]\); setLoadError\(''\)/);
-  assert.match(outcomes, /authAction === 'password' \? 'Logging in/);
-  assert.match(outcomes, /authAction === 'code-request' \? 'Sending code/);
-  assert.match(outcomes, /authAction === 'code-verify' \? 'Logging in/);
+  assert.match(outcomes, /authAction === 'password' && <BusySkeleton/);
+  assert.match(outcomes, /authAction === 'code-request' && <BusySkeleton/);
+  assert.match(outcomes, /authAction === 'code-verify' && <BusySkeleton/);
 });
 
 test("edge checkout/renewal/redirects: idempotent, draft restored, host aware, clicked button only", () => {
@@ -21,10 +21,10 @@ test("edge checkout/renewal/redirects: idempotent, draft restored, host aware, c
   assert.match(outcomes, /idempotencyKey/);
   assert.match(worker, /checkout_idempotency_hash/);
   assert.match(worker, /idempotentReplay: true/);
-  assert.match(outcomes, /renewing === `\$\{entry\.id\}:\$\{option\.days\}` \? 'Opening checkout/);
-  assert.doesNotMatch(outcomes, /renewing === entry\.id \? 'Opening checkout'/);
-  assert.match(outcomes, /checkoutAction === 'pay' \? 'Opening secure checkout/);
-  assert.match(outcomes, /checkoutAction === 'retry' \? 'Opening checkout/);
+  assert.match(outcomes, /renewing === `\$\{entry\.id\}:\$\{option\.days\}` && <BusySkeleton \/>/);
+  assert.doesNotMatch(outcomes, /renewing === entry\.id && <BusySkeleton/);
+  assert.match(outcomes, /checkoutAction === 'pay' && <BusySkeleton \/>/);
+  assert.match(outcomes, /checkoutAction === 'retry' && <BusySkeleton \/>/);
   assert.match(app, /#\/dashboard\/marketplace\/status/);
   assert.match(worker, /createCheckout\(env, child,[\s\S]*"app"\)/);
 });

@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { PasswordInput } from './password-input'
+import { BusySkeleton, DashboardSkeleton, PaymentSkeleton, QueueSkeleton, Sk } from './skeleton'
 import { GridBackground, LibraryMetricCard } from './library-components'
 import { GrainientBackground } from './grainient-background'
 import { LazyMotion, MotionConfig, m } from 'motion/react'
@@ -640,7 +641,7 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
   const retryCheckout = async () => {
     if (!checkoutRetry || checkoutAction) return
     setCheckoutAction('retry')
-    setState({ type: 'loading', message: 'Opening secure checkout…' })
+    setState({ type: 'loading', message: '' })
     try {
       const response = await fetch(api('/api/outcomes/checkout/resume'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ ...checkoutRetry, source: account ? 'app_marketplace' : 'public' }) })
       const data = await response.json()
@@ -671,7 +672,7 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
   const submit = async () => {
     if (checkoutAction) return
     setCheckoutAction('pay')
-    setState({ type: 'loading', message: 'Opening secure checkout…' })
+    setState({ type: 'loading', message: '' })
     const details = `Goal: ${answers.goal}. Readiness: ${answers.readiness}. Volume: ${answers.volume}. Notes: ${answers.notes || 'none'}. Brief: ${brief?.summary || ''}`
     try {
       const response = await fetch(api('/api/outcomes/checkout'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ slug: offer.slug, windowDays, inputPack, name: answers.name, email: account?.email || answers.email, business: `${answers.name} pursuit`, role: '', listSize: answers.volume, details, consent, promoCode: promoCode || undefined, source: account ? 'app_marketplace' : 'public', idempotencyKey }) })
@@ -716,7 +717,7 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
             <div><dt>Name</dt><dd>{answers.name}</dd></div>
             <div><dt>{account ? 'Account email' : 'Dashboard email'}</dt><dd>{account?.email || answers.email}</dd></div>
             <div><dt>Operating window</dt><dd>{windowDays} days</dd></div><div><dt>Cumulative cap</dt><dd>{offer.capText}</dd></div><div><dt>Input pack</dt><dd>Complete</dd></div>
-            <div className="confirm-total"><dt>Due today</dt><dd>{priceKnown ? dueDisplay : 'Loading price…'}{promo?.ok ? ` (promo saves ${promo.discountDisplay})` : ''}</dd></div>
+            <div className="confirm-total"><dt>Due today</dt><dd>{priceKnown ? dueDisplay : <Sk className="sk-inline" />}{promo?.ok ? ` (promo saves ${promo.discountDisplay})` : ''}</dd></div>
           </dl>
           <p className="confirm-brief"><span>Brief for your AI agent</span>{brief?.summary || [answers.goal, answers.readiness, answers.volume, answers.notes].filter(Boolean).join('. ')}</p>
         </div>
@@ -733,10 +734,10 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
         </ol></div>
         <label className="outcome-consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /><span>I approve this brief. Nothing sends in my name, and no money decision is made, until I approve it in my dashboard.</span></label>
         <p className="intake-note">By paying you agree to the <a href="https://dropimus.com/terms">terms</a> and <a href="https://dropimus.com/privacy">privacy policy</a>. No outcome is guaranteed; the work and evidence are.</p>
-        <details className="promo-details"><summary>Have a promo code?</summary><label>Promo code<input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Enter code" autoComplete="off" /></label>{promoCode && <p role="status">{promo?.ok ? `Promo applied. Due today ${promo.depositDisplay}.` : promo ? 'That code is not valid for this AI agent.' : 'Checking code…'}</p>}</details>
-        {state.message && <p className={`outcome-message ${state.type}`} role={state.type === 'error' ? 'alert' : 'status'}>{state.message}</p>}
-        {checkoutRetry && state.type === 'error' && <div className="chat-nav"><button className="button button-dark" disabled={Boolean(checkoutAction)} onClick={retryCheckout}>{checkoutAction === 'retry' ? 'Opening checkout…' : 'Retry checkout'}</button><a className="button button-quiet" href={account ? `#/dashboard/marketplace/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}` : `#/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}`}>Finish payment</a></div>}
-        <div className="chat-nav confirm-actions"><button className="button button-dark" disabled={!consent || !priceKnown || (Boolean(promoCode) && !promo?.ok) || Boolean(checkoutAction)} onClick={submit}>{checkoutAction === 'pay' ? 'Opening secure checkout…' : priceKnown ? `Pay ${dueDisplay} for ${windowDays} days` : 'Loading price…'}</button><button className="button button-quiet" disabled={Boolean(checkoutAction)} onClick={() => { setConsent(false); setBrief(null); setStep(0) }}>Change my answers</button></div>
+        <details className="promo-details"><summary>Have a promo code?</summary><label>Promo code<input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Enter code" autoComplete="off" /></label>{promoCode && <p role="status">{promo?.ok ? `Promo applied. Due today ${promo.depositDisplay}.` : promo ? 'That code is not valid for this AI agent.' : <Sk className="sk-inline" />}</p>}</details>
+        {state.type === 'loading' ? <div className="sk-card" aria-busy="true" aria-label="Checkout"><Sk className="sk-line sk-w-55" /><Sk className="sk-line sk-w-80" /></div> : state.message && <p className={`outcome-message ${state.type}`} role={state.type === 'error' ? 'alert' : 'status'}>{state.message}</p>}
+        {checkoutRetry && state.type === 'error' && <div className="chat-nav"><button className="button button-dark" disabled={Boolean(checkoutAction)} onClick={retryCheckout}>{'Retry checkout'}{checkoutAction === 'retry' && <BusySkeleton />}</button><a className="button button-quiet" href={account ? `#/dashboard/marketplace/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}` : `#/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}`}>Finish payment</a></div>}
+        <div className="chat-nav confirm-actions"><button className="button button-dark" disabled={!consent || !priceKnown || (Boolean(promoCode) && !promo?.ok) || Boolean(checkoutAction)} onClick={submit}>{priceKnown ? `Pay ${dueDisplay} for ${windowDays} days` : 'Pay for '+windowDays+' days'}{checkoutAction === 'pay' && <BusySkeleton />}</button><button className="button button-quiet" disabled={Boolean(checkoutAction)} onClick={() => { setConsent(false); setBrief(null); setStep(0) }}>Change my answers</button></div>
         <p className="intake-note">{currencyNote}</p></>}
       {step > 0 && <div className="chat-nav"><button className="button button-quiet" disabled={Boolean(checkoutAction)} onClick={() => setStep(account && step === 8 ? 5 : step - 1)}>Back</button></div>}
     </section>
@@ -787,7 +788,7 @@ function PaymentReturnPage({ onNavigate, inApp = false }: { onNavigate: (hash: s
     <p className="outcome-lede" role="alert">{error}</p>
     <div className="outcome-actions">{inApp ? <a className="button button-dark" href="#/dashboard/overview">Open Overview</a> : <a className="button button-dark" href="https://app.dropimus.com/">Log in at app.dropimus.com</a>}<button type="button" className="outcome-text-link" onClick={() => void load()}>Try again</button></div>
   </div></section>
-  if (!data) return <section className="outcome-page payment-return"><div className="outcome-page-inner payment-return-inner"><p className="outcome-kicker">Payment</p><h1>Checking your payment...</h1><p className="outcome-lede">One moment. Payment is only confirmed by the verified Bachs webhook.</p></div></section>
+  if (!data) return <PaymentSkeleton />
   const entry = data.entry || {}
   const setup = data.accountSetup || {}
   const paid = ['Successful', 'Free'].includes(entry.paymentStatus)
@@ -813,7 +814,7 @@ function PaymentReturnPage({ onNavigate, inApp = false }: { onNavigate: (hash: s
     </> : <>
       <p className="outcome-lede">{inApp ? 'This order is saved in your account and unpaid. Nothing has been charged and work has not started. Pay now and payment returns to this dashboard.' : <>This order is saved and unpaid. Nothing has been charged and work has not started. After payment is verified, your order confirmation email will be sent to your checkout email with a create-password link. Create your password, then log in at <strong>app.dropimus.com</strong>. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you.</>}</p>
       {payError && <p className="form-error" role="alert">{payError}</p>}
-      <div className="outcome-actions"><button type="button" className="button button-dark" disabled={busy} onClick={() => void payNow()}>{busy ? 'Opening secure checkout...' : 'Pay now'}</button>{inApp ? <a className="outcome-text-link" href="#/dashboard/marketplace">Back to Buy more</a> : <a className="outcome-text-link" href="https://app.dropimus.com/">Log in at app.dropimus.com</a>}</div>
+      <div className="outcome-actions"><button type="button" className="button button-dark" disabled={busy} onClick={() => void payNow()}>{'Pay now'}{busy && <BusySkeleton />}</button>{inApp ? <a className="outcome-text-link" href="#/dashboard/marketplace">Back to Buy more</a> : <a className="outcome-text-link" href="https://app.dropimus.com/">Log in at app.dropimus.com</a>}</div>
     </>}
   </div></section>
 }
@@ -843,7 +844,7 @@ function SetupPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data.ok) throw new Error(data.error || `Password creation failed (HTTP ${response.status}). Try again, or log in at app.dropimus.com with an email code.`)
-      setSuccess('Password created. Opening your dashboard...')
+      setSuccess('Password created.')
       window.history.replaceState(null, '', `${window.location.pathname}#/dashboard`)
       setTimeout(() => onNavigate('#/dashboard'), 700)
     } catch (e) {
@@ -861,7 +862,7 @@ function SetupPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
       <PasswordInput label="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" disabled={busy || Boolean(success)} />
       {error && <p className="form-error" role="alert">{error}</p>}
       {success && <p className="auth-success" role="status">{success}</p>}
-      <button type="submit" className="button button-dark" disabled={busy || Boolean(success)}>{busy ? 'Creating password...' : success ? 'Password created' : 'Create password'}</button>
+      <button type="submit" className="button button-dark" disabled={busy || Boolean(success)}>{success ? 'Password created' : 'Create password'}{busy && <BusySkeleton />}</button>
     </form>
     <p className="auth-alt">Link expired or already used? <a href="#/dashboard" onClick={(e) => { e.preventDefault(); onNavigate('#/dashboard') }}>Log in with an email code instead</a>.</p>
   </div></main>
@@ -989,7 +990,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const downloadStored = async (proofId: string) => { const response = await fetch(api('/api/outcomes/account/document-download'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ proofId }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) { setError(data.error || 'Stored file could not be opened.'); return } window.open(data.downloadUrl, '_blank', 'noopener,noreferrer') }
   const resetScope = async (id: string) => { if (deciding) return; setDeciding(id + 'reset'); try { const response = await fetch(api('/api/outcomes/account/scope-reset'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, confirm: true }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) { setError(data.error || 'Scope could not be reset.'); return } setOrders(data.orders || []); setError('') } finally { setDeciding('') } }
   const decide = async (id: string, decision: string) => { if (deciding) return; setDeciding(id + decision); try { const response = await fetch(api('/api/outcomes/account/decide'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, decision }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Could not record decision.'); return } setOrders(data.orders || []); setError('') } finally { setDeciding('') } }
-  if (loading && !account) return <main className="outcome-page app-auth"><div className="outcome-page-inner" aria-busy="true"><div className="dash-skeleton"><span /><span /><span /></div><p role="status">Loading your dashboard…</p></div></main>
+  if (loading && !account) return <DashboardSkeleton page={page} />
   if (loadError && !account) return <main className="outcome-page app-auth"><div className="outcome-page-inner"><div className="outcome-state error" role="alert">{loadError}<button className="button button-dark" onClick={() => void load()}>Try again</button></div></div></main>
   if (!account) return <main className="login-page">
     <section className="login-identity" aria-label="Dropimus dashboard">
@@ -1016,8 +1017,9 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       </div>
       <div className="login-tabs" role="tablist" aria-label="Login method"><button type="button" role="tab" aria-selected={loginMode === 'password'} onClick={() => setLoginMode('password')}>Password</button><button type="button" role="tab" aria-selected={loginMode === 'code'} onClick={() => setLoginMode('code')}>Email code</button></div>
       {loginMode === 'password'
-        ? <form className="buyer-auth" onSubmit={login}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark" disabled={Boolean(authAction)}>{authAction === 'password' ? 'Logging in…' : 'Login to dashboard'}</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
-        : <form className="buyer-auth" onSubmit={verifyCode}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><button type="button" className="button button-quiet" disabled={!email || Boolean(authAction)} onClick={requestCode}>{authAction === 'code-request' ? 'Sending code…' : 'Email me a login code'}</button>{codeSent && <p role="status">{codeSent}</p>}<label>6 digit code<input value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" required /></label>{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark" disabled={code.length !== 6 || Boolean(authAction)}>{authAction === 'code-verify' ? 'Logging in…' : 'Login with code'}</button><p>Code expires in 10 minutes and works once.</p></form>}
+        ? <form className="buyer-auth" onSubmit={login}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark" disabled={Boolean(authAction)}>{'Login to dashboard'}{authAction === 'password' && <BusySkeleton />}</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
+        : <form className="buyer-auth" onSubmit={verifyCode}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><button type="button" className="button button-quiet" disabled={!email || Boolean(authAction)} onClick={requestCode}>{'Email me a login code'}{authAction === 'code-request' && <BusySkeleton />}</button>{codeSent && <p role="status">{codeSent}</p>}<label>6 digit code<input value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" required /></label>{error && <p role="alert" className="buyer-error">{error}</p>}
+    <button className="button button-dark" disabled={code.length !== 6 || Boolean(authAction)}>{'Login with code'}{authAction === 'code-verify' && <BusySkeleton />}</button><p>Code expires in 10 minutes and works once.</p></form>}
     </section>
   </main>
   const primary = orders[0]
@@ -1043,10 +1045,11 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
         <p className="cmd-sub">{pageCopy[page].sub}</p>
       </div>
       <div className="cmd-head-actions">
-        <m.button type="button" onClick={() => void load()} disabled={loading} whileTap={{ scale: 0.98 }}><RefreshCw aria-hidden="true" />{loading ? 'Refreshing' : 'Refresh records'}</m.button>
+        <m.button type="button" onClick={() => void load()} disabled={loading} whileTap={{ scale: 0.98 }}><RefreshCw aria-hidden="true" />{'Refresh records'}{loading && <BusySkeleton />}</m.button>
       </div>
     </div>
     {error && <p role="alert" className="buyer-error">{error}</p>}
+    {page === 'approvals' && orders.length > 0 && pendingCount === 0 && !orders.some((entry) => entry.status === 'needs_info') && <section className="cmd-approvals-clear" aria-label="Nothing waiting"><small>All clear</small><h3>Nothing needs your decision.</h3><p>Prepared work appears here before anything sends. Batch records below stay as your permanent record.</p></section>}
     {page === 'overview' && <section className="cmd-summary" aria-label="Workspace records">
       <LibraryMetricCard label="Approvals" value={pendingCount} context={pendingCount ? 'waiting for your word' : 'nothing waiting'} icon={<CmdIcon name="shield" />} hot={Boolean(pendingCount)} />
       <LibraryMetricCard label="Batches" value={batchCount} context="prepared records" icon={<CmdIcon name="stack" />} />
@@ -1073,7 +1076,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           <a className="cmd-approve" href={entry.inputPackStatus !== 'complete' ? '#/dashboard/pursuit' : entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? '#/dashboard/approvals' : entry.status === 'proof_ready' ? '#/dashboard/evidence' : '#/dashboard/pursuit'}>{entry.inputPackStatus !== 'complete' ? 'Complete input pack' : entry.status === 'awaiting_approval' ? 'Review approval' : entry.status === 'proof_ready' ? 'Open evidence' : 'Open pursuit record'}</a>
         </section>}
         {page === 'approvals' && entry.status !== 'awaiting_approval' && entry.status !== 'needs_info' ? null : page === 'approvals' && (entry.status === 'awaiting_approval' ? <section className="cmd-decision t-panel-slide" role="alert" aria-label="Approval needed">
-          <div className="cmd-decision-top"><p className="cmd-decision-label">Approval needed</p>{entry.preparedBatch?.count != null && <span className="cmd-count-chip">{entry.preparedBatch.count} items</span>}</div>
+          <div className="cmd-decision-top"><p className="cmd-decision-label">Approval needed</p><span className="cmd-decision-agent">{entry.offerName}</span>{entry.preparedBatch?.count != null && <span className="cmd-count-chip">{entry.preparedBatch.count} items</span>}</div>
           <h3>{entry.preparedBatch?.title || 'Approve or reject this batch'}</h3>
           <p>{entry.preparedBatch?.summary || 'Your AI agent prepared work for your decision.'}</p>
           <div className="cmd-decision-preview" aria-label="Prepared batch record">
@@ -1092,21 +1095,21 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           </dl>
           <div className="cmd-revision-policy" aria-label="Revision rounds remaining"><span>Revision rounds</span><div>{[1,2,3].map((round) => <i key={round} className={round <= (entry.revisionPolicy?.remaining ?? 3) ? 'available' : 'used'} />)}</div><b>{entry.revisionPolicy?.remaining ?? 3} of 3 remaining</b><small>After the third rejection, work pauses until you reset the scope.</small></div>
           <div className="cmd-decision-actions">
-            <m.button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'approve')} whileTap={{ scale: 0.98 }}><Check aria-hidden="true" />{deciding === entry.id + 'approve' ? 'Approving' : 'Approve this batch'}</m.button>
-            <m.button type="button" className="cmd-reject t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'reject')} whileTap={{ scale: 0.98 }}><RotateCcw aria-hidden="true" />{deciding === entry.id + 'reject' ? 'Rejecting' : 'Reject and revise'}</m.button>
+            <m.button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'approve')} whileTap={{ scale: 0.98 }}><Check aria-hidden="true" />{'Approve this batch'}{deciding === entry.id + 'approve' && <BusySkeleton />}</m.button>
+            <m.button type="button" className="cmd-reject t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'reject')} whileTap={{ scale: 0.98 }}><RotateCcw aria-hidden="true" />{'Reject and revise'}{deciding === entry.id + 'reject' && <BusySkeleton />}</m.button>
           </div>
         </section> : entry.status === 'needs_info' ? <section className="cmd-decision dark t-panel-slide" role="alert" aria-label="Information needed">
           <p className="cmd-decision-label">Needed from you</p>
           <h3>{entry.revisionPolicy?.exhausted ? 'Scope reset needed' : 'Your AI agent needs one thing'}</h3>
           <p>{entry.revisionPolicy?.exhausted ? 'All 3 revision rounds are used, so work is paused. Reset the scope when you are ready for a fresh batch with 3 new revision rounds.' : (entry.operatorNote || 'Reply to your confirmation email with the missing detail.')}</p>
-          <p className="cmd-record-note">{entry.revisionPolicy?.exhausted ? '0 of 3 revision rounds remaining. Nothing sends while paused.' : 'Work already prepared stays saved. Nothing sends until the missing detail is resolved and you approve the batch.'}</p>{entry.revisionPolicy?.exhausted && <div className="cmd-decision-actions"><button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => void resetScope(entry.id)}>{deciding === entry.id + 'reset' ? 'Resetting scope' : 'Reset scope and resume'}</button></div>}
+          <p className="cmd-record-note">{entry.revisionPolicy?.exhausted ? '0 of 3 revision rounds remaining. Nothing sends while paused.' : 'Work already prepared stays saved. Nothing sends until the missing detail is resolved and you approve the batch.'}</p>{entry.revisionPolicy?.exhausted && <div className="cmd-decision-actions"><button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => void resetScope(entry.id)}>{'Reset scope and resume'}{deciding === entry.id + 'reset' && <BusySkeleton />}</button></div>}
         </section> : <section className="cmd-decision dark t-panel-slide" aria-label="Next AI agent action">
           <p className="cmd-decision-label">Next AI agent action</p>
           <h3>{entry.status === 'proof_ready' ? 'Review the evidence record' : entry.operatorActivity?.doing || 'Working your window'}</h3>
           <p>{entry.operatorActivity?.updatedAt ? `Last record update ${fmtDate(entry.operatorActivity.updatedAt)}. ` : ''}Email only notifies you when a decision is needed or evidence lands.</p>
         </section>)}
         {page === 'pursuit' && <div className="cmd-pursuit-detail">
-          {entry.inputPackStatus !== 'complete' ? <section className="cmd-pursuit-card cmd-input-pack-card cmd-pursuit-action"><small>Your next step</small><h3>Complete your input pack</h3><p>Work starts as soon as these fields are complete. Never enter a seed phrase, private key, password or card detail.</p><div className="input-pack-fields">{(offers.find((offer) => offer.slug === entry.slug)?.inputPack || []).map((field) => <label key={field}>{field.replaceAll('_', ' ')}<textarea rows={3} value={(packDrafts[entry.id] || entry.inputPack || {})[field] || ''} onChange={(e) => setPackDrafts((current) => ({ ...current, [entry.id]: { ...(current[entry.id] || entry.inputPack || {}), [field]: e.target.value } }))} placeholder={`Add ${field.replaceAll('_', ' ')}`} /></label>)}</div>{packError && <p role="alert" className="buyer-error">{packError}</p>}<button type="button" className="cmd-approve" disabled={Boolean(packAction) || (offers.find((offer) => offer.slug === entry.slug)?.inputPack || []).some((field) => (((packDrafts[entry.id] || entry.inputPack || {})[field] || '').trim().length < 3))} onClick={() => void completeInputPack(entry)}>{packAction === entry.id ? 'Saving input pack…' : 'Save and start work'}</button></section>
+          {entry.inputPackStatus !== 'complete' ? <section className="cmd-pursuit-card cmd-input-pack-card cmd-pursuit-action"><small>Your next step</small><h3>Complete your input pack</h3><p>Work starts as soon as these fields are complete. Never enter a seed phrase, private key, password or card detail.</p><div className="input-pack-fields">{(offers.find((offer) => offer.slug === entry.slug)?.inputPack || []).map((field) => <label key={field}>{field.replaceAll('_', ' ')}<textarea rows={3} value={(packDrafts[entry.id] || entry.inputPack || {})[field] || ''} onChange={(e) => setPackDrafts((current) => ({ ...current, [entry.id]: { ...(current[entry.id] || entry.inputPack || {}), [field]: e.target.value } }))} placeholder={`Add ${field.replaceAll('_', ' ')}`} /></label>)}</div>{packError && <p role="alert" className="buyer-error">{packError}</p>}<button type="button" className="cmd-approve" disabled={Boolean(packAction) || (offers.find((offer) => offer.slug === entry.slug)?.inputPack || []).some((field) => (((packDrafts[entry.id] || entry.inputPack || {})[field] || '').trim().length < 3))} onClick={() => void completeInputPack(entry)}>{'Save and start work'}{packAction === entry.id && <BusySkeleton />}</button></section>
           : entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Your next step</small><h3>{entry.status === 'awaiting_approval' ? (entry.preparedBatch?.title || 'Review the prepared batch') : 'Your AI agent needs one thing'}</h3><p>{entry.status === 'awaiting_approval' ? 'The batch, its summary and your decision are in Approvals. Nothing sends before you approve. ${entry.revisionPolicy?.remaining ?? 3} of 3 revision rounds remain.' : entry.revisionPolicy?.exhausted ? 'All 3 revision rounds are used. Reset the scope in Approvals to resume.' : (entry.operatorNote || 'The missing detail is recorded in Approvals.')}</p><a className="cmd-approve" href="#/dashboard/approvals">Open Approvals</a></section>
           : entry.status === 'proof_ready' ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Your next step</small><h3>Review the evidence</h3><p>Files, source receipts and downloads are in Evidence.</p><a className="cmd-approve" href="#/dashboard/evidence">Open Evidence</a></section> : null}
           {entry.detailsPreview && entry.detailsPreview.trim().toLowerCase() !== String(entry.business || '').trim().toLowerCase() && <section className="cmd-pursuit-card cmd-brief-card"><small>Your brief</small><p>{entry.detailsPreview}{entry.detailsPreview.length >= 240 ? '…' : ''}</p></section>}
@@ -1177,7 +1180,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
         </section>
         {entry.renewal?.eligible && <section className="cmd-renewal" aria-label="Renew operating window">
           <div><p>Next operating window</p><h3>Renew manually</h3><span>Your brief, input pack, batches and evidence history stay linked. The new window starts only after payment is verified. Unused time and cap do not roll over. Nothing auto-charges.</span></div>
-          <div className="cmd-renewal-options">{(entry.renewal.options || [{ days: 7, display: entry.renewal.display }]).map((option: any) => <button key={option.days} type="button" className="cmd-approve t-press" disabled={Boolean(renewing)} onClick={() => void renew(entry.id, option.days)}>{renewing === `${entry.id}:${option.days}` ? 'Opening checkout…' : `${option.days} days · ${option.display}`}</button>)}</div>
+          <div className="cmd-renewal-options">{(entry.renewal.options || [{ days: 7, display: entry.renewal.display }]).map((option: any) => <button key={option.days} type="button" className="cmd-approve t-press" disabled={Boolean(renewing)} onClick={() => void renew(entry.id, option.days)}>{`${option.days} days · ${option.display}`}{renewing === `${entry.id}:${option.days}` && <BusySkeleton />}</button>)}</div>
         </section>}
       </div>)}</div> : null}
       {renewError && <p role="alert" className="buyer-error">{renewError}</p>}
@@ -1196,7 +1199,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
 
 function OperatorPage() {
   const [key, setKey] = useState(''); const [entries, setEntries] = useState<any[]>([]); const [message, setMessage] = useState('')
-  const load = async (event: FormEvent) => { event.preventDefault(); setMessage('Loading queue…'); try { const response = await fetch(api('/api/outcomes/operator/queue'), { headers: { Authorization: `Bearer ${key}` } }); const data = await response.json(); if (!response.ok || !data.ok) throw new Error(data.error || 'Could not load the queue.'); setEntries(data.entries); setMessage('') } catch (e) { setMessage(e instanceof Error ? e.message : 'Could not load the queue.') } }
+  const load = async (event: FormEvent) => { event.preventDefault(); setMessage('__skeleton__'); try { const response = await fetch(api('/api/outcomes/operator/queue'), { headers: { Authorization: `Bearer ${key}` } }); const data = await response.json(); if (!response.ok || !data.ok) throw new Error(data.error || 'Could not load the queue.'); setEntries(data.entries); setMessage('') } catch (e) { setMessage(e instanceof Error ? e.message : 'Could not load the queue.') } }
   const update = async (id: string, payload: Record<string, unknown>) => { const response = await fetch(api('/api/outcomes/operator/update'), { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ id, ...payload }) }); const data = await response.json(); setMessage(response.ok && data.ok ? `Saved. Status: ${data.entry.statusLabel}` : data.error || 'Update failed.') }
-  return <main className="outcome-page"><div className="outcome-page-inner"><div className="outcome-detail-head"><h1>AI agent<br /><em>queue.</em></h1><p>Human fallback for the same approval-gated workflow used by MCP.</p></div><form className="operator-login" onSubmit={load}><PasswordInput label="AI agent credential" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" placeholder="drp_agent_…" /><button className="button button-dark">Load queue</button>{message && <p role="alert">{message}</p>}</form><div className="operator-list">{entries.map((entry) => <article className="operator-entry" key={entry.id}><div><h3>{entry.offerName} · {entry.business}</h3><p>{entry.name} · {entry.email}</p><details><summary>Buyer details</summary><p>{entry.details}</p></details></div><div className="operator-actions"><button className="button button-dark" onClick={() => update(entry.id, { status: 'agent_working', note: 'Your AI agent is working your list now.' })}>Mark working</button><button className="button button-quiet" onClick={() => update(entry.id, { status: 'awaiting_approval', preparedBatch: { title: 'Prepared batch', summary: 'Prepared for your approval.', count: null } })}>Prepare approval</button></div></article>)}</div></div></main>
+  return <main className="outcome-page"><div className="outcome-page-inner"><div className="outcome-detail-head"><h1>AI agent<br /><em>queue.</em></h1><p>Human fallback for the same approval-gated workflow used by MCP.</p></div><form className="operator-login" onSubmit={load}><PasswordInput label="AI agent credential" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" placeholder="drp_agent_…" /><button className="button button-dark">Load queue</button>{message === '__skeleton__' ? <QueueSkeleton /> : message && <p role="alert">{message}</p>}</form><div className="operator-list">{entries.map((entry) => <article className="operator-entry" key={entry.id}><div><h3>{entry.offerName} · {entry.business}</h3><p>{entry.name} · {entry.email}</p><details><summary>Buyer details</summary><p>{entry.details}</p></details></div><div className="operator-actions"><button className="button button-dark" onClick={() => update(entry.id, { status: 'agent_working', note: 'Your AI agent is working your list now.' })}>Mark working</button><button className="button button-quiet" onClick={() => update(entry.id, { status: 'awaiting_approval', preparedBatch: { title: 'Prepared batch', summary: 'Prepared for your approval.', count: null } })}>Prepare approval</button></div></article>)}</div></div></main>
 }
