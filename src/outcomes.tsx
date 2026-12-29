@@ -730,6 +730,7 @@ function GuidedInputPack({ slug, values, onChange, onComplete, completeLabel, su
 }) {
   const pack = GUIDED_PACKS[slug] || GUIDED_PACKS['job-application-operator']
   const [index, setIndex] = useState(0)
+  const valuesRef = useRef(values); valuesRef.current = values
   const [uploads, setUploads] = useState<{ id: string; name: string; percent: number; status: 'uploading' | 'done' | 'error'; error?: string; file: File }[]>([])
   const review = index >= pack.questions.length
   const question = pack.questions[Math.min(index, pack.questions.length - 1)]
@@ -743,7 +744,7 @@ function GuidedInputPack({ slug, values, onChange, onComplete, completeLabel, su
     setUploads((items) => items.map((x) => x.id === item.id ? { ...x, status: 'uploading', percent: 0, error: undefined } : x))
     try {
       const line = await onUpload(item.file, (percent) => setUploads((items) => items.map((x) => x.id === item.id ? { ...x, percent } : x)))
-      onChange({ ...values, documents: [values.documents, line].filter(Boolean).join('\n') })
+      const latest = valuesRef.current; onChange({ ...latest, documents: [latest.documents, line].filter(Boolean).join('\n') })
       setUploads((items) => items.map((x) => x.id === item.id ? { ...x, status: 'done', percent: 100 } : x))
     } catch (error) {
       setUploads((items) => items.map((x) => x.id === item.id ? { ...x, status: 'error', error: error instanceof Error ? error.message : 'Upload failed. Try again.' } : x))
@@ -795,6 +796,7 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
   const [inputPack, setInputPack] = useState<Record<string, string>>(draft.inputPack || {})
   const [idempotencyKey] = useState(() => draft.idempotencyKey || (crypto.randomUUID ? crypto.randomUUID() : `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`))
   useEffect(() => { try { sessionStorage.setItem(draftKey, JSON.stringify({ step, answers, windowDays, inputPack, idempotencyKey })) } catch { /* storage unavailable */ } }, [draftKey, step, answers, windowDays, inputPack, idempotencyKey])
+  useEffect(() => { setInputPack((pack) => ({ ...pack, ...(offer.slug === 'scholarship-operator' && !pack.study_level && answers.goal ? { study_level: answers.goal } : {}), ...(offer.slug === 'job-application-operator' && !pack.target_location && /remote|local/i.test(answers.goal) ? { target_location: answers.goal } : {}) })) }, [answers.goal, offer.slug])
   const [brief, setBrief] = useState<any>(null)
   const [consent, setConsent] = useState(false)
   const [state, setState] = useState<{ type: 'idle' | 'loading' | 'error' | 'success'; message: string }>({ type: 'idle', message: '' })
@@ -1153,7 +1155,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     const bytes = await file.arrayBuffer()
     const digest = await crypto.subtle.digest('SHA-256', bytes)
     const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
-    const mimeType = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream')
+    const ext = file.name.toLowerCase().split('.').pop() || ''; const mimeType = file.type || ({ pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', txt: 'text/plain', csv: 'text/csv', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' } as Record<string, string>)[ext] || 'application/octet-stream'
     const response = await fetch(api('/api/outcomes/account/document-upload'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id: entry.id, fileName: file.name, mimeType, fileSizeBytes: file.size, contentSha256: hash }) })
     const data = await response.json().catch(() => ({}))
     if (!response.ok || !data.ok) throw new Error(data.setupRequired ? 'Private document storage is not configured yet. Your typed brief can still unlock research.' : data.error || 'The document upload could not be prepared.')
@@ -1296,6 +1298,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           {entry.inputPackStatus !== 'complete' ? <section className="cmd-pursuit-card cmd-input-pack-card cmd-pursuit-action"><small>Your next step</small><h3>Tell your AI agent where to start</h3><p>Answer only what unlocks research. Add documents if ready, or skip them and add later when a specific pursuit needs them. Never enter a seed phrase, private key, password or card detail.</p><GuidedInputPack slug={entry.slug} values={packDrafts[entry.id] || entry.inputPack || {}} onChange={(values) => setPackDrafts((current) => ({ ...current, [entry.id]: values }))} onComplete={() => void completeInputPack(entry)} completeLabel="Save brief and start work" supplied={account ? `${account.name || 'Your account'} · ${account.email}` : undefined} busy={Boolean(packAction)} onUpload={(file, progress) => uploadInputDocument(entry, file, progress)} />{packError && <p role="alert" className="buyer-error">{packError}</p>}</section>
           : entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Your next step</small><h3>{entry.status === 'awaiting_approval' ? (entry.preparedBatch?.title || 'Review the prepared batch') : 'Your AI agent needs one thing'}</h3><p>{entry.status === 'awaiting_approval' ? 'The batch, its summary and your decision are in Approvals. Nothing sends before you approve. ${entry.revisionPolicy?.remaining ?? 3} of 3 revision rounds remain.' : entry.revisionPolicy?.exhausted ? 'All 3 revision rounds are used. Reset the scope in Approvals to resume.' : (entry.operatorNote || 'The missing detail is recorded in Approvals.')}</p><a className="cmd-approve" href="#/dashboard/approvals">Open Approvals</a></section>
           : entry.status === 'proof_ready' ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Your next step</small><h3>Review the evidence</h3><p>Files, source receipts and downloads are in Evidence.</p><a className="cmd-approve" href="#/dashboard/evidence">Open Evidence</a></section> : null}
+          {entry.inputPackStatus === 'complete' && <section className="cmd-pursuit-card cmd-input-pack-card"><small>Brief and documents</small><h3>Update brief or add documents</h3><p>Add a CV, transcript, proposal or proof asset whenever it becomes ready. Research already unlocked stays unlocked.</p><GuidedInputPack slug={entry.slug} values={packDrafts[entry.id] || entry.inputPack || {}} onChange={(values) => setPackDrafts((current) => ({ ...current, [entry.id]: values }))} onComplete={() => void completeInputPack(entry)} completeLabel="Save updated brief" supplied={account ? `${account.name || 'Your account'} · ${account.email}` : undefined} busy={Boolean(packAction)} onUpload={(file, progress) => uploadInputDocument(entry, file, progress)} />{packError && <p role="alert" className="buyer-error">{packError}</p>}</section>}
           {entry.detailsPreview && entry.detailsPreview.trim().toLowerCase() !== String(entry.business || '').trim().toLowerCase() && <section className="cmd-pursuit-card cmd-brief-card"><small>Your brief</small><p>{entry.detailsPreview}{entry.detailsPreview.length >= 240 ? '…' : ''}</p></section>}
           <section className="cmd-pursuit-card cmd-facts-card"><small>Details</small><dl className="cmd-facts">
             <div><dt>Started</dt><dd>{fmtDate(entry.createdAt) || 'Not recorded'}</dd></div>

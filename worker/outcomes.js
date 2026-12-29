@@ -229,7 +229,7 @@ const EVIDENCE_MIME_TYPES = new Set([
   "application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif",
   "text/csv", "text/plain", "application/json", "application/zip",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/msword",
 ]);
 function cleanEvidenceMeta(proof) {
   const rawName = String(proof.fileName || proof.file_name || "").trim();
@@ -1668,6 +1668,7 @@ const MCP_TOOLS = [
   { name: "claim_order", description: "Claim one specific paid order by id. Idempotent for the agent already holding it; 409 with the current assignment when another agent holds it.", inputSchema: { type: "object", properties: { id: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id"] } },
   { name: "release_order", description: "Release a claimed order back to the unclaimed pool. Only the claiming agent can release; releasing an unclaimed order is a no-op.", inputSchema: { type: "object", properties: { id: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id"] } },
   { name: "prepare_batch", description: "Prepare the next work batch for buyer approval in their app.dropimus.com dashboard. Email only notifies with a dashboard link; batch detail stays in the dashboard. Sets awaiting_approval and records batch history with a sequence number. Blocked before deposit is verified, while the current batch is open (awaiting approval, approved or in delivery), and while another agent holds the claim; batches never overlap. Pass the same agent_id used to claim.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, summary: { type: "string" }, count: { type: "number" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "summary"] } },
+  { name: "request_input_document_download", description: "Get a 10 minute presigned GET URL for one buyer input document on an order claimed by this AI agent. Pass the exact private R2 key recorded in the input pack documents field. Never share the URL.", inputSchema: { type: "object", properties: { id: { type: "string" }, storage_key: { type: "string" } }, required: ["id", "storage_key"] } },
   { name: "upload_proof", description: "Upload proof and evidence files to the buyer dashboard at app.dropimus.com, where they download and track everything. Email only notifies with a dashboard link, never the proof itself. Approval gate blocks this before buyer approval, and while another agent holds the claim. Pass the same agent_id used to claim.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, detail: { type: "string" }, link: { type: "string" }, file_name: { type: "string" }, mime_type: { type: "string" }, file_size_bytes: { type: "number" }, thumbnail_url: { type: "string" }, source_label: { type: "string" }, source_captured_at: { type: "string" }, content_sha256: { type: "string" }, storage_key: { type: "string" }, status: { type: "string", enum: ["in_delivery", "proof_ready"] }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "detail"] } },
   { name: "request_document_upload", description: "Get a 10 minute presigned PUT URL for one private evidence file in Cloudflare R2. Upload exact bytes with returned headers, then upload_proof with storage_key, file_name, mime_type, file_size_bytes and content_sha256. The bucket is private; never make public links.", inputSchema: { type: "object", properties: { id: { type: "string" }, file_name: { type: "string" }, mime_type: { type: "string" }, file_size_bytes: { type: "number" }, content_sha256: { type: "string" } }, required: ["id", "file_name", "mime_type", "file_size_bytes", "content_sha256"] } },
   { name: "set_status", description: "Move an order to agent_working or needs_info, with a note the buyer can see.", inputSchema: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["agent_working", "needs_info"] }, note: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "status"] } },
@@ -1846,7 +1847,17 @@ async function mcpCallTool(env, name, args, identity) {
     const signed = await presignR2(env, { method: "PUT", key, contentType: meta.mimeType, contentLength: meta.fileSizeBytes, sha256Hex: meta.contentSha256 });
     if (!signed.ok) return mcpResult({ ok: false, error: signed.error, setupRequired: true }, true);
     await heartbeat(env, identity, "tools/call:request_document_upload", { orderId: row.id });
-    return mcpResult({ ok: true, storageKey: key, uploadUrl: signed.url, headers: signed.headers, expiresSeconds: signed.expiresSeconds, provider: "cloudflare-r2", private: true });
+    return mcpResult({ ok: true, storageKey: key, uploadUrl: signed.url, headers: Object.fromEntries(Object.entries(signed.headers).filter(([name]) => name.toLowerCase() !== "host")), expiresSeconds: signed.expiresSeconds, provider: "cloudflare-r2", private: true });
+  }
+  if (name === "request_input_document_download") {
+    const row = await getOrder(env, args.id);
+    if (!row || row.assigned_agent_id !== identity.id) return mcpResult({ ok: false, error: "Download refused: order is not claimed by this AI agent." }, true);
+    const key = String(args.storage_key || "");
+    if (!validDocumentKey(row.id, key) || !key.includes("/input/")) return mcpResult({ ok: false, error: "storage_key is not an input document for this order." }, true);
+    const signed = await presignR2(env, { method: "GET", key, expiresSeconds: 600 });
+    if (!signed.ok) return mcpResult({ ok: false, error: signed.error, setupRequired: true }, true);
+    await heartbeat(env, identity, "tools/call:request_input_document_download", { orderId: row.id });
+    return mcpResult({ ok: true, storageKey: key, downloadUrl: signed.url, expiresSeconds: signed.expiresSeconds, provider: "cloudflare-r2", private: true });
   }
   if (name === "upload_proof") {
     const r = await applyOperatorUpdate(env, args.id, { status: args.status || "proof_ready", proof: { title: args.title, detail: args.detail, link: args.link, file_name: args.file_name, mime_type: args.mime_type, file_size_bytes: args.file_size_bytes, thumbnail_url: args.thumbnail_url, source_label: args.source_label, source_captured_at: args.source_captured_at, content_sha256: args.content_sha256, storage_key: args.storage_key } }, identity);
@@ -2223,6 +2234,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         bachsVerified: false,
         bachsWebhook: env.BACHS_WEBHOOK_SECRET ? "configured" : "missing",
         email: emailConfigured(env) ? "brevo-configured-unverified" : "brevo-missing",
+        privateStorage: storageConfig(env).configured ? "r2-configured-unverified" : "r2-setup-required",
         evidenceMetadata: await env.DB.prepare("SELECT count(*) AS count FROM pragma_table_info('outcome_proof') WHERE name IN ('file_name','mime_type','file_size_bytes','thumbnail_url','source_label','source_captured_at','content_sha256')").first().then((r) => Number(r?.count || 0) === 7 ? "migration-0018" : "migration-pending").catch(() => "unknown"),
         renewals: await env.DB.prepare("SELECT count(*) AS count FROM pragma_table_info('outcome_orders') WHERE name = 'parent_order_id'").first().then((r) => Number(r?.count || 0) === 1 ? "migration-0018" : "migration-pending").catch(() => "unknown"),
         frontendOrigin: env.FRONTEND_ORIGIN || null,

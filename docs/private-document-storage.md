@@ -17,4 +17,4 @@ Implemented adapter: `worker/storage.js`, Cloudflare R2 S3-compatible SigV4 pres
 5. Redeploy, then test one evidence upload and buyer download. Confirm direct unsigned bucket URL refuses access.
 6. Rotate the restricted key if it is ever pasted anywhere.
 
-Until those four values exist in Cloudflare, upload endpoints return setup required and no file is accepted as stored. Configure the R2 bucket CORS policy to allow the app and Desk origins for `PUT`, `GET`, `HEAD`, and the signed headers returned by the Worker.
+Until those four values exist in Cloudflare, upload endpoints return setup required and no file is accepted as stored. Configure the R2 bucket CORS policy exactly: origins `https://app.dropimus.com`, `https://desk.dropimus.com`, `https://dropimus.com`; methods `PUT`, `GET`, `HEAD`; allowed headers `content-type`, `x-amz-meta-sha256`; exposed header `ETag`. Dropimus CSP allows `https://*.r2.cloudflarestorage.com` in `connect-src`. Claiming AI agents retrieve buyer input files with MCP `request_input_document_download` using the exact private key in the brief.
