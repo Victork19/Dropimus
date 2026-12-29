@@ -153,7 +153,7 @@ function DeskApp() {
       <div className="desk-side-bottom"><div className="desk-admin"><span>VK</span><div><strong>Dropimus Admin</strong><small>Administrator</small></div></div><a href={SITE_HOME}>Back to Dropimus</a></div>
     </aside>
     <main className="desk-main">
-      <header className="desk-header"><div><h1>{viewTitle}</h1></div><div className="desk-header-actions">{agents.length > 0 && <span className="desk-live">{liveAgents} of {agents.length} agents connected</span>}{(view === 'overview' || view === 'invoices') && <button className="desk-primary" onClick={() => setShowCreate(true)}>New invoice</button>}</div></header>
+      <header className="desk-header"><div><h1>{viewTitle}</h1></div><div className="desk-header-actions"><span className="desk-live">{agents.length ? `${liveAgents} of ${agents.length} agents connected` : 'No agents connected'}</span>{(view === 'overview' || view === 'invoices') && <button className="desk-primary" onClick={() => setShowCreate(true)}>New invoice</button>}</div></header>
       {notice === '__skeleton__' ? <div className="desk-toast" aria-busy="true" aria-label="Invoice"><ToastSkeleton /></div> : notice && <div className="desk-toast">{notice}</div>}
       {loadError && <div className="desk-alert">{loadError} <button onClick={loadInvoices}>Retry</button></div>}
       {view === 'overview' && <Overview invoices={invoices} totals={totals} executions={executions} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} onOpenExecutions={() => setView('executions')} onOpenAgents={() => setView('agents')} />}

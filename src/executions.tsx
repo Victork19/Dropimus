@@ -1572,6 +1572,12 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       </div>
         <div className="cmd-head-actions">
           {page === 'overview' && <a className="cmd-head-buy" href="#/dashboard/marketplace">Buy more</a>}
+          {page === 'pursuit' && (pendingActionCount ? <a className="cmd-head-status action" href="#/dashboard/approvals">{pendingActionCount} waiting on you</a> : <span className="cmd-head-status">Agent working or queued</span>)}
+          {page === 'approvals' && <span className={`cmd-head-status${pendingActionCount ? ' action' : ''}`}>{pendingActionCount ? `${pendingActionCount} waiting` : 'All clear'}</span>}
+          {page === 'evidence' && <span className="cmd-head-status">{evidenceCount} proof record{evidenceCount === 1 ? '' : 's'}</span>}
+          {page === 'activity' && <span className="cmd-head-status">{orders.length} pursuit{orders.length === 1 ? '' : 's'} tracked</span>}
+          {page === 'marketplace' && <span className="cmd-head-status">5 AI agents</span>}
+          {page === 'account' && <a className="cmd-head-buy" href="#/dashboard/marketplace">Buy more</a>}
       </div>
     </div>
     {error && <p role="alert" className="buyer-error">{error}</p>}
