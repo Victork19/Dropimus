@@ -22,10 +22,9 @@ export default defineConfig({
       input: {
         main: 'index.html',
       },
-      // Honest UI 0.14 ships its CSS package without the optional shader
-      // entry. Keep the lazy import optional; the component already falls
-      // back to the static Grainient artwork when it is unavailable.
-      external: ['honestui/shaders'],
+      // honestui/shaders must stay bundled: externalising it made the
+      // browser import fail and the hero Grainient static (Victor,
+      // 29 Dec 2026: hero background not moving).
     },
   },
 })

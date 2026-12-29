@@ -76,24 +76,44 @@ function useMotion(hash: string) {
       if (document.querySelector('.process-scene')) {
         const process = document.querySelector<HTMLElement>('.process-scene')
         const steps = document.querySelector<HTMLElement>('.process-scene .outcome-steps')
-        if (process && steps && window.innerWidth > 760) {
+        if (process && steps) {
+          /* Cinematic horizontal narrative (Victor, 29 Dec 2026): pinned
+             scrub with snap, per-panel depth, ghost numeral parallax and
+             a live counter. Works on mobile too; reduced motion keeps
+             the stacked fallback above. */
           const panels = gsap.utils.toArray<HTMLElement>('.process-scene .outcome-step')
-          gsap.set(panels, { opacity: 1, y: 0 })
+          const counter = process.querySelector<HTMLElement>('.process-count b')
+          const paint = (progress: number) => {
+            const pos = progress * (panels.length - 1)
+            panels.forEach((panel, i) => {
+              const offset = i - pos
+              const depth = Math.min(Math.abs(offset), 1)
+              panel.style.setProperty('--panel-scale', String(1 - depth * 0.09))
+              panel.style.setProperty('--panel-opacity', String(1 - depth * 0.45))
+              panel.style.setProperty('--panel-rotate', `${offset * -7}deg`)
+              panel.style.setProperty('--ghost-x', `${offset * 90}px`)
+              panel.style.setProperty('--copy-x', `${offset * -46}px`)
+            })
+            if (counter) counter.textContent = String(Math.round(pos) + 1).padStart(2, '0')
+          }
+          paint(0)
           gsap.to(steps, {
             xPercent: -66.6667,
             ease: 'none',
             scrollTrigger: {
               trigger: process,
               start: 'top top',
-              end: () => `+=${window.innerWidth * (panels.length - 1)}`,
-              scrub: 1,
+              end: () => `+=${window.innerHeight * 1.9}`,
+              scrub: 0.6,
               pin: true,
               anticipatePin: 1,
               invalidateOnRefresh: true,
+              snap: { snapTo: 1 / (panels.length - 1), duration: { min: 0.25, max: 0.7 }, ease: 'power2.inOut', directional: false, inertia: false },
+              onUpdate: (self) => paint(self.progress),
             },
           })
           gsap.fromTo('.process-progress span', { scaleX: 0 }, { scaleX: 1, ease: 'none',
-            scrollTrigger: { trigger: process, start: 'top top', end: () => `+=${window.innerWidth * (panels.length - 1)}`, scrub: 1 } })
+            scrollTrigger: { trigger: process, start: 'top top', end: () => `+=${window.innerHeight * 1.9}`, scrub: 0.6 } })
         }
       }
       gsap.to('.scroll-progress span', { scaleX: 1, ease: 'none',
@@ -107,11 +127,6 @@ function useMotion(hash: string) {
       gsap.utils.toArray<HTMLElement>('.op-word').forEach(word => {
         gsap.from(word, { x: -70, opacity: 0, duration: 1, ease: 'power3.out',
           scrollTrigger: { trigger: word.closest('.op-row'), start: 'top 72%' } })
-      })
-      gsap.utils.toArray<HTMLElement>('.outcome-step').forEach((step) => {
-        const num = step.querySelector('.stage-number')
-        if (num) gsap.to(num, { y: -34, ease: 'none',
-          scrollTrigger: { trigger: step, start: 'top bottom', end: 'bottom top', scrub: 1 } })
       })
       gsap.fromTo('.approval-doc', { rotate: 2.2, y: 50 }, { rotate: -1.2, y: -30, ease: 'none',
         scrollTrigger: { trigger: '.approval-scene', start: 'top bottom', end: 'bottom top', scrub: 1 } })
@@ -485,11 +500,12 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
         <p>Simple enough to explain in one breath. That is the point.</p>
       </div>
       <div className="process-progress" aria-hidden="true"><span /></div>
+      <div className="process-count" aria-hidden="true"><b>01</b><span>/ 03</span></div>
       <div className="process-rail">
         <div className="outcome-steps">
-          <article className="outcome-step"><span className="stage-number">01</span><div><h3>We set up your AI agent</h3><p>You explain the pursuit once: CV, profile or objective, plus the boundaries we must respect.</p></div></article>
-          <article className="outcome-step"><span className="stage-number">02</span><div><h3>Your AI agent works</h3><p>Daily search, eligibility checks, preparation and execution across your operating window.</p></div></article>
-          <article className="outcome-step"><span className="stage-number">03</span><div><h3>You see the evidence</h3><p>Every submission, reply and next action in your dashboard at app.dropimus.com. Yours to inspect and keep.</p></div></article>
+          <article className="outcome-step" data-ghost="01" ><span className="stage-number" data-kicker="Set up">01</span><div><h3>We set up your AI agent</h3><p>You explain the pursuit once: CV, profile or objective, plus the boundaries we must respect.</p></div></article>
+          <article className="outcome-step" data-ghost="02" ><span className="stage-number" data-kicker="Worked daily">02</span><div><h3>Your AI agent works</h3><p>Daily search, eligibility checks, preparation and execution across your operating window.</p></div></article>
+          <article className="outcome-step" data-ghost="03" ><span className="stage-number" data-kicker="Evidence">03</span><div><h3>You see the evidence</h3><p>Every submission, reply and next action in your dashboard at app.dropimus.com. Yours to inspect and keep.</p></div></article>
         </div>
       </div>
     </section>

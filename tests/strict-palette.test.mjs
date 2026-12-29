@@ -40,6 +40,9 @@ test('strict flat blue: no blue alpha, tint, shade or colour mixing in UI source
     .filter((file) => !file.endsWith('src/v64.css'))
     // Victor exception 29 Dec: softer hero dissolve into the same light fluid field.
     .filter((file) => !file.endsWith('src/v65.css'))
+    // Victor exception 29 Dec: hero fluid visibility and cinematic
+    // process stage glow use exact ultramarine/citron alpha only.
+    .filter((file) => !file.endsWith('src/v68.css'))
 
   const violations = []
   for (const file of files) {

@@ -1,0 +1,139 @@
+/* Victor, 29 Dec 2026: hero Grainient must visibly move continuously,
+   acid citron green and ultramarine flowing, black still dominant.
+   Root cause of the still look: the v59 ultramarine colour-blend at
+   0.56 opacity washed the citron hue out entirely, canvas brightness
+   0.86 and a heavy scrim flattened what motion remained. Shader speed
+   is tuned in grainient-background.tsx; this layer lets it show. */
+.hero-section-grainient canvas{filter:contrast(1.12) brightness(1.02) saturate(1.3)}
+.hero-section-grainient::after{opacity:.16!important}
+.outcome-hero::before{
+  background:
+    linear-gradient(90deg,rgba(9,10,13,.74) 0%,rgba(9,10,13,.44) 38%,rgba(9,10,13,.08) 68%,rgba(9,10,13,.3) 100%),
+    linear-gradient(180deg,rgba(9,10,13,.4) 0%,transparent 30%,rgba(9,10,13,.3) 74%,rgba(9,10,13,.94) 100%)!important;
+}
+@media(max-width:760px){
+  .hero-section-grainient::after{opacity:.14!important}
+  .outcome-hero::before{
+    background:
+      linear-gradient(180deg,rgba(9,10,13,.52) 0%,rgba(9,10,13,.24) 34%,rgba(9,10,13,.42) 72%,rgba(9,10,13,.96) 100%),
+      linear-gradient(90deg,rgba(9,10,13,.56) 0%,rgba(9,10,13,.14) 70%,rgba(9,10,13,.36) 100%)!important;
+  }
+}
+
+/* How it works, cinematic horizontal narrative (Victor, 29 Dec 2026).
+   Three full-viewport panels, pinned scrub with snap in outcomes.tsx.
+   Each panel is a dark stage card on the light flow: ghost numeral
+   parallax, depth scale/opacity/rotate per panel, citron kicker,
+   premium type scale, live counter and progress rail. */
+.landing-flow .process-scene{overflow:hidden;background:transparent!important;color:#090A0D!important}
+.landing-flow .process-scene .scene-head h2{color:#090A0D!important}
+.landing-flow .process-scene .scene-head p{color:rgba(9,10,13,.72)!important}
+.landing-flow .process-scene .process-rail,.landing-flow .process-scene .outcome-steps{border:0!important;outline:0!important;box-shadow:none!important}
+.landing-flow .process-scene .process-progress{height:3px;border-radius:99px}
+.landing-flow .process-scene .process-progress span{
+  background:linear-gradient(90deg,#4055E8 0%,#4055E8 68%,#D7E64B 100%);
+  border-radius:99px;
+}
+.landing-flow .process-scene .process-count{
+  display:flex;align-items:baseline;gap:8px;margin-top:16px;
+  font:700 15px var(--mono);letter-spacing:.14em;color:#090A0D;
+}
+.landing-flow .process-scene .process-count b{font-size:26px;color:#4055E8}
+.landing-flow .process-scene .process-count span{color:rgba(9,10,13,.55)}
+.landing-flow .process-scene .process-rail{
+  width:100vw!important;max-width:none!important;margin:0 calc(50% - 50vw);overflow:hidden;
+  perspective:1400px;
+}
+.landing-flow .process-scene .outcome-steps{display:flex;width:300vw;gap:0;margin:0;padding:0;will-change:transform}
+.landing-flow .process-scene .outcome-step{
+  position:relative;
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  flex:0 0 100vw;box-sizing:border-box;
+  min-height:calc(100svh - 400px);
+  margin:22px 0 34px;
+  padding:clamp(40px,6vh,72px) clamp(28px,6vw,84px);
+  border:0;border-radius:34px;
+  background:
+    radial-gradient(120% 150% at 88% -10%,rgba(64,85,232,.55) 0%,rgba(64,85,232,0) 55%),
+    radial-gradient(70% 90% at 4% 112%,rgba(215,230,75,.22) 0%,rgba(215,230,75,0) 55%),
+    #090A0D!important;
+  color:#FFFFFF!important;
+  box-shadow:0 44px 90px rgba(9,10,13,.38),inset 0 1px 0 rgba(255,255,255,.16)!important;
+  overflow:hidden;
+  transform:scale(var(--panel-scale,1)) rotateY(var(--panel-rotate,0deg));
+  opacity:var(--panel-opacity,1);
+  transform-style:preserve-3d;
+}
+/* Card sits inside the viewport panel with breathing room: the flex
+   item is the full panel, the dark stage is painted by an inset
+   pseudo layer so neighbours peek with depth while scrubbing. */
+.landing-flow .process-scene .outcome-step{
+  background:transparent!important;box-shadow:none!important;border-radius:0;overflow:visible;
+}
+.landing-flow .process-scene .outcome-step::before{
+  content:""!important;position:absolute;inset:0 clamp(14px,4vw,56px);
+  border-radius:34px;
+  background:
+    radial-gradient(120% 150% at 88% -10%,rgba(64,85,232,.6) 0%,rgba(64,85,232,0) 55%),
+    radial-gradient(70% 90% at 4% 112%,rgba(215,230,75,.24) 0%,rgba(215,230,75,0) 55%),
+    #090A0D;
+  box-shadow:0 44px 90px rgba(9,10,13,.38),inset 0 1px 0 rgba(255,255,255,.16);
+}
+.landing-flow .process-scene .outcome-step::after{
+  content:attr(data-ghost);
+  position:absolute;right:clamp(26px,5vw,70px);bottom:-.16em;
+  font-size:clamp(190px,26vw,380px);font-weight:800;line-height:.8;letter-spacing:-.06em;
+  color:transparent;-webkit-text-stroke:2px rgba(255,255,255,.17);
+  transform:translateX(var(--ghost-x,0px));
+  pointer-events:none;
+}
+.landing-flow .process-scene .outcome-step>*{position:relative;z-index:1}
+.landing-flow .process-scene .outcome-step .stage-number{
+  display:inline-flex;align-items:center;gap:12px;width:auto;height:auto;white-space:nowrap;
+  padding:9px 16px;border:1px solid rgba(215,230,75,.55);border-radius:99px;
+  background:rgba(215,230,75,.1)!important;color:#D7E64B!important;
+  font:700 13px var(--mono);letter-spacing:.18em;
+}
+.landing-flow .process-scene .outcome-step .stage-number::before{
+  content:"";position:static;width:8px;height:8px;border-radius:50%;
+  background:#D7E64B;box-shadow:none;
+}
+.landing-flow .process-scene .outcome-step .stage-number::after{
+  content:attr(data-kicker);
+}
+.landing-flow .process-scene .outcome-step>div{
+  transform:translateX(var(--copy-x,0px));
+  max-width:760px;margin-top:34px;
+}
+.landing-flow .process-scene .outcome-step h3{
+  margin:0;max-width:12ch;color:#FFFFFF!important;
+  font-size:clamp(42px,5.6vw,76px);line-height:.98;letter-spacing:-.05em;font-weight:750;
+}
+.landing-flow .process-scene .outcome-step p{
+  max-width:34em;margin:24px 0 0;color:rgba(255,255,255,.82)!important;
+  font-size:clamp(16px,1.4vw,19px);line-height:1.6;
+}
+@media(max-width:760px){
+  .landing-flow .process-scene{min-height:100svh;padding-bottom:0}
+  .landing-flow .process-scene .process-rail{width:100vw;margin:0 calc(50% - 50vw);overflow:hidden}
+  .landing-flow .process-scene .outcome-steps{display:flex;width:300vw;margin-top:0}
+  .landing-flow .process-scene .outcome-step{
+    display:flex;grid-template-columns:none;column-gap:0;
+    min-height:calc(100svh - 410px);
+    margin:18px 0 40px;padding:38px 34px 64px;border-bottom:0;
+  }
+  .landing-flow .process-scene .outcome-step::before{inset:0 12px;border-radius:28px}
+  .landing-flow .process-scene .outcome-step::after{font-size:190px;right:18px}
+  .landing-flow .process-scene .outcome-step h3{font-size:40px}
+  .landing-flow .process-scene .outcome-step p{font-size:15.5px}
+  .landing-flow .process-scene .outcome-step>div{margin-top:26px}
+}
+@media(prefers-reduced-motion:reduce){
+  .landing-flow .process-scene .process-count{display:none}
+  .landing-flow .process-scene .outcome-steps{display:grid;width:auto}
+  .landing-flow .process-scene .outcome-step{
+    flex:none;min-height:0;margin:0 0 18px;transform:none;opacity:1;
+  }
+  .landing-flow .process-scene .outcome-step::before{inset:0}
+  .landing-flow .process-scene .outcome-step::after{display:none}
+}

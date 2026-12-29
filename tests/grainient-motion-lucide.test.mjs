@@ -30,27 +30,27 @@ test('lucide icons replace hand-drawn dashboard icons', () => {
   assert.doesNotMatch(outcomes, /const paths = \{/)
 })
 
-test('grainient uses Victor exact Honest UI settings', () => {
+test('grainient hero motion tuned visible, Victor 29 Dec', () => {
   const exact = {
     color1: "'#4055E8'",
     color2: "'#000000'",
     color3: "'#D7E64B'",
-    timeSpeed: '0.25',
-    colorBalance: '0.05',
+    timeSpeed: '0.62',
+    colorBalance: '0.2',
     warpStrength: '1',
     warpFrequency: '7.8',
-    warpSpeed: '2',
+    warpSpeed: '3.4',
     warpAmplitude: '50',
     blendAngle: '-1',
-    blendSoftness: '0.23',
+    blendSoftness: '0.3',
     rotationAmount: '500',
     noiseScale: '2',
     grainAmount: '0.08',
     grainScale: '2.3',
     grainAnimated: 'true',
-    contrast: '1.3',
+    contrast: '1.38',
     gamma: '1',
-    saturation: '1.1',
+    saturation: '1.42',
     centerX: '0',
     centerY: '0',
     zoom: '0.9',

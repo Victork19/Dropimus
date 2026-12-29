@@ -81,7 +81,7 @@ test("edge deep links/back/refresh: app public paths leave app, setup/status pre
 
 test("edge app bar/payment shell: five primary destinations, secondary account menu, aligned receipt bar", () => {
   const nav = outcomes.slice(outcomes.indexOf("const DASHBOARD_NAV"), outcomes.indexOf("function BuyerAppShell"));
-  assert.equal((nav.match(/id: '/g) || []).length, 7);
+  assert.equal((nav.match(/id: '/g) || []).length, 12); // 5 primary + 2 secondary + 5 mobile
   assert.match(nav, /DASHBOARD_SECONDARY_NAV/);
   assert.match(outcomes, /cmd-account-menu/);
   assert.match(outcomes, /Log in to dashboard/);
