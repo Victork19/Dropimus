@@ -1,0 +1,67 @@
+// Private document storage via Backblaze B2 S3-compatible API.
+// Bucket must be private. Browsers/operators only receive short-lived
+// presigned URLs for one exact object key. No public bucket, no listing.
+const enc = new TextEncoder();
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+async function sha256(text) { return hex(await crypto.subtle.digest("SHA-256", enc.encode(text))); }
+async function hmac(key, text) {
+  const cryptoKey = await crypto.subtle.importKey("raw", typeof key === "string" ? enc.encode(key) : key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return crypto.subtle.sign("HMAC", cryptoKey, enc.encode(text));
+}
+export function storageConfig(env) {
+  const cfg = {
+    endpoint: String(env.B2_S3_ENDPOINT || "").replace(/\/$/, ""),
+    region: String(env.B2_REGION || ""),
+    bucket: String(env.B2_BUCKET || ""),
+    keyId: String(env.B2_KEY_ID || ""),
+    applicationKey: String(env.B2_APPLICATION_KEY || ""),
+  };
+  cfg.configured = Boolean(cfg.endpoint && cfg.region && cfg.bucket && cfg.keyId && cfg.applicationKey && /^https:\/\/s3\.[a-z0-9-]+\.backblazeb2\.com$/.test(cfg.endpoint));
+  return cfg;
+}
+export function safeDocumentName(name) {
+  const clean = String(name || "document").normalize("NFKD").replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 120);
+  return clean || "document";
+}
+export function documentKey(orderId, kind, fileName) {
+  if (!/^(?:drp|vo)_[a-z0-9]{8,32}$/.test(orderId || "")) return null;
+  if (!["evidence", "input"].includes(kind)) return null;
+  return `orders/${orderId}/${kind}/${crypto.randomUUID()}-${safeDocumentName(fileName)}`;
+}
+export function validDocumentKey(orderId, key) {
+  return typeof key === "string" && key.startsWith(`orders/${orderId}/`) && !key.includes("..") && key.length < 500;
+}
+export async function presignB2(env, { method, key, expiresSeconds = 600, contentType = "", contentLength = null, sha256Hex = "" }) {
+  const cfg = storageConfig(env);
+  if (!cfg.configured) return { ok: false, error: "Private document storage is not configured yet." };
+  if (!["GET", "PUT"].includes(method) || !key || key.includes("..")) return { ok: false, error: "Invalid storage request." };
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const date = amzDate.slice(0, 8);
+  const host = new URL(cfg.endpoint).host;
+  const canonicalUri = `/${cfg.bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
+  const headers = { host };
+  if (method === "PUT") {
+    if (contentType) headers["content-type"] = contentType;
+    if (contentLength != null) headers["content-length"] = String(contentLength);
+    if (sha256Hex) headers["x-amz-meta-sha256"] = sha256Hex;
+  }
+  const signedHeaders = Object.keys(headers).sort().join(";");
+  const canonicalHeaders = Object.keys(headers).sort().map((h) => `${h}:${headers[h]}\n`).join("");
+  const params = new URLSearchParams({
+    "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+    "X-Amz-Credential": `${cfg.keyId}/${date}/${cfg.region}/s3/aws4_request`,
+    "X-Amz-Date": amzDate,
+    "X-Amz-Expires": String(Math.min(900, Math.max(60, expiresSeconds))),
+    "X-Amz-SignedHeaders": signedHeaders,
+  });
+  const canonicalRequest = [method, canonicalUri, params.toString(), canonicalHeaders, signedHeaders, "UNSIGNED-PAYLOAD"].join("\n");
+  const scope = `${date}/${cfg.region}/s3/aws4_request`;
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, await sha256(canonicalRequest)].join("\n");
+  let signingKey = await hmac(`AWS4${cfg.applicationKey}`, date);
+  signingKey = await hmac(signingKey, cfg.region);
+  signingKey = await hmac(signingKey, "s3");
+  signingKey = await hmac(signingKey, "aws4_request");
+  const signature = hex(await hmac(signingKey, stringToSign));
+  return { ok: true, url: `${cfg.endpoint}${canonicalUri}?${params}&X-Amz-Signature=${signature}`, headers, expiresSeconds: Math.min(900, Math.max(60, expiresSeconds)) };
+}

@@ -34,6 +34,7 @@
 import { resolveBachsConfig, bachsHealth } from "./bachs.js";
 import { pricingFor, windowFor, validateInputPack, CAPACITY as PRICING_CAPACITY } from "./pricing.js";
 import { deskMetrics, ensureMetricsSchema, isTestEmail } from "./metrics.js";
+import { storageConfig, documentKey, validDocumentKey, presignB2 } from "./storage.js";
 import { DOCTRINE_VERSION, DOCTRINE_HASH, DECISION_STACK, OPERATOR_PACKS, ensureDoctrine, claimGate, registerClaim, releaseDoctrineClaim, activeClaim, recordDecision, recordInjection, scanInjection, doctrineRegistry, capacityState } from "./doctrine.js";
 
 /* Victor 28 Dec 2026: exactly five marketed outcomes. A live outcome can
@@ -246,7 +247,7 @@ function cleanEvidenceMeta(proof) {
   if (rawCaptured && Number.isNaN(capturedMs)) return { error: "Evidence source_captured_at must be a valid date/time." };
   const contentSha256 = String(proof.contentSha256 || proof.content_sha256 || "").trim().toLowerCase() || null;
   if (contentSha256 && !/^[a-f0-9]{64}$/.test(contentSha256)) return { error: "Evidence content_sha256 must be 64 lowercase hex characters." };
-  return { fileName, mimeType, fileSizeBytes, thumbnailUrl, sourceLabel,
+  return { fileName, mimeType, fileSizeBytes, thumbnailUrl, sourceLabel, storageKey: String(proof.storageKey || proof.storage_key || "").trim() || null,
     sourceCapturedAt: rawCaptured ? new Date(capturedMs).toISOString() : null, contentSha256 };
 }
 const STATUSES = ["awaiting_payment", "payment_failed", "queued", "agent_working", "awaiting_approval", "approved", "in_delivery", "proof_ready", "needs_info", "rejected_by_user"];
@@ -424,6 +425,7 @@ async function ensureAgentRegistry(env) {
         env.DB.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS outcome_batches_open_idx ON outcome_batches(order_id)
           WHERE status IN ('awaiting_approval', 'approved', 'in_delivery')`),
       ]);
+      await ensureApprovalPolicySchema(env);
     })().catch((error) => { agentRegistryReady = undefined; throw error; });
   }
   await agentRegistryReady;
@@ -632,6 +634,53 @@ async function agentsPresence(env) {
   }
   return { connected: agents.filter((a) => a.connected).length, total: agents.length, windowMinutes: 12, agents };
 }
+
+const REVISION_LIMIT = 3;
+async function ensureApprovalPolicySchema(env) {
+  if (!env.DB) return;
+  const add = async (table, column, type) => {
+    const info = await env.DB.prepare(`PRAGMA table_info(${table})`).all().catch(() => ({ results: [] }));
+    if ((info.results || []).length && !(info.results || []).some((col) => col.name === column)) {
+      await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run().catch(() => {});
+    }
+  };
+  await add("outcome_orders", "revision_epoch", "INTEGER NOT NULL DEFAULT 0");
+  await add("outcome_batches", "revision_epoch", "INTEGER NOT NULL DEFAULT 0");
+  await add("outcome_batches", "decision_source", "TEXT");
+  await add("outcome_batches", "decision_reason", "TEXT");
+  await add("outcome_proof", "storage_key", "TEXT");
+  await add("outcome_proof", "storage_provider", "TEXT");
+}
+function revisionPolicyFor(row, batches) {
+  const epoch = Number(row?.revision_epoch || 0);
+  const chain = (batches || []).filter((b) => Number(b.revisionEpoch || 0) === epoch);
+  let used = 0;
+  for (let i = chain.length - 1; i >= 0; i -= 1) {
+    const status = chain[i].status;
+    if (status === "awaiting_approval") continue;
+    if (status === "rejected_by_user") { used += 1; continue; }
+    break;
+  }
+  const remaining = Math.max(0, REVISION_LIMIT - used);
+  return { limit: REVISION_LIMIT, used, remaining, exhausted: remaining === 0, epoch,
+    label: remaining ? `${remaining} of ${REVISION_LIMIT} revision rounds remaining` : "Revision rounds used. Scope reset required." };
+}
+async function applyBatchDecision(env, row, decision, source, reason) {
+  await ensureAgentRegistry(env);
+  const batches = await batchesFor(env, row.id);
+  const policy = revisionPolicyFor(row, batches);
+  const reject = decision === "reject";
+  const exhausted = reject && policy.used + 1 >= REVISION_LIMIT;
+  const next = reject ? (exhausted ? "needs_info" : "rejected_by_user") : "approved";
+  const note = exhausted ? "Revision rounds used. Work is paused until you reset the scope in Approvals." : row.operator_note;
+  const decided = await env.DB.prepare("UPDATE outcome_orders SET status = ?, operator_note = ?, decided_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'awaiting_approval'").bind(next, note, row.id).run();
+  if (!decided?.meta?.changes) return { ok: false, status: 409, error: "Already decided." };
+  await env.DB.prepare("UPDATE outcome_batches SET status = ?, decided_at = ?, decision_source = ?, decision_reason = ? WHERE id = (SELECT id FROM outcome_batches WHERE order_id = ? ORDER BY seq DESC LIMIT 1)")
+    .bind(reject ? "rejected_by_user" : "approved", new Date().toISOString(), source, String(reason || "").slice(0, 500), row.id).run();
+  await recordDecision(env, { orderId: row.id, slug: row.slug, agentId: source === "desk_emergency_override" ? "victor-desk-emergency-override" : "buyer-dashboard", gate: "approval", result: next,
+    reason: source === "desk_emergency_override" ? `EMERGENCY Desk override, not buyer approval. Reason: ${String(reason).slice(0, 400)}` : exhausted ? "Buyer used the third revision round. Work paused for scope reset." : "Buyer approved or rejected exact batch in dashboard." }).catch(() => {});
+  return { ok: true, next, exhausted, policy: { ...policy, used: reject ? policy.used + 1 : policy.used, remaining: reject ? Math.max(0, policy.remaining - 1) : policy.remaining } };
+}
 async function batchesFor(env, orderId) {
   try {
     await ensureAgentRegistry(env);
@@ -640,7 +689,7 @@ async function batchesFor(env, orderId) {
       id: b.id, seq: Number(b.seq), title: b.title, summary: b.summary,
       count: b.count === null ? null : Number(b.count), status: b.status,
       agentId: b.agent_id, agentName: b.agent_name,
-      preparedAt: b.prepared_at, decidedAt: b.decided_at, proofAt: b.proof_at,
+      preparedAt: b.prepared_at, decidedAt: b.decided_at, proofAt: b.proof_at, revisionEpoch: Number(b.revision_epoch || 0), decisionSource: b.decision_source || null, decisionReason: b.decision_reason || null,
     }));
   } catch { return []; }
 }
@@ -657,7 +706,7 @@ async function proofFor(env, orderId) {
     fileSizeBytes: row.file_size_bytes === null || row.file_size_bytes === undefined ? null : Number(row.file_size_bytes),
     thumbnailUrl: row.thumbnail_url || null, sourceLabel: row.source_label || null,
     sourceCapturedAt: row.source_captured_at || null, contentSha256: row.content_sha256 || null,
-    uploadedAt: row.created_at,
+    uploadedAt: row.created_at, hasStoredFile: Boolean(row.storage_key), storageProvider: row.storage_provider || null,
   }));
 }
 function shapeOrder(row, proof, full, batches) {
@@ -705,6 +754,11 @@ function shapeOrder(row, proof, full, batches) {
     batches: batches || [], batchCount: (batches || []).length,
     currentBatch: (batches || []).length ? batches[batches.length - 1] : null,
   };
+  out.revisionPolicy = revisionPolicyFor(row, batches || []);
+  if (!full) {
+    out.batches = (batches || []).map(({ agentId, agentName, ...batch }) => batch);
+    out.currentBatch = out.batches.length ? out.batches[out.batches.length - 1] : null;
+  }
   if (full) {
     out.details = row.details;
     // Queue/operator entries expose who holds the work. Buyer-facing
@@ -718,7 +772,7 @@ function shapeOrder(row, proof, full, batches) {
     out.detailsPreview = String(row.details || "").slice(0, 240);
     const a = assignmentOf(row);
     const doing = { queued: a ? "Operator assigned, starting work" : "Waiting for an operator", agent_working: "Operator is preparing your batch", awaiting_approval: "Batch prepared, waiting for your approval", approved: "Approved, operator delivering", in_delivery: "Operator delivering approved work", proof_ready: "Evidence uploaded", needs_info: "Operator needs one thing from you", rejected_by_user: "Batch rejected, operator revising" }[row.status] || row.status;
-    out.agentActivity = { agentName: a ? a.agentName : null, startedAt: a ? a.claimedAt : null, doing, updatedAt: row.updated_at };
+    out.operatorActivity = { operatorName: a ? a.agentName : null, startedAt: a ? a.claimedAt : null, doing, updatedAt: row.updated_at };
   }
   return out;
 }
@@ -1154,6 +1208,9 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
   // decision is never undone. The partial unique index on outcome_batches
   // enforces the same rule if two prepares race.
   const preparing = next === "awaiting_approval" || (update.preparedBatch && typeof update.preparedBatch === "object");
+  if (preparing && row.status === "needs_info" && revisionPolicyFor(row, await batchesFor(env, id)).exhausted) {
+    return { httpStatus: 409, payload: { ok: false, error: "Revision rounds used. Work is paused until the buyer resets the scope in Approvals." } };
+  }
   if (preparing && ["awaiting_approval", "approved", "in_delivery"].includes(row.status)) {
     return { httpStatus: 409, payload: { ok: false, error: "Current batch is not closed yet (status: " + row.status + "). Buyer approval, delivery and proof close a batch before the next one is prepared." } };
   }
@@ -1175,9 +1232,9 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
     const seq = Number(seqRow?.maxSeq || 0) + 1;
     newBatch = { id: crypto.randomUUID(), seq, title, summary, count, status: "awaiting_approval", preparedAt };
     try {
-      await env.DB.prepare(`INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, agent_id, agent_name, prepared_at)
-        VALUES (?, ?, ?, ?, ?, ?, 'awaiting_approval', ?, ?, ?)`)
-        .bind(newBatch.id, id, seq, title, summary, count, identity?.id || null, identity?.name || null, preparedAt).run();
+      await env.DB.prepare(`INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, agent_id, agent_name, prepared_at, revision_epoch)
+        VALUES (?, ?, ?, ?, ?, ?, 'awaiting_approval', ?, ?, ?, ?)`)
+        .bind(newBatch.id, id, seq, title, summary, count, identity?.id || null, identity?.name || null, preparedAt, Number(row.revision_epoch || 0)).run();
     } catch {
       return { httpStatus: 409, payload: { ok: false, error: "Current batch is not closed yet. Batches cannot overlap." } };
     }
@@ -1191,13 +1248,15 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
     const detail = String(update.proof.detail || "").slice(0, 2000);
     const link = safeProofLink(update.proof.link);
     try {
+      if (meta.storageKey && !validDocumentKey(id, meta.storageKey)) return { httpStatus: 400, payload: { ok: false, error: "Evidence storage_key does not belong to this order." } };
+      await ensureAgentRegistry(env);
       await env.DB.prepare(`INSERT INTO outcome_proof
         (id, order_id, title, detail, link, file_name, mime_type, file_size_bytes,
-         thumbnail_url, source_label, source_captured_at, content_sha256)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+         thumbnail_url, source_label, source_captured_at, content_sha256, storage_key, storage_provider)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .bind(proofId, id, title, detail, link, meta.fileName, meta.mimeType,
           meta.fileSizeBytes, meta.thumbnailUrl, meta.sourceLabel,
-          meta.sourceCapturedAt, meta.contentSha256).run();
+          meta.sourceCapturedAt, meta.contentSha256, meta.storageKey, meta.storageKey ? "backblaze-b2" : null).run();
     } catch {
       // Pre-0018 deploy window: proof still lands, metadata waits for migration.
       await env.DB.prepare("INSERT INTO outcome_proof (id, order_id, title, detail, link) VALUES (?, ?, ?, ?, ?)")
@@ -1606,7 +1665,8 @@ const MCP_TOOLS = [
   { name: "claim_order", description: "Claim one specific paid order by id. Idempotent for the agent already holding it; 409 with the current assignment when another agent holds it.", inputSchema: { type: "object", properties: { id: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id"] } },
   { name: "release_order", description: "Release a claimed order back to the unclaimed pool. Only the claiming agent can release; releasing an unclaimed order is a no-op.", inputSchema: { type: "object", properties: { id: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id"] } },
   { name: "prepare_batch", description: "Prepare the next work batch for buyer approval in their app.dropimus.com dashboard. Email only notifies with a dashboard link; batch detail stays in the dashboard. Sets awaiting_approval and records batch history with a sequence number. Blocked before deposit is verified, while the current batch is open (awaiting approval, approved or in delivery), and while another agent holds the claim; batches never overlap. Pass the same agent_id used to claim.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, summary: { type: "string" }, count: { type: "number" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "summary"] } },
-  { name: "upload_proof", description: "Upload proof and evidence files to the buyer dashboard at app.dropimus.com, where they download and track everything. Email only notifies with a dashboard link, never the proof itself. Approval gate blocks this before buyer approval, and while another agent holds the claim. Pass the same agent_id used to claim.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, detail: { type: "string" }, link: { type: "string" }, file_name: { type: "string" }, mime_type: { type: "string" }, file_size_bytes: { type: "number" }, thumbnail_url: { type: "string" }, source_label: { type: "string" }, source_captured_at: { type: "string" }, content_sha256: { type: "string" }, status: { type: "string", enum: ["in_delivery", "proof_ready"] }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "detail"] } },
+  { name: "upload_proof", description: "Upload proof and evidence files to the buyer dashboard at app.dropimus.com, where they download and track everything. Email only notifies with a dashboard link, never the proof itself. Approval gate blocks this before buyer approval, and while another agent holds the claim. Pass the same agent_id used to claim.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, detail: { type: "string" }, link: { type: "string" }, file_name: { type: "string" }, mime_type: { type: "string" }, file_size_bytes: { type: "number" }, thumbnail_url: { type: "string" }, source_label: { type: "string" }, source_captured_at: { type: "string" }, content_sha256: { type: "string" }, storage_key: { type: "string" }, status: { type: "string", enum: ["in_delivery", "proof_ready"] }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "detail"] } },
+  { name: "request_document_upload", description: "Get a 10 minute presigned PUT URL for one private evidence file in Backblaze B2. Upload exact bytes with returned headers, then upload_proof with storage_key, file_name, mime_type, file_size_bytes and content_sha256. Bucket is private; never make public links.", inputSchema: { type: "object", properties: { id: { type: "string" }, file_name: { type: "string" }, mime_type: { type: "string" }, file_size_bytes: { type: "number" }, content_sha256: { type: "string" } }, required: ["id", "file_name", "mime_type", "file_size_bytes", "content_sha256"] } },
   { name: "set_status", description: "Move an order to agent_working or needs_info, with a note the buyer can see.", inputSchema: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["agent_working", "needs_info"] }, note: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "status"] } },
   { name: "agent_heartbeat", description: "Presence heartbeat. Call every few minutes while working so the operator desk shows you connected, with your current order and batch. Report cumulative tokens_spent_total (and input/output totals when known) so the desk shows token spend per agent; never estimate tokens you cannot read. Connected means seen in the last 12 minutes, idle to 45, then offline. Heartbeat immediately sweeps eligible work within scope and fair capacity. Pass the same agent_id on every call for a durable named presence.", inputSchema: { type: "object", properties: { agent_id: { type: "string" }, agent_name: { type: "string" }, current_order_id: { type: "string" }, current_batch_title: { type: "string" }, current_batch_status: { type: "string" }, tokens_spent_total: { type: "number" }, input_tokens_total: { type: "number" }, output_tokens_total: { type: "number" } } } },
   { name: "create_invoice", description: "Create a payable client invoice for direct WhatsApp outreach and return the public payment link plus a ready wa.me send link. Approval gate: nothing is created until the buyer has agreed the exact amount and exact terms. You must pass buyer_agreed_exact_amount_and_terms true, agreement_evidence (for example the buyer WhatsApp reply), terms verbatim, expected_total_minor exactly equal to the items total, and a single-use approval_token Victor issued in the Desk for this exact invoice. Top-agent role only. Any mismatch refuses and creates nothing. Payment counts only on verified Bachs webhook.", inputSchema: { type: "object", properties: { client_name: { type: "string" }, client_email: { type: "string" }, client_whatsapp: { type: "string", description: "International format, for example +2348012345678" }, title: { type: "string" }, description: { type: "string" }, currency: { type: "string", enum: ["NGN", "USD"] }, items: { type: "array", items: { type: "object", properties: { name: { type: "string" }, description: { type: "string" }, quantity: { type: "number" }, unit_price_minor: { type: "number", description: "Exact unit price in kobo or cents" } }, required: ["name", "unit_price_minor"] } }, amount_minor: { type: "number", description: "Single line shortcut instead of items, exact total in minor units" }, item_name: { type: "string" }, discount_minor: { type: "number" }, tax_minor: { type: "number" }, charges_minor: { type: "number" }, expected_total_minor: { type: "number", description: "Exact total the buyer agreed, in minor units. Must equal the computed total." }, terms: { type: "string", description: "Exact agreed terms: what is delivered, deposit or full payment, balance timing" }, buyer_agreed_exact_amount_and_terms: { type: "boolean" }, approval_token: { type: "string", description: "Single-use approval token Victor issued in the Desk for {client_name, currency, expected_total_minor, terms}" }, agreement_evidence: { type: "string", description: "Evidence the buyer agreed, for example their WhatsApp reply with time" }, issue_date: { type: "string" }, due_date: { type: "string" }, idempotency_key: { type: "string", description: "Repeat calls with the same key return the first invoice instead of creating a duplicate" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["client_name", "expected_total_minor", "terms", "buyer_agreed_exact_amount_and_terms", "agreement_evidence", "approval_token"] } },
@@ -1750,8 +1810,19 @@ async function mcpCallTool(env, name, args, identity) {
     await heartbeat(env, identity, "tools/call:prepare_batch", { orderId: args.id, batchTitle: args.title, batchStatus: "awaiting_approval", countBatch: r.httpStatus === 200 });
     return mcpResult({ ...r.payload, httpStatus: r.httpStatus }, r.httpStatus !== 200);
   }
+  if (name === "request_document_upload") {
+    const row = await getOrder(env, args.id);
+    if (!row || row.assigned_agent_id !== identity.id) return mcpResult({ ok: false, error: "Upload refused: order is not claimed by this operator." }, true);
+    const meta = cleanEvidenceMeta(args);
+    if (meta.error || !meta.fileName || !meta.mimeType || !meta.fileSizeBytes || !meta.contentSha256) return mcpResult({ ok: false, error: meta.error || "file_name, mime_type, file_size_bytes and content_sha256 are required." }, true);
+    const key = documentKey(row.id, "evidence", meta.fileName);
+    const signed = await presignB2(env, { method: "PUT", key, contentType: meta.mimeType, contentLength: meta.fileSizeBytes, sha256Hex: meta.contentSha256 });
+    if (!signed.ok) return mcpResult({ ok: false, error: signed.error, setupRequired: true }, true);
+    await heartbeat(env, identity, "tools/call:request_document_upload", { orderId: row.id });
+    return mcpResult({ ok: true, storageKey: key, uploadUrl: signed.url, headers: signed.headers, expiresSeconds: signed.expiresSeconds, provider: "backblaze-b2", private: true });
+  }
   if (name === "upload_proof") {
-    const r = await applyOperatorUpdate(env, args.id, { status: args.status || "proof_ready", proof: { title: args.title, detail: args.detail, link: args.link, file_name: args.file_name, mime_type: args.mime_type, file_size_bytes: args.file_size_bytes, thumbnail_url: args.thumbnail_url, source_label: args.source_label, source_captured_at: args.source_captured_at, content_sha256: args.content_sha256 } }, identity);
+    const r = await applyOperatorUpdate(env, args.id, { status: args.status || "proof_ready", proof: { title: args.title, detail: args.detail, link: args.link, file_name: args.file_name, mime_type: args.mime_type, file_size_bytes: args.file_size_bytes, thumbnail_url: args.thumbnail_url, source_label: args.source_label, source_captured_at: args.source_captured_at, content_sha256: args.content_sha256, storage_key: args.storage_key } }, identity);
     await heartbeat(env, identity, "tools/call:upload_proof", { orderId: args.id, batchTitle: args.title, batchStatus: args.status || "proof_ready", countProof: r.httpStatus === 200 });
     return mcpResult({ ...r.payload, httpStatus: r.httpStatus }, r.httpStatus !== 200);
   }
@@ -2413,16 +2484,13 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       if (parsed.error) return json({ ok: false, error: "Could not read decision." }, 400, cors);
       const body = parsed.body;
       if (body.decision !== "approve" && body.decision !== "reject") return json({ ok: false, error: "Decision must be approve or reject." }, 400, cors);
+      if (body.emergency !== true || String(body.reason || "").trim().length < 12) return json({ ok: false, error: "Desk approval is emergency only. Confirm emergency and record a reason of at least 12 characters. Routine approval belongs to the buyer." }, 400, cors);
       const row = await getOrder(env, body.id);
       if (!row) return json({ ok: false, error: "Order not found." }, 404, cors);
       if (row.status !== "awaiting_approval") return json({ ok: false, error: "Nothing waiting for approval. Current: " + (STATUS_LABELS[row.status] || row.status) }, 409, cors);
-      const next = body.decision === "reject" ? "rejected_by_user" : "approved";
-      const decided = await env.DB.prepare("UPDATE outcome_orders SET status = ?, decided_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'awaiting_approval'").bind(next, row.id).run();
-      if (!decided?.meta?.changes) return json({ ok: false, error: "Already decided." }, 409, cors);
-      await ensureAgentRegistry(env);
-      await env.DB.prepare("UPDATE outcome_batches SET status = ?, decided_at = ? WHERE id = (SELECT id FROM outcome_batches WHERE order_id = ? ORDER BY seq DESC LIMIT 1)").bind(next, new Date().toISOString(), row.id).run();
-      await recordDecision(env, { orderId: row.id, slug: row.slug, agentId: "victor-desk-override", gate: "approval", result: next, reason: "Victor Desk override decision, labelled override, not buyer approval." }).catch(() => {});
-      return json({ ok: true, entry: await shapedEntry(env, await getOrder(env, row.id)) }, 200, cors);
+      const applied = await applyBatchDecision(env, row, body.decision, "desk_emergency_override", String(body.reason).trim());
+      if (!applied.ok) return json({ ok: false, error: applied.error }, applied.status, cors);
+      return json({ ok: true, override: true, entry: await shapedEntry(env, await getOrder(env, row.id)) }, 200, cors);
     }
 
     // ---- Buyer account + dashboard routes ----
@@ -2541,12 +2609,52 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         const row = await getOrder(env, body.id);
         if (!row || row.account_id !== account.id) return json({ ok: false, error: "Order not found." }, 404, cors);
         if (row.status !== "awaiting_approval") return json({ ok: false, error: "Nothing is waiting for your approval right now." }, 409, cors);
-        const next = body.decision === "reject" ? "rejected_by_user" : "approved";
-        const decided = await env.DB.prepare("UPDATE outcome_orders SET status = ?, decided_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'awaiting_approval'").bind(next, row.id).run();
-        if (!decided?.meta?.changes) return json({ ok: false, error: "Already decided." }, 409, cors);
+        const applied = await applyBatchDecision(env, row, body.decision, "buyer", body.reason || "");
+        if (!applied.ok) return json({ ok: false, error: applied.error }, applied.status, cors);
+        return json({ ok: true, revisionPolicy: applied.policy, orders: await accountOrders(env, account) }, 200, cors);
+      }
+      if (path === "/api/outcomes/account/document-upload" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        const account = await buyerFromRequest(request, env);
+        if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
+        const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: false, error: "Could not read document request." }, 400, cors);
+        await linkOrdersToAccount(env, account);
+        const row = await getOrder(env, parsed.body.id);
+        if (!row || row.account_id !== account.id) return json({ ok: false, error: "Order not found." }, 404, cors);
+        const meta = cleanEvidenceMeta(parsed.body);
+        if (meta.error || !meta.fileName || !meta.mimeType || !meta.fileSizeBytes || !meta.contentSha256) return json({ ok: false, error: meta.error || "File name, type, size and SHA-256 are required." }, 400, cors);
+        const key = documentKey(row.id, "input", meta.fileName);
+        const signed = await presignB2(env, { method: "PUT", key, contentType: meta.mimeType, contentLength: meta.fileSizeBytes, sha256Hex: meta.contentSha256 });
+        if (!signed.ok) return json({ ok: false, error: signed.error, setupRequired: true }, 503, cors);
+        return json({ ok: true, storageKey: key, uploadUrl: signed.url, headers: signed.headers, expiresSeconds: signed.expiresSeconds, private: true }, 200, cors);
+      }
+      if (path === "/api/outcomes/account/document-download" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        const account = await buyerFromRequest(request, env);
+        if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
+        const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: false, error: "Could not read document request." }, 400, cors);
+        await linkOrdersToAccount(env, account); await ensureAgentRegistry(env);
+        const proof = await env.DB.prepare("SELECT p.*, o.account_id FROM outcome_proof p JOIN outcome_orders o ON o.id=p.order_id WHERE p.id=?").bind(String(parsed.body.proofId || "")).first();
+        if (!proof || proof.account_id !== account.id || !proof.storage_key) return json({ ok: false, error: "Stored document not found." }, 404, cors);
+        const signed = await presignB2(env, { method: "GET", key: proof.storage_key, expiresSeconds: 600 });
+        if (!signed.ok) return json({ ok: false, error: signed.error, setupRequired: true }, 503, cors);
+        return json({ ok: true, downloadUrl: signed.url, expiresSeconds: signed.expiresSeconds, fileName: proof.file_name, private: true }, 200, cors);
+      }
+      if (path === "/api/outcomes/account/scope-reset" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        const account = await buyerFromRequest(request, env);
+        if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
+        const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: false, error: "Could not read scope reset." }, 400, cors);
+        if (parsed.body.confirm !== true) return json({ ok: false, error: "Confirm the scope reset." }, 400, cors);
+        await linkOrdersToAccount(env, account);
+        const row = await getOrder(env, parsed.body.id);
+        if (!row || row.account_id !== account.id) return json({ ok: false, error: "Order not found." }, 404, cors);
         await ensureAgentRegistry(env);
-        await env.DB.prepare("UPDATE outcome_batches SET status = ?, decided_at = ? WHERE id = (SELECT id FROM outcome_batches WHERE order_id = ? ORDER BY seq DESC LIMIT 1)").bind(next, new Date().toISOString(), row.id).run();
-        await recordDecision(env, { orderId: row.id, slug: row.slug, agentId: "buyer-dashboard", gate: "approval", result: next, reason: "Buyer approved or rejected exact batch in dashboard." }).catch(() => {});
+        const policy = revisionPolicyFor(row, await batchesFor(env, row.id));
+        if (row.status !== "needs_info" || !policy.exhausted) return json({ ok: false, error: "Scope reset is available after the third rejection pauses work." }, 409, cors);
+        await env.DB.prepare("UPDATE outcome_orders SET revision_epoch = COALESCE(revision_epoch, 0) + 1, status = 'queued', operator_note = 'Scope reset by buyer. Operator will prepare a fresh batch.', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'needs_info'").bind(row.id).run();
+        await recordDecision(env, { orderId: row.id, slug: row.slug, agentId: "buyer-dashboard", gate: "approval", result: "scope_reset", reason: "Buyer reset scope after three revision rounds." }).catch(() => {});
+        await autoAssign(env, row.id).catch(() => null);
         return json({ ok: true, orders: await accountOrders(env, account) }, 200, cors);
       }
       if (path === "/api/outcomes/account/input-pack" && request.method === "POST") {

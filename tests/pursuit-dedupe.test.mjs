@@ -12,8 +12,8 @@ test('pursuit page: one selected pursuit, one status, one next action', () => {
   assert.equal((outcomes.match(/cmd-pursuit-action/g) || []).length, 3, 'input, approval and evidence are mutually exclusive branches')
   assert.ok(!outcomes.includes('Pursuit record</p><span className="cmd-identity-state"'), 'status chip duplicate removed')
   assert.ok(!outcomes.includes('<RecordComposition columns={['), 'record composition recount removed from Pursuit')
-  assert.match(outcomes, /cmd-record-links/)
-  assert.match(outcomes, /cmd-latest-activity/)
+  assert.doesNotMatch(outcomes, /cmd-record-links/)
+  assert.doesNotMatch(outcomes, /cmd-latest-activity/)
   assert.ok(!/cmd-facts-card[\s\S]{0,500}<dt>Order<\/dt>/.test(outcomes), 'order id not repeated in facts')
   assert.ok(!/cmd-facts-card[\s\S]{0,500}<dt>Window<\/dt>/.test(outcomes), 'window not repeated in facts')
 })
@@ -44,3 +44,18 @@ test('buy more app catalog: no repeated hero, five operators, one hire each', ()
   assert.match(v55, /border-radius:0!important;background:transparent!important/)
   assert.doesNotMatch(v55, /border-radius:999|border-radius:50%/)
 })
+
+test("approvals policy UI and operator naming", async () => {
+  const { readFileSync } = await import("node:fs");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const outcomes = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/v56.css", import.meta.url), "utf8");
+  assert.doesNotMatch(app + outcomes, /\bagents?\b/i);
+  assert.match(outcomes, /of 3 remaining/);
+  assert.match(outcomes, /Reset scope and resume/);
+  assert.match(desk, /Buyer approval is primary/);
+  assert.match(desk, /Emergency override only/);
+  assert.doesNotMatch(desk, /Victor override approve/);
+  assert.match(css, /cmd-page--approvals \.cmd-row\{[^}]*margin:0/);
+});

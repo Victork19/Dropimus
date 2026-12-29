@@ -161,6 +161,8 @@ const TERMS_SECTIONS: [string, string[]][] = [
   ['Your dashboard account', [
     'After payment, a create-password link is emailed through Brevo to the address you paid with. Keep that email account secure: it controls password creation and login codes. Tell us immediately if you think someone else has access.',
     'You can stop future batches at any time by rejecting them or emailing us. Stopping does not undo work already approved and sent.',
+    'Each batch chain includes up to 3 revision rounds. Your dashboard shows how many remain. After the third rejection work pauses until you reset the scope, so revisions stay focused instead of looping.',
+    'Approval is yours. Desk override is emergency only, requires a recorded reason, and is labelled as an override in the record, never as your approval.',
   ]],
   ['Limits and changes', [
     'To the extent the law allows, our liability for a window is capped at the amount you paid for that window. Nothing in these terms removes rights you have under consumer law.',
@@ -182,7 +184,7 @@ const PRIVACY_SECTIONS: [string, string[]][] = [
   ['Who processes it', [
     'Bachs processes payments. Brevo sends transactional email: order confirmation, create-password link, login codes and dashboard notifications. Cloudflare hosts the site, worker and database.',
     'Intake answers stay with Dropimus: the guided intake builds your operator brief directly and you confirm the summary before paying. No third-party service parses your intake. Do not put seed phrases, private keys, passwords or card details in intake answers. We never need them.',
-    'Operators and agents working your window see the brief and evidence they need for your order, under the approval gate. Nothing is shared with employers, funders, schools or prospects except what you approve in a batch.',
+    'Operators working your window see the brief and evidence they need for your order, under the approval gate. Nothing is shared with employers, funders, schools or prospects except what you approve in a batch.',
   ]],
   ['Cookies and storage', [
     'A secure, HttpOnly session cookie keeps you logged in to your dashboard and, for our team, the Desk. Your browser may store a promo code and your order status token for the tab session. No advertising or cross-site tracking cookies.',
@@ -192,7 +194,7 @@ const PRIVACY_SECTIONS: [string, string[]][] = [
     'You can ask for a copy of your information, correction, or deletion by emailing contact@dropimus.com from the email on your account. Deleting account data ends dashboard access; records we must keep by law are kept for that purpose only.',
   ]],
   ['Security and changes', [
-    'Passwords are salted and hashed, session and setup tokens are stored as hashes, payment is verified by signed webhook, and agent access is per-agent credential with an approval gate. No system is perfect: use a unique password and protect your email account.',
+    'Passwords are salted and hashed, session and setup tokens are stored as hashes, payment is verified by signed webhook, and operator access is per-operator credential with an approval gate. No system is perfect: use a unique password and protect your email account.',
     'We may update this policy. Material changes will be shown on this page before they apply to new windows. Questions: contact@dropimus.com.',
   ]],
 ]

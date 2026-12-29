@@ -1995,3 +1995,32 @@ test("edge: capacity full blocks checkout before payment; input pack owner-only 
   r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: "dropimus_buyer_session=expired-or-bogus" } });
   assert.equal(r.status, 401);
 });
+
+test("approval policy: three buyer rejections pause, scope reset resumes, Desk override emergency only", async () => {
+  const { env, db } = makeEnv();
+  await seedOrder(db, { status: "awaiting_approval" });
+  const cookie = await buyerCookie(env, db);
+  const buyer = { "x-dropimus-buyer": "1", Cookie: cookie };
+  db.prepare("INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch) VALUES ('b1','vo_abcdef0123456789',1,'Batch 1','One',1,'awaiting_approval',CURRENT_TIMESTAMP,0)").run();
+  let r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: buyer, body: { id: "vo_abcdef0123456789", decision: "reject" } });
+  assert.equal(r.json.orders[0].revisionPolicy.remaining, 2);
+  for (const seq of [2, 3]) {
+    db.prepare("UPDATE outcome_orders SET status='awaiting_approval' WHERE id='vo_abcdef0123456789'").run();
+    db.prepare("INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch) VALUES (?, 'vo_abcdef0123456789', ?, ?, 'Revision', 1, 'awaiting_approval', CURRENT_TIMESTAMP, 0)").run(`b${seq}`, seq, `Batch ${seq}`);
+    r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: buyer, body: { id: "vo_abcdef0123456789", decision: "reject" } });
+  }
+  assert.equal(r.json.orders[0].status, "needs_info");
+  assert.equal(r.json.orders[0].revisionPolicy.remaining, 0);
+  assert.equal(r.json.orders[0].revisionPolicy.exhausted, true);
+  r = await call(env, "/api/outcomes/account/scope-reset", { method: "POST", headers: buyer, body: { id: "vo_abcdef0123456789", confirm: true } });
+  assert.equal(r.json.orders[0].status, "queued");
+  assert.equal(r.json.orders[0].revisionPolicy.remaining, 3);
+  db.prepare("UPDATE outcome_orders SET status='awaiting_approval' WHERE id='vo_abcdef0123456789'").run();
+  db.prepare("INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch) VALUES ('b4','vo_abcdef0123456789',4,'Batch 4','Fresh',1,'awaiting_approval',CURRENT_TIMESTAMP,1)").run();
+  const desk = { Cookie: await adminCookie(env) };
+  r = await call(env, "/api/outcomes/operator-decide", { method: "POST", headers: desk, body: { id: "vo_abcdef0123456789", decision: "approve" } });
+  assert.equal(r.status, 400, "routine Desk approval refused");
+  r = await call(env, "/api/outcomes/operator-decide", { method: "POST", headers: desk, body: { id: "vo_abcdef0123456789", decision: "approve", emergency: true, reason: "Buyer unreachable and deadline expires today" } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(db.prepare("SELECT decision_source FROM outcome_batches WHERE id='b4'").get().decision_source, "desk_emergency_override");
+});
