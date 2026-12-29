@@ -675,8 +675,8 @@ async function heartbeat(env, identity, method, current = {}) {
         client_info = COALESCE(excluded.client_info, mcp_agents.client_info),
         last_method = excluded.last_method,
         current_order_id = CASE WHEN ? = 1 THEN NULL ELSE COALESCE(excluded.current_order_id, mcp_agents.current_order_id) END,
-        current_batch_title = CASE WHEN ? = 1 THEN NULL ELSE COALESCE(excluded.current_batch_title, mcp_agents.current_batch_title) END,
-        current_batch_status = CASE WHEN ? = 1 THEN NULL ELSE COALESCE(excluded.current_batch_status, mcp_agents.current_batch_status) END,
+        current_batch_title = CASE WHEN ? = 1 THEN NULL WHEN excluded.current_order_id IS NOT NULL AND excluded.current_order_id != COALESCE(mcp_agents.current_order_id, '') THEN excluded.current_batch_title ELSE COALESCE(excluded.current_batch_title, mcp_agents.current_batch_title) END,
+        current_batch_status = CASE WHEN ? = 1 THEN NULL WHEN excluded.current_order_id IS NOT NULL AND excluded.current_order_id != COALESCE(mcp_agents.current_order_id, '') THEN excluded.current_batch_status ELSE COALESCE(excluded.current_batch_status, mcp_agents.current_batch_status) END,
         batches_prepared = mcp_agents.batches_prepared + excluded.batches_prepared,
         proofs_uploaded = mcp_agents.proofs_uploaded + excluded.proofs_uploaded,
         calls = mcp_agents.calls + 1,
@@ -3500,15 +3500,30 @@ async function operatorStateFor(env, row) {
   // "AI agent working" is claimed only on a fresh heartbeat tied to this
   // order. Anything stale or unproven reads "will continue shortly".
   let beat = null;
+  let ownBatch = null;
   try {
     await ensureAgentRegistry(env);
-    beat = await env.DB.prepare(`SELECT last_seen_at, current_order_id, current_batch_title, revoked_at
+    await ensureAgentActivityColumns(env).catch(() => {});
+    beat = await env.DB.prepare(`SELECT last_seen_at, current_order_id, current_batch_title,
+        last_work_action, last_work_order_id, last_work_at, revoked_at
       FROM mcp_agents WHERE current_order_id = ? OR (? != '' AND id = ?)
       ORDER BY last_seen_at DESC LIMIT 1`).bind(row.id, row.assigned_agent_id || "", row.assigned_agent_id || "").first();
+    // Batch title authority is this order's own batch row, never the
+    // agent's current_batch_title, which belongs to whichever order the
+    // agent touched last and bled Scholarship into Job Search.
+    ownBatch = await env.DB.prepare(`SELECT title FROM outcome_batches
+      WHERE order_id = ? ORDER BY seq DESC, prepared_at DESC LIMIT 1`).bind(row.id).first().catch(() => null);
   } catch { beat = null; }
-  const seenMs = beat && !beat.revoked_at ? parseSeenAt(beat.last_seen_at) : null;
-  const fresh = seenMs !== null && Date.now() - seenMs <= CONNECTED_WINDOW_MS;
-  const lastActivityAt = seenMs !== null ? new Date(seenMs).toISOString() : row.updated_at || null;
+  const beatOnThisOrder = Boolean(beat && !beat.revoked_at && beat.current_order_id === row.id);
+  const workOnThisOrder = Boolean(beat && !beat.revoked_at && beat.last_work_order_id === row.id
+    && beat.last_work_action && !/notifications|initialize|ping|tools\/list|agent_heartbeat|claim_next|queue_/.test(beat.last_work_action));
+  const seenMs = beatOnThisOrder ? parseSeenAt(beat.last_seen_at) : null;
+  const workMs = workOnThisOrder ? parseSeenAt(beat.last_work_at) : null;
+  const fresh = (seenMs !== null && Date.now() - seenMs <= CONNECTED_WINDOW_MS)
+    || (workMs !== null && Date.now() - workMs <= CONNECTED_WINDOW_MS);
+  const activityMs = Math.max(seenMs || 0, workMs || 0) || null;
+  const lastActivityAt = activityMs !== null ? new Date(activityMs).toISOString()
+    : row.last_progress_at || row.updated_at || null;
   const stage = {
     queued: "Preparing your first batch",
     agent_working: "Preparing your batch",
@@ -3524,7 +3539,7 @@ async function operatorStateFor(env, row) {
   if (row.status === "needs_info") return { state: "waiting_approval", label: "Waiting for you", detail: "Your AI agent needs one thing from you.", lastActivityAt };
   if (row.status === "proof_ready") return { state: "evidence_ready", label: "Evidence ready", detail: "Proof is ready.", lastActivityAt };
   if (row.status === "awaiting_payment" || row.status === "payment_failed") return { state: "waiting_payment", label: "Payment pending", detail: "Pay to start.", lastActivityAt };
-  if (fresh) return { state: "working", label: "AI agent working", detail: beat.current_batch_title ? `${stage}: ${String(beat.current_batch_title).slice(0, 90)}` : stage, lastActivityAt };
+  if (fresh) return { state: "working", label: "AI agent working", detail: ownBatch?.title ? `${stage}: ${String(ownBatch.title).slice(0, 90)}` : stage, lastActivityAt };
   return { state: "continue_shortly", label: "Agent queued", detail: row.status === "queued" ? "Queued." : "Work saved.", lastActivityAt };
 }
 function renewalPrice(offer, currency, days = 7, scopeId = null) {

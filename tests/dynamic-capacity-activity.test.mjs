@@ -242,3 +242,47 @@ test("actual work aggregation: Desk queue carries per-order per-agent day totals
   assert.ok(presenceAgent.actualWorkMinutesToday >= 0.1);
   assert.equal(presenceAgent.actualWorkEventsToday, 1);
 });
+
+test("per-order status isolation: agent fresh on Scholarship never bleeds into Job Search", async () => {
+  const { env, db } = makeEnv();
+  await seedAgent(db, "agent-jacky-iso");
+  const now = new Date().toISOString();
+  await seedOrder(db, "drp_jobiso000001", "job-application-operator", {
+    status: "in_delivery", assignedAgentId: "agent-jacky-iso", assignedAgentName: "Jacky",
+    claimedAt: now, leaseExpiresAt: new Date(Date.now() + 20 * 60000).toISOString(), lastProgressAt: now,
+  });
+  await seedOrder(db, "drp_schiso000001", "scholarship-operator", {
+    status: "approved", assignedAgentId: "agent-jacky-iso", assignedAgentName: "Jacky",
+    claimedAt: now, leaseExpiresAt: new Date(Date.now() + 20 * 60000).toISOString(), lastProgressAt: now,
+  });
+  db.prepare(`INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, agent_id, prepared_at, items_json, items_hash)
+    VALUES ('batch-job-iso','drp_jobiso000001',1,'First batch: 5 remote full-stack applications','Approved job batch',5,'in_delivery','agent-jacky-iso',?,'[]','jobhash')`).run(now);
+  db.prepare(`INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, agent_id, prepared_at, items_json, items_hash)
+    VALUES ('batch-sch-iso','drp_schiso000001',1,'Scholarship batch 1: 3 masters routes for approval','Approved scholarship batch',3,'approved','agent-jacky-iso',?,'[]','schhash')`).run(now);
+  for (const col of ['last_work_action TEXT','last_work_order_id TEXT','last_work_at TEXT']) { try { db.prepare(`ALTER TABLE mcp_agents ADD COLUMN ${col}`).run(); } catch {} }
+  // Agent is fresh, but on the Scholarship order, with its title loaded.
+  db.prepare(`UPDATE mcp_agents SET current_order_id='drp_schiso000001',
+    current_batch_title='Scholarship batch 1: 3 masters routes for approval',
+    last_work_action='tools/call:record_work_items', last_work_order_id='drp_schiso000001',
+    last_work_at=?, last_seen_at=? WHERE id='agent-jacky-iso'`).run(now, now);
+  db.prepare("INSERT INTO buyer_accounts (id, email, name, password_hash, password_salt) VALUES ('buyer_iso','buyer@example.com','Victor','x','y')").run();
+  db.prepare("UPDATE outcome_orders SET account_id='buyer_iso' WHERE email='buyer@example.com'").run();
+  db.prepare("INSERT INTO buyer_sessions (token_hash, account_id, expires_at) VALUES (?, 'buyer_iso', ?)")
+    .run(await sha("iso-session-token"), new Date(Date.now() + 86400000).toISOString());
+  let r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: "dropimus_buyer=iso-session-token" } });
+  assert.equal(r.status, 200, r.text);
+  const job = r.json.orders.find((o) => o.id === "drp_jobiso000001");
+  const sch = r.json.orders.find((o) => o.id === "drp_schiso000001");
+  assert.equal(job.operatorState.label, "Agent queued", JSON.stringify(job.operatorState));
+  assert.ok(!JSON.stringify(job.operatorState).includes("Scholarship"), JSON.stringify(job.operatorState));
+  assert.equal(sch.operatorState.label, "AI agent working");
+  assert.ok(sch.operatorState.detail.includes("Scholarship batch 1"));
+  // Agent switches to Job: Job shows its own batch title only.
+  db.prepare(`UPDATE mcp_agents SET current_order_id='drp_jobiso000001',
+    last_work_order_id='drp_jobiso000001', last_work_at=?, last_seen_at=? WHERE id='agent-jacky-iso'`).run(now, now);
+  r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: "dropimus_buyer=iso-session-token" } });
+  const job2 = r.json.orders.find((o) => o.id === "drp_jobiso000001");
+  assert.equal(job2.operatorState.label, "AI agent working");
+  assert.ok(job2.operatorState.detail.includes("First batch: 5 remote full-stack applications"), job2.operatorState.detail);
+  assert.ok(!job2.operatorState.detail.includes("Scholarship"), job2.operatorState.detail);
+});
