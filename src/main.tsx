@@ -13,6 +13,8 @@ import './v19.css'
 import './v20.css'
 import './v21.css'
 
+window.addEventListener('error', (event) => { const msg = String((event as ErrorEvent).message || ''); if (/chunk|dynamically imported|Loading/i.test(msg) && !sessionStorage.getItem('drp_chunk_reload')) { sessionStorage.setItem('drp_chunk_reload', '1'); location.reload() } })
+window.addEventListener('unhandledrejection', (event) => { const msg = String((event as PromiseRejectionEvent).reason?.message || ''); if (/chunk|dynamically imported|Loading/i.test(msg) && !sessionStorage.getItem('drp_chunk_reload')) { sessionStorage.setItem('drp_chunk_reload', '1'); location.reload() } })
 try { window.history.scrollRestoration = 'manual' } catch { /* older browser */ }
 if (window.location.hostname === 'app.dropimus.com' || window.location.hostname === 'desk.dropimus.com' || window.location.hash.startsWith('#/dashboard') || window.location.hash.startsWith('#/setup')) window.scrollTo(0, 0)
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
