@@ -26,7 +26,8 @@ test("legacy Goal maps into guided study level and vague profile does not invent
  assert.deepEqual(checked.missing,["intended_field","destination_countries","current_qualification"]);
  assert.equal(canonicalizeInputPack("scholarship-operator",{profile:"Victor profile",countries_fields:"Data science, Canada"},details).intended_field,"Data science");
  assert.equal(canonicalizeInputPack("scholarship-operator",{profile:"Victor profile"},details).current_qualification,undefined);
- for(const text of ["Selected pursuit","Brief and next step below","Answer next","jumpToBriefField","focusKey","Review or update","briefValues"]) assert.ok(ui.includes(text),text);
+ for(const text of ["Answer next","jumpToBriefField","focusKey","Review or update","briefValues","needs-info-fields","CV and profile links","Primary stack","Countries you can work from","Salary and contract type","Notice period and start date","Exclusions","Fields needed from you"]) assert.ok(ui.includes(text),text);
+ assert.ok(!ui.includes("Brief and next step below")); assert.ok(!ui.includes("(entry.operatorNote || 'Detail needed in Approvals.')"));
  assert.doesNotMatch(ui,/cmd-brief-card|cmd-facts-card/);
 });
 

@@ -1276,33 +1276,83 @@ function OperatorIndicator({ entry }: { entry: any }) {
   </div>
 }
 
-function parseNeedsInfo(note: string): { why: string; questions: string[] } {
-  const text = String(note || '').trim()
-  const parts = text.split(/\(\d+\)\s*/).map((part) => part.trim()).filter(Boolean)
-  if (parts.length < 3) return { why: '', questions: [text || 'Send the missing detail.'] }
-  const why = parts[0].replace(/please confirm:?$/i, '').trim()
-  return { why, questions: parts.slice(1).map((q) => q.replace(/\s+/g, ' ')) }
+type NeedsField = { label: string; question: string; kind: 'upload' | 'text' }
+function needsLabel(q: string): string {
+  const t = q.toLowerCase()
+  if (/stack|languages|frameworks/.test(t)) return 'Primary stack'
+  if (/countr|region|authorised|authorized|work remotely/.test(t)) return 'Countries you can work from'
+  if (/salary|contract/.test(t)) return 'Salary and contract type'
+  if (/notice|start date/.test(t)) return 'Notice period and start date'
+  if (/exclude|companies|role types/.test(t)) return 'Exclusions'
+  if (/cv|resume/.test(t)) return 'CV and profile links'
+  if (/english|language test|ielts|toefl/.test(t)) return 'English test'
+  if (/funded|funding|partial/.test(t)) return 'Funding level'
+  if (/grade|cgpa|qualification/.test(t)) return 'Qualification and grade'
+  if (/bachelor|masters|study level/.test(t)) return 'Study level'
+  const clean = q.replace(/^(your|the|any)\s+/i, '').split(/[.,(]/)[0].trim()
+  return clean.length > 42 ? clean.slice(0, 42).trim() + '...' : clean.charAt(0).toUpperCase() + clean.slice(1)
 }
-function NeedsInfoForm({ entry, busy, onSend }: { entry: any; busy: boolean; onSend: (message: string) => void }) {
-  const { why, questions } = parseNeedsInfo(entry.operatorNote || '')
+function parseNeedsInfo(note: string): { why: string; outro: string; fields: NeedsField[] } {
+  const text = String(note || '').trim().replace(/\s+/g, ' ')
+  const parts = text.split(/(?:^|\s)(?:\(\d+\)|\d+\))\s*/).map((part) => part.trim()).filter(Boolean)
+  if (parts.length < 3) {
+    const wantsCv = /\bcv\b|resume|upload/i.test(text)
+    return { why: '', outro: '', fields: [{ label: wantsCv ? 'CV and profile links' : 'Missing detail', question: text || 'Send the missing detail.', kind: wantsCv ? 'upload' : 'text' }] }
+  }
+  let why = parts[0].replace(/also confirm:?$/i, '').replace(/please confirm:?$/i, '').trim()
+  let questions = parts.slice(1)
+  let outro = ''
+  const lastQ = questions[questions.length - 1]
+  const outroMatch = lastQ.match(/^(.*?)\.\s+((?:Once|After|Then|I will|Your AI agent will)\b.*)$/i)
+  if (outroMatch) { questions[questions.length - 1] = outroMatch[1].trim(); outro = outroMatch[2].trim() }
+  const fields: NeedsField[] = []
+  if (/\bcv\b|resume|upload/i.test(why)) {
+    fields.push({ label: 'CV and profile links', question: 'Upload your current CV, or paste LinkedIn, GitHub or portfolio links. Applications use only your real employers, dates, stack and metrics.', kind: 'upload' })
+    why = why.replace(/please upload[^.]*\./i, '').trim()
+  }
+  for (const q of questions) fields.push({ label: needsLabel(q), question: q.replace(/\.$/, '') + '.', kind: 'text' })
+  return { why, outro, fields }
+}
+function NeedsInfoForm({ entry, busy, onSend, onUpload }: { entry: any; busy: boolean; onSend: (message: string) => void; onUpload?: (file: File, progress: (percent: number) => void) => Promise<string> }) {
+  const { why, outro, fields } = parseNeedsInfo(entry.operatorNote || '')
   const storageKey = `drp_needs_info_${entry.id}`
-  const [answers, setAnswers] = useState<string[]>(() => { try { const saved = JSON.parse(localStorage.getItem(storageKey) || '[]'); return questions.map((_, i) => saved[i] || '') } catch { return questions.map(() => '') } })
-  const [step, setStep] = useState(() => { try { const saved = JSON.parse(localStorage.getItem(storageKey) || '[]'); const first = questions.findIndex((_, i) => !String(saved[i] || '').trim()); return first === -1 ? questions.length - 1 : first } catch { return 0 } })
+  const [answers, setAnswers] = useState<string[]>(() => { try { const saved = JSON.parse(localStorage.getItem(storageKey) || '[]'); return fields.map((_, i) => saved[i] || '') } catch { return fields.map(() => '') } })
+  const [uploadState, setUploadState] = useState<{ name: string; percent: number; error: string }>({ name: '', percent: 0, error: '' })
   useEffect(() => { try { localStorage.setItem(storageKey, JSON.stringify(answers)) } catch { /* storage unavailable */ } }, [answers, storageKey])
-  const current = answers[step] || ''
-  const last = step === questions.length - 1
-  const send = () => { const message = questions.map((q, i) => `(${i + 1}) ${q}\nAnswer: ${answers[i] || ''}`).join('\n\n'); try { localStorage.removeItem(storageKey) } catch { /* ignore */ } onSend(message) }
+  const answered = fields.filter((f, i) => answers[i]?.trim().length > 0).length
+  const complete = answered === fields.length
+  const send = () => { const message = fields.map((f, i) => `${i + 1}. ${f.label}\n${answers[i] || ''}`).join('\n\n'); try { localStorage.removeItem(storageKey) } catch { /* ignore */ } onSend(message) }
+  const pickFile = async (file: File | undefined, index: number) => {
+    if (!file || !onUpload) return
+    setUploadState({ name: file.name, percent: 0, error: '' })
+    try {
+      const result = await onUpload(file, (percent) => setUploadState((cur) => ({ ...cur, percent })))
+      setAnswers((all) => all.map((a, i) => i === index ? [a.trim(), result].filter(Boolean).join('\n') : a))
+      setUploadState({ name: file.name, percent: 100, error: '' })
+    } catch (error) { setUploadState({ name: file.name, percent: 0, error: error instanceof Error ? error.message : 'Upload failed. Retry.' }) }
+  }
   return <div className="needs-info-flow">
-    {why && <details className="needs-info-why"><summary>Why your AI agent asks</summary><p>{why}</p></details>}
-    <p className="needs-info-progress">Question {step + 1} of {questions.length} · Saved on this device</p>
-    <div className="needs-info-card" key={step}>
-      <h4>{questions[step]}</h4>
-      <textarea value={current} onChange={(event) => setAnswers((all) => all.map((a, i) => i === step ? event.target.value : a))} rows={3} placeholder="Short answer is fine" aria-label={`Answer question ${step + 1}`} />
-    </div>
+    {why && <p className="needs-info-why-line">{why}</p>}
+    <p className="needs-info-progress">{answered} of {fields.length} answered · Saved on this device</p>
+    <ol className="needs-info-fields">
+      {fields.map((field, i) => <li key={i} className={answers[i]?.trim() ? 'done' : ''}>
+        <span className="needs-info-num" aria-hidden="true">{i + 1}</span>
+        <div>
+          <label htmlFor={`needs-${entry.id}-${i}`}>{field.label}</label>
+          <p>{field.question}</p>
+          {field.kind === 'upload' && onUpload && <label className="needs-info-upload">
+            <input type="file" accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg" onChange={(event) => void pickFile(event.target.files?.[0], i)} />
+            <span>{uploadState.percent === 100 ? `Uploaded ${uploadState.name}` : uploadState.name ? `Uploading ${uploadState.name} ${uploadState.percent}%` : 'Upload CV'}</span>
+          </label>}
+          {field.kind === 'upload' && !onUpload && <p className="needs-info-upload-note">Upload opens after payment is verified. Paste links below for now.</p>}
+          {uploadState.error && field.kind === 'upload' && <p role="alert" className="needs-info-error">{uploadState.error}</p>}
+          <textarea id={`needs-${entry.id}-${i}`} value={answers[i] || ''} onChange={(event) => setAnswers((all) => all.map((a, j) => j === i ? event.target.value : a))} rows={field.kind === 'upload' ? 2 : 2} placeholder={field.kind === 'upload' ? 'Or paste LinkedIn, GitHub or portfolio links' : 'Short answer is fine'} />
+        </div>
+      </li>)}
+    </ol>
+    {outro && <p className="needs-info-outro">{outro}</p>}
     <div className="needs-info-actions">
-      {step > 0 && <button type="button" className="button button-quiet" onClick={() => setStep(step - 1)}>Back</button>}
-      {!last && <button type="button" className="cmd-approve" disabled={current.trim().length < 1} onClick={() => setStep(step + 1)}>Next question</button>}
-      {last && <button type="button" className="cmd-approve" disabled={busy || answers.some((a) => a.trim().length < 1)} onClick={send}>{busy ? 'Sending' : 'Send answers to AI agent'}</button>}
+      <button type="button" className="cmd-approve" disabled={busy || !complete} onClick={send}>{busy ? 'Sending' : complete ? 'Send answers to AI agent' : `Answer ${fields.length - answered} more`}</button>
     </div>
   </div>
 }
@@ -1546,9 +1596,8 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     : orders.length && page !== 'account' ? <>{approvalsToolbar}{page === 'pursuit' && orders.length > 1 && <nav className="cmd-pursuit-switcher" aria-label="Switch pursuit"><span className="cmd-switch-label">Switch pursuit</span>{orders.map((item) => <button key={item.id} type="button" aria-pressed={(orders.find((o) => o.id === selectedPursuitId) || primary || orders[0]).id === item.id} onClick={() => setSelectedPursuitId(item.id)}><span>{item.offerName}</span><small>{fmtDate(item.createdAt)} · {item.states?.payment?.label || humanStatus(item.status)} · {item.states?.brief?.label || ''} · {String(item.id).slice(-6)}</small></button>)}</nav>}{(page === 'pursuit' ? [orders.find((o) => o.id === selectedPursuitId) || primary || orders[0]] : page === 'overview' ? [...orders].filter((o) => (overviewFilter === 'all' || (overviewFilter === 'action' ? o.status === 'awaiting_approval' || o.status === 'needs_info' : overviewFilter === 'working' ? ['Successful','Free'].includes(o.paymentStatus) && briefComplete(o) : !briefComplete(o))) && (!overviewType || o.offerName === overviewType) && (!overviewQuery || `${o.offerName} ${o.id}`.toLowerCase().includes(overviewQuery.toLowerCase()))).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))) : page === 'evidence' ? orders.filter((entry) => entry.proof?.length) : page === 'approvals' ? (approvalFilter === 'pending' ? orders.filter((entry) => (isCurrentApproval(entry) || entry.status === 'needs_info') && entryMatchesApprovalSearch(entry, approvalQuery, approvalPursuitId)) : []) : orders).map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
       {page === 'pursuit' && <aside className={`cmd-dossier cmd-dossier--${page}`} aria-label="Pursuit record">
         <div className="cmd-identity">
-          <p className="cmd-identity-eyebrow">Selected pursuit</p>
           <h2>{entry.offerName}</h2>
-          <p className="cmd-identity-note">Brief and next step below.</p><div className="cmd-identity-meta"><span>Started {fmtDate(entry.createdAt)}</span><span>{windowLabel(entry)}</span><span className="cmd-mono">{String(entry.id).slice(-6)}</span></div>
+          <div className="cmd-identity-meta"><span>Started {fmtDate(entry.createdAt)}</span><span>{windowLabel(entry)}</span><span className="cmd-mono">{String(entry.id).slice(-6)}</span></div>
         </div>
         <OperatorIndicator entry={entry} />
         {stateChips(entry)}
@@ -1605,18 +1654,18 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           </div>
         </section> : entry.status === 'needs_info' ? <section className="cmd-decision dark t-panel-slide" role="alert" aria-label="Information needed">
           <p className="cmd-decision-label">Needed from you</p>
-          <h3>{entry.revisionPolicy?.exhausted ? 'Scope reset needed' : 'Your AI agent needs one thing'}</h3>
-          <p>{entry.revisionPolicy?.exhausted ? 'Reset scope to resume.' : 'Answer each question. Short answers are fine.'}</p>
-          <p className="cmd-record-note">Nothing sends without approval.</p>{!entry.revisionPolicy?.exhausted && <NeedsInfoForm entry={entry} busy={Boolean(deciding)} onSend={(message) => void sendNeedsInfo(entry, message)} />}{entry.revisionPolicy?.exhausted && <div className="cmd-decision-actions"><button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => void resetScope(entry.id)}>{'Reset scope and resume'}{deciding === entry.id + 'reset' && <BusySkeleton />}</button></div>}
+          <h3>{entry.revisionPolicy?.exhausted ? 'Scope reset needed' : 'Answer these fields'}</h3>
+          <p>{entry.revisionPolicy?.exhausted ? 'Reset scope to resume.' : 'Short answers are fine. Nothing sends without your approval.'}</p>
+          <p className="cmd-record-note">Nothing sends without approval.</p>{!entry.revisionPolicy?.exhausted && <NeedsInfoForm entry={entry} busy={Boolean(deciding)} onSend={(message) => void sendNeedsInfo(entry, message)} onUpload={['Successful', 'Free'].includes(entry.paymentStatus) ? (file, progress) => uploadInputDocument(entry, file, progress) : undefined} />}{entry.revisionPolicy?.exhausted && <div className="cmd-decision-actions"><button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => void resetScope(entry.id)}>{'Reset scope and resume'}{deciding === entry.id + 'reset' && <BusySkeleton />}</button></div>}
         </section> : <section className="cmd-decision dark t-panel-slide" aria-label="Next AI agent action">
           <p className="cmd-decision-label">Next AI agent action</p>
           <h3>{entry.status === 'proof_ready' ? 'Review the evidence record' : entry.operatorActivity?.doing || 'Working your window'}</h3>
           <p>{entry.operatorActivity?.updatedAt ? `Last record update ${fmtDate(entry.operatorActivity.updatedAt)}. ` : ''}Email only notifies you when a decision is needed or evidence lands.</p>
         </section>)}
         {page === 'pursuit' && <div className="cmd-pursuit-detail">{lastSavedPursuitId === entry.id && briefComplete(entry) && <section className="cmd-stay-success" role="status"><p>Brief complete</p><h3>{entry.offerName} is staying selected.</h3><span>{['Successful', 'Free'].includes(entry.paymentStatus) ? 'Your AI agent is working or queued on this pursuit. Nothing sends without your approval.' : 'Payment must be verified before work starts.'}</span>{nextIncomplete && <button type="button" onClick={() => jumpToBriefField(nextIncomplete, missingFields(nextIncomplete)[0] || '')}>Next, open {nextIncomplete.offerName} and answer {fieldLabel(missingFields(nextIncomplete)[0] || 'brief')}</button>}</section>}          {!briefComplete(entry) ? <section className="cmd-pursuit-card cmd-input-pack-card cmd-pursuit-action"><small>Next step</small><h3>Answer {fieldLabel(missingFields(entry)[0] || 'brief')}.</h3>{missingBrief(entry)}<p>Documents optional. Never enter passwords or keys.</p><GuidedInputPack focusKey={briefFocus.orderId === entry.id ? briefFocus.field : missingFields(entry)[0]} focusNonce={briefFocus.orderId === entry.id ? briefFocus.nonce : 0} slug={entry.slug} values={briefValues(entry)} onChange={(values) => setPackDrafts((current) => ({ ...current, [entry.id]: values }))} onComplete={() => void completeInputPack(entry)} completeLabel={['Successful', 'Free'].includes(entry.paymentStatus) ? 'Save brief and start work' : 'Save brief'} supplied={account ? `${account.name || 'Your account'} · ${account.email}` : undefined} applicationEmail={entry.inputPack?.application_email || account?.email || entry.email} busy={packAction === entry.id} onUpload={['Successful', 'Free'].includes(entry.paymentStatus) ? (file, progress) => uploadInputDocument(entry, file, progress) : undefined} uploadUnavailableReason="This selected pursuit is not paid yet. Upload opens here after payment is verified. Finish payment from Overview, or switch above to a paid pursuit to upload now." />{packError && <p role="alert" className="buyer-error">{packError}</p>}</section>
-          : entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Next step</small><h3>{isCurrentApproval(entry) ? (entry.preparedBatch?.title || 'Review batch') : 'One thing needed'}</h3><p>{isCurrentApproval(entry) ? 'Nothing sends without you.' : entry.revisionPolicy?.exhausted ? 'Reset scope to resume.' : (entry.operatorNote || 'Detail needed in Approvals.')}</p><a className="cmd-approve" href="#/dashboard/approvals">Open Approvals</a></section>
+          : entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Next step</small><h3>{isCurrentApproval(entry) ? (entry.preparedBatch?.title || 'Review batch') : 'Fields needed from you'}</h3>{entry.status === 'needs_info' && !isCurrentApproval(entry) && !entry.revisionPolicy?.exhausted ? <><p>{parseNeedsInfo(entry.operatorNote || '').fields.length} short fields: {parseNeedsInfo(entry.operatorNote || '').fields.map((f) => f.label).join(', ')}.</p></> : <p>{isCurrentApproval(entry) ? 'Nothing sends without you.' : 'Reset scope to resume.'}</p>}<a className="cmd-approve" href="#/dashboard/approvals">{entry.status === 'needs_info' ? 'Answer in Approvals' : 'Open Approvals'}</a></section>
           : entry.status === 'proof_ready' ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Next step</small><h3>Evidence ready</h3><p>Proof is in Evidence.</p><a className="cmd-approve" href="#/dashboard/evidence">Open Evidence</a></section> : null}
-          {briefComplete(entry) && <details className="cmd-pursuit-card cmd-input-pack-card cmd-brief-details"><summary><span>Brief complete</span><b>Review or update</b></summary><p>{['Successful', 'Free'].includes(entry.paymentStatus) ? 'Add documents anytime.' : 'Pay to start.'}</p><GuidedInputPack slug={entry.slug} values={briefValues(entry)} onChange={(values) => setPackDrafts((current) => ({ ...current, [entry.id]: values }))} onComplete={() => void completeInputPack(entry)} completeLabel="Save updated brief" initialReview supplied={account ? `${account.name || 'Your account'} · ${account.email}` : undefined} applicationEmail={entry.inputPack?.application_email || account?.email || entry.email} busy={packAction === entry.id} onUpload={['Successful', 'Free'].includes(entry.paymentStatus) ? (file, progress) => uploadInputDocument(entry, file, progress) : undefined} uploadUnavailableReason="This selected pursuit is not paid yet. Upload opens here after payment is verified. Finish payment from Overview, or switch above to a paid pursuit to upload now." />{packError && <p role="alert" className="buyer-error">{packError}</p>}</details>}
+          {briefComplete(entry) && <details className="cmd-pursuit-card cmd-input-pack-card cmd-brief-details"><summary><span>Brief</span><b>Review or update</b></summary><p>{['Successful', 'Free'].includes(entry.paymentStatus) ? 'Add documents anytime.' : 'Pay to start.'}</p><GuidedInputPack slug={entry.slug} values={briefValues(entry)} onChange={(values) => setPackDrafts((current) => ({ ...current, [entry.id]: values }))} onComplete={() => void completeInputPack(entry)} completeLabel="Save updated brief" initialReview supplied={account ? `${account.name || 'Your account'} · ${account.email}` : undefined} applicationEmail={entry.inputPack?.application_email || account?.email || entry.email} busy={packAction === entry.id} onUpload={['Successful', 'Free'].includes(entry.paymentStatus) ? (file, progress) => uploadInputDocument(entry, file, progress) : undefined} uploadUnavailableReason="This selected pursuit is not paid yet. Upload opens here after payment is verified. Finish payment from Overview, or switch above to a paid pursuit to upload now." />{packError && <p role="alert" className="buyer-error">{packError}</p>}</details>}
         </div>}
         {page === 'evidence' && <section className="cmd-ledger cmd-ledger--evidence" aria-label="Evidence records">
           <header><span className="cmd-evidence-count">{entry.proof?.length || 0}</span><div><h3>{entry.offerName}</h3><p>Evidence and files · {fmtDate(entry.createdAt)}</p></div>

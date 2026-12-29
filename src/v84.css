@@ -234,3 +234,27 @@ textarea.guided-answer--custom{
 
 .confirm-brief{color:#090A0D!important}
 .confirm-brief span{color:#4055E8!important}
+
+/* Needs-info structured fields, 29 Dec 2026: numbered, divided, no wall. */
+.needs-info-flow{display:grid;gap:14px}
+.needs-info-why-line{margin:0;font-size:14.5px;line-height:1.55}
+.needs-info-progress{margin:0;font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#4055E8}
+.needs-info-fields{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.needs-info-fields li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;background:#FFFFFF;color:#090A0D;border:1px solid rgba(9,10,13,.12);border-radius:14px;padding:14px}
+.needs-info-fields li.done{border-color:#4055E8}
+.needs-info-num{display:grid;place-items:center;width:28px;height:28px;background:#D7E64B;color:#090A0D;font-weight:800;font-size:14px;border-radius:8px}
+.needs-info-fields label{font-weight:700;font-size:15px}
+.needs-info-fields p{margin:4px 0 10px;font-size:13.5px;line-height:1.5;color:rgba(9,10,13,.72)}
+.needs-info-fields textarea{width:100%;min-height:52px;border-radius:10px;padding:10px 12px;font-size:14.5px}
+.needs-info-upload{display:inline-flex;margin-bottom:10px;cursor:pointer}
+.needs-info-upload input{position:absolute;opacity:0;width:1px;height:1px}
+.needs-info-upload span{display:inline-flex;align-items:center;min-height:48px;padding:10px 16px;background:#090A0D;color:#D7E64B;border-radius:10px;font-weight:700;font-size:14px}
+.needs-info-upload-note{font-weight:600}
+.needs-info-error{color:#090A0D!important;font-weight:700}
+.needs-info-outro{margin:0;font-size:13.5px;line-height:1.55;opacity:.85}
+.needs-info-actions .cmd-approve{min-height:52px;width:100%}
+.needs-info-why-line{color:#090A0D!important}
+.needs-info-progress{color:#4055E8!important}
+.needs-info-fields p{color:rgba(9,10,13,.72)!important}
+.needs-info-fields label{color:#090A0D!important}
+.needs-info-outro{color:#090A0D!important}
