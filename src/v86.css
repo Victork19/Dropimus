@@ -1,0 +1,95 @@
+/* Contrast repair: approval consequences are a light record, never a dark box
+   carrying black text. Legacy v67 painted .cmd-authority #1C1C1C while later
+   layers made its rows transparent and its text black. This final layer owns
+   the surface and every text colour inside it together. */
+.buyer-app .cmd-page--approvals .cmd-authority{
+  display:grid!important;
+  gap:0!important;
+  margin:24px 0 0!important;
+  padding:4px 16px!important;
+  background:#FFFFFF!important;
+  border:1px solid #D7E64B!important;box-shadow:inset 4px 0 0 #D7E64B!important;
+  border-radius:16px!important;
+  color:#090A0D!important;
+}
+.buyer-app .cmd-page--approvals .cmd-authority>div{
+  display:grid!important;
+  grid-template-columns:180px minmax(0,1fr)!important;
+  gap:20px!important;
+  padding:13px 0!important;
+  background:transparent!important;
+  border:0!important;
+  border-bottom:1px solid rgba(9,10,13,.12)!important;
+  border-radius:0!important;
+  color:#090A0D!important;
+}
+.buyer-app .cmd-page--approvals .cmd-authority>div:last-child{border-bottom:0!important}
+.buyer-app .cmd-page--approvals .cmd-authority dt{
+  color:#4055E8!important;
+  font:600 12px Geist,system-ui,sans-serif!important;
+  letter-spacing:0!important;
+  text-transform:none!important;
+}
+.buyer-app .cmd-page--approvals .cmd-authority dd{
+  margin:0!important;
+  color:#090A0D!important;
+  font-size:14px!important;
+  line-height:1.5!important;
+}
+
+/* Revision rounds sit directly below the consequences. Give the record its
+   own padded light surface so labels never kiss the border. */
+.buyer-app .cmd-page--approvals .cmd-revision-policy{
+  margin-top:14px!important;
+  padding:16px!important;
+  background:#FFFFFF!important;
+  border:1px solid rgba(9,10,13,.14)!important;
+  border-radius:14px!important;
+  color:#090A0D!important;
+  box-shadow:none!important;
+}
+.buyer-app .cmd-page--approvals .cmd-revision-policy span,
+.buyer-app .cmd-page--approvals .cmd-revision-policy b{color:#090A0D!important}
+.buyer-app .cmd-page--approvals .cmd-revision-policy small{color:rgba(9,10,13,.68)!important}
+.buyer-app .cmd-page--approvals .cmd-revision-policy i.available{background:#4055E8!important}
+.buyer-app .cmd-page--approvals .cmd-revision-policy i.used{background:rgba(9,10,13,.16)!important}
+
+/* Contrast audit safeguards for the other approval record surfaces. */
+.buyer-app .cmd-page--approvals .cmd-decision-preview,
+.buyer-app .cmd-page--approvals .cmd-batch-items li,
+.buyer-app .cmd-page--approvals .cmd-approval-reauth,
+.buyer-app .cmd-page--approvals .cmd-inbox,
+.buyer-app .cmd-page--approvals .cmd-profile-facts{
+  background:#FFFFFF!important;
+  color:#090A0D!important;
+}
+.buyer-app .cmd-page--approvals .cmd-batch-items b,
+.buyer-app .cmd-page--approvals .cmd-batch-items p,
+.buyer-app .cmd-page--approvals .cmd-approval-reauth h4,
+.buyer-app .cmd-page--approvals .cmd-inbox h4,
+.buyer-app .cmd-page--approvals .cmd-profile-facts h4{color:#090A0D!important}
+.buyer-app .cmd-page--approvals .cmd-batch-items span,
+.buyer-app .cmd-page--approvals .cmd-approval-reauth span,
+.buyer-app .cmd-page--approvals .cmd-inbox span,
+.buyer-app .cmd-page--approvals .cmd-profile-facts p{color:rgba(9,10,13,.68)!important}
+
+/* Dark surfaces keep light text as one owned pair. */
+.buyer-app .cmd-empty-state,
+.buyer-app .cmd-save-card,
+.buyer-app .cmd-account-menu-panel,
+.execution-capacity-banner{
+  background:#090A0D!important;
+  color:#FFFFFF!important;
+}
+.buyer-app .cmd-empty-state h2,.buyer-app .cmd-empty-state p,
+.buyer-app .cmd-save-card h3,.buyer-app .cmd-save-card p,
+.buyer-app .cmd-account-menu-panel a,.buyer-app .cmd-account-menu-panel button,
+.execution-capacity-banner p{color:#FFFFFF!important}
+.buyer-app .cmd-empty-state .cmd-kicker,
+.buyer-app .cmd-save-card small,
+.execution-capacity-banner h3{color:#D7E64B!important}
+
+@media(max-width:640px){
+  .buyer-app .cmd-page--approvals .cmd-authority{padding:4px 14px!important}
+  .buyer-app .cmd-page--approvals .cmd-authority>div{grid-template-columns:1fr!important;gap:4px!important}
+}
