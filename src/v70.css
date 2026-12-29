@@ -234,3 +234,23 @@ ul li::marker{color:#4055E8}
 .cmd-dossier{background:transparent!important;border:0!important;padding:6px 2px 14px!important}
 .cmd-identity h2{font-size:24px!important}
 .cmd-identity-eyebrow{color:#4055E8!important}
+/* Evidence grouped, citron ultramarine */
+.cmd-ledger--evidence{background:#FFFFFF!important;border:1px solid #E5E5E5;border-radius:16px;padding:20px;margin-bottom:14px}
+.cmd-ledger--evidence header{display:flex;align-items:center;gap:14px}
+.cmd-evidence-count{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:9px;background:#D7E64B;color:#090A0D;font-weight:700}
+.cmd-ledger--evidence header h3{margin:0;font-size:19px}
+.cmd-ledger--evidence header p{margin:2px 0 0;color:#737373;font-size:13px}
+.cmd-doc-state-text{color:#4055E8!important;font-weight:600}
+.cmd-evidence-empty{background:#FFFFFF;border:1px solid #E5E5E5;border-radius:16px;padding:26px}
+.cmd-evidence-empty h3{margin:0 0 8px;font-size:22px}
+.cmd-evidence-empty p{color:#525252;line-height:1.6}
+.cmd-download-all{margin-left:auto;color:#4055E8;font-weight:600}
+/* Account hierarchy, logout separated bottom */
+.cmd-account{display:flex;flex-direction:column;gap:16px}
+.cmd-account-actions{order:99;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:28px;padding-top:20px;border-top:1px solid #E5E5E5}
+.cmd-account-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:48px;border-radius:10px;text-decoration:none;font-weight:600;font-size:15px}
+.cmd-account-actions a:first-child{background:#D7E64B;color:#090A0D}
+.cmd-account-actions a:nth-child(2){background:#FFFFFF;color:#090A0D;border:1px solid #E5E5E5}
+.cmd-account-actions button{grid-column:1/-1;min-height:48px;border-radius:10px;background:#090A0D;color:#FFFFFF;border:0;font:inherit;font-weight:600;margin-top:14px}
+.cmd-window-segs i.today{background:#D7E64B!important;color:#090A0D!important}
+.cmd-window-segs i.done{background:#090A0D!important;color:#FFFFFF!important}
