@@ -105,5 +105,5 @@ test("doctrine capacity: sixth active window refused", async () => {
     assert.equal(r.ok, true, JSON.stringify(r));
   }
   const sixth = await tool(env, auth, "claim_order", { id: "drp_capacity000006", agent_id: "agent-one" });
-  assert.equal(sixth.ok, false); assert.match(sixth.error, /maximum 5 active windows/);
+  assert.equal(sixth.ok, false); assert.match(sixth.error, /maximum 5 active windows|Agent capacity reached: 5 active claims/);
 });

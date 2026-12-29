@@ -113,10 +113,14 @@ async function buyerCookie(env, db, email = "buyer@example.com", orderId = "vo_a
   return cache.get(email);
 }
 async function buyerDecide(env, db, id, decision, email = "buyer@example.com") {
+  const cookie = await buyerCookie(env, db, email, id);
+  const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
+  const order = (me.json.orders || []).find((o) => o.id === id);
+  const batch = order?.currentBatch || order?.batches?.[order.batches.length - 1];
   return call(env, "/api/outcomes/account/decide", {
     method: "POST",
-    headers: { "x-dropimus-buyer": "1", Cookie: await buyerCookie(env, db, email, id) },
-    body: { id, decision, reason: decision === "reject" ? "Please revise these exact items." : "" },
+    headers: { "x-dropimus-buyer": "1", Cookie: cookie },
+    body: { id, decision, batchId: batch?.id, itemsHash: batch?.itemsHash, reason: decision === "reject" ? "Please revise these exact items." : "" },
   });
 }
 const batchItems = (count = 2, label = "Item") => Array.from({ length: count }, (_, index) => ({
@@ -367,7 +371,7 @@ test("verified Bachs webhook marks deposit paid; wrong amount and bad signature 
   assert.equal(badSignature.status, 400);
 
   const wrongAmount = await sendWebhook("evt_wrong_amount", "chk_2", "vo_payref2", "100.00");
-  assert.equal(wrongAmount.status, 200);
+  assert.equal(wrongAmount.status, 503, "unapplied success asks Bachs to retry, never silent accept");
   let row = db.prepare("SELECT status, payment_status FROM outcome_orders WHERE id = 'vo_0123456789abcdef'").get();
   assert.equal(row.payment_status, "Pending");
   assert.equal(row.status, "awaiting_payment");
@@ -1319,8 +1323,9 @@ test("buyer dashboard: paid order setup link, password, login session, approvals
   assert.equal(Date.parse(r.json.orders[0].window.endsAt) - Date.parse(r.json.orders[0].window.startsAt), 7 * 86400000);
   assert.deepEqual(r.json.orders[0].records, { batches: 1, awaitingApproval: 1, approved: 0, evidence: 0 });
   assert.equal(r.json.orders[0].operatorState.label, "Waiting for your approval");
+  const dashBatch = r.json.orders[0].currentBatch;
   r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: { ...buyer, Cookie: cookie },
-    body: { id: "vo_abcdef0123456789", decision: "approve" } });
+    body: { id: "vo_abcdef0123456789", decision: "approve", batchId: dashBatch.id, itemsHash: dashBatch.itemsHash } });
   assert.equal(r.json.orders[0].status, "approved");
   assert.equal(r.json.orders[0].operatorState.label, "AI agent will continue shortly", "no fresh heartbeat, never claim working");
   db.prepare("INSERT INTO mcp_agents (id, name, status, current_order_id, current_batch_title, last_seen_at) VALUES ('op1', 'Operator', 'connected', 'vo_abcdef0123456789', 'Batch 2', CURRENT_TIMESTAMP)").run();
@@ -2058,13 +2063,13 @@ test("approval policy: three buyer rejections pause, scope reset resumes, Desk o
   await seedOrder(db, { status: "awaiting_approval" });
   const cookie = await buyerCookie(env, db);
   const buyer = { "x-dropimus-buyer": "1", Cookie: cookie };
-  db.prepare("INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch) VALUES ('b1','vo_abcdef0123456789',1,'Batch 1','One',1,'awaiting_approval',CURRENT_TIMESTAMP,0)").run();
-  let r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: buyer, body: { id: "vo_abcdef0123456789", decision: "reject", reason: "Revise the exact batch items." } });
+  db.prepare("INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch, items_hash) VALUES ('b1','vo_abcdef0123456789',1,'Batch 1','One',1,'awaiting_approval',CURRENT_TIMESTAMP,0,'hash-b1')").run();
+  let r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: buyer, body: { id: "vo_abcdef0123456789", decision: "reject", batchId: "b1", itemsHash: "hash-b1", reason: "Revise the exact batch items." } });
   assert.equal(r.json.orders[0].revisionPolicy.remaining, 2);
   for (const seq of [2, 3]) {
     db.prepare("UPDATE outcome_orders SET status='awaiting_approval' WHERE id='vo_abcdef0123456789'").run();
-    db.prepare("INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch) VALUES (?, 'vo_abcdef0123456789', ?, ?, 'Revision', 1, 'awaiting_approval', CURRENT_TIMESTAMP, 0)").run(`b${seq}`, seq, `Batch ${seq}`);
-    r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: buyer, body: { id: "vo_abcdef0123456789", decision: "reject", reason: "Revise the exact batch items." } });
+    db.prepare("INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch, items_hash) VALUES (?, 'vo_abcdef0123456789', ?, ?, 'Revision', 1, 'awaiting_approval', CURRENT_TIMESTAMP, 0, ?)").run(`b${seq}`, seq, `Batch ${seq}`, `hash-b${seq}`);
+    r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: buyer, body: { id: "vo_abcdef0123456789", decision: "reject", batchId: `b${seq}`, itemsHash: `hash-b${seq}`, reason: "Revise the exact batch items." } });
   }
   assert.equal(r.json.orders[0].status, "needs_info");
   assert.equal(r.json.orders[0].revisionPolicy.remaining, 0);
@@ -2080,4 +2085,77 @@ test("approval policy: three buyer rejections pause, scope reset resumes, Desk o
   r = await call(env, "/api/outcomes/operator-decide", { method: "POST", headers: desk, body: { id: "vo_abcdef0123456789", decision: "approve", emergency: true, reason: "Buyer unreachable and deadline expires today" } });
   assert.equal(r.status, 200, r.text);
   assert.equal(db.prepare("SELECT decision_source FROM outcome_batches WHERE id='b4'").get().decision_source, "desk_emergency_override");
+});
+
+
+test("payment truth: checkout.completed and overpaid settlement events mark paid", async () => {
+  const { env, db } = makeEnv();
+  await seedOrder(db, { status: "awaiting_payment", payment_status: "Pending" });
+  await seedOrder(db, { id: "vo_0123456789abcdef", status: "awaiting_payment", payment_status: "Pending", payment_reference: "vo_payref2", provider_reference: "chk_2" });
+  const send = async (payload) => {
+    const raw = JSON.stringify(payload);
+    const timestamp = Math.floor(Date.now() / 1000);
+    const signature = await hmacHex(`${timestamp}.${raw}`, "test-webhook-secret");
+    return call(env, "/api/webhooks/bachs", { method: "POST", body: raw, headers: { "X-Bachs-Signature-V2": `t=${timestamp},v1=${signature}` } });
+  };
+  const completed = await send({ id: "evt_completed", type: "checkout.completed",
+    data: { id: "chk_1", reference: "vo_payref1", status: "completed", payment_status: "paid", amount: "5000.00", currency: "NGN", metadata: { outcome_order_id: "vo_abcdef0123456789" } } });
+  assert.equal(completed.status, 200, completed.text);
+  assert.equal(db.prepare("SELECT payment_status FROM outcome_orders WHERE id='vo_abcdef0123456789'").get().payment_status, "Successful");
+  const overpaid = await send({ id: "evt_overpaid", type: "collection.succeeded",
+    data: { checkout_id: "chk_2", reference: "vo_payref2", status: "OVERPAID", amount: "4.00", currency: "USD", settlement_amount: "5100.00", settlement_currency: "NGN" } });
+  assert.equal(overpaid.status, 200, overpaid.text);
+  assert.equal(db.prepare("SELECT payment_status FROM outcome_orders WHERE id='vo_0123456789abcdef'").get().payment_status, "Successful");
+});
+
+test("payment truth: lost webhook heals by Bachs reconciliation on status, states separated", async () => {
+  const { env, db } = makeEnv();
+  await seedOrder(db, { status: "awaiting_payment", payment_status: "Pending" });
+  db.prepare("UPDATE outcome_orders SET input_pack_status='missing', paid_at=NULL WHERE id='vo_abcdef0123456789'").run();
+  db.prepare(`INSERT INTO outcome_checkout_sessions (id, order_id, payment_reference, provider_reference, amount_minor, currency, status, environment)
+    VALUES ('ocs_test1','vo_abcdef0123456789','vo_payref1','chk_1',500000,'NGN','Pending','sandbox')`).run();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /sandbox-api\.bachs\.io\/v1\/checkout-sessions\/chk_1/);
+    return new Response(JSON.stringify({ data: { checkout_id: "chk_1", status: "completed", payment_status: "succeeded", amount: "5000.00", currency: "NGN", reference: "vo_payref1", metadata: { outcome_order_id: "vo_abcdef0123456789" } } }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const status = await call(env, "/api/outcomes/status?id=vo_abcdef0123456789&token=buyer-token");
+    assert.equal(status.status, 200, status.text);
+    assert.equal(status.json.entry.paymentStatus, "Successful");
+    assert.equal(status.json.entry.states.payment.state, "verified");
+    assert.equal(status.json.entry.states.brief.state, "incomplete");
+    assert.equal(status.json.entry.states.work.state, "waiting_brief");
+    assert.match(status.json.entry.statusLabel, /Payment verified, brief incomplete/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("payment truth: paid pursuit outranks newer unpaid duplicate in dashboard", async () => {
+  const { env, db } = makeEnv();
+  await seedOrder(db, { status: "queued", payment_status: "Successful" });
+  await seedOrder(db, { id: "vo_0123456789abcdef", status: "awaiting_payment", payment_status: "Unpaid", payment_reference: "vo_payref2", provider_reference: "chk_2" });
+  db.prepare("UPDATE outcome_orders SET created_at='2026-12-29 10:00:00' WHERE id='vo_abcdef0123456789'").run();
+  db.prepare("UPDATE outcome_orders SET created_at='2026-12-29 12:00:00', paid_at=NULL WHERE id='vo_0123456789abcdef'").run();
+  const cookie = await buyerCookie(env, db);
+  const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
+  assert.equal(me.status, 200, me.text);
+  assert.equal(me.json.orders[0].id, "vo_abcdef0123456789");
+  assert.equal(me.json.orders[0].states.payment.verified, true);
+  assert.equal(me.json.orders[1].states.payment.state, "unpaid");
+});
+
+test("application brief: email, profiles, consent validated, credentials refused", async () => {
+  const { validateInputPack } = await import("../worker/pricing.js");
+  const base = INPUT_PACKS["job-application-operator"];
+  const ok = validateInputPack("job-application-operator", { ...base,
+    application_email: "Apply@Example.com", profile_links: "https://linkedin.com/in/example\nhttps://github.com/example",
+    account_creation_consent: "Ask me before creating any account",
+    identity_documents_status: "Ask me when a specific application needs them" });
+  assert.equal(ok.ok, true, ok.error);
+  assert.equal(ok.clean.application_email, "apply@example.com");
+  assert.equal(validateInputPack("job-application-operator", { ...base, application_email: "not-an-email" }).ok, false);
+  assert.equal(validateInputPack("job-application-operator", { ...base, profile_links: "linkedin.com/in/example" }).ok, false);
+  assert.equal(validateInputPack("job-application-operator", { ...base, account_creation_consent: "do whatever" }).ok, false);
+  assert.equal(validateInputPack("job-application-operator", { ...base, notes: "password: hunter2" }).ok, false);
+  assert.equal(validateInputPack("job-application-operator", { ...base, notes: "otp: 123456" }).ok, false);
 });

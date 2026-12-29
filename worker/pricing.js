@@ -87,7 +87,21 @@ const INPUT_ALIASES = {
   ecosystem_preference: ["chains"], participation_profile: ["risk_limits", "task_limits"], region_country: ["risk_limits"],
 };
 const INPUT_MINIMUMS = { experience_context: 12, current_qualification: 4, funding_purpose: 12, service_offered: 8, ideal_client: 4, participation_profile: 8, target_location: 2, operating_country: 2, region_country: 2 };
-const OPTIONAL_INPUT_KEYS = ["documents", "cv_or_profile", "profile", "proof_or_assets", "public_wallet", "constraints", "budget", "channel", "notes"];
+const OPTIONAL_INPUT_KEYS = ["documents", "cv_or_profile", "profile", "proof_or_assets", "public_wallet", "constraints", "budget", "channel", "notes",
+  // Application execution pack (Victor, 29 Dec 2026): agents run the
+  // applications, so the brief carries where applications go and what
+  // account creation is allowed. Never passwords, OTPs, seeds or keys.
+  "application_email", "profile_links", "account_creation_consent", "identity_documents_status"];
+export const ACCOUNT_CREATION_CONSENT = [
+  "Ask me before creating any account",
+  "Create application accounts with my application email after I approve the batch",
+  "Use only accounts I already have",
+];
+export const IDENTITY_DOCUMENTS_STATUS = [
+  "Ready to upload when a specific application needs them",
+  "Ask me when a specific application needs them",
+  "Not ready yet, research first",
+];
 export function validateInputPack(slug, inputPack) {
   const required = pricingFor(slug)?.inputPack || [];
   const pack = inputPack && typeof inputPack === "object" && !Array.isArray(inputPack) ? inputPack : {};
@@ -104,12 +118,32 @@ export function validateInputPack(slug, inputPack) {
     if (value.length < (INPUT_MINIMUMS[key] || 3)) missing.push(key);
   }
   for (const key of OPTIONAL_INPUT_KEYS) { const value = String(pack[key] || "").trim().slice(0, 6000); if (value) clean[key] = value; }
+  if (clean.application_email) {
+    clean.application_email = clean.application_email.toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean.application_email)) {
+      return { ok: false, missing, clean, error: "Application email does not look like a working email address." };
+    }
+  }
+  if (clean.profile_links) {
+    const links = clean.profile_links.split(/\s+/).filter(Boolean);
+    if (links.some((link) => !/^https:\/\/[^\s]+\.[^\s]+$/i.test(link))) {
+      return { ok: false, missing, clean, error: "Profile links must be full https links, one per line." };
+    }
+    clean.profile_links = links.join("\n");
+  }
+  if (clean.account_creation_consent && !ACCOUNT_CREATION_CONSENT.includes(clean.account_creation_consent)) {
+    return { ok: false, missing, clean, error: "Choose how account creation should be approved." };
+  }
+  if (clean.identity_documents_status && !IDENTITY_DOCUMENTS_STATUS.includes(clean.identity_documents_status)) {
+    return { ok: false, missing, clean, error: "Choose when identity documents should be requested." };
+  }
   if (clean.public_wallet && !/^(0x[a-fA-F0-9]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/.test(clean.public_wallet)) {
     return { ok: false, missing, clean, error: "That does not look like a public wallet address. Never enter a seed phrase or private key." };
   }
   const serialized = JSON.stringify(clean);
-  if (/seed phrase|private key|mnemonic/i.test(serialized) || containsSecretMaterial(serialized)) {
-    return { ok: false, missing, clean, error: "Never put a seed phrase, private key or mnemonic in Dropimus. Public wallet address only." };
+  if (/seed phrase|private key|mnemonic/i.test(serialized) || containsSecretMaterial(serialized)
+    || /\b(?:password|otp|one[- ]time code|verification code)\s*[:=]\s*\S+/i.test(serialized)) {
+    return { ok: false, missing, clean, error: "Never put a password, OTP, seed phrase, private key or mnemonic in Dropimus. Your AI agent asks for approval, never credentials." };
   }
   return { ok: missing.length === 0, missing, clean,
     error: missing.length ? `Answer these to unlock research: ${missing.join(", ").replaceAll("_", " ")}.` : null };

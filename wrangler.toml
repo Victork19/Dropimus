@@ -27,3 +27,6 @@ routes = [
   { pattern = "desk.dropimus.com", custom_domain = true },
   { pattern = "app.dropimus.com", custom_domain = true }
 ]
+
+[triggers]
+crons = ["*/8 * * * *"]

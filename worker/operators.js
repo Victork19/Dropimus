@@ -169,7 +169,12 @@ export async function syncExecutionLedger(env, now = new Date()) {
       .bind(order.id).first().catch(() => null);
     const paidMinor = Number(existing?.paid_minor || 0);
     const agreementOk = !operatorId || operators.get(operatorId)?.agreement_status === "agreed";
-    const status = grossMinor <= 0 ? "reversed"
+    // Refund guard (layer 10): gross allocation stays as agreed, but
+    // settlement is held for Victor review when a refund means the net
+    // collected no longer covers the operator share. Cash never leaves
+    // on money already returned to the buyer.
+    const status = grossMinor <= 0 || netMinor <= 0 ? "reversed"
+      : refundMinor > 0 && netMinor < operatorShareMinor ? "held_refund_review"
       : !agreementOk ? "held_no_agreement"
       : paidMinor >= operatorShareMinor ? "paid"
       : paidMinor > 0 ? "partially_paid" : "accrued";
@@ -251,8 +256,8 @@ export async function operatorStatement(env, now = new Date()) {
     bucket.operatorShareMinor += entry.operatorShareMinor;
     bucket.dropimusShareMinor += entry.dropimusShareMinor;
     bucket.paidMinor += entry.paidMinor;
-    bucket.outstandingMinor += entry.status === "held_no_agreement" ? 0 : entry.outstandingMinor;
-    bucket.heldMinor += entry.status === "held_no_agreement" ? entry.outstandingMinor : 0;
+    bucket.outstandingMinor += ["held_no_agreement", "held_refund_review", "reversed"].includes(entry.status) ? 0 : entry.outstandingMinor;
+    bucket.heldMinor += ["held_no_agreement", "held_refund_review"].includes(entry.status) ? entry.outstandingMinor : 0;
     bucket.overpaidMinor += entry.overpaidMinor;
     bucket.entries += 1;
   }

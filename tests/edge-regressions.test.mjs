@@ -96,6 +96,6 @@ test("edge blocked input pack: exact missing action, aggregate reasons only", ()
   assert.match(outcomes, /Complete your input pack to start work/);
   assert.match(outcomes, /work becomes claimable immediately/);
   assert.match(worker, /blockedReasons: \{ inputPackIncomplete:/);
-  assert.match(worker, /Waiting for input pack/);
-  assert.match(worker, /Waiting for your input pack/);
+  assert.match(worker, /Payment verified\. Waiting for your brief/);
+  assert.match(worker, /Payment verified, brief incomplete/);
 });

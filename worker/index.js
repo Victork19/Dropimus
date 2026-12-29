@@ -1,6 +1,7 @@
 import { handleOutcomes, outcomesPaymentEvent, checkRateLimit, readJsonBody, MCP_TOOL_NAMES } from './outcomes.js'
 import { resolveBachsConfig, bachsHealth } from './bachs.js'
 import { ensureMetricsSchema } from './metrics.js'
+import { runWatchdog } from './orchestration.js'
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...extra } })
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://api.fontshare.com https://fonts.googleapis.com; font-src 'self' data: https://cdn.fontshare.com https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.r2.cloudflarestorage.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' mailto:",
@@ -266,10 +267,11 @@ async function bachsWebhook(request, env) {
   // and idempotent, so a Bachs retry after a 500 safely replays. The old
   // order (record, swallow insert errors) could silently lose a payment.
   try {
-    await outcomesPaymentEvent(env, body, event)
-    const payment = await env.DB.prepare('SELECT * FROM payments WHERE provider_reference = ? OR payment_reference = ?').bind(event.checkout_id || '', event.reference || '').first()
+    const outcomeResult = await outcomesPaymentEvent(env, body, event)
+    const checkoutId = event.checkout_id || event.id || ''
+    const payment = await env.DB.prepare('SELECT * FROM payments WHERE provider_reference = ? OR payment_reference = ?').bind(checkoutId, event.reference || '').first()
     if (payment) {
-      if (body.type === 'collection.succeeded' && event.status === 'SUCCEEDED' && Math.round(Number(event.amount) * 100) === Number(payment.amount_minor) && event.currency === payment.currency) {
+      if (((body.type === 'collection.succeeded' && ['SUCCEEDED','ACCEPTED','OVERPAID'].includes(event.status)) || (body.type === 'checkout.completed' && event.payment_status === 'paid')) && Math.round(Number(event.amount) * 100) >= Number(payment.amount_minor) && event.currency === payment.currency) {
         const moved = await env.DB.prepare("UPDATE payments SET status = 'Successful', successful_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Pending'").bind(payment.id).run()
         if (moved?.meta?.changes) {
           const inv = await env.DB.prepare('SELECT total_minor FROM invoices WHERE id = ?').bind(payment.invoice_id).first()
@@ -283,6 +285,10 @@ async function bachsWebhook(request, env) {
       if (['collection.refunded','refund.succeeded','collection.refund_succeeded'].includes(body.type) || event.status === 'REFUNDED') { await ensureMetricsSchema(env); await env.DB.prepare("UPDATE payments SET status = 'Refunded', refunded_minor = ? WHERE id = ?").bind(Math.round(Number(event.amount || 0) * 100) || Number(payment.amount_minor), payment.id).run() }
     }
     await env.DB.prepare('INSERT OR IGNORE INTO payment_events (id, provider_event_id, event_type, payload_json, verified) VALUES (?, ?, ?, ?, 1)').bind(id(), body.id, body.type || 'unknown', JSON.stringify(body)).run()
+    // A success event we could not apply must not be silently accepted:
+    // ask Bachs to retry so a paid order cannot strand as unpaid.
+    const isSuccessEvent = (body.type === 'collection.succeeded' && ['SUCCEEDED','ACCEPTED','OVERPAID'].includes(event.status)) || (body.type === 'checkout.completed' && event.payment_status === 'paid')
+    if (isSuccessEvent && !payment && outcomeResult && !outcomeResult.applied) return new Response('Payment event not applied yet; please retry', { status: 503 })
   } catch {
     return new Response('Processing failed; please retry', { status: 500 })
   }
@@ -384,6 +390,22 @@ async function mcpConnection(request, env, cors) {
 export default {
   async fetch(request, env) {
     return withSecurityHeaders(await handleRequest(request, env))
+  },
+  // Ops watchdog (layer 3): detect and alert Victor, never mutate work.
+  async scheduled(event, env, ctx) {
+    const alerts = await runWatchdog(env).catch(() => [])
+    if (!alerts.length || !env.ADMIN_EMAIL || !env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL) return
+    const lines = alerts.map((a) => `- ${a.kind} ${a.entityId}: ${a.detail}`).join('\n')
+    ctx.waitUntil(fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({
+        sender: { name: 'Dropimus Ops', email: env.BREVO_SENDER_EMAIL },
+        to: [{ email: env.ADMIN_EMAIL }],
+        subject: `Dropimus ops alert: ${alerts.length} issue${alerts.length === 1 ? '' : 's'} need attention`,
+        textContent: `Dropimus watchdog found:\n\n${lines}\n\nOpen desk.dropimus.com. Alerts deduplicate per day.`,
+      }),
+    }).catch(() => {}))
   },
 }
 

@@ -10,3 +10,9 @@
 .cmd-save-dismiss{border:0;background:transparent;color:rgba(255,255,255,.72);font-size:22px;line-height:1;padding:2px 4px;cursor:pointer}
 .guided-upload-note{padding:16px;border:1px dashed #4055E8;border-radius:16px;background:#FFFFFF}
 @media(max-width:640px){.cmd-save-card{padding:16px;border-radius:18px}.dropimus-toast{bottom:92px}}
+
+/* Payment / brief / work state chips: three separate truths. */
+.cmd-state-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.cmd-state-chips span{font-size:12px;line-height:1.35;padding:7px 10px;border-radius:999px;border:1px solid rgba(9,10,13,.16);background:rgba(255,255,255,.72);color:#090A0D}
+.cmd-state-chips span.ok{border-color:#4055E8;box-shadow:inset 0 0 0 1px #4055E8}
+.cmd-state-chips span.wait{background:#D7E64B;border-color:rgba(9,10,13,.24)}
