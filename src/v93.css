@@ -1,0 +1,26 @@
+/* Agent health hard gates: Desk alerts, health score, suspension. */
+.ops-alert-panel{display:grid;gap:14px;padding:16px 18px;background:#090A0D;color:#FFFFFF;
+  border:1px solid #090A0D;border-radius:18px;box-shadow:0 14px 34px rgba(9,10,13,.14);min-width:0;max-width:100%}
+.ops-alert-panel.clear{grid-template-columns:minmax(0,1fr) auto;align-items:center;background:#FFFFFF;color:#090A0D;border-color:#D7E64B}
+.ops-alert-panel strong{font-size:15px}
+.ops-alert-panel p{margin:4px 0 0!important;color:rgba(255,255,255,.76)!important;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.ops-alert-panel.clear p{color:rgba(9,10,13,.64)!important}
+.ops-alert-head{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.ops-alert-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ops-alert-list article{background:#FFFFFF;color:#090A0D;border-radius:14px;padding:13px 14px;min-width:0}
+.ops-alert-list article strong{color:#4055E8;text-transform:capitalize}
+.ops-alert-list article p{color:rgba(9,10,13,.72)!important}
+.ops-alert-list small{display:block;margin-top:7px;color:rgba(9,10,13,.54);overflow-wrap:anywhere}
+.agent-health{display:grid;gap:5px;padding:13px 14px;border-radius:14px;background:#FFFFFF;
+  border:1px solid #D7E64B;color:#090A0D;min-width:0}
+.agent-health.suspended{background:#090A0D;color:#FFFFFF;border-color:#090A0D}
+.agent-health span{font-size:12px;font-weight:600;color:rgba(9,10,13,.58)}
+.agent-health.suspended span{color:#D7E64B}
+.agent-health strong{font-size:17px}
+.agent-health small{color:rgba(9,10,13,.64);line-height:1.5;overflow-wrap:anywhere}
+.agent-health.suspended small{color:rgba(255,255,255,.76)}
+.agent-health button{justify-self:start;min-height:44px;margin-top:5px}
+@media (max-width:760px){
+  .ops-alert-panel.clear{grid-template-columns:minmax(0,1fr)}
+  .ops-alert-list{grid-template-columns:minmax(0,1fr)}
+}

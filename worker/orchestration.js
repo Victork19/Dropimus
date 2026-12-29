@@ -1,3 +1,4 @@
+import { enforceAgentHealthGates } from "./agent-health.js";
 // Orchestration layers 3-9 (Victor, 29 Dec 2026): item-level work
 // ledger, ops watchdog alerts, inbox loop, buyer-confirmed profile
 // facts. Migration 0029 creates the tables; ensureOrchestrationSchema
@@ -133,11 +134,14 @@ export async function workLedgerFor(env, orderId) {
   return { items, counts, funnel };
 }
 
-// Watchdog: detect and alert, never mutate buyer work. Deduplicated
-// per kind, entity and day bucket. Returns fresh alerts for digesting.
+// Watchdog: agent health hard gates enforce first, force-releasing
+// acknowledgement and meaningful-work deadline misses and escalating
+// those orders back to the eligible pool. Other checks detect and
+// alert without mutating buyer work. Internal Desk ops only, no email.
 export async function runWatchdog(env, now = new Date()) {
   if (!env?.DB) return [];
   await ensureOrchestrationSchema(env).catch(() => {});
+  const enforced = await enforceAgentHealthGates(env, { now, source: "watchdog" }).catch(() => ({ released: [], alerts: [] }));
   const bucket = now.toISOString().slice(0, 10);
   const alerts = [];
   const raise = async (kind, entityId, detail) => {
@@ -172,5 +176,5 @@ export async function runWatchdog(env, now = new Date()) {
     }
   }
   if ((paid.results || []).length && !connected) await raise("no_connected_agent", "fleet", "Paid brief-complete work exists and no AI agent has heartbeated in 12 minutes.");
-  return alerts;
+  return [...enforced.alerts, ...alerts];
 }
