@@ -50,3 +50,42 @@ test('active AI agent card clean, no white line', () => {
   assert.ok(v66.includes('.buyer-app .cmd-operator-orb{'))
   assert.ok(v66.includes('border:0!important;box-shadow:none!important'))
 })
+
+test('catalog strand removed, no shadow pooling between cards', () => {
+  const v67 = readFileSync(new URL('../src/v67.css', import.meta.url), 'utf8')
+  assert.ok(v67.includes('.buyer-app .cmd-page--marketplace .catalog-operator'))
+  assert.ok(v67.includes('box-shadow:none!important'))
+  assert.ok(v67.includes('border:1px solid rgba(255,255,255,.55)!important'))
+  assert.ok(main.includes("import './v67.css'"))
+})
+
+test('skeleton maps exact UI structure per page', () => {
+  for (const cls of [
+    'cmd-head sk-head-exact', 'cmd-summary', 'arc-metric-card sk-metric-exact',
+    'cmd-overview-next', 'cmd-order cmd-order--pursuit', 'cmd-dossier cmd-dossier--pursuit',
+    'cmd-pursuit-card cmd-brief-card', 'cmd-decision sk-decision-exact',
+    'cmd-ledger cmd-ledger--batches', 'cmd-ledger cmd-ledger--evidence',
+    'cmd-evidence-grid', 'cmd-ledger cmd-ledger--activity', 'cmd-timeline sk-timeline-exact',
+    'catalog-operator sk-catalog-card-exact', 'catalog-prices sk-prices-exact',
+    'catalog-hire sk-hire-shape', 'cmd-account sk-account-exact',
+    'cmd-paywindow cmd-account-payment', 'cmd-renewal sk-renewal-exact',
+  ]) assert.ok(skeleton.includes(cls), `skeleton missing exact structure ${cls}`)
+  for (const page of ['overview', 'pursuit', 'approvals', 'evidence', 'activity', 'marketplace', 'account']) {
+    assert.ok(skeleton.includes(`page === '${page}'`), `skeleton missing page ${page}`)
+  }
+  assert.ok(outcomes.includes('sk-nav-item'), 'app bar skeleton missing')
+  assert.ok(outcomes.includes('sk-bottom-item'), 'bottom nav skeleton missing')
+  assert.ok(outcomes.includes('navSkeleton'), 'nav skeleton state missing')
+})
+
+test('citron accents restored, approvals black ultramarine citron', () => {
+  const v67 = readFileSync(new URL('../src/v67.css', import.meta.url), 'utf8')
+  assert.match(v67, /cmd-page--approvals \.cmd-decision:not\(\.dark\)[^}]*background:#090A0D/)
+  assert.match(v67, /cmd-decision-preview\{background:#4055E8/)
+  assert.match(v67, /cmd-approve\{background:#D7E64B/)
+  assert.match(v67, /cmd-page--overview \.cmd-kicker[^}]*#D7E64B/)
+  assert.match(v67, /cmd-page--approvals \.cmd-kicker[^}]*#4055E8/)
+  assert.match(v67, /arc-metric-card\.is-hot \.arc-metric-top i\{background:#D7E64B/)
+  assert.match(v67, /catalog-tag::before[^}]*#D7E64B/)
+  assert.doesNotMatch(v67, /cmd-head:not\(\.cmd-head--light\) \.cmd-kicker/)
+})

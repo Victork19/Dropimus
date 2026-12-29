@@ -225,18 +225,22 @@ const DASHBOARD_SECONDARY_NAV: { id: DashboardPageId; label: string; icon: 'acti
 function BuyerAppShell({ children, route, page = 'overview' }: { children: React.ReactNode; route: 'dashboard' | 'setup'; page?: DashboardPageId }) {
   const host = window.location.hostname
   const site = host.endsWith('dropimus.com') ? 'https://dropimus.com' : ''
-  const [authed, setAuthed] = useState(false)
+  const [authed, setAuthed] = useState<boolean | null>(route === 'dashboard' ? null : false)
   useEffect(() => {
-    const onAuth = (event: Event) => setAuthed(Boolean((event as CustomEvent).detail))
+    const onAuth = (event: Event) => setAuthed((event as CustomEvent).detail as boolean | null)
     window.addEventListener('dropimus-auth', onAuth)
     return () => window.removeEventListener('dropimus-auth', onAuth)
   }, [])
-  const showNav = route === 'dashboard' && authed
+  const showNav = route === 'dashboard' && authed === true
+  const navSkeleton = route === 'dashboard' && authed === null
   return <div className="buyer-app">
     <GrainientBackground className="dashboard-grainient" variant="light" />
     <header className="cmd-bar">
       <a className="cmd-brand" href="#/dashboard/overview" aria-label="Dropimus app home"><Mark tone="light" /><span>Dropimus<small>APP</small></span></a>
-      {showNav ? <nav className="cmd-links" aria-label="Dashboard">
+      {navSkeleton ? <nav className="cmd-links" aria-hidden="true">
+        {DASHBOARD_NAV.map((item) => <span key={item.id} className={`sk-nav-item${page === item.id ? ' active' : ''}`}><Sk className="sk-nav-icon" /><span className="sk sk-nav-label" style={{ width: item.label.length * 8 }} aria-hidden="true" /></span>)}
+        <span className="sk-nav-item sk-nav-item--account"><Sk className="sk-nav-icon" /><span className="sk sk-nav-label" style={{ width: 56 }} aria-hidden="true" /></span>
+      </nav> : showNav ? <nav className="cmd-links" aria-label="Dashboard">
         {DASHBOARD_NAV.map((item) => <m.a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined} whileTap={{ scale: 0.97 }} transition={{ duration: 0.16 }}><CmdIcon name={item.icon} /><span>{item.label}</span></m.a>)}
         <details className="cmd-account-menu">
           <summary className={DASHBOARD_SECONDARY_NAV.some((item) => item.id === page) ? 'active' : ''}><CmdIcon name="user" /><span>Account</span></summary>
@@ -248,6 +252,9 @@ function BuyerAppShell({ children, route, page = 'overview' }: { children: React
       </nav> : <nav className="cmd-links cmd-links--quiet" aria-label="Account help"><a href={`${site}/contact`}><CmdIcon name="help" /><span>Help</span></a></nav>}
     </header>
     <div className="buyer-app-main">{children}</div>
+    {navSkeleton && <nav className="cmd-bottom-nav" aria-hidden="true">
+      {DASHBOARD_NAV.map((item) => <span key={item.id} className={`sk-bottom-item${page === item.id ? ' active' : ''}`}><Sk className="sk-nav-icon" /><span className="sk sk-nav-label" style={{ width: item.label.length * 6 }} aria-hidden="true" /></span>)}
+    </nav>}
     {showNav && <nav className="cmd-bottom-nav" aria-label="Dashboard mobile">
       {DASHBOARD_NAV.map((item) => <m.a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined} whileTap={{ scale: 0.97 }} transition={{ duration: 0.16 }}><CmdIcon name={item.icon} /><span>{item.label}</span></m.a>)}
     </nav>}
@@ -978,7 +985,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loadError, setLoadError] = useState(''); const [deciding, setDeciding] = useState(''); const [renewing, setRenewing] = useState(''); const [authAction, setAuthAction] = useState<'password' | 'code-request' | 'code-verify' | ''>(''); const [packDrafts, setPackDrafts] = useState<Record<string, Record<string, string>>>({}); const [packAction, setPackAction] = useState(''); const [packError, setPackError] = useState(''); const [renewError, setRenewError] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState(''); const [selectedPursuitId, setSelectedPursuitId] = useState('')
   const load = async (silent = false) => { if (!silent) setLoading(true); try { const response = await fetch(api('/api/outcomes/account/me'), { credentials: 'include' }); const data = await response.json().catch(() => ({})); if (response.ok && data.ok) { setAccount(data.account); setOrders(data.orders || []); setLoadError('') } else if (response.status === 401) { setAccount((current: any) => { if (current) setError('Your session expired. Log in again to continue.'); return null }); setOrders([]); setLoadError('') } else setLoadError('Your dashboard could not load. Check your connection and try again.') } catch { setLoadError('Your dashboard could not load. Check your connection and try again.') } finally { if (!silent) setLoading(false) } }
   useEffect(() => { void load() }, [])
-  useEffect(() => { window.dispatchEvent(new CustomEvent('dropimus-auth', { detail: Boolean(account) })) }, [account])
+  useEffect(() => { window.dispatchEvent(new CustomEvent('dropimus-auth', { detail: account ? true : loading ? null : false })) }, [account, loading])
   useEffect(() => { if (!loading) { window.scrollTo(0, 0); requestAnimationFrame(() => window.scrollTo(0, 0)) } }, [loading, account?.email])
   useEffect(() => { if (!account) return; const timer = setInterval(() => { if (!document.hidden) void load(true) }, 30000); return () => clearInterval(timer) }, [account?.email])
   const login = async (event: FormEvent) => { event.preventDefault(); if (authAction) return; setAuthAction('password'); try { const response = await fetch(api('/api/outcomes/account/login'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email, password }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Invalid email or password.'); return } setAccount(data.account); setOrders(data.orders || []); setError('') } finally { setAuthAction('') } }

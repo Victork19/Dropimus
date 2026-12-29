@@ -1,0 +1,279 @@
+/* Exact-geometry skeletons + catalog strand removal.
+   Victor, 29 Dec 2026: the tiny darker strand between Buy more cards
+   was the card drop shadow pooling in the gap. Cards sit directly on
+   the light Grainient with no shadow and no visible border seam.
+   Skeletons reuse the real layout classes; this layer only sizes the
+   shimmer shapes to the text, icons and buttons they replace. */
+
+/* ---------- Strand removed: catalog cards, both surfaces ---------- */
+.catalog-v4 .catalog-operator,
+.buyer-app .catalog-v4 .catalog-operator,
+.buyer-app .cmd-page--marketplace .catalog-operator{
+  box-shadow:none!important;
+  border:1px solid rgba(255,255,255,.55)!important;
+}
+.catalog-v4 .catalog-operator:hover,
+.buyer-app .catalog-v4 .catalog-operator:hover{
+  transform:none!important;
+  box-shadow:none!important;
+  border-color:#4055E8!important;
+}
+.catalog-v4 .catalog-list,
+.buyer-app .cmd-page--marketplace .catalog-list{
+  background:transparent!important;border:0!important;box-shadow:none!important;
+}
+
+/* ---------- Skeleton shapes: sized to the real UI ---------- */
+.sk-page{pointer-events:none}
+.sk-shape{flex:none}
+.sk-w-92{width:92%}.sk-w-80{width:80%}.sk-w-68{width:68%}.sk-w-55{width:55%}
+.sk-text-line{height:14px;border-radius:7px;margin-top:10px}
+.sk-text-line:first-of-type{margin-top:0}
+
+/* Head: kicker 12px, h1 clamp(34px,4.4vw,54px), sub 16px/1.55,
+   refresh pill 48px. Same cmd-head card, padding and radius. */
+.sk-head-copy{min-width:0}
+.sk-kicker-shape{height:12px;border-radius:6px;margin-bottom:8px}
+.sk-h1-shape{height:clamp(34px,4.4vw,54px);border-radius:12px}
+.sk-sub-shape{display:block;margin-top:10px}
+.sk-sub-line{height:15px;border-radius:7px;width:100%}
+.sk-sub-line--short{width:62%;margin-top:9px}
+.sk-refresh-shape{width:168px;height:48px;border-radius:999px}
+.cmd-page--marketplace .sk-h1-shape{height:clamp(38px,4.6vw,58px)}
+/* Dark head cards get light shimmer; light heads keep dark shimmer. */
+.sk-page--overview .sk-head-exact .sk-shape,
+.sk-page--pursuit .sk-head-exact .sk-shape,
+.sk-page--evidence .sk-head-exact .sk-shape,
+.sk-page--account .sk-head-exact .sk-shape{
+  background:linear-gradient(100deg,rgba(255,255,255,.18) 40%,rgba(255,255,255,.42) 50%,rgba(255,255,255,.18) 60%);
+  background-size:220% 100%;
+}
+.sk-page--marketplace .sk-head-exact{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important}
+
+/* App bar + bottom nav skeleton: same 48px pills, 24px icons,
+   68px bottom targets, 30px icons, 11.5px labels. */
+.sk-nav-item{
+  display:inline-flex;align-items:center;gap:8px;min-height:48px;
+  padding:11px 15px;border-radius:999px;box-sizing:border-box;
+}
+.sk-nav-item .sk-nav-icon{width:24px;height:24px;border-radius:8px}
+.sk-nav-item .sk-nav-label{height:13px;border-radius:6px}
+.sk-nav-item.active{background:#FFFFFF}
+.sk-nav-item .sk,
+.sk-bottom-item .sk{
+  background:linear-gradient(100deg,rgba(255,255,255,.20) 40%,rgba(255,255,255,.45) 50%,rgba(255,255,255,.20) 60%);
+  background-size:220% 100%;
+}
+.sk-nav-item.active .sk{
+  background:linear-gradient(100deg,rgba(9,10,13,.14) 40%,rgba(9,10,13,.30) 50%,rgba(9,10,13,.14) 60%);
+  background-size:220% 100%;
+}
+.sk-bottom-item{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:5px;min-height:68px;padding:9px 2px 8px;border-radius:20px;box-sizing:border-box;
+}
+.sk-bottom-item .sk-nav-icon{width:30px;height:30px;border-radius:10px}
+.sk-bottom-item .sk-nav-label{height:11px;border-radius:5px}
+.sk-bottom-item.active{background:#FFFFFF}
+.sk-bottom-item.active .sk{
+  background:linear-gradient(100deg,rgba(9,10,13,.14) 40%,rgba(9,10,13,.30) 50%,rgba(9,10,13,.14) 60%);
+  background-size:220% 100%;
+}
+@media(max-width:1180px){.sk-nav-item .sk-nav-label{display:none}.sk-nav-item{padding:11px 12px}}
+@media(max-width:900px){.buyer-app .cmd-links .sk-nav-item{display:none}.buyer-app .cmd-links .sk-nav-item--account{display:inline-flex}}
+@media(max-width:760px){.sk-bottom-item .sk-nav-icon{width:25px;height:25px}}
+
+/* Overview metric cards: label + icon top, big value, context. */
+.sk-metric-exact{display:flex;flex-direction:column;height:100%}
+.sk-metric-exact .arc-metric-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sk-metric-label{width:92px;height:12px;border-radius:6px}
+.sk-metric-icon{width:34px;height:34px;border-radius:11px}
+.sk-metric-value{width:54px;height:44px;border-radius:12px;margin-top:22px}
+.sk-metric-context{width:150px;max-width:80%;height:14px;border-radius:7px;margin-top:12px}
+
+/* Operator card + overview next step. */
+.sk-orb-shape{padding:0!important}
+.sk-operator-label{width:118px;height:11px;border-radius:5px;margin-bottom:8px}
+.sk-operator-title{width:min(300px,82%);height:26px;border-radius:9px;margin-bottom:10px}
+.sk-ago-shape{width:132px;height:28px;border-radius:999px;margin-top:14px}
+.sk-next-copy{min-width:0}
+.sk-next-label{width:104px;height:11px;border-radius:5px;margin-bottom:10px}
+.sk-next-title{width:min(340px,88%);height:34px;border-radius:11px;margin-bottom:12px}
+.sk-approve-shape{width:196px;max-width:100%;height:52px;border-radius:999px;justify-self:start}
+
+/* Pursuit identity + cards + facts. */
+.sk-identity-exact .sk-shape{
+  background:linear-gradient(100deg,rgba(255,255,255,.20) 40%,rgba(255,255,255,.45) 50%,rgba(255,255,255,.20) 60%);
+  background-size:220% 100%;
+}
+.sk-identity-eyebrow{width:128px;height:11px;border-radius:5px}
+.sk-identity-title{width:88%;height:32px;border-radius:10px;margin-top:20px}
+.sk-identity-title--short{width:58%;margin-top:8px}
+.sk-identity-exact .cmd-identity-meta{display:flex;gap:8px;margin-top:18px}
+.sk-meta-chip{width:104px;height:28px;border-radius:999px}
+.sk-meta-chip--wide{width:168px}
+.sk-card-label{width:104px;height:11px;border-radius:5px;margin-bottom:16px}
+.sk-card-title{width:min(380px,86%);height:32px;border-radius:11px;margin-bottom:14px}
+.sk-card-title--small{width:84px;height:26px}
+.sk-pursuit-card-exact .sk-approve-shape{margin-top:20px}
+.sk-facts-exact{display:grid;gap:14px}
+.sk-facts-exact>div{display:grid;gap:6px}
+.sk-fact-label{width:76px;height:10px;border-radius:5px}
+.sk-fact-value{width:132px;max-width:80%;height:16px;border-radius:7px}
+
+/* Approvals decision + ledger rows. */
+.sk-decision-label{width:142px;height:12px;border-radius:6px}
+.sk-decision-agent{width:168px;height:14px;border-radius:7px}
+.sk-count-chip-shape{width:76px;height:30px;border-radius:999px}
+.sk-decision-title{width:min(620px,92%);height:42px;border-radius:13px;margin-top:18px}
+.sk-decision-exact>.sk-text-line{margin-top:14px}
+.sk-preview-icon-shape{padding:0!important}
+.sk-preview-exact dl>div,.sk-authority-exact>div{display:grid;gap:7px;align-content:start}
+.sk-authority-exact .sk-text-line{margin-top:0}
+.sk-revision-exact .sk-shape{
+  background:linear-gradient(100deg,rgba(255,255,255,.20) 40%,rgba(255,255,255,.45) 50%,rgba(255,255,255,.20) 60%);
+  background-size:220% 100%;
+}
+.sk-revision-label{width:132px;height:12px;border-radius:6px}
+.sk-revision-count{width:76px;height:15px;border-radius:7px}
+.sk-revision-note{grid-column:1/-1;width:78%;height:13px;border-radius:6px}
+.sk-decision-action{height:58px;border-radius:999px;width:100%}
+.sk-ledger-exact>header .sk-shape{
+  background:linear-gradient(100deg,rgba(255,255,255,.20) 40%,rgba(255,255,255,.45) 50%,rgba(255,255,255,.20) 60%);
+  background-size:220% 100%;
+}
+.cmd-page--approvals .sk-ledger-exact>header .sk-shape,
+.cmd-page--activity .sk-ledger-exact>header .sk-shape{
+  background:linear-gradient(100deg,rgba(9,10,13,.10) 40%,rgba(255,255,255,.75) 50%,rgba(9,10,13,.10) 60%);
+  background-size:220% 100%;
+}
+.sk-ledger-num{width:40px;height:30px;border-radius:10px}
+.sk-ledger-title{width:168px;height:22px;border-radius:8px}
+.sk-ledger-count{width:34px;height:18px;border-radius:7px;margin-left:auto}
+.sk-row-num-shape{padding:0!important}
+.sk-row-title{width:min(320px,84%);height:18px;border-radius:8px;margin-bottom:9px}
+.sk-state-tag-shape{width:118px;height:32px;border-radius:999px;justify-self:start}
+
+/* Evidence docs + activity timeline. */
+.sk-doc-preview-shape{padding:0!important;width:100%}
+.sk-doc-state{width:118px;height:11px;border-radius:5px}
+.sk-doc-title{width:min(340px,88%);height:24px;border-radius:9px}
+.sk-doc-meta-exact{display:grid;gap:12px}
+.sk-doc-meta-exact>div{display:grid;gap:6px}
+.sk-file-action{width:148px;height:42px;border-radius:999px}
+.sk-timeline-exact li>div{min-width:0}
+.sk-time-shape{width:96px;height:12px;border-radius:6px;margin-top:4px}
+
+/* Buy more catalog cards: index, tag, title, outcome, price
+   columns with caps, hire button. Same grid as the real card. */
+.sk-account-line{width:min(520px,92%);height:15px;border-radius:7px;margin:0 0 18px}
+.sk-catalog-copy{min-width:0;flex:1}
+.sk-index-shape{padding:0!important}
+.sk-catalog-tag{width:132px;height:11px;border-radius:5px;margin:3px 0 9px}
+.sk-catalog-title{width:min(420px,92%);height:32px;border-radius:11px}
+.sk-catalog-title--short{width:min(240px,64%);margin-top:7px}
+.sk-catalog-copy .sk-text-line{margin-top:13px}
+.sk-catalog-copy .sk-text-line+.sk-text-line{margin-top:9px}
+.sk-prices-exact span{display:block}
+.sk-price-days{width:52px;height:11px;border-radius:5px}
+.sk-price-value{width:78px;height:20px;border-radius:8px;margin-top:7px}
+.sk-price-cap{width:92%;height:11px;border-radius:5px;margin-top:9px}
+.sk-price-cap--short{width:74%;margin-top:6px}
+.sk-price-cap--mid{width:84%;margin-top:6px}
+.sk-hire-shape{width:100%;height:52px;border-radius:16px;padding:0!important}
+.sk-note-exact{display:block}
+.sk-note-exact .sk-text-line{margin-top:0}
+.sk-note-exact .sk-text-line+.sk-text-line{margin-top:8px}
+
+/* Account: intro, payment window, renewal, help, actions. */
+.sk-account-email{width:min(360px,88%);height:28px;border-radius:10px;margin:8px 0 12px}
+.sk-payment-title{width:240px;height:20px;border-radius:8px}
+.sk-paywindow-exact>header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sk-pay-head-label{width:148px;height:11px;border-radius:5px}
+.sk-pay-head-state{width:76px;height:26px;border-radius:10px}
+.sk-pay-amount-value{width:128px;height:30px;border-radius:10px;margin-top:8px}
+.sk-pay-facts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.sk-pay-facts>div{display:grid;gap:6px;padding:11px;border-radius:14px;background:rgba(255,255,255,.55)}
+.sk-window-note{width:72%;height:13px;border-radius:6px;margin-top:12px}
+.sk-renewal-option{width:150px;height:48px;border-radius:999px}
+.sk-account-action{width:180px;max-width:100%;height:48px;border-radius:18px}
+
+@media(max-width:760px){
+  .sk-h1-shape{height:38px}
+  .cmd-page--marketplace .sk-h1-shape{height:42px}
+  .sk-refresh-shape{width:150px;height:44px}
+  .sk-decision-title{height:34px}
+  .sk-catalog-title{height:26px}
+  .sk-hire-shape{height:50px;border-radius:14px}
+  .sk-metric-value{height:38px;margin-top:18px}
+  .sk-approve-shape{width:100%}
+  .sk-account-action{flex:1}
+}
+
+
+/* Victor 29 Dec: acid citron restored tastefully across dashboard. Small
+   labels, chips, meters, active states and highlights only. No large glow. */
+.buyer-app .cmd-kicker{display:flex;align-items:center;gap:9px}
+.buyer-app .cmd-kicker::before{content:"";width:8px;height:8px;flex:none;border-radius:2px;background:#D7E64B}
+.buyer-app .cmd-head--light .cmd-kicker{color:#4055E8!important}
+.buyer-app .arc-metric-card.is-hot{border-color:#D7E64B}
+.buyer-app .arc-metric-card.is-hot .arc-metric-top i{background:#D7E64B;color:#090A0D}
+.buyer-app .cmd-identity-eyebrow{color:#D7E64B!important}
+.buyer-app .cmd-identity-meta span{border-color:#D7E64B!important}
+.buyer-app .cmd-dossier-label,.buyer-app .cmd-overview-next>span:first-child{color:#4055E8!important}
+.buyer-app .cmd-dossier-label::before{content:"";display:inline-block;width:7px;height:7px;margin-right:8px;border-radius:2px;background:#D7E64B;vertical-align:1px}
+.buyer-app .cmd-facts dt,.buyer-app .cmd-doc-meta dt{color:#4055E8!important}
+.buyer-app .cmd-doc-type,.buyer-app .cmd-doc-state{background:#D7E64B!important;border-color:#D7E64B!important;color:#090A0D!important}
+.buyer-app .cmd-node{background:#D7E64B!important;border-color:#090A0D!important}
+.buyer-app .cmd-timeline .cmd-row:first-child .cmd-time{color:#4055E8!important}
+.buyer-app .catalog-v4 .catalog-tag{display:flex;align-items:center;gap:8px}
+.buyer-app .catalog-v4 .catalog-tag::before{content:"";width:7px;height:7px;border-radius:2px;background:#D7E64B}
+.buyer-app .catalog-v4 .catalog-operator:nth-child(2) .catalog-index{background:#4055E8;color:#FFFFFF}
+.buyer-app .catalog-v4 .catalog-operator:nth-child(4) .catalog-index{background:#D7E64B;color:#090A0D}
+.buyer-app .cmd-account-payment-title{color:#4055E8!important}
+.buyer-app .cmd-account-actions button:hover,.buyer-app .cmd-renewal-options button:hover{border-color:#D7E64B!important}
+.buyer-app .cmd-bottom-nav button.active{box-shadow:inset 0 -3px 0 #D7E64B}
+.buyer-app .cmd-links button.active{box-shadow:inset 0 -3px 0 #D7E64B}
+
+/* Approvals composition: black decision surface, ultramarine preview,
+   citron label, chip, meter and approve action. */
+.buyer-app .cmd-page--approvals .cmd-decision{background:#090A0D!important;border:1px solid #090A0D!important;color:#FFFFFF!important;box-shadow:none!important}
+.buyer-app .cmd-page--approvals .cmd-decision-label{color:#D7E64B!important;display:flex;align-items:center;gap:9px}
+.buyer-app .cmd-page--approvals .cmd-decision-label::before{content:"";width:8px;height:8px;border-radius:2px;background:#4055E8}
+.buyer-app .cmd-page--approvals .cmd-decision-agent{color:#F1F1F1!important}
+.buyer-app .cmd-page--approvals .cmd-count-chip{background:#D7E64B!important;color:#090A0D!important}
+.buyer-app .cmd-page--approvals .cmd-decision h2{color:#FFFFFF!important}
+.buyer-app .cmd-page--approvals .cmd-decision>p{color:#F1F1F1!important}
+.buyer-app .cmd-page--approvals .cmd-decision-preview{background:#4055E8!important;border:1px solid #4055E8!important;color:#FFFFFF!important}
+.buyer-app .cmd-page--approvals .cmd-preview-icon{background:#D7E64B!important;color:#090A0D!important}
+.buyer-app .cmd-page--approvals .cmd-decision-preview dt{color:#FFFFFF!important}
+.buyer-app .cmd-page--approvals .cmd-decision-preview dd{color:#FFFFFF!important}
+.buyer-app .cmd-page--approvals .cmd-authority{background:#1C1C1C!important;border:1px solid #3A3A3A!important;color:#FFFFFF!important}
+.buyer-app .cmd-page--approvals .cmd-authority h3{color:#D7E64B!important}
+.buyer-app .cmd-page--approvals .cmd-authority p,.buyer-app .cmd-page--approvals .cmd-authority li{color:#F1F1F1!important}
+.buyer-app .cmd-page--approvals .cmd-revision-policy{background:#1C1C1C!important;border:1px solid #3A3A3A!important;color:#FFFFFF!important}
+.buyer-app .cmd-page--approvals .cmd-revision-policy i.available{background:#D7E64B!important}
+.buyer-app .cmd-page--approvals .cmd-approve{background:#D7E64B!important;border-color:#D7E64B!important;color:#090A0D!important}
+.buyer-app .cmd-page--approvals .cmd-reject{background:transparent!important;border:1px solid #F1F1F1!important;color:#FFFFFF!important}
+.buyer-app .cmd-page--approvals .cmd-ledger--batches .cmd-state-tag{background:#D7E64B!important;color:#090A0D!important}
+
+/* Skeleton shape corrections: shimmer, never solid CTA or index blocks. */
+.sk-index-shape,.sk-hire-shape,.sk-orb-shape{background:linear-gradient(100deg,rgba(9,10,13,.08) 40%,rgba(9,10,13,.16) 50%,rgba(9,10,13,.08) 60%)!important;background-size:220% 100%!important;color:transparent!important;box-shadow:none!important}
+.sk-prices-exact>span{display:flex;flex-direction:column;gap:7px}
+.sk-prices-exact .sk{border:0!important;padding:0!important}
+.sk-decision-exact{background:#090A0D!important;border-color:#090A0D!important}
+.sk-decision-exact .cmd-decision-preview{background:#4055E8!important;border-color:#4055E8!important}
+.sk-decision-exact .cmd-decision-preview .sk{background:linear-gradient(100deg,rgba(255,255,255,.22) 40%,rgba(255,255,255,.42) 50%,rgba(255,255,255,.22) 60%);background-size:220% 100%}
+@media(max-width:760px){.sk-metric-top{justify-content:center!important}}
+.sk-decision-exact .sk{background:linear-gradient(100deg,rgba(255,255,255,.14) 40%,rgba(255,255,255,.3) 50%,rgba(255,255,255,.14) 60%);background-size:220% 100%}
+.sk-decision-exact .cmd-authority,.sk-decision-exact .cmd-revision-policy{background:#1C1C1C!important;border-color:#3A3A3A!important}
+.sk-decision-exact .cmd-decision-preview .sk{background:linear-gradient(100deg,rgba(255,255,255,.22) 40%,rgba(255,255,255,.42) 50%,rgba(255,255,255,.22) 60%);background-size:220% 100%}
+.buyer-app .cmd-page--approvals .cmd-kicker,.buyer-app .cmd-page--marketplace .cmd-kicker,.buyer-app .cmd-page--evidence .cmd-kicker,.buyer-app .cmd-page--activity .cmd-kicker,.buyer-app .cmd-page--account .cmd-kicker{color:#4055E8!important}
+.buyer-app .cmd-page--overview .cmd-kicker,.buyer-app .cmd-page--pursuit .cmd-kicker{color:#D7E64B!important}
+.buyer-app .cmd-page--approvals .cmd-decision:not(.dark),.buyer-app .cmd-page--approvals .cmd-decision.dark{background:#090A0D!important;border-color:#090A0D!important;color:#FFFFFF!important}
+.buyer-app .cmd-page--approvals .cmd-decision:not(.dark) h2,.buyer-app .cmd-page--approvals .cmd-decision:not(.dark) h3{color:#FFFFFF!important}
+.buyer-app .cmd-page--approvals .cmd-decision:not(.dark)>p{color:#F1F1F1!important}
+.buyer-app .cmd-page--approvals .cmd-decision:not(.dark) .cmd-decision-agent{color:#F1F1F1!important}
+.buyer-app .cmd-page--approvals .cmd-decision:not(.dark) .cmd-decision-label{color:#D7E64B!important}
+.catalog-v4 .sk-prices-exact .sk,.catalog-v4 .catalog-hire.sk-hire-shape,.catalog-v4 .catalog-index.sk-index-shape{background:linear-gradient(100deg,rgba(9,10,13,.08) 40%,rgba(9,10,13,.16) 50%,rgba(9,10,13,.08) 60%)!important;background-size:220% 100%!important}
+.sk-decision-exact .cmd-preview-icon{background:linear-gradient(100deg,rgba(255,255,255,.25) 40%,rgba(255,255,255,.45) 50%,rgba(255,255,255,.25) 60%)!important;background-size:220% 100%!important}
