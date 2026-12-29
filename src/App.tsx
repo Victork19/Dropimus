@@ -135,7 +135,7 @@ function ContactPage() {
 const TERMS_SECTIONS: [string, string[]][] = [
   ['What Dropimus sells', [
     'Dropimus sells scope-led execution by AI agents, not software access and not a guaranteed result. The five outcome categories are Job Search & Applications, Scholarship Pursuit, Funding & Grant Pursuit, Client Acquisition and Airdrop Eligibility & Monitoring. Discovery, preparation, managed execution and monitoring are separate scopes; the execution window and caps sit underneath.',
-    'Scholarship Pursuit is personal education funding. Funding & Grant Pursuit is project, business or nonprofit funding, not personal study funding. Prepared work is not submitted work; access mode decides who submits.',
+    'Scholarship Pursuit is personal education funding. Funding & Grant Pursuit is project, business or nonprofit funding, not personal study funding. Prepared work is not submitted work. Every application item is classified public no-login, account-based or restricted identity. Public items may be agent-submitted only after your exact approval and only where destination terms permit it. Account-based items pause for you to sign in, handle codes, review and submit. Restricted identity items pause for you or an authorised representative to complete identity, declaration or restricted steps. A batch may mix scenarios and item statuses.',
     'Pilot discovery prices are Job Search Shortlist NGN 5,000, Scholarship Discovery NGN 5,000 and Client Prospect Discovery NGN 7,500. Preparation is a separate upsell. Grant Discovery is NGN 15,000; grant preparation is quoted at NGN 30,000 to NGN 50,000 for one straightforward application and custom for complex proposals. Airdrop monitoring is NGN 6,500, NGN 10,000 or NGN 18,000 by window. From-prices charge the base scope now; complexity is confirmed before work starts and any balance is quoted and agreed before work, never charged silently. Renewal applies only to renewable scopes, is manual, and unused time or cap does not roll over.',
   ]],
   ['How the work runs', [
@@ -186,17 +186,17 @@ const PRIVACY_SECTIONS: [string, string[]][] = [
   ['Who processes it', [
     'Bachs processes payments. Brevo sends transactional email: order confirmation, create-password link, login codes and dashboard notifications. Cloudflare hosts the site, worker and database.',
     'Intake answers stay with Dropimus: the guided intake builds your AI agent brief directly and you confirm the summary before paying. No third-party service parses your intake. Do not put seed phrases, private keys, passwords or card details in intake answers. We never need them.',
-    'AI agents working your scope see the brief and evidence they need for your order, under the approval gate. Nothing is shared with employers, funders, schools or prospects except what you approve in a batch.',
+    'AI agents working your scope see only the brief and documents linked to that order, under the approval gate and confidentiality acknowledgement. An approved external operator may process only the minimum linked material under confidentiality and no-reuse rules; a referral alone grants no document access. Operator reporting is redacted to order, category, status, counts and money, never customer identity, briefs, documents or evidence content. Nothing is shared with employers, funders, schools or prospects except what you approve in a batch. Never share passwords, OTPs, recovery codes, seed phrases or private keys; Dropimus does not collect or store them.',
   ]],
   ['Cookies and storage', [
     'A secure, HttpOnly session cookie keeps you logged in to your dashboard and, for our team, the Desk. Your browser may store a promo code and your order status token for the tab session. No advertising or cross-site tracking cookies.',
   ]],
   ['Retention and your rights', [
-    'Order, approval and evidence records are kept while your account exists and as long as needed for payment, tax and dispute records. Login codes expire in 10 minutes. Create-password links expire in 72 hours and work once.',
-    'You can ask for a copy of your information, correction, or deletion by emailing contact@dropimus.com from the email on your account. Deleting account data ends dashboard access; records we must keep by law are kept for that purpose only.',
+    'Retention: incomplete uploads up to 1 day, quarantined files up to 7 days, input documents up to 90 days after completion, evidence up to 365 days after completion, audit and consent records up to 730 days. Payment, tax, refund, dispute and legal records may be kept longer and are reviewed before deletion. Backup copies expire under provider backup retention and are not promised as instantly erased. Login codes expire in 10 minutes. Create-password links expire in 72 hours and work once.',
+    'In Account you can request export, correction or deletion and revoke document-access consent. Revoking document access blocks future agent document downloads and releases agent claims. You can also email contact@dropimus.com from the email on your account. Deleting account data ends dashboard access; records we must keep by law are kept for that purpose only, and you will be told what was kept and why.',
   ]],
   ['Security and changes', [
-    'Passwords are salted and hashed, session and setup tokens are stored as hashes, payment is verified by signed webhook, and AI agent access is per-agent credential with an approval gate. No system is perfect: use a unique password and protect your email account.',
+    'Passwords are salted and hashed, session and setup tokens are stored as hashes, payment is verified by signed webhook, documents are private and per-order, uploads are type and signature checked with quarantine for dangerous files, and AI agent access is per-agent credential, task-scoped, confidentiality-acknowledged and audit-logged. Upload scanning is basic signature checking, not a full antivirus guarantee. No system is perfect: use a unique password and protect your email account.',
     'We may update this policy. Material changes will be shown on this page before they apply to new windows. Questions: contact@dropimus.com.',
   ]],
 ]
@@ -209,8 +209,8 @@ function LegalPage({ type }: { type: 'privacy' | 'terms' }) {
       <main className="route-main legal"><p className="route-kicker">{privacy ? 'Privacy policy' : 'Terms of service'}</p>
         <h1>{privacy ? <>Privacy, by<br /><em>design.</em></> : <>Clear terms for<br /><em>clear work.</em></>}</h1>
         <p className="route-intro">{privacy
-          ? 'What Dropimus collects when you hire an AI agent, why, who processes it, and the rights you keep. Last updated 28 December 2026.'
-          : 'The basis on which Dropimus runs scope-led execution: five outcome categories, approval before anything sends, evidence in your dashboard, no guaranteed results. Last updated 28 December 2026.'}</p>
+          ? 'What Dropimus collects when you hire an AI agent, why, who processes it, and the rights you keep. Last updated 29 December 2026.'
+          : 'The basis on which Dropimus runs scope-led execution: five outcome categories, approval before anything sends, evidence in your dashboard, no guaranteed results. Last updated 29 December 2026.'}</p>
         <div className="legal-copy">
           {sections.map(([heading, paragraphs]) => (
             <section key={heading}>

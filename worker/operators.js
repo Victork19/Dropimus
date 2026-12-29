@@ -51,6 +51,14 @@ export async function operatorForAgent(env, agentId) {
   return env.DB.prepare(`SELECT o.* FROM operator_agents oa JOIN operators o ON o.id = oa.operator_id
     WHERE oa.agent_id = ? AND o.status = 'active'`).bind(agentId).first().catch(() => null);
 }
+// Association lookup includes inactive/revoked operators so the MCP gateway
+// can deny their agents instead of treating them as internal Dropimus agents.
+export async function operatorAssociationForAgent(env, agentId) {
+  if (!env.DB || !agentId) return null;
+  await ensureMetricsSchema(env).catch(() => {});
+  return env.DB.prepare(`SELECT o.* FROM operator_agents oa JOIN operators o ON o.id = oa.operator_id
+    WHERE oa.agent_id = ?`).bind(agentId).first().catch(() => null);
+}
 export async function compensationSnapshot(env, ref) {
   const operator = await operatorForRef(env, ref);
   return {
@@ -66,7 +74,8 @@ export async function operatorEligibility(env, operatorId, slug, excludeOrderId 
   await ensureMetricsSchema(env).catch(() => {});
   const operator = await env.DB.prepare("SELECT * FROM operators WHERE id = ?").bind(operatorId).first().catch(() => null);
   if (!operator) return { eligible: false, reason: "operator_not_found", operator: null, activeAssigned: 0 };
-  if (operator.status !== "active") return { eligible: false, reason: "operator_inactive", operator, activeAssigned: 0 };
+  if (operator.status !== "active" || operator.revoked_at) return { eligible: false, reason: "operator_inactive", operator, activeAssigned: 0 };
+  if (operator.agreement_status !== "agreed") return { eligible: false, reason: "operator_agreement_required", operator, activeAssigned: 0 };
   if ((operator.availability_status || "available") !== "available")
     return { eligible: false, reason: "operator_unavailable", operator, activeAssigned: 0 };
   if (!parseCapabilities(operator.approved_capabilities_json).includes(slug))
@@ -274,6 +283,9 @@ export async function operatorStatement(env, now = new Date()) {
     settlements: settlements.map((row) => ({ id: row.id, operatorId: row.operator_id,
       currency: row.currency, amountMinor: Number(row.amount_minor || 0), method: row.method,
       reference: row.reference, note: row.note, createdBy: row.created_by, createdAt: row.created_at })),
+    confidentiality: { customerIdentityRedacted: true,
+      operatorReportingFields: ["orderId", "slug", "status", "counts", "money", "attributionRef"],
+      neverReported: ["customer name", "customer email", "brief", "documents", "messages", "evidence content"] },
     policy: {
       mutuallyExclusive: true,
       defaultExecutingRateBps: DEFAULT_EXECUTING_RATE_BPS,
@@ -316,6 +328,9 @@ export async function upsertOperator(env, body) {
   const existing = body.id
     ? await env.DB.prepare("SELECT * FROM operators WHERE id = ?").bind(String(body.id)).first()
     : await env.DB.prepare("SELECT * FROM operators WHERE attribution_ref = ?").bind(ref).first();
+  const agreementVersion = String(body.agreementVersion || body.agreement_version || existing?.agreement_version || "").trim().slice(0, 80) || null;
+  if (agreementStatus === "agreed" && !agreementVersion)
+    return { ok: false, status: 400, error: "Agreement version is required before an operator can access customer work." };
   const clash = await env.DB.prepare("SELECT id FROM operators WHERE attribution_ref = ? AND id != ?")
     .bind(ref, existing?.id || "").first();
   if (clash) return { ok: false, status: 409, error: "That attribution ref already belongs to another operator." };
@@ -324,18 +339,40 @@ export async function upsertOperator(env, body) {
     await env.DB.prepare(`UPDATE operators SET name = ?, email = ?, attribution_ref = ?, status = ?,
       executing_rate_bps = ?, referral_rate_bps = ?, agreement_status = ?, agreement_note = ?,
       approved_capabilities_json = ?, availability_status = ?, capacity_windows = ?,
+      agreement_version = ?, approved_at = CASE WHEN ? = 'active' AND ? = 'agreed' THEN COALESCE(approved_at, CURRENT_TIMESTAMP) ELSE approved_at END,
+      revoked_at = CASE WHEN ? != 'active' THEN CURRENT_TIMESTAMP ELSE NULL END,
       updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
       .bind(name, email, ref, status, executingRateBps, referralRateBps, agreementStatus,
         String(body.agreementNote || body.agreement_note || "").slice(0, 500) || null,
-        JSON.stringify(approvedCapabilities), availabilityStatus, capacityWindows, id).run();
+        JSON.stringify(approvedCapabilities), availabilityStatus, capacityWindows,
+        agreementVersion, status, agreementStatus, status, id).run().catch(async () => {
+          // Pre-0034 database: core operator fields still save; gateway
+          // agreement check uses agreement_status which already exists.
+          await env.DB.prepare(`UPDATE operators SET name = ?, email = ?, attribution_ref = ?, status = ?,
+            executing_rate_bps = ?, referral_rate_bps = ?, agreement_status = ?, agreement_note = ?,
+            approved_capabilities_json = ?, availability_status = ?, capacity_windows = ?,
+            updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+            .bind(name, email, ref, status, executingRateBps, referralRateBps, agreementStatus,
+              String(body.agreementNote || body.agreement_note || "").slice(0, 500) || null,
+              JSON.stringify(approvedCapabilities), availabilityStatus, capacityWindows, id).run();
+        });
   } else {
     await env.DB.prepare(`INSERT INTO operators
       (id, name, email, attribution_ref, status, executing_rate_bps, referral_rate_bps, agreement_status, agreement_note,
-       approved_capabilities_json, availability_status, capacity_windows)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+       approved_capabilities_json, availability_status, capacity_windows, agreement_version, approved_at, revoked_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'active' AND ? = 'agreed' THEN CURRENT_TIMESTAMP ELSE NULL END,
+        CASE WHEN ? != 'active' THEN CURRENT_TIMESTAMP ELSE NULL END)`)
       .bind(id, name, email, ref, status, executingRateBps, referralRateBps, agreementStatus,
         String(body.agreementNote || body.agreement_note || "").slice(0, 500) || null,
-        JSON.stringify(approvedCapabilities), availabilityStatus, capacityWindows).run();
+        JSON.stringify(approvedCapabilities), availabilityStatus, capacityWindows, agreementVersion, status, agreementStatus, status).run().catch(async () => {
+          await env.DB.prepare(`INSERT INTO operators
+            (id, name, email, attribution_ref, status, executing_rate_bps, referral_rate_bps, agreement_status, agreement_note,
+             approved_capabilities_json, availability_status, capacity_windows)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+            .bind(id, name, email, ref, status, executingRateBps, referralRateBps, agreementStatus,
+              String(body.agreementNote || body.agreement_note || "").slice(0, 500) || null,
+              JSON.stringify(approvedCapabilities), availabilityStatus, capacityWindows).run();
+        });
   }
   const row = await env.DB.prepare("SELECT * FROM operators WHERE id = ?").bind(id).first();
   return { ok: true, operator: shapeOperator(row, await associatedAgentIds(env, id)) };

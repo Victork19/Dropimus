@@ -32,7 +32,7 @@ function seedOrder(db, id, accountId) {
     .run(id, `ref_${id}`, JSON.stringify({ target_role: "Remote support", target_location: "Remote", experience_context: "Three years remote support experience" }), accountId);
 }
 
-test("CV uploaded to duplicate order is linked on claimed order and MCP downloadable, no re-upload", async () => {
+test("Legacy CV confirmed before Phase 0 stays linked on existing duplicate order and MCP downloadable, no re-upload", async () => {
   const { env, db } = makeEnv();
   await call(env, "/api/outcomes/offers");
   db.prepare("INSERT INTO buyer_accounts (id, email, name, password_hash, password_salt) VALUES ('acct_cv','buyer@real.test','Buyer','h','s')").run();
@@ -40,7 +40,7 @@ test("CV uploaded to duplicate order is linked on claimed order and MCP download
   seedOrder(db, "drp_cvorder00002", "acct_cv");
   const key = "orders/drp_cvorder00001/input/123e4567-e89b-12d3-a456-426614174000-CV.pdf";
   db.prepare(`INSERT INTO buyer_document_uploads (id, order_id, account_id, storage_key, file_name, mime_type, file_size_bytes, content_sha256, status)
-    VALUES ('doc_cv1','drp_cvorder00001','acct_cv',?,'CV.pdf','application/pdf',12345,?,'uploaded_unconfirmed')`)
+    VALUES ('doc_cv1','drp_cvorder00001','acct_cv',?,'CV.pdf','application/pdf',12345,?,'confirmed')`)
     .run(key, "a".repeat(64));
   // Desk issues agent credential, agent claims the other duplicate order.
   const login = await call(env, "/api/auth/login", { method: "POST", body: { email: "admin@example.com", password: "correct-horse-battery" } });
@@ -59,7 +59,7 @@ test("CV uploaded to duplicate order is linked on claimed order and MCP download
   assert.equal(claimed.entry.inputDocuments[0].sameOrder, false);
   const bundle = claimed.doctrineBundle;
   const ack = await mcp("doctrine_acknowledge", { id: "drp_cvorder00002", agent_id: "cv-agent",
-    doctrine_version: bundle.doctrine.version, doctrine_hash: bundle.doctrine.hash, claim_id: bundle.audit.claimId });
+    doctrine_version: bundle.doctrine.version, doctrine_hash: bundle.doctrine.hash, confidentiality_acknowledged: true, confidentiality_nda_version: bundle.confidentialityGate.ndaVersion, claim_id: bundle.audit.claimId });
   assert.equal(ack.json.result.structuredContent.ok, true, ack.text);
   const download = await mcp("request_input_document_download", { id: "drp_cvorder00002", storage_key: key, agent_id: "cv-agent" });
   const got = download.json.result.structuredContent;

@@ -52,8 +52,8 @@ export async function ensureOrchestrationSchema(env) {
   return ready;
 }
 
-export const WORK_STAGES = ["researched", "screened", "prepared", "approved", "submitted", "replied", "parked", "failed"];
-const STAGE_RANK = { researched: 1, screened: 2, prepared: 3, approved: 4, submitted: 5, replied: 6, parked: 0, failed: 0 };
+export const WORK_STAGES = ["researched", "screened", "prepared", "approved", "awaiting_customer_auth", "awaiting_customer_action", "submitted", "evidence_recorded", "replied", "parked", "failed"];
+const STAGE_RANK = { researched: 1, screened: 2, prepared: 3, approved: 4, awaiting_customer_auth: 4, awaiting_customer_action: 4, submitted: 5, evidence_recorded: 5, replied: 6, parked: 0, failed: 0 };
 export function dedupeKeyFor(item) {
   const base = String(item.destination || item.recipient || item.source_url || item.sourceUrl || "")
     .trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
@@ -81,8 +81,8 @@ export async function recordWorkItem(env, { orderId, batchId = null, item, stage
        CASE WHEN ? IN ('researched','screened','prepared','approved','submitted','replied') THEN ? END,
        CASE WHEN ? IN ('screened','prepared','approved','submitted','replied') THEN ? END,
        CASE WHEN ? IN ('prepared','approved','submitted','replied') THEN ? END,
-       CASE WHEN ? IN ('approved','submitted','replied') THEN ? END,
-       CASE WHEN ? IN ('submitted','replied') THEN ? END,
+       CASE WHEN ? IN ('approved','awaiting_customer_auth','awaiting_customer_action','submitted','evidence_recorded','replied') THEN ? END,
+       CASE WHEN ? IN ('submitted','evidence_recorded','replied') THEN ? END,
        CASE WHEN ? = 'replied' THEN ? END, ?)`)
       .bind(id, orderId, batchId, item.id || null, dedupe, stage, String(item.title || "").slice(0, 300),
         item.destination || null, item.recipient || null, item.source_url || item.sourceUrl || null,

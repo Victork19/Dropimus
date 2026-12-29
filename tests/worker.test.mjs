@@ -181,7 +181,7 @@ async function mcp(env, method, params, headers = {}) {
     const bundle = res.json?.result?.structuredContent?.doctrineBundle;
     if (bundle?.audit?.claimId) await rawCall({ name: "doctrine_acknowledge", arguments: {
       claim_id: bundle.audit.claimId, doctrine_version: bundle.doctrine.version,
-      doctrine_hash: bundle.doctrine.hash, agent_id: agentId } });
+      doctrine_hash: bundle.doctrine.hash, confidentiality_acknowledged: true, confidentiality_nda_version: bundle.confidentialityGate.ndaVersion, agent_id: agentId } });
     return res;
   };
   if (method === "tools/call" && ["prepare_batch", "upload_proof", "set_status"].includes(params?.name) && params.arguments?.id) {
