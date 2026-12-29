@@ -1,17 +1,20 @@
-/* Custom live fluid background (enonforetsam/fluid, MIT) inside the hero
-   record card and behind the login identity panel. Dither hero identity
-   untouched. Grainient record background stays as static fallback. */
-.fluid-bg{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
-.fluid-bg canvas{display:block;width:100%;height:100%}
+/* Honest UI Grainient background inside the hero record card and behind
+   the login identity panel. Victor exact shader settings live in
+   grainient-background.tsx. Dither hero identity untouched. Static
+   record/login backgrounds remain underneath as fallback. */
+.grainient-bg{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.grainient-bg .hui-shader,.grainient-bg .grainient-shader{width:100%;height:100%}
+.grainient-bg canvas{display:block;width:100%;height:100%;opacity:0;animation:grainient-in .45s ease .08s forwards}
+@keyframes grainient-in{to{opacity:1}}
 .hero-record{position:relative;overflow:hidden;isolation:isolate}
 .hero-record::before{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(9,10,13,.34) 0%,rgba(9,10,13,.58) 52%,rgba(9,10,13,.86) 100%)}
 .hero-record>*{position:relative;z-index:2}
-.hero-record>.fluid-bg{position:absolute;z-index:0}
+.hero-record>.grainient-bg{position:absolute;z-index:0}
 .login-identity{position:relative;overflow:hidden;isolation:isolate}
-.login-identity .fluid-bg{opacity:.5}
+.login-identity .grainient-bg{opacity:.82}
 .login-identity::before{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(9,10,13,.42) 0%,rgba(9,10,13,.72) 58%,rgba(9,10,13,.92) 100%)}
 .login-identity>*{position:relative;z-index:2}
-.login-identity>.fluid-bg{position:absolute;z-index:0}
+.login-identity>.grainient-bg{position:absolute;z-index:0}
 /* Lucide icons in dashboard buttons: icon plus label, one rhythm. */
 .cmd-approve,.cmd-reject,.cmd-download-all{display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .cmd-approve svg,.cmd-reject svg,.cmd-download-all svg{width:18px;height:18px;flex:0 0 18px}
@@ -21,5 +24,5 @@
   .hero-record::before{background:linear-gradient(180deg,rgba(9,10,13,.42) 0%,rgba(9,10,13,.66) 52%,rgba(9,10,13,.9) 100%)}
 }
 @media(prefers-reduced-motion:reduce){
-  .fluid-bg canvas{animation:none!important}
+  .grainient-bg canvas{animation:none!important;opacity:1}
 }

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { PasswordInput } from './password-input'
 import { GridBackground, LibraryMetricCard } from './library-components'
-import { FluidBackground } from './fluid-background'
+import { GrainientBackground } from './grainient-background'
 import { LazyMotion, MotionConfig, m } from 'motion/react'
 const loadMotionFeatures = () => import('./motion-features').then((mod) => mod.domAnimation)
 import { Activity, Check, CircleCheck, CircleHelp, CircleUserRound, Clock3, Download, FileText, Layers3, LayoutGrid, LogOut, Plus, ReceiptText, RefreshCw, RotateCcw, ShieldCheck, Target } from 'lucide-react'
@@ -500,7 +500,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
         </div>
       </div>
       <m.aside className="hero-record" aria-label="How an operating window runs" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
-        <FluidBackground />
+        <GrainientBackground />
         <div className="hero-record-copy">
           <p>Illustrative operating window</p>
           <h2>Work prepared.<br />You approve.</h2>
@@ -1047,7 +1047,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   if (loadError && !account) return <main className="outcome-page app-auth"><div className="outcome-page-inner"><div className="outcome-state error" role="alert">{loadError}<button className="button button-dark" onClick={() => void load()}>Try again</button></div></div></main>
   if (!account) return <main className="login-page">
     <section className="login-identity" aria-label="Dropimus dashboard">
-      <FluidBackground />
+      <GrainientBackground />
       <div className="login-orb" aria-hidden="true">
         <Suspense fallback={null}>
           <PlasmaOrb state="idle" size={0.8} background="#090A0D" center="#4055E8" glass="#FFFFFF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" energy={0.54} swirl={0.4} glow={0.44} speed={0.72} detail="balanced" interactive={false} />

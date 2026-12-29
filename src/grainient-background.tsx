@@ -1,0 +1,108 @@
+import { useEffect, useRef, useState, type ComponentType } from 'react'
+
+/*
+  Honest UI Grainient background, using Victor's exact 29 Dec 2026
+  settings from honestui.com/docs/shaders/grainient.
+  Package: honestui/shaders, MIT. Imported lazily only when a surface
+  is near the viewport, so the shader and OGL stay out of first paint.
+
+  Surfaces: inside the hero record card and behind the login identity
+  panel. The existing static record/login backgrounds remain underneath
+  as the fallback. Reduced motion, save-data, and low-core devices do
+  not load WebGL at all. Honest UI pauses offscreen and in hidden tabs.
+*/
+export const DROPIMUS_GRAINIENT_SETTINGS = {
+  color1: '#4055E8',
+  color2: '#000000',
+  color3: '#D7E64B',
+  timeSpeed: 0.25,
+  colorBalance: 0.05,
+  warpStrength: 1,
+  warpFrequency: 7.8,
+  warpSpeed: 2,
+  warpAmplitude: 50,
+  blendAngle: -1,
+  blendSoftness: 0.23,
+  rotationAmount: 500,
+  noiseScale: 2,
+  grainAmount: 0.08,
+  grainScale: 2.3,
+  grainAnimated: true,
+  contrast: 1.3,
+  gamma: 1,
+  saturation: 1.1,
+  centerX: 0,
+  centerY: 0,
+  zoom: 0.9,
+} as const
+
+type GrainientComponent = ComponentType<
+  typeof DROPIMUS_GRAINIENT_SETTINGS & { className?: string; paused?: boolean }
+>
+
+export function GrainientBackground({ className = '' }: { className?: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [Shader, setShader] = useState<GrainientComponent | null>(null)
+  const [mode, setMode] = useState<'pending' | 'live' | 'still' | 'fallback'>('pending')
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+
+    const nav = navigator as Navigator & { connection?: { saveData?: boolean } }
+    const still =
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      Boolean(nav.connection?.saveData) ||
+      (navigator.hardwareConcurrency || 8) <= 2
+
+    if (still) {
+      setMode('still')
+      return
+    }
+
+    let cancelled = false
+    let observer: IntersectionObserver | null = null
+
+    const load = () => {
+      import('honestui/shaders')
+        .then((mod) => {
+          if (cancelled) return
+          setShader(() => mod.Grainient as GrainientComponent)
+          setMode('live')
+        })
+        .catch(() => {
+          if (!cancelled) setMode('fallback')
+        })
+    }
+
+    if ('IntersectionObserver' in window) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return
+          observer?.disconnect()
+          load()
+        },
+        { rootMargin: '240px' },
+      )
+      observer.observe(el)
+    } else {
+      load()
+    }
+
+    return () => {
+      cancelled = true
+      observer?.disconnect()
+    }
+  }, [])
+
+  return (
+    <div
+      ref={ref}
+      className={`grainient-bg ${className}`}
+      data-grainient={mode}
+      aria-hidden="true"
+    >
+      {Shader ? <Shader {...DROPIMUS_GRAINIENT_SETTINGS} className="grainient-shader" /> : null}
+    </div>
+  )
+}
