@@ -59,8 +59,9 @@ prepared. AI agent updates cannot set buyer decisions or payment states.
 Desk and Outcomes share one authenticated workspace at `/desk`. The sidebar
 contains invoices, the Outcomes queue, connected MCP agents, and settings.
 MCP agents heartbeat on every authenticated MCP call and appear in the
-Agents view with presence (connected within 5 minutes, idle to 30, then
-offline, computed on read so stale agents expire), current order and batch,
+Agents check and work every 8 minutes. Agents view presence is connected
+within 12 minutes (8-minute cadence plus grace), idle to 45, then offline,
+computed on read so stale agents expire, current order and batch,
 and batches/proofs counters. The registry is stored in D1 by
 `migrations/0006_control_room_agents.sql`, extended with presence columns,
 batch history and login throttling by
@@ -76,7 +77,7 @@ for a durable named presence.
 `release_order`, `prepare_batch`, `upload_proof`, `set_status`,
 `agent_heartbeat`, `agents_list` (11 tools). Connect the AI agent agent from Desk, Agents, Copy connection pack. That
 copies the endpoint, config JSON and a working prompt in one pack. The agent
-heartbeats first, then appears in the Desk, which refreshes every 15 seconds. MCP runs the queue, batch
+heartbeats first on an 8-minute recurring schedule, then appears in the Desk, which refreshes every 15 seconds. MCP runs the queue, batch
 preparation and proof. It never creates invoices or checkout sessions.
 
 Multi-agent claiming (`migrations/0009_outcome_order_claiming.sql`):

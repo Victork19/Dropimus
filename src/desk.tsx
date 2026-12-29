@@ -338,7 +338,7 @@ function AgentsView({ agents, error, onRefresh }: { agents: Agent[]; error: stri
     return `seen ${dateLabel(String(agent.lastSeenAt).slice(0, 10))}`
   }
   return <div className="desk-content">
-    <div className="page-lead"><p>Agents heartbeat on every MCP call. Connected means seen in the last 12 minutes, idle up to 45 minutes, then offline. Heartbeat immediately sweeps claimable work.</p><button className="desk-secondary" onClick={() => void onRefresh()}>Refresh</button></div>
+    <div className="page-lead"><p>Agents check and work every 8 minutes and heartbeat on every MCP call. Connected means seen in the last 12 minutes, idle up to 45 minutes, then offline. Heartbeat immediately sweeps claimable work.</p><button className="desk-secondary" onClick={() => void onRefresh()}>Refresh</button></div>
     <ConnectAgentPanel />
     <ApprovalsPanel />
     <section className="summary-strip" aria-label="Agent presence summary">

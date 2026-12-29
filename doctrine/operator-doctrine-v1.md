@@ -1,17 +1,17 @@
 ---
-name: ai_agent_doctrine
-description: Dropimus AI Agent Doctrine. Use whenever an AI agent connects through MCP, claims an AI agent task, executes a paid AI agent window, prepares an approval batch, uploads proof, or when Desk displays AI agent skills, versions, decision layers, guardrails and audit. Loads specialist skills, hard rules, decision layers, prompt-injection defence, approval, proof, capacity and kill rules for Career, Scholarship, Grant, Client Pipeline and Airdrop.
+name: operator_doctrine
+description: Dropimus Operator Doctrine. Use whenever an agent connects through MCP, claims an operator task, executes a paid operator window, prepares an approval batch, uploads proof, or when Desk displays operator skills, versions, decision layers, guardrails and audit. Loads operator-specific existing skills, hard rules, decision layers, prompt-injection defence, approval, proof, capacity and kill rules for Career, Scholarship, Grant, Client Pipeline and Airdrop operators.
 ---
 
-# Dropimus AI Agent Doctrine
+# Dropimus Operator Doctrine
 
-Version: 1.1.0
+Version: 1.0.0
 Status: prepared for ChatGPT major-decision review and Victor approval. Desk implementation follows pricing and legal-page sequence.
 Owner: Victor Uko, Dropimus. Top agent: Jacky.
 
 ## 1. What this is
 
-The AI Agent Doctrine is the system skill pack an AI agent receives when it claims a Dropimus task through MCP. It is not a marketing prompt and it is not one generic instruction blob. Version 1.1 adds fail-closed handling for uncertainty, conflicting facts, missing provenance and silent retries.
+The Operator Doctrine is the system skill pack an agent receives when it claims a Dropimus task through MCP. It is not a marketing prompt and it is not one generic instruction blob.
 
 Claiming a task loads exactly one operator pack:
 
@@ -56,7 +56,7 @@ MCP claim returns a Doctrine Bundle:
 
 ```json
 {
-  "doctrine": {"name": "ai_agent_doctrine", "version": "1.1.0", "hash": "sha256:..."},
+  "doctrine": {"name": "operator_doctrine", "version": "1.0.0", "hash": "sha256:..."},
   "operator": {"slug": "scholarship", "name": "Scholarship Operator", "pack_version": "1.0.0", "hash": "sha256:..."},
   "skills": [{"name": "...", "path": "...", "version": "...", "hash": "sha256:...", "role": "primary|support|guardrail"}],
   "decision_stack": ["authority", "eligibility", "truth", "approval", "execution", "proof", "capacity"],
@@ -73,6 +73,7 @@ The agent must acknowledge doctrine version and hash before work starts. If bund
 - Every material decision records gate, evidence, result and reason.
 - Every external action waits for buyer approval unless the approved batch already covers that exact action, target, text and timing.
 - Every proof item uploads to buyer dashboard. Email only notifies. Proof never travels as email attachment or email body detail.
+- Agents check and work every 8 minutes: heartbeat, then claim_next until no eligible work remains. Five minutes is too short (Victor, 29 Dec 2026).
 - Agent heartbeat updates state plainly: working, waiting approval, evidence ready, blocked, will continue shortly. Buyer never needs agent internals.
 
 ### 3.4 Release and completion
@@ -291,7 +292,7 @@ Desk must never expose buyer secrets, agent credentials, raw system prompts beyo
 
 ## 9. Implementation contract
 
-Sequence: pricing and honest copy first, Privacy Terms Contact redesign second, AI Agent Doctrine Desk and MCP bundle third, after ChatGPT verdict and Victor approval.
+Sequence: pricing and honest copy first, Privacy Terms Contact redesign second, Operator Doctrine Desk and MCP bundle third, after ChatGPT verdict and Victor approval.
 
 Implementation steps:
 1. Store Doctrine packs as versioned repo files with manifest JSON and SHA-256 hashes.
