@@ -33,7 +33,7 @@ test("edge marketplace/proof: Buy more inside app, plain proof card, free return
   assert.match(outcomes, /id: 'marketplace', label: 'Buy more', icon: 'plus'/);
   assert.match(outcomes, /variant="app" accountEmail=\{account\.email\}/);
   assert.match(outcomes, /source: account \? 'app_marketplace' : 'public'/);
-  assert.match(outcomes, /LibraryMetricCard label="Proof" value=\{evidenceCount\} context="records ready"/);
+  assert.match(outcomes, /cmd-metrics/);
   assert.doesNotMatch(outcomes, /cmd-evidence-summary/);
   assert.match(outcomes, /\['Successful', 'Free'\]\.includes\(entry\.paymentStatus\)/);
   assert.match(outcomes, /No proof yet\./);

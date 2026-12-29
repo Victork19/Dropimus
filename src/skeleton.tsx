@@ -57,7 +57,7 @@ function OperatorCardSkeleton() {
 }
 
 function MetricSkeleton() {
-  return <article className="arc-metric-card sk-metric-exact" aria-hidden="true">
+  return <article className="sk-metric-exact" aria-hidden="true">
     <div className="arc-metric-top"><Sk className="sk-shape sk-metric-label" /><Sk className="sk-shape sk-metric-icon" /></div>
     <Sk className="sk-shape sk-metric-value" />
     <Sk className="sk-shape sk-metric-context" />
@@ -74,13 +74,12 @@ function LedgerHeadSkeleton() {
 
 function OverviewSkeleton() {
   return <>
-    <section className="cmd-summary" aria-hidden="true">
+    <dl className="cmd-metrics" aria-hidden="true">
       <MetricSkeleton /><MetricSkeleton /><MetricSkeleton />
-    </section>
+    </dl>
     <section className="cmd-order cmd-order--overview" aria-hidden="true">
       <div className="cmd-stream">
-        <section className="cmd-overview-next">
-          <OperatorCardSkeleton />
+        <section className="cmd-overview-pursuit">
           <div className="sk-next-copy">
             <Sk className="sk-shape sk-next-label" />
             <Sk className="sk-shape sk-next-title" />

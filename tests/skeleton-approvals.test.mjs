@@ -61,8 +61,8 @@ test('catalog strand removed, no shadow pooling between cards', () => {
 
 test('skeleton maps exact UI structure per page', () => {
   for (const cls of [
-    'cmd-head sk-head-exact', 'cmd-summary', 'arc-metric-card sk-metric-exact',
-    'cmd-overview-next', 'cmd-order cmd-order--pursuit', 'cmd-dossier cmd-dossier--pursuit',
+    'cmd-head sk-head-exact', 'cmd-metrics', 'sk-metric-exact',
+    'cmd-overview-pursuit', 'cmd-order cmd-order--pursuit', 'cmd-dossier cmd-dossier--pursuit',
     'cmd-pursuit-card cmd-brief-card', 'cmd-decision sk-decision-exact',
     'cmd-approvals-toolbar', 'cmd-approval-history', 'cmd-ledger cmd-ledger--evidence',
     'cmd-evidence-grid', 'cmd-ledger cmd-ledger--activity', 'cmd-timeline sk-timeline-exact',

@@ -1,0 +1,137 @@
+/* Inline metrics, proof rows, calm approvals (Victor, 29 Dec 2026). */
+.buyer-app .cmd-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;padding:20px 24px;background:rgba(255,255,255,.88);border:1px solid rgba(9,10,13,.1);border-radius:16px}
+.buyer-app .cmd-metrics>div{min-width:0;padding:0 20px}
+.buyer-app .cmd-metrics>div:first-child{padding-left:0}
+.buyer-app .cmd-metrics>div+div{border-left:1px solid rgba(9,10,13,.12)}
+.buyer-app .cmd-metrics dt{font-size:13px;font-weight:500;color:rgba(9,10,13,.58)}
+.buyer-app .cmd-metrics dd{margin:6px 0 2px;font-size:32px;line-height:1;font-weight:500;letter-spacing:-.04em;color:#090a0d}
+.buyer-app .cmd-metrics span{font-size:13px;color:rgba(9,10,13,.58)}
+/* Approvals toolbar: wrap, never clip. Counts are text, not badges. */
+.buyer-app .cmd-approvals-toolbar{display:grid;gap:12px;padding:16px;background:rgba(255,255,255,.88);border:1px solid rgba(9,10,13,.1);border-radius:16px}
+.buyer-app .cmd-approval-filters,.buyer-app .cmd-approval-pursuits{display:flex;flex-wrap:wrap;gap:8px;overflow:visible}
+.buyer-app .cmd-approval-filters button,.buyer-app .cmd-approval-pursuits button{min-height:40px;padding:0 14px;border:1px solid rgba(9,10,13,.12);border-radius:10px;background:#fff;color:#090a0d;font:500 14px/1 Geist,system-ui,sans-serif;white-space:normal}
+.buyer-app .cmd-approval-filters button[aria-pressed="true"],.buyer-app .cmd-approval-pursuits button[aria-pressed="true"]{background:#090a0d;color:#fff;border-color:#090a0d}
+.buyer-app .cmd-approval-filters b{margin-left:7px;padding:0;background:transparent!important;color:inherit;font-weight:500;opacity:.62;border-radius:0}
+.buyer-app .cmd-approval-search{display:grid;gap:6px}
+.buyer-app .cmd-approval-search>span{font-size:13px;font-weight:500;color:rgba(9,10,13,.58)}
+.buyer-app .cmd-approval-search input{width:100%;height:44px;padding:0 14px;border:1px solid rgba(9,10,13,.14);border-radius:10px;background:#fff;color:#090a0d;font:400 15px Geist,system-ui,sans-serif}
+.buyer-app .cmd-approval-pursuits small{margin-left:7px;opacity:.62;font-size:12px}
+/* Decision: one white record, hierarchy by type and dividers. */
+.buyer-app .cmd-page--approvals .cmd-decision,.buyer-app .cmd-page--approvals .cmd-decision.dark{background:rgba(255,255,255,.94)!important;color:#090a0d!important;border:1px solid rgba(9,10,13,.1)!important;border-radius:16px!important;padding:28px!important;box-shadow:none!important}
+.buyer-app .cmd-page--approvals .cmd-decision h3{margin:14px 0 8px;color:#090a0d!important;font-size:clamp(26px,3vw,34px);line-height:1.12;font-weight:500;letter-spacing:-.04em;overflow-wrap:anywhere}
+.buyer-app .cmd-page--approvals .cmd-decision>p{margin:0;color:rgba(9,10,13,.68)!important;font-size:15px;line-height:1.55;overflow-wrap:anywhere}
+.buyer-app .cmd-decision-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding-bottom:16px;border-bottom:1px solid rgba(9,10,13,.12)}
+.buyer-app .cmd-page--approvals .cmd-decision-label{margin:0;color:#4055e8!important;font-size:13px;font-weight:500;letter-spacing:0;text-transform:none}
+.buyer-app .cmd-page--approvals .cmd-decision-label::before{display:none}
+.buyer-app .cmd-page--approvals .cmd-decision-agent{color:rgba(9,10,13,.62)!important;font-size:13px}
+.buyer-app .cmd-decision-count{margin-left:auto;color:rgba(9,10,13,.62);font-size:13px;font-weight:500}
+.buyer-app .cmd-page--approvals .cmd-decision-preview{display:block;margin:20px 0 0;padding:0;background:transparent!important;border:0!important;color:#090a0d!important}
+.buyer-app .cmd-decision-preview .cmd-preview-icon{display:none}
+.buyer-app .cmd-page--approvals .cmd-decision-preview dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0}
+.buyer-app .cmd-page--approvals .cmd-decision-preview dl>div{min-width:0;padding:0 16px}
+.buyer-app .cmd-page--approvals .cmd-decision-preview dl>div:first-child{padding-left:0}
+.buyer-app .cmd-page--approvals .cmd-decision-preview dl>div+div{border-left:1px solid rgba(9,10,13,.12)}
+.buyer-app .cmd-page--approvals .cmd-decision-preview dt{color:rgba(9,10,13,.54)!important;font-size:12px;font-weight:500}
+.buyer-app .cmd-page--approvals .cmd-decision-preview dd{margin:5px 0 0;color:#090a0d!important;font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.buyer-app .cmd-batch-items{margin:24px 0 0;padding:0;list-style:none;border-top:1px solid rgba(9,10,13,.12)}
+.buyer-app .cmd-batch-items>li{display:grid;gap:5px;padding:18px 0;border-bottom:1px solid rgba(9,10,13,.12);background:transparent;border-radius:0;overflow-wrap:anywhere}
+.buyer-app .cmd-batch-items b{font-size:16px;font-weight:500;color:#090a0d}
+.buyer-app .cmd-batch-items span,.buyer-app .cmd-batch-items p{margin:0;color:rgba(9,10,13,.66);font-size:14px;line-height:1.55}
+.buyer-app .cmd-page--approvals .cmd-meta{margin:14px 0 0;color:rgba(9,10,13,.58)!important;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.buyer-app .cmd-page--approvals .cmd-meta code{font-size:12px;overflow-wrap:anywhere}
+.buyer-app .cmd-reject-reason{display:grid;gap:8px;margin-top:24px;font-size:14px;font-weight:500;color:#090a0d}
+.buyer-app .cmd-reject-reason textarea,.buyer-app .cmd-needs-info-form textarea{width:100%;padding:12px 14px;border:1px solid rgba(9,10,13,.16);border-radius:10px;background:#fff;color:#090a0d;font:400 15px/1.5 Geist,system-ui,sans-serif;resize:vertical}
+.buyer-app .cmd-authority{display:grid;gap:0;margin:24px 0 0;border-top:1px solid rgba(9,10,13,.12)}
+.buyer-app .cmd-authority>div{display:grid;grid-template-columns:180px minmax(0,1fr);gap:20px;padding:13px 0;border-bottom:1px solid rgba(9,10,13,.12);background:transparent!important}
+.buyer-app .cmd-authority dt{color:rgba(9,10,13,.58);font-size:13px;font-weight:500}
+.buyer-app .cmd-authority dd{margin:0;color:#090a0d;font-size:14px;line-height:1.5}
+.buyer-app .cmd-revision-policy{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:18px;color:rgba(9,10,13,.62);font-size:13px}
+.buyer-app .cmd-revision-policy div{display:flex;gap:5px}
+.buyer-app .cmd-revision-policy i{width:22px;height:3px;border-radius:2px;background:rgba(9,10,13,.16)}
+.buyer-app .cmd-revision-policy i.available{background:#4055e8}
+.buyer-app .cmd-revision-policy b{color:#090a0d;font-weight:500}
+.buyer-app .cmd-decision-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:24px}
+.buyer-app .cmd-decision-actions button{min-height:44px;height:44px;border-radius:10px;font:500 15px Geist,system-ui,sans-serif}
+.buyer-app .cmd-decision .cmd-approve{background:#090a0d!important;color:#fff!important;border:1px solid #090a0d!important}
+.buyer-app .cmd-decision .cmd-reject{background:#fff!important;color:#090a0d!important;border:1px solid rgba(9,10,13,.18)!important}
+.buyer-app .cmd-approvals-clear{padding:28px;background:rgba(255,255,255,.9);border:1px solid rgba(9,10,13,.1);border-radius:16px}
+.buyer-app .cmd-approvals-clear small{color:#4055e8;font-size:13px;font-weight:500}
+.buyer-app .cmd-approvals-clear h3{margin:8px 0 6px;font-size:28px;font-weight:500;letter-spacing:-.04em}
+.buyer-app .cmd-approvals-clear p{margin:0;color:rgba(9,10,13,.62)}
+/* History state is text. */
+.buyer-app .cmd-history-state{justify-self:end;color:rgba(9,10,13,.62);font-size:13px;font-weight:500;white-space:normal;text-align:right}
+.buyer-app .cmd-history-state--decided{color:#4055e8}
+.buyer-app .cmd-approval-history-row h4,.buyer-app .cmd-approval-history-row p{overflow-wrap:anywhere}
+/* Proof: full-width records, no half cards or badges. */
+.buyer-app .cmd-evidence-grid{display:block}
+.buyer-app .cmd-evidence-doc{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:22px 0;border:0;border-bottom:1px solid rgba(9,10,13,.12);border-radius:0;background:transparent;box-shadow:none}
+.buyer-app .cmd-evidence-doc:has(.cmd-doc-thumb){grid-template-columns:96px minmax(0,1fr)}
+.buyer-app .cmd-doc-thumb{width:96px;height:72px;object-fit:cover;border-radius:10px}
+.buyer-app .cmd-doc-body{min-width:0;padding:0}
+.buyer-app .cmd-doc-state-text{margin:0 0 6px;color:#4055e8;font-size:13px;font-weight:500;background:transparent;border:0}
+.buyer-app .cmd-doc-body h4{margin:0;font-size:18px;line-height:1.3;font-weight:500;letter-spacing:-.025em;overflow-wrap:anywhere}
+.buyer-app .cmd-doc-body>p{color:rgba(9,10,13,.66);font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.buyer-app .cmd-doc-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 24px;margin:18px 0 0}
+.buyer-app .cmd-doc-meta dt{color:rgba(9,10,13,.54);font-size:12px;font-weight:500}
+.buyer-app .cmd-doc-meta dd{margin:4px 0 0;color:#090a0d;font-size:13px;overflow-wrap:anywhere}
+.buyer-app .cmd-file-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.buyer-app .cmd-file-actions button,.buyer-app .cmd-file-actions a{min-height:40px;padding:0 14px;display:inline-flex;align-items:center;border:1px solid rgba(9,10,13,.16);border-radius:10px;background:#fff;color:#090a0d;font:500 14px Geist,system-ui,sans-serif;text-decoration:none}
+@media(max-width:640px){
+ .buyer-app .cmd-metrics{padding:18px}
+ .buyer-app .cmd-metrics>div{padding:0 12px}
+ .buyer-app .cmd-metrics dd{font-size:26px}
+ .buyer-app .cmd-metrics span{display:block;line-height:1.35}
+ .buyer-app .cmd-page--approvals .cmd-decision,.buyer-app .cmd-page--approvals .cmd-decision.dark{padding:22px 18px!important}
+ .buyer-app .cmd-page--approvals .cmd-decision-preview dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 0}
+ .buyer-app .cmd-page--approvals .cmd-decision-preview dl>div:nth-child(odd){padding-left:0;border-left:0}
+ .buyer-app .cmd-authority>div{grid-template-columns:1fr;gap:4px}
+ .buyer-app .cmd-decision-actions{grid-template-columns:1fr}
+ .buyer-app .cmd-decision-count{margin-left:0}
+ .buyer-app .cmd-evidence-doc:has(.cmd-doc-thumb){grid-template-columns:72px minmax(0,1fr)}
+ .buyer-app .cmd-doc-thumb{width:72px;height:56px}
+ .buyer-app .cmd-doc-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .buyer-app .cmd-history-state{grid-column:2;justify-self:start;text-align:left}
+}
+/* Cascade hardening against legacy layers. */
+.buyer-app .cmd-page--approvals .cmd-decision:not(.dark),.buyer-app .cmd-page--approvals .cmd-decision.dark{background:rgba(255,255,255,.94)!important;color:#090a0d!important}
+.buyer-app .cmd-page--approvals .cmd-decision:not(.dark) h3,.buyer-app .cmd-page--approvals .cmd-decision.dark h3{color:#090a0d!important}
+.buyer-app .cmd-page--approvals .cmd-decision:not(.dark)>p,.buyer-app .cmd-page--approvals .cmd-decision.dark>p{color:rgba(9,10,13,.68)!important}
+.buyer-app .cmd-approval-search{height:auto!important;min-height:0!important;padding:0!important;border:0!important;background:transparent!important}
+.buyer-app .cmd-approval-search>span{font:500 13px Geist,system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:rgba(9,10,13,.58)!important}
+.buyer-app .cmd-approval-search input{height:44px!important;min-height:44px!important;padding:0 14px!important;border:1px solid rgba(9,10,13,.14)!important;background:#fff!important}
+.buyer-app .cmd-evidence-grid{display:block!important}
+.buyer-app .cmd-evidence-doc{display:grid!important;grid-template-columns:minmax(0,1fr)!important;padding:22px 0!important;background:transparent!important;border:0!important;border-bottom:1px solid rgba(9,10,13,.12)!important;box-shadow:none!important}
+.buyer-app .cmd-evidence-doc:has(.cmd-doc-thumb){grid-template-columns:96px minmax(0,1fr)!important}
+.buyer-app .cmd-doc-body{display:block!important;padding:0!important}
+.buyer-app .cmd-doc-meta{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.buyer-app .cmd-ledger--evidence>header{background:transparent!important;color:#090a0d!important;border:0!important;border-bottom:1px solid rgba(9,10,13,.12)!important;border-radius:0!important;padding:0 0 16px!important}
+.buyer-app .cmd-ledger--evidence>header>span{background:transparent!important;color:rgba(9,10,13,.54)!important;border:0!important;padding:0!important}
+.buyer-app .cmd-ledger--evidence>header h3{color:#090a0d!important}
+@media(max-width:640px){.buyer-app .cmd-evidence-doc:has(.cmd-doc-thumb){grid-template-columns:72px minmax(0,1fr)!important}.buyer-app .cmd-doc-meta{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+.buyer-app .cmd-page--approvals .cmd-decision-label{color:#4055e8!important;font:500 13px Geist,system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important}
+.buyer-app .cmd-page--approvals .cmd-decision-agent{color:rgba(9,10,13,.62)!important}
+.buyer-app .cmd-page--approvals .cmd-decision-preview{display:block!important;padding:0!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;backdrop-filter:none!important}
+.buyer-app .cmd-page--approvals .cmd-decision-preview dt,.buyer-app .cmd-page--approvals .cmd-authority dt{font:500 12px Geist,system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:rgba(9,10,13,.54)!important}
+.buyer-app .cmd-batch-items>li{align-content:start!important;height:auto!important;min-height:0!important}
+.buyer-app .cmd-page--approvals .cmd-meta{font:400 13px/1.5 Geist,system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:rgba(9,10,13,.58)!important}
+.buyer-app .cmd-authority>div{background:transparent!important;border:0!important;border-bottom:1px solid rgba(9,10,13,.12)!important;border-radius:0!important;padding:13px 0!important}
+.buyer-app .cmd-page--approvals .cmd-revision-policy{background:transparent!important;color:rgba(9,10,13,.62)!important;border-radius:0!important;padding:0!important;display:flex!important}
+.buyer-app .cmd-page--approvals .cmd-revision-policy i{width:22px!important;height:3px!important;flex:none!important;background:rgba(9,10,13,.16)!important}
+.buyer-app .cmd-page--approvals .cmd-revision-policy i.available{background:#4055e8!important}
+.buyer-app .cmd-page--approvals .cmd-revision-policy small{color:rgba(9,10,13,.58)!important}
+.buyer-app .cmd-doc-file{padding:0!important;background:transparent!important;color:rgba(9,10,13,.62)!important;font:500 13px Geist,system-ui,sans-serif!important}
+.buyer-app .cmd-doc-meta>div{padding:0!important;background:transparent!important;border:0!important;border-radius:0!important;display:block!important}
+.buyer-app .cmd-doc-meta dt{font:500 12px Geist,system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:rgba(9,10,13,.54)!important}
+.buyer-app .cmd-doc-meta dd{text-align:left!important;font-weight:500!important}
+.buyer-app .cmd-ledger--evidence{box-shadow:none!important}
+.buyer-app .cmd-ledger--evidence>header{box-shadow:none!important}
+.buyer-app .cmd-page--approvals .cmd-decision:not(.dark) .cmd-decision-label,.buyer-app .cmd-page--approvals .cmd-decision.dark .cmd-decision-label{color:#4055e8!important}
+.buyer-app .cmd-page--approvals .cmd-decision:not(.dark) .cmd-decision-agent,.buyer-app .cmd-page--approvals .cmd-decision.dark .cmd-decision-agent{color:rgba(9,10,13,.62)!important}
+.buyer-app .cmd-batch-items{display:block!important}
+.buyer-app .cmd-batch-items>li{display:block!important}
+.buyer-app .cmd-batch-items>li>*{display:block;margin:0 0 5px!important;color:rgba(9,10,13,.66)!important}
+.buyer-app .cmd-batch-items>li>b{color:#090a0d!important}
+.buyer-app .cmd-approvals-clear{height:auto!important;min-height:0!important;padding:28px!important;margin:0!important;max-width:none!important}
+.buyer-app .cmd-approvals-clear small{font:500 13px Geist,system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important}
+.buyer-app .cmd-approval-history-toggle b{background:transparent!important;color:rgba(9,10,13,.58)!important;min-width:0!important;height:auto!important;font:500 13px Geist,system-ui,sans-serif!important}
+.buyer-app .cmd-approval-history-toggle small{letter-spacing:0!important;text-transform:none!important}

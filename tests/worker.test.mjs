@@ -1863,9 +1863,9 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
   assert.match(source, /Illustrative operating window/);
   assert.match(source, /Structure only, not a buyer result/);
   assert.match(source, /id: 'pursuit', label: 'Pursuit'/);
-  assert.match(source, /cmd-overview-next/);
-  assert.equal((source.match(/Open pursuit'/g) || []).length, 1, 'pursuit prompt appears once');
-  assert.match(source, /page === 'overview' && orderIndex === 0/);
+  assert.match(source, /cmd-overview-pursuit/);
+  assert.match(source, /Open \$\{entry\.offerName\} pursuit/);
+  assert.match(source, /cmd-pursuit-states/);
   const v40 = readFileSync(new URL("../src/v40.css", import.meta.url), "utf8");
   assert.match(v40, /cmd-links a \.cmd-icon\{width:22px/);
   assert.match(v40, /cmd-bottom-nav a \.cmd-icon\{width:24px/);

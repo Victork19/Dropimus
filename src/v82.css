@@ -1,0 +1,24 @@
+.buyer-app .cmd-overview-pursuit{padding:24px;background:rgba(255,255,255,.92);border:1px solid rgba(9,10,13,.1);border-radius:16px}
+.buyer-app .cmd-overview-pursuit-head p{margin:0;color:#4055e8;font-size:13px;font-weight:500}
+.buyer-app .cmd-overview-pursuit-head h3{margin:6px 0 4px;font-size:26px;line-height:1.15;font-weight:500;letter-spacing:-.04em}
+.buyer-app .cmd-overview-pursuit-head span{color:rgba(9,10,13,.58);font-size:13px}
+.buyer-app .cmd-pursuit-states{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:20px 0 0;padding:16px 0;border-top:1px solid rgba(9,10,13,.12);border-bottom:1px solid rgba(9,10,13,.12)}
+.buyer-app .cmd-pursuit-states>div{min-width:0;padding:0 16px}
+.buyer-app .cmd-pursuit-states>div:first-child{padding-left:0}
+.buyer-app .cmd-pursuit-states>div+div{border-left:1px solid rgba(9,10,13,.12)}
+.buyer-app .cmd-pursuit-states dt{color:rgba(9,10,13,.54);font-size:12px;font-weight:500}
+.buyer-app .cmd-pursuit-states dd{margin:5px 0 0;color:#090a0d;font-size:14px;font-weight:500;line-height:1.4;overflow-wrap:anywhere}
+.buyer-app .cmd-overview-explain{margin:16px 0;color:rgba(9,10,13,.68);font-size:14px;line-height:1.55}
+.buyer-app .cmd-overview-pursuit .cmd-approve{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;background:#090a0d;color:#fff;font:500 14px Geist,system-ui,sans-serif;text-decoration:none}
+.buyer-app .cmd-switch-label{align-self:center;color:rgba(9,10,13,.58);font-size:13px;font-weight:500}
+.buyer-app .cmd-stay-success{padding:22px;margin-bottom:12px;background:#090a0d;color:#fff;border-radius:16px}
+.buyer-app .cmd-stay-success p{margin:0;color:#d7e64b;font-size:13px;font-weight:500}
+.buyer-app .cmd-stay-success h3{margin:7px 0 6px;font-size:24px;font-weight:500;letter-spacing:-.035em}
+.buyer-app .cmd-stay-success span{display:block;color:rgba(255,255,255,.72);font-size:14px;line-height:1.55}
+.buyer-app .cmd-stay-success button{min-height:44px;margin-top:16px;padding:0 16px;border:1px solid rgba(255,255,255,.24);border-radius:10px;background:rgba(255,255,255,.1);color:#fff;font:500 14px Geist,system-ui,sans-serif;cursor:pointer}
+@media(max-width:640px){.buyer-app .cmd-overview-pursuit{padding:20px 18px}.buyer-app .cmd-pursuit-states{grid-template-columns:1fr;gap:14px}.buyer-app .cmd-pursuit-states>div{padding:0;border-left:0!important}.buyer-app .cmd-overview-pursuit .cmd-approve{width:100%;justify-content:center;text-align:center}}
+.buyer-app .cmd-pursuit-switcher{display:flex!important;flex-wrap:wrap;gap:8px;align-items:stretch}
+.buyer-app .cmd-switch-label{flex:0 0 100%}
+.buyer-app .cmd-pursuit-switcher button{flex:1 1 160px;min-height:56px;padding:10px 14px;text-align:left}
+.buyer-app .cmd-pursuit-switcher button span,.buyer-app .cmd-pursuit-switcher button small{display:block}
+.buyer-app .cmd-pursuit-switcher button small{margin-top:3px;opacity:.66;line-height:1.35}
