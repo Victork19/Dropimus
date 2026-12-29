@@ -1,6 +1,10 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { PasswordInput } from './password-input'
 import { GridBackground, LibraryMetricCard } from './library-components'
+import { FluidBackground } from './fluid-background'
+import { LazyMotion, MotionConfig, m } from 'motion/react'
+const loadMotionFeatures = () => import('./motion-features').then((mod) => mod.domAnimation)
+import { Activity, Check, CircleCheck, CircleHelp, CircleUserRound, Clock3, Download, FileText, Layers3, LayoutGrid, LogOut, Plus, ReceiptText, RefreshCw, RotateCcw, ShieldCheck, Target } from 'lucide-react'
 
 const PlasmaOrb = lazy(() => import('./vendor/horizonx/plasma-orb'))
 import { Mark } from './logo'
@@ -234,7 +238,7 @@ function BuyerAppShell({ children, route, page = 'overview' }: { children: React
     <header className="cmd-bar">
       <a className="cmd-brand" href="#/dashboard/overview" aria-label="Dropimus app home"><Mark tone="light" /><span>Dropimus<small>APP</small></span></a>
       {showNav ? <nav className="cmd-links" aria-label="Dashboard">
-        {DASHBOARD_NAV.map((item) => <a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined}><CmdIcon name={item.icon} /><span>{item.label}</span></a>)}
+        {DASHBOARD_NAV.map((item) => <m.a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined} whileTap={{ scale: 0.97 }} transition={{ duration: 0.16 }}><CmdIcon name={item.icon} /><span>{item.label}</span></m.a>)}
         <details className="cmd-account-menu">
           <summary className={DASHBOARD_SECONDARY_NAV.some((item) => item.id === page) ? 'active' : ''}><CmdIcon name="user" /><span>Account</span></summary>
           <div className="cmd-account-menu-panel">
@@ -246,7 +250,7 @@ function BuyerAppShell({ children, route, page = 'overview' }: { children: React
     </header>
     <div className="buyer-app-main">{children}</div>
     {showNav && <nav className="cmd-bottom-nav" aria-label="Dashboard mobile">
-      {DASHBOARD_NAV.map((item) => <a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined}><CmdIcon name={item.icon} /><span>{item.label}</span></a>)}
+      {DASHBOARD_NAV.map((item) => <m.a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined} whileTap={{ scale: 0.97 }} transition={{ duration: 0.16 }}><CmdIcon name={item.icon} /><span>{item.label}</span></m.a>)}
     </nav>}
   </div>
 }
@@ -351,9 +355,8 @@ export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog
   else if (path.startsWith('/start/')) { const slug = path.split('/')[2]; const offer = offers.find((o) => o.slug === slug); content = offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={navigate} /> : <CatalogPage offers={offers} onNavigate={navigate} /> }
   else if (selected) content = <DetailPage offer={selected} currencyNote={currencyNote} onNavigate={navigate} />
   else content = mode === 'landing' ? <LandingPage offers={offers} onNavigate={navigate} /> : <CatalogPage offers={offers} onNavigate={navigate} />
-  if (isAppRoute) return <BuyerAppShell route={path === '/setup' ? 'setup' : 'dashboard'} page={dashboardPage}>{content}</BuyerAppShell>
-  if (path === '/status') return <PaymentShell>{content}</PaymentShell>
-  return <OutcomeShell>{content}</OutcomeShell>
+  const shell = isAppRoute ? <BuyerAppShell route={path === '/setup' ? 'setup' : 'dashboard'} page={dashboardPage}>{content}</BuyerAppShell> : path === '/status' ? <PaymentShell>{content}</PaymentShell> : <OutcomeShell>{content}</OutcomeShell>
+  return <LazyMotion features={loadMotionFeatures} strict><MotionConfig reducedMotion="user">{shell}</MotionConfig></LazyMotion>
 }
 
 
@@ -496,7 +499,8 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
           <a className="hero-text-link" href="#how">How it works</a>
         </div>
       </div>
-      <aside className="hero-record" aria-label="How an operating window runs">
+      <m.aside className="hero-record" aria-label="How an operating window runs" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
+        <FluidBackground />
         <div className="hero-record-copy">
           <p>Illustrative operating window</p>
           <h2>Work prepared.<br />You approve.</h2>
@@ -507,7 +511,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
           <li><span>03</span><div><b>Evidence stays yours</b><small>Files and activity in your dashboard</small></div></li>
         </ol>
         <p className="hero-record-note">Sample structure only. Your dashboard shows only work and evidence from your own window.</p>
-      </aside>
+      </m.aside>
     </section>
 
     <section className="scene operators-scene" id="outcomes">
@@ -995,23 +999,10 @@ function actionTimeline(entry: any): { at: string; label: string; detail?: strin
 }
 
 function CmdIcon({ name }: { name: 'target' | 'shield' | 'stack' | 'doc' | 'receipt' | 'clock' | 'check' | 'grid' | 'activity' | 'plus' | 'user' | 'help' }) {
-  const paths = {
-    target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
-    shield: <><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" /><path d="m9 12 2 2 4-4" /></>,
-    stack: <><path d="m12 3 9 5-9 5-9-5 9-5z" /><path d="m3 13 9 5 9-5" /></>,
-    doc: <><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4M10 12h5M10 16h5" /></>,
-    receipt: <><path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z" /><path d="M9 8h6M9 12h6" /></>,
-    clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
-    check: <><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 5-5" /></>,
-    grid: <><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>,
-    activity: <path d="M3 12h4l2.5-6 4 12L16 12h5" />,
-    plus: <><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></>,
-    user: <><circle cx="12" cy="8" r="4" /><path d="M4.5 20c1.4-3.4 4-5 7.5-5s6.1 1.6 7.5 5" /></>,
-    help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.2A2.7 2.7 0 1 1 12 12.4V14" /><path d="M12 17.2h.01" /></>,
-  }
-  return <svg className="cmd-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
+  const icons = { target: Target, shield: ShieldCheck, stack: Layers3, doc: FileText, receipt: ReceiptText, clock: Clock3, check: CircleCheck, grid: LayoutGrid, activity: Activity, plus: Plus, user: CircleUserRound, help: CircleHelp }
+  const Icon = icons[name]
+  return <Icon className="cmd-icon" strokeWidth={1.9} aria-hidden="true" />
 }
-
 function OperatorIndicator({ entry }: { entry: any }) {
   const state = entry.operatorState || { state: 'continue_shortly', label: 'Operator will continue shortly', detail: 'Work is saved. You will be notified when a decision is needed or evidence lands.', lastActivityAt: entry.updatedAt }
   const ago = (() => { if (!state.lastActivityAt) return ''; const t = new Date(String(state.lastActivityAt).includes('T') ? state.lastActivityAt : `${String(state.lastActivityAt).replace(' ', 'T')}Z`).getTime(); if (Number.isNaN(t)) return ''; const mins = Math.max(0, Math.round((Date.now() - t) / 60000)); return mins < 1 ? 'Updated just now' : mins < 60 ? `Updated ${mins} min ago` : `Updated ${fmtDate(state.lastActivityAt)}` })()
@@ -1056,6 +1047,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   if (loadError && !account) return <main className="outcome-page app-auth"><div className="outcome-page-inner"><div className="outcome-state error" role="alert">{loadError}<button className="button button-dark" onClick={() => void load()}>Try again</button></div></div></main>
   if (!account) return <main className="login-page">
     <section className="login-identity" aria-label="Dropimus dashboard">
+      <FluidBackground />
       <div className="login-orb" aria-hidden="true">
         <Suspense fallback={null}>
           <PlasmaOrb state="idle" size={0.8} background="#090A0D" center="#4055E8" glass="#FFFFFF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" energy={0.54} swirl={0.4} glow={0.44} speed={0.72} detail="balanced" interactive={false} />
@@ -1097,7 +1089,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     marketplace: { kicker: 'Same five operators', title: 'Buy more outcomes', sub: 'Add another pursuit to this account. Checkout returns here, never to the landing page.' },
     account: { kicker: 'Account and help', title: 'Account', sub: 'Payment details, operating window and help, kept off the working pages.' },
   }
-  return <main className={`cmd-page cmd-page--${page}`}>
+  return <m.main key={page} className={`cmd-page cmd-page--${page}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
     <GridBackground size={56} speed={18} fade={82} />
     <div className="cmd-head">
       <div>
@@ -1106,7 +1098,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
         <p className="cmd-sub">{pageCopy[page].sub}</p>
       </div>
       <div className="cmd-head-actions">
-        <button type="button" onClick={() => void load()} disabled={loading}>{loading ? 'Refreshing' : 'Refresh records'}</button>
+        <m.button type="button" onClick={() => void load()} disabled={loading} whileTap={{ scale: 0.98 }}><RefreshCw aria-hidden="true" />{loading ? 'Refreshing' : 'Refresh records'}</m.button>
       </div>
     </div>
     {error && <p role="alert" className="buyer-error">{error}</p>}
@@ -1155,8 +1147,8 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           </dl>
           <div className="cmd-revision-policy" aria-label="Revision rounds remaining"><span>Revision rounds</span><div>{[1,2,3].map((round) => <i key={round} className={round <= (entry.revisionPolicy?.remaining ?? 3) ? 'available' : 'used'} />)}</div><b>{entry.revisionPolicy?.remaining ?? 3} of 3 remaining</b><small>After the third rejection, work pauses until you reset the scope.</small></div>
           <div className="cmd-decision-actions">
-            <button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'approve')}>{deciding === entry.id + 'approve' ? 'Approving' : 'Approve this batch'}</button>
-            <button type="button" className="cmd-reject t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'reject')}>{deciding === entry.id + 'reject' ? 'Rejecting' : 'Reject and revise'}</button>
+            <m.button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'approve')} whileTap={{ scale: 0.98 }}><Check aria-hidden="true" />{deciding === entry.id + 'approve' ? 'Approving' : 'Approve this batch'}</m.button>
+            <m.button type="button" className="cmd-reject t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'reject')} whileTap={{ scale: 0.98 }}><RotateCcw aria-hidden="true" />{deciding === entry.id + 'reject' ? 'Rejecting' : 'Reject and revise'}</m.button>
           </div>
         </section> : entry.status === 'needs_info' ? <section className="cmd-decision dark t-panel-slide" role="alert" aria-label="Information needed">
           <p className="cmd-decision-label">Needed from you</p>
@@ -1190,7 +1182,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
         </section>}
         {page === 'evidence' && <section className="cmd-ledger cmd-ledger--evidence" aria-label="Evidence records">
           <header><span>02</span><h3>Evidence and files</h3><b>{entry.proof?.length || 0}</b>
-            {entry.proof?.length ? <button type="button" className="cmd-download-all" onClick={() => downloadText(`dropimus-evidence-${entry.id}.txt`, proofPackLines(entry))}>Download all</button> : null}
+            {entry.proof?.length ? <button type="button" className="cmd-download-all" onClick={() => downloadText(`dropimus-evidence-${entry.id}.txt`, proofPackLines(entry))}><Download aria-hidden="true" />Download all</button> : null}
           </header>
           {entry.proof?.length ? <div className="cmd-evidence-grid">{entry.proof.map((proof: any, i: number) => { const meta = evidenceMeta(proof); return <article className="cmd-evidence-doc t-row-flash" key={`${entry.id}-${i}-${proof.title}-${proof.uploadedAt}`}>
             <div className={`cmd-doc-preview${meta.isImage ? ' has-thumbnail' : ''}`}>
@@ -1251,10 +1243,10 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       <div className="cmd-account-actions">
         <a href="#/dashboard/marketplace">Buy more outcomes</a>
         <a href="https://dropimus.com/contact">Get help</a>
-        <button type="button" onClick={logout}>Log out</button>
+        <m.button type="button" onClick={logout} whileTap={{ scale: 0.98 }}><LogOut aria-hidden="true" />Log out</m.button>
       </div>
     </section>}
-  </main>
+  </m.main>
 }
 
 function OperatorPage() {

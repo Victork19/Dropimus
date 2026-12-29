@@ -143,3 +143,9 @@ flat ray asset on the black Career record, and Transitions.dev free press
 motion. HorizonX Plasma Orb remains dashboard/login only and is not placed
 in the catalog. No Pro material and no supplied outcome images are used in
 the catalog.
+
+## Custom fluid background, Motion, Lucide (29 Dec 2026)
+
+- Fluid engine: enonforetsam/fluid, fluid-core, MIT, Copyright (c) 2026 KrackedDevs. Source https://github.com/enonforetsam/fluid at commit 90b129d5dd158577fceac48249f85c5b22408384. Vendored pruned copy in src/vendor/fluid with licence preserved. Palette data pruned to Dropimus black #090A0D, ultramarine #4055E8, white #FFFFFF, citron #D7E64B micro only. Pixel budget lowered to 1280x720, DPR cap 1.25, 30fps cap. Used inside hero record card and behind login identity only. Dither hero identity untouched. Static Grainient record background remains fallback. Reduced motion still frame, offscreen and hidden tab pause, save-data and low-core still frame.
+- Motion: npm package motion 15.0.3, imported as motion/react with LazyMotion and domAnimation only, reducedMotion user. Used for hero record entrance, dashboard page transition, app bar and dashboard button press states.
+- Lucide: npm package lucide-react 1.96.0, named icon imports only for tree shaking. Dashboard app bar, metric, decision, refresh, download and logout icons.
