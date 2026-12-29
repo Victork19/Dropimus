@@ -2220,3 +2220,12 @@ test("claim_next: assigned pool returns claimed false, unclaimed behind assigned
   assert.equal(toolResult(claim).claimed, true, JSON.stringify(toolResult(claim)));
   assert.equal(toolResult(claim).entry.id, "vo_unclaimed0000001");
 });
+
+test("dashboard hooks: no hook after early returns (blank screen scar)", () => {
+  const src = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  const dashStart = src.indexOf("function DashboardPage");
+  const dash = src.slice(dashStart, src.indexOf("\nfunction OperatorPage", dashStart));
+  const firstReturn = dash.indexOf("if (loading && !account) return");
+  const hooksAfter = dash.slice(firstReturn).match(/\buse(Effect|State|Memo|Ref|Callback)\s*\(/g) || [];
+  assert.deepEqual(hooksAfter, [], "hooks after early returns blank the dashboard when account loads");
+});

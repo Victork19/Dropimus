@@ -1266,6 +1266,16 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   useEffect(() => { window.dispatchEvent(new CustomEvent('dropimus-auth', { detail: account ? true : loading ? null : false })) }, [account, loading])
   useEffect(() => { if (!loading) { window.scrollTo(0, 0); requestAnimationFrame(() => window.scrollTo(0, 0)) } }, [loading, account?.email])
   useEffect(() => { if (!account) return; const timer = setInterval(() => { if (!document.hidden) void load(true) }, 30000); return () => clearInterval(timer) }, [account?.email])
+  // Pin the pursuit the buyer is looking at. Ranking must never swap
+  // the page to a different incomplete duplicate after a brief save.
+  // This hook must stay above every early return: below them it changed
+  // hook count when the account loaded and blanked the dashboard.
+  useEffect(() => {
+    if (!orders.length || orders.some((o) => o.id === selectedPursuitId)) return
+    const complete = (e: any) => e.states?.brief?.complete ?? e.inputPackStatus === 'complete'
+    const rank = (e: any) => e.status === 'awaiting_approval' ? 0 : e.status === 'needs_info' ? 1 : ['Successful', 'Free'].includes(e.paymentStatus) && !complete(e) ? 2 : ['Successful', 'Free'].includes(e.paymentStatus) ? 3 : e.paymentStatus === 'Pending' ? 4 : 5
+    setSelectedPursuitId([...orders].sort((a, b) => rank(a) - rank(b))[0].id)
+  }, [orders, selectedPursuitId])
   const login = async (event: FormEvent) => { event.preventDefault(); if (authAction) return; setAuthAction('password'); try { const response = await fetch(api('/api/outcomes/account/login'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email, password }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Invalid email or password.'); return } setAccount(data.account); setOrders(data.orders || []); setError('') } finally { setAuthAction('') } }
   const requestCode = async () => { if (authAction) return; setAuthAction('code-request'); setCodeSent('Sending your login code...'); try { const response = await fetch(api('/api/outcomes/account/code/request'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email }), signal: AbortSignal.timeout(15000) }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || `Login code failed (HTTP ${response.status}).`); setCodeSent(data.emailConfigured === false ? 'Email sending is not configured yet. Use your password, or the create-password link in your order confirmation email.' : (data.message || 'Code sent. Check your email.')) } catch (e) { setCodeSent(e instanceof Error ? e.message : 'Login code failed. Try again.') } finally { setAuthAction('') } }
   const verifyCode = async (event: FormEvent) => { event.preventDefault(); if (authAction) return; setAuthAction('code-verify'); try { const response = await fetch(api('/api/outcomes/account/code/verify'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ email, code }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Code invalid or expired.'); return } setAccount(data.account); setOrders(data.orders || []); setError('') } finally { setAuthAction('') } }
@@ -1374,10 +1384,6 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const briefComplete = (entry: any) => entry.states?.brief?.complete ?? entry.inputPackStatus === 'complete'
   const orderRank = (entry: any) => entry.status === 'awaiting_approval' ? 0 : entry.status === 'needs_info' ? 1 : ['Successful', 'Free'].includes(entry.paymentStatus) && !briefComplete(entry) ? 2 : ['Successful', 'Free'].includes(entry.paymentStatus) ? 3 : entry.paymentStatus === 'Pending' ? 4 : 5
   const primary = [...orders].sort((a, b) => orderRank(a) - orderRank(b))[0]
-  // Pin the pursuit the buyer is looking at. Ranking must never swap
-  // the page to a different incomplete duplicate after a brief save,
-  // which read as "complete your brief" on the pursuit just completed.
-  useEffect(() => { if (orders.length && !orders.some((o) => o.id === selectedPursuitId)) setSelectedPursuitId(primary.id) }, [orders, selectedPursuitId, primary?.id])
   const stateChips = (entry: any) => { const st = entry.states || { payment: { label: ['Successful', 'Free'].includes(entry.paymentStatus) ? 'Payment verified' : 'Payment not verified yet', verified: ['Successful', 'Free'].includes(entry.paymentStatus) }, brief: { label: briefComplete(entry) ? 'Brief complete' : 'Brief incomplete', complete: briefComplete(entry) }, work: { label: entry.operatorState?.label || humanStatus(entry.status), started: ['agent_working', 'awaiting_approval', 'approved', 'in_delivery', 'proof_ready'].includes(entry.status) } }
     return <div className="cmd-state-chips" aria-label="Payment, brief and work state"><span className={st.payment.verified ? 'ok' : 'wait'}>Payment: {st.payment.label}</span><span className={st.brief.complete ? 'ok' : 'wait'}>Brief: {st.brief.label}</span><span className={st.work.started ? 'ok' : 'wait'}>Work: {st.work.label}</span></div> }
   const pendingCount = orders.reduce((n, entry) => n + Number(entry.records?.awaitingApproval || (entry.status === 'awaiting_approval' ? 1 : 0)), 0)
