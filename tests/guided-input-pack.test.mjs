@@ -10,7 +10,7 @@ test("guided minimum-now packs unlock research without documents",()=>{
 });
 test("guided UI one decision review edit multi-file progress retry preserves text",()=>{
  for(const text of ["Step ${index + 1} of ${required}","Check your brief","Back to review","aria-pressed","drp_pursuit_drafts","Only the first 10 files","Needed later only","multiple","Uploading ${item.percent}%","Retry","Your typed answer stays","Using {supplied}"]) assert.ok(ui.includes(text),text);
- assert.doesNotMatch(ui,/No file chosen/); assert.match(ui,/name\.toLowerCase\(\) !== 'host'/);
+ assert.doesNotMatch(ui,/No file chosen/); assert.match(ui,/\['host', 'content-length'\]\.includes\(name\.toLowerCase\(\)\)/);
 });
 test("exact R2 variable names documented",()=>{for(const name of ["R2_ACCOUNT_ID","R2_BUCKET","R2_ACCESS_KEY_ID","R2_SECRET_ACCESS_KEY"]) assert.ok(doc.includes(name),name)});
 
