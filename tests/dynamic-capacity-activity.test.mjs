@@ -122,7 +122,7 @@ test("approved queued batch heals, notification holder loses stale lease, CV vis
   const expired = new Date(Date.now() - 30 * 60000).toISOString();
   await seedOrder(db, "drp_stalled00001", "job-application-operator", {
     status: "queued", assignedAgentId: "agent-beans-test", assignedAgentName: "beans",
-    claimedAt: old, leaseExpiresAt: expired, lastProgressAt: old,
+    claimedAt: old, leaseExpiresAt: new Date(Date.now() + 20 * 60000).toISOString(), lastProgressAt: new Date().toISOString(),
   });
   db.prepare(`INSERT INTO outcome_batches
     (id, order_id, seq, title, summary, count, status, agent_id, agent_name, prepared_at, decided_at, items_json, items_hash, approved_items_hash)

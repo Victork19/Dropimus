@@ -1265,6 +1265,18 @@ async function staleClaimHolder(env, row) {
   // plus 20 minutes without meaningful progress is stale even when the
   // holder platform keeps reconnecting and heartbeating notifications.
   if (leaseExpires && leaseExpires < now && (!meaningfulAt || now - meaningfulAt >= 20 * 60000)) return true;
+  // Approved delivery blocked on Doctrine acknowledgement is stale
+  // after 20 minutes even if the holder platform keeps re-claiming and
+  // renewing its lease without acknowledging or doing meaningful work.
+  if (["approved", "in_delivery"].includes(row.status)) {
+    const ackCurrent = await doctrineAckCurrent(env, row.id, row.assigned_agent_id).catch(() => false);
+    if (!ackCurrent) {
+      const latest = await env.DB.prepare(`SELECT decided_at, prepared_at FROM outcome_batches
+        WHERE order_id = ? ORDER BY seq DESC, prepared_at DESC LIMIT 1`).bind(row.id).first().catch(() => null);
+      const decidedAt = parseSeenAt(latest?.decided_at || latest?.prepared_at);
+      if (decidedAt && now - decidedAt >= 20 * 60000 && (!lastWork || lastWork <= decidedAt)) return true;
+    }
+  }
   const claimedAt = parseSeenAt(row.claimed_at);
   if (!claimedAt || now - claimedAt < CLAIM_LEASE_MS) return false;
   const lastSeen = parseSeenAt(agent?.last_seen_at);
@@ -1370,8 +1382,15 @@ async function claimOrder(env, id, identity) {
     return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: `Order is already claimed by ${holder.agentName} (${holder.agentId}). Claim another order or wait for release.`, assignment: holder, entry: await shapedEntry(env, fresh) } };
   }
   await ensureOrchestrationSchema(env).catch(() => {});
-  await env.DB.prepare("UPDATE outcome_orders SET lease_expires_at = ?, claim_epoch = claim_epoch + ?, last_progress_at = ? WHERE id = ? AND assigned_agent_id = ?")
-    .bind(new Date(Date.now() + 20 * 60000).toISOString(), alreadyClaimed ? 0 : 1, now, id, identity.id).run().catch(() => {});
+  if (!alreadyClaimed) {
+    await env.DB.prepare("UPDATE outcome_orders SET lease_expires_at = ?, claim_epoch = claim_epoch + 1, last_progress_at = ? WHERE id = ? AND assigned_agent_id = ?")
+      .bind(new Date(Date.now() + 20 * 60000).toISOString(), now, id, identity.id).run().catch(() => {});
+  } else if (!freshRow.lease_expires_at) {
+    // Resume is not progress. Never renew lease or last_progress on a
+    // bare re-claim; explicit heartbeat and meaningful tools do that.
+    await env.DB.prepare("UPDATE outcome_orders SET lease_expires_at = ? WHERE id = ? AND assigned_agent_id = ?")
+      .bind(new Date(Date.now() + 20 * 60000).toISOString(), id, identity.id).run().catch(() => {});
+  }
   await markAssignedOperator(env, id, identity.id, assignmentFallbackReason).catch(() => {});
   if (staleTakeover && previousHolder) {
     await releaseDoctrineClaim(env, id, previousHolder, "stale_claim_takeover").catch(() => {});
@@ -1488,6 +1507,9 @@ async function claimNext(env, args, identity) {
         LEFT JOIN doctrine_claims ack ON ack.order_id = o.id AND ack.agent_id = ?
           AND ack.state = 'acknowledged' AND ack.doctrine_version = ? AND ack.doctrine_hash = ?
           AND ack.confidentiality_ack_at IS NOT NULL AND ack.confidentiality_nda_version = ?
+        LEFT JOIN doctrine_claims holder_ack ON holder_ack.order_id = o.id AND holder_ack.agent_id = o.assigned_agent_id
+          AND holder_ack.state = 'acknowledged' AND holder_ack.doctrine_version = ? AND holder_ack.doctrine_hash = ?
+          AND holder_ack.confidentiality_ack_at IS NOT NULL AND holder_ack.confidentiality_nda_version = ?
         LEFT JOIN outcome_batches latest ON latest.id = (
           SELECT b.id FROM outcome_batches b WHERE b.order_id = o.id ORDER BY b.seq DESC, b.prepared_at DESC LIMIT 1)
         WHERE o.payment_status IN ('Successful','Free')
@@ -1511,12 +1533,19 @@ async function claimNext(env, args, identity) {
                 AND (holder.last_work_order_id IS NULL OR holder.last_work_order_id != o.id
                   OR holder.last_work_at IS NULL
                   OR datetime(replace(holder.last_work_at, 'T', ' ')) < datetime('now', '-20 minutes')))
+              OR (o.status IN ('approved','in_delivery') AND holder_ack.id IS NULL
+                AND latest.decided_at IS NOT NULL
+                AND datetime(replace(latest.decided_at, 'T', ' ')) < datetime('now', '-20 minutes')
+                AND (holder.last_work_order_id IS NULL OR holder.last_work_order_id != o.id
+                  OR holder.last_work_at IS NULL
+                  OR datetime(replace(holder.last_work_at, 'T', ' ')) <= datetime(replace(latest.decided_at, 'T', ' '))))
               OR (o.claimed_at IS NOT NULL
                 AND datetime(replace(o.claimed_at, 'T', ' ')) < datetime('now', '-45 minutes')
                 AND (holder.id IS NULL OR holder.last_seen_at IS NULL
                   OR datetime(replace(holder.last_seen_at, 'T', ' ')) < datetime('now', '-45 minutes'))))))
         ORDER BY resume_priority ASC, o.created_at ASC, o.id ASC LIMIT 1`)
       .bind(identity.id, identity.id, DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION,
+        DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION,
         ...MARKETED_SLUGS, ...statuses, ...scopeBind, ...attempted, identity.id, identity.id).first();
     if (!candidate) {
       return { httpStatus: 200, payload: { ok: true, claimed: false, assignment: null, entry: null, message: "No claimable orders are waiting." } };
@@ -3035,7 +3064,13 @@ async function mcpCallTool(env, name, args, identity) {
     const docs = await inputDocumentsFor(env, row);
     const doc = docs.find((d) => d.storageKey === String(args.storage_key || "") || (args.document_id && d.id === String(args.document_id)));
     if (!doc) return mcpResult({ ok: false, error: "Document is not linked to this exact order. Buyer must upload it here or explicitly link it. Check entry.inputDocuments on the claimed order." }, true);
-    if (doc.status !== "confirmed") return mcpResult({ ok: false, error: "Document upload is not confirmed yet." }, true);
+    if (doc.status !== "confirmed") {
+      const verified = await verifyStoredObject(env, { key: doc.storageKey, fileSizeBytes: doc.fileSizeBytes, mimeType: doc.mimeType, contentSha256: doc.contentSha256 }).catch(() => ({ ok: false }));
+      if (!verified.ok) return mcpResult({ ok: false, error: "Document upload is not confirmed and stored object could not be verified. Buyer may need to re-upload or explicitly link a confirmed copy." }, true);
+      await env.DB.prepare("UPDATE buyer_document_uploads SET status='confirmed', confirmed_at=CURRENT_TIMESTAMP WHERE id=?")
+        .bind(doc.id).run();
+      doc.status = "confirmed";
+    }
     if (String(doc.scanStatus || "").startsWith("quarantined")) return mcpResult({ ok: false, error: "Document is quarantined by upload validation and cannot be downloaded." }, true);
     const operator = await operatorAssociationForAgent(env, identity.id).catch(() => null);
     if (operator && doc.scanStatus === "not_scanned")
