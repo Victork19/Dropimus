@@ -1,0 +1,29 @@
+/* Attached-document banner, 29 Dec 2026.
+   Root cause: legacy layers force white paragraph text inside the
+   approvals decision card (v56/v65/v67), and v85 only re-owned the
+   why/progress/outro/field paragraphs. The already-attached note was
+   white on white, so its four lines read as a huge empty gap, and
+   duplicate upload records repeated the same filename.
+   Fix: compact citron-edged banner with owned dark text, filename
+   deduped in the component, tighter needs-info rhythm. */
+.buyer-app .cmd-page--approvals .cmd-decision .needs-info-flow{gap:10px!important}
+.buyer-app .cmd-page--approvals .cmd-decision .needs-info-attached{
+  display:flex;align-items:center;gap:10px;margin:0;padding:10px 12px;
+  background:#FFFFFF!important;color:#090A0D!important;
+  border:1px solid rgba(9,10,13,.14);border-left:5px solid #D7E64B;border-radius:12px;
+}
+.buyer-app .cmd-page--approvals .cmd-decision .needs-info-attached>span{
+  flex:none;display:grid;place-items:center;width:24px;height:24px;
+  background:#D7E64B;color:#090A0D;border-radius:7px;font-weight:900;font-size:13px;
+}
+.buyer-app .cmd-page--approvals .cmd-decision .needs-info-attached p{
+  margin:0!important;color:#090A0D!important;font-size:13.5px;line-height:1.45;max-width:none;
+  overflow-wrap:anywhere;
+}
+.buyer-app .cmd-page--approvals .cmd-decision .needs-info-attached strong{color:#4055E8}
+/* Contrast audit: every plain paragraph directly in the white decision
+   card owns dark text. Dark sub-panels keep their own white text via
+   their more specific rules in v86. */
+.buyer-app .cmd-page--approvals .cmd-decision>p{color:rgba(9,10,13,.78)!important}
+.buyer-app .cmd-page--approvals .cmd-decision .needs-info-upload-note{color:#090A0D!important}
+.buyer-app .cmd-page--approvals .cmd-decision .needs-info-error{color:#090A0D!important}

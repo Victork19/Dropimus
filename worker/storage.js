@@ -38,7 +38,7 @@ export function validDocumentKey(orderId, key, kind = null) {
 export async function presignR2(env, { method, key, expiresSeconds = 600, contentType = "", contentLength = null, sha256Hex = "" }) {
   const cfg = storageConfig(env);
   if (!cfg.configured) return { ok: false, error: "Private document storage is not configured yet." };
-  if (!["GET", "PUT"].includes(method) || !key || key.includes("..")) return { ok: false, error: "Invalid storage request." };
+  if (!["GET", "PUT", "HEAD"].includes(method) || !key || key.includes("..")) return { ok: false, error: "Invalid storage request." };
   const now = new Date();
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
   const date = amzDate.slice(0, 8);
@@ -74,7 +74,10 @@ export async function presignR2(env, { method, key, expiresSeconds = 600, conten
 // Server-side existence and metadata check before a storage key can be
 // presented as proof. A guessed or never-uploaded key is not evidence.
 export async function verifyStoredObject(env, { key, fileSizeBytes = null, mimeType = null, contentSha256 = null }) {
-  const signed = await presignR2(env, { method: "GET", key, expiresSeconds: 60 });
+  // Sign for HEAD itself: a GET-signed URL rejects a HEAD request with a
+  // signature mismatch, which made every successful browser PUT fail the
+  // confirm step as "did not reach private storage" (29 Dec 2026).
+  const signed = await presignR2(env, { method: "HEAD", key, expiresSeconds: 60 });
   if (!signed.ok) return { ok: false, error: signed.error, setupRequired: true };
   let response;
   try {
@@ -82,7 +85,7 @@ export async function verifyStoredObject(env, { key, fileSizeBytes = null, mimeT
   } catch {
     return { ok: false, error: "Stored evidence could not be verified. Try again." };
   }
-  if (!response.ok) return { ok: false, error: "Stored evidence file was not found. Upload the file first, then record proof." };
+  if (!response.ok) return { ok: false, status: response.status, error: "Stored evidence file was not found. Upload the file first, then record proof." };
   const actualSize = Number(response.headers.get("content-length") || 0);
   if (!Number.isInteger(actualSize) || actualSize <= 0) return { ok: false, error: "Stored evidence file is empty." };
   if (fileSizeBytes !== null && Number(fileSizeBytes) !== actualSize) return { ok: false, error: "Stored evidence size does not match file_size_bytes." };

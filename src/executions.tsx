@@ -1363,6 +1363,16 @@ function parseNeedsInfo(note: string): { why: string; outro: string; fields: Nee
   for (const q of questions) fields.push({ label: needsLabel(q), question: q.replace(/\.$/, '') + '.', kind: 'text' })
   return { why, outro, fields }
 }
+function attachedDocumentNames(docs: any[]): string[] {
+  const seen = new Set<string>(); const names: string[] = []
+  for (const doc of Array.isArray(docs) ? docs : []) {
+    const name = String(doc?.fileName || 'document').trim() || 'document'
+    const identity = String(doc?.contentSha256 || '').trim().toLowerCase() || `${name.toLowerCase()}|${Number(doc?.fileSizeBytes || 0)}`
+    if (seen.has(identity) || seen.has(`name:${name.toLowerCase()}`)) continue
+    seen.add(identity); seen.add(`name:${name.toLowerCase()}`); names.push(name)
+  }
+  return names
+}
 function NeedsInfoForm({ entry, busy, onSend, onUpload }: { entry: any; busy: boolean; onSend: (message: string) => void; onUpload?: (file: File, progress: (percent: number) => void) => Promise<string> }) {
   const { why, outro, fields } = parseNeedsInfo(entry.operatorNote || '')
   const storageKey = `drp_needs_info_${entry.id}`
@@ -1384,7 +1394,7 @@ function NeedsInfoForm({ entry, busy, onSend, onUpload }: { entry: any; busy: bo
   return <div className="needs-info-flow">
     {why && <p className="needs-info-why-line">{why}</p>}
     <p className="needs-info-progress">{answered} of {fields.length} answered · Saved on this device</p>
-    {Array.isArray(entry.inputDocuments) && entry.inputDocuments.length > 0 && <p className="needs-info-upload-note" role="status">Already attached for your AI agent: {entry.inputDocuments.map((doc: any) => doc.fileName || 'document').join(', ')}. No re-upload needed. Upload only to replace it.</p>}
+    {attachedDocumentNames(entry.inputDocuments).length > 0 && <div className="needs-info-attached" role="status"><span aria-hidden="true">✓</span><p><strong>Already attached.</strong> {attachedDocumentNames(entry.inputDocuments).join(', ')} · No re-upload needed.</p></div>}
     <ol className="needs-info-fields">
       {fields.map((field, i) => <li key={i} className={answers[i]?.trim() ? 'done' : ''}>
         <span className="needs-info-num" aria-hidden="true">{i + 1}</span>
