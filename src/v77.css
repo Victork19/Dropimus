@@ -1,0 +1,67 @@
+/* Dropimus v77 (29 Dec 2026): Approvals declutter, short state copy,
+   Geist typography. One variable family for display and interface,
+   Geist Mono for metadata. OFL 1.1, Google Fonts variable files. */
+:root{
+  --display:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --sans:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --work:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"Geist Mono",ui-monospace,SFMono-Regular,monospace;
+}
+body{font-family:var(--sans);letter-spacing:-.011em;font-optical-sizing:auto;text-rendering:optimizeLegibility}
+h1,h2,h3,h4{font-family:var(--display);letter-spacing:-.035em}
+button,input,textarea,select{font-family:var(--sans);letter-spacing:-.01em}
+.cmd-page h1,.cmd-identity h2,.cmd-overview-next h3,.cmd-decision h3,.cmd-pursuit-card h3{letter-spacing:-.04em}
+.cmd-sub,.cmd-decision p,.cmd-pursuit-card p{letter-spacing:-.012em}
+.desk-shell,.desk-shell button,.desk-shell input,.desk-shell select,.desk-shell textarea,
+.public-shell,.public-shell button{font-family:var(--sans)!important}
+.desk-shell h1,.desk-shell h2,.desk-shell h3,.public-shell h1{font-family:var(--display)!important;letter-spacing:-.04em}
+.cmd-missing-brief{display:flex;align-items:flex-start;gap:10px;margin:12px 0 4px}
+.cmd-missing-brief>span{flex:none;padding:4px 8px;border-radius:999px;background:#D7E64B;color:#090A0D;font:700 10px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.cmd-missing-brief ul{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.cmd-missing-brief li{padding:4px 9px;border:1px solid rgba(9,10,13,.14);border-radius:999px;background:#fff;font-size:12px;font-weight:600;text-transform:capitalize}
+.cmd-overview-next .cmd-missing-brief{margin-top:10px}
+.cmd-approvals-toolbar{display:grid;gap:12px;margin:0 0 18px;padding:14px;border:1px solid rgba(9,10,13,.1);border-radius:24px;background:rgba(255,255,255,.9);box-shadow:0 18px 45px rgba(9,10,13,.07)}
+.cmd-approval-filters,.cmd-approval-pursuits{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.cmd-approval-filters::-webkit-scrollbar,.cmd-approval-pursuits::-webkit-scrollbar{display:none}
+.cmd-approval-filters button,.cmd-approval-pursuits button{flex:none;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid rgba(9,10,13,.14);border-radius:999px;background:#fff;color:#090A0D;font-size:13px;font-weight:700;cursor:pointer}
+.cmd-approval-filters button b{display:grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:999px;background:#4055E8;color:#FFFFFF;font:700 11px var(--mono)}
+.cmd-approval-filters button[aria-pressed="true"],.cmd-approval-pursuits button[aria-pressed="true"]{background:#090A0D;border-color:#090A0D;color:#fff}
+.cmd-approval-filters button[aria-pressed="true"] b{background:#D7E64B;color:#090A0D}
+.cmd-approval-pursuits button small{color:inherit;opacity:.62;font-size:11px;font-weight:600}
+.cmd-approval-search{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 8px 0 16px;border:1px solid rgba(9,10,13,.14);border-radius:16px;background:#fff}
+.cmd-approval-search>span{flex:none;color:#5C5C5C;font:700 10px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.cmd-approval-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#090A0D;font-size:15px}
+.cmd-approval-search button{flex:none;min-height:34px;padding:0 12px;border:0;border-radius:999px;background:#F2F2F2;font-size:12px;font-weight:700;cursor:pointer}
+.cmd-approval-history{margin:22px 0 8px;border:1px solid rgba(9,10,13,.1);border-radius:24px;background:rgba(255,255,255,.88);overflow:hidden;box-shadow:0 18px 45px rgba(9,10,13,.06)}
+.cmd-approval-history-toggle{width:100%;display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:14px;padding:18px 20px;border:0;background:transparent;text-align:left;cursor:pointer}
+.cmd-approval-history-toggle small{display:block;color:#4055E8;font:700 10px var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.cmd-approval-history-toggle strong{display:block;margin-top:3px;font-size:20px;letter-spacing:-.03em}
+.cmd-approval-history-toggle b{padding:6px 10px;border-radius:999px;background:#4055E8;color:#FFFFFF;font:700 11px var(--mono)}
+.cmd-approval-history-toggle em{font-style:normal;font-size:13px;font-weight:800}
+.cmd-approval-history-list{border-top:1px solid rgba(9,10,13,.09)}
+.cmd-approval-history-row{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:14px;align-items:start;padding:16px 20px;border-top:1px solid rgba(9,10,13,.07)}
+.cmd-approval-history-row:first-child{border-top:0}
+.cmd-approval-history-row h4{margin:2px 0 5px;font-size:16px;line-height:1.2}
+.cmd-approval-history-pursuit{margin:0;color:#5C5C5C;font-size:12px;font-weight:700}
+.cmd-approval-history-row .cmd-meta{margin:0;color:#6B6B6B;font-size:12px}
+.cmd-approval-history-row details{margin-top:9px;font-size:13px;line-height:1.5}
+.cmd-approval-history-row summary{cursor:pointer;font-weight:800}
+.cmd-approval-history-row details p{margin:8px 0 0}
+.cmd-approval-history-row details ul{margin:8px 0 0;padding-left:18px}
+.cmd-state-tag--decided{background:#D7E64B!important;color:#090A0D!important}
+.cmd-state-tag--expired{background:#4055E8!important;color:#FFFFFF!important}
+.cmd-state-tag--superseded{background:#F0F0F0!important;color:#555!important}
+@media(max-width:640px){
+  .cmd-approvals-toolbar{padding:12px;border-radius:20px}
+  .cmd-approval-search{padding:0 6px 0 12px}
+  .cmd-approval-search>span{font-size:9px}
+  .cmd-approval-search input{min-height:44px;font-size:14px}
+  .outcome-hero-copy h1,.catalog-hero h1{font-size:clamp(48px,13.1vw,58px);letter-spacing:-.045em}
+  .cmd-approval-history{border-radius:20px}
+  .cmd-approval-history-toggle{grid-template-columns:1fr auto;padding:16px}
+  .cmd-approval-history-toggle em{grid-column:2}
+  .cmd-approval-history-row{grid-template-columns:34px minmax(0,1fr);padding:15px 16px}
+  .cmd-approval-history-row>.cmd-state-tag{grid-column:2;justify-self:start}
+  .cmd-missing-brief{display:grid;gap:8px}.cmd-missing-brief>span{justify-self:start}
+}

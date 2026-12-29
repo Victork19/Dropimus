@@ -64,7 +64,7 @@ test('skeleton maps exact UI structure per page', () => {
     'cmd-head sk-head-exact', 'cmd-summary', 'arc-metric-card sk-metric-exact',
     'cmd-overview-next', 'cmd-order cmd-order--pursuit', 'cmd-dossier cmd-dossier--pursuit',
     'cmd-pursuit-card cmd-brief-card', 'cmd-decision sk-decision-exact',
-    'cmd-ledger cmd-ledger--batches', 'cmd-ledger cmd-ledger--evidence',
+    'cmd-approvals-toolbar', 'cmd-approval-history', 'cmd-ledger cmd-ledger--evidence',
     'cmd-evidence-grid', 'cmd-ledger cmd-ledger--activity', 'cmd-timeline sk-timeline-exact',
     'catalog-operator sk-catalog-card-exact', 'catalog-prices sk-prices-exact',
     'catalog-hire sk-hire-shape', 'cmd-account sk-account-exact',

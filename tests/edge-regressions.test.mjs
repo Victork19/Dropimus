@@ -33,10 +33,10 @@ test("edge marketplace/proof: Buy more inside app, plain proof card, free return
   assert.match(outcomes, /id: 'marketplace', label: 'Buy more', icon: 'plus'/);
   assert.match(outcomes, /variant="app" accountEmail=\{account\.email\}/);
   assert.match(outcomes, /source: account \? 'app_marketplace' : 'public'/);
-  assert.match(outcomes, /LibraryMetricCard label="Proof" value=\{evidenceCount\} context="proof files in your dashboard"/);
+  assert.match(outcomes, /LibraryMetricCard label="Proof" value=\{evidenceCount\} context="records ready"/);
   assert.doesNotMatch(outcomes, /cmd-evidence-summary/);
   assert.match(outcomes, /\['Successful', 'Free'\]\.includes\(entry\.paymentStatus\)/);
-  assert.match(outcomes, /No evidence record yet\. Proof lands here/);
+  assert.match(outcomes, /No proof yet\./);
 });
 
 test("edge duplicate clicks: repeated Desk and dashboard actions keyed by instance", () => {
@@ -59,7 +59,7 @@ test("edge empty/long/mobile: wrapping, seven-item nav, thirty-day window grid",
   assert.match(v52, /overflow-wrap:anywhere/);
   assert.match(v52, /cmd-window-segs[\s\S]*auto-fit,minmax\(24px,1fr\)/);
   assert.match(outcomes, /No pursuit running/);
-  assert.match(outcomes, /Complete your input pack/);
+  assert.match(outcomes, /Complete brief to start\./);
 });
 
 test("edge catalog delete/dispatch/claim/capacity/input pack guards remain wired", () => {
@@ -92,10 +92,10 @@ test("edge app bar/payment shell: five primary destinations, secondary account m
 });
 
 test("edge blocked input pack: exact missing action, aggregate reasons only", () => {
-  assert.match(outcomes, /Payment confirmed\. One step left\./);
-  assert.match(outcomes, /Complete your input pack to start work/);
-  assert.match(outcomes, /work becomes claimable immediately/);
+  assert.match(outcomes, /Payment verified/);
+  assert.match(outcomes, /Complete brief to start\./);
+  assert.match(outcomes, /cmd-missing-brief/);
   assert.match(worker, /blockedReasons: \{ inputPackIncomplete:/);
-  assert.match(worker, /Payment verified\. Waiting for your brief/);
-  assert.match(worker, /Payment verified, brief incomplete/);
+  assert.match(worker, /Waiting for brief/);
+  assert.match(worker, /Brief incomplete/);
 });

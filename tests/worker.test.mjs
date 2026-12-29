@@ -1322,18 +1322,18 @@ test("buyer dashboard: paid order setup link, password, login session, approvals
   assert.equal(r.json.orders[0].window.state, "active");
   assert.equal(Date.parse(r.json.orders[0].window.endsAt) - Date.parse(r.json.orders[0].window.startsAt), 7 * 86400000);
   assert.deepEqual(r.json.orders[0].records, { batches: 1, awaitingApproval: 1, approved: 0, evidence: 0 });
-  assert.equal(r.json.orders[0].operatorState.label, "Waiting for your approval");
+  assert.equal(r.json.orders[0].operatorState.label, "Approval needed");
   const dashBatch = r.json.orders[0].currentBatch;
   r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: { ...buyer, Cookie: cookie },
     body: { id: "vo_abcdef0123456789", decision: "approve", batchId: dashBatch.id, itemsHash: dashBatch.itemsHash } });
   assert.equal(r.json.orders[0].status, "approved");
-  assert.equal(r.json.orders[0].operatorState.label, "AI agent will continue shortly", "no fresh heartbeat, never claim working");
+  assert.equal(r.json.orders[0].operatorState.label, "Agent queued", "no fresh heartbeat, never claim working");
   db.prepare("INSERT INTO mcp_agents (id, name, status, current_order_id, current_batch_title, last_seen_at) VALUES ('op1', 'Operator', 'connected', 'vo_abcdef0123456789', 'Batch 2', CURRENT_TIMESTAMP)").run();
   r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   assert.equal(r.json.orders[0].operatorState.label, "AI agent working", "fresh heartbeat on this order");
   db.prepare("UPDATE mcp_agents SET last_seen_at = datetime('now', '-40 minutes') WHERE id = 'op1'").run();
   r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
-  assert.equal(r.json.orders[0].operatorState.label, "AI agent will continue shortly", "stale heartbeat never claims working");
+  assert.equal(r.json.orders[0].operatorState.label, "Agent queued", "stale heartbeat never claims working");
   db.prepare("UPDATE outcome_orders SET status = 'proof_ready' WHERE id = 'vo_abcdef0123456789'").run();
   r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   assert.equal(r.json.orders[0].operatorState.label, "Evidence ready");
@@ -1864,7 +1864,7 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
   assert.match(source, /Structure only, not a buyer result/);
   assert.match(source, /id: 'pursuit', label: 'Pursuit'/);
   assert.match(source, /cmd-overview-next/);
-  assert.equal((source.match(/Open pursuit record/g) || []).length, 1, 'pursuit record prompt appears once');
+  assert.equal((source.match(/Open pursuit'/g) || []).length, 1, 'pursuit prompt appears once');
   assert.match(source, /page === 'overview' && orderIndex === 0/);
   const v40 = readFileSync(new URL("../src/v40.css", import.meta.url), "utf8");
   assert.match(v40, /cmd-links a \.cmd-icon\{width:22px/);
@@ -2126,7 +2126,7 @@ test("payment truth: lost webhook heals by Bachs reconciliation on status, state
     assert.equal(status.json.entry.states.payment.state, "verified");
     assert.equal(status.json.entry.states.brief.state, "incomplete");
     assert.equal(status.json.entry.states.work.state, "waiting_brief");
-    assert.match(status.json.entry.statusLabel, /Payment verified, brief incomplete/);
+    assert.match(status.json.entry.statusLabel, /Brief incomplete/);
   } finally { globalThis.fetch = originalFetch; }
 });
 
@@ -2196,7 +2196,7 @@ test("brief truth: save response keeps completed pursuit complete beside incompl
   assert.equal(r.json.orders.find((o) => o.id === "vo_0123456789abcdef").states.brief.complete, false);
   const src = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
   assert.match(src, /setSelectedPursuitId\(entry\.id\)/, "saved pursuit stays pinned");
-  assert.match(src, /Another pursuit needs its brief/, "duplicate named, never blended");
+  assert.match(src, /Complete brief to start\./, "short state heading"); assert.match(src, /entry\.offerName} · \{fmtDate\(entry\.createdAt\)/, "duplicate pursuit named, never blended");
   assert.match(src, /initialReview/, "completed brief opens at review");
 });
 
@@ -2228,4 +2228,22 @@ test("dashboard hooks: no hook after early returns (blank screen scar)", () => {
   const firstReturn = dash.indexOf("if (loading && !account) return");
   const hooksAfter = dash.slice(firstReturn).match(/\buse(Effect|State|Memo|Ref|Callback)\s*\(/g) || [];
   assert.deepEqual(hooksAfter, [], "hooks after early returns blank the dashboard when account loads");
+});
+
+test("expired approval archives and returns pursuit to agent", async () => {
+  const { env, db } = makeEnv();
+  await seedOrder(db, { status: "awaiting_approval" });
+  db.prepare(`INSERT INTO outcome_batches
+    (id, order_id, seq, title, summary, count, status, prepared_at, approval_expires_at, items_hash)
+    VALUES ('expired-batch','vo_abcdef0123456789',1,'Old batch','Keep this record',2,'awaiting_approval',CURRENT_TIMESTAMP,?, 'hash-old')`)
+    .run(new Date(Date.now() - 60_000).toISOString());
+  const cookie = await buyerCookie(env, db);
+  const r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
+  assert.equal(r.status, 200, r.text);
+  const order = r.json.orders[0];
+  assert.equal(order.status, "agent_working");
+  assert.equal(order.records.awaitingApproval, 0);
+  assert.equal(order.batches[0].status, "expired");
+  assert.equal(order.batches[0].summary, "Keep this record");
+  assert.equal(order.operatorState.label, "Agent queued");
 });

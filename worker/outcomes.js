@@ -785,6 +785,43 @@ async function batchesFor(env, orderId) {
   } catch { return []; }
 }
 
+
+// Expired approvals are archive, not a live decision (Victor, 29 Dec
+// 2026). Move the batch to expired history and return the pursuit to
+// the agent so a fresh batch is prepared on current facts. The record,
+// summary and items stay intact; no revision round is consumed.
+export async function expireStaleApprovals(env, accountId = null) {
+  if (!env?.DB) return 0;
+  const now = new Date().toISOString();
+  const rows = await env.DB.prepare(`SELECT b.id AS batch_id, b.order_id, b.seq
+      FROM outcome_batches b JOIN outcome_orders o ON o.id = b.order_id
+      WHERE o.status = 'awaiting_approval' AND b.status = 'awaiting_approval'
+        AND b.approval_expires_at IS NOT NULL AND b.approval_expires_at <= ?
+        AND b.seq = (SELECT MAX(seq) FROM outcome_batches WHERE order_id = o.id)
+        ${accountId ? "AND o.account_id = ?" : ""}
+      ORDER BY b.approval_expires_at ASC LIMIT 100`)
+    .bind(...(accountId ? [now, accountId] : [now])).all().catch(() => ({ results: [] }));
+  let expired = 0;
+  for (const row of rows.results || []) {
+    const batchMoved = await env.DB.prepare(`UPDATE outcome_batches
+        SET status = 'expired', decision_source = 'system_expired',
+            decision_reason = 'Approval expired. Agent must re-prepare on current facts.'
+        WHERE id = ? AND status = 'awaiting_approval' AND approval_expires_at <= ?`)
+      .bind(row.batch_id, now).run().catch(() => null);
+    if (!batchMoved?.meta?.changes) continue;
+    const orderMoved = await env.DB.prepare(`UPDATE outcome_orders
+        SET status = 'agent_working', operator_note = 'Approval expired. Agent is re-preparing.',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND status = 'awaiting_approval'`).bind(row.order_id).run().catch(() => null);
+    if (orderMoved?.meta?.changes) {
+      expired += 1;
+      await recordDecision(env, { orderId: row.order_id, agentId: "system", gate: "approval", result: "expired",
+        reason: "Approval expired and moved to history. Pursuit returned to agent for a fresh batch." }).catch(() => {});
+    }
+  }
+  return expired;
+}
+
 async function getOrder(env, id) {
   if (!env.DB || !/^(?:drp|vo)_[a-z0-9]{8,32}$/.test(id || "")) return null; // vo_ is legacy order compatibility only
   return env.DB.prepare("SELECT * FROM outcome_orders WHERE id = ?").bind(id).first();
@@ -839,24 +876,24 @@ export function orderStates(row) {
   const workStarted = paymentVerified && briefComplete
     && ["agent_working", "awaiting_approval", "approved", "in_delivery", "proof_ready", "rejected_by_user"].includes(row?.status);
   const payment = paymentVerified
-    ? { state: "verified", verified: true, label: row.payment_status === "Free" ? "Free window confirmed" : "Payment verified" }
+    ? { state: "verified", verified: true, label: row.payment_status === "Free" ? "Free window" : "Payment verified" }
     : row?.payment_status === "Pending"
-      ? { state: "pending_verification", verified: false, label: "Payment not verified yet" }
+      ? { state: "pending_verification", verified: false, label: "Payment pending" }
       : row?.payment_status === "Failed"
         ? { state: "failed", verified: false, label: "Payment failed" }
         : row?.payment_status === "Refunded"
           ? { state: "refunded", verified: false, label: "Payment refunded" }
-          : { state: "unpaid", verified: false, label: "Payment not received" };
+          : { state: "unpaid", verified: false, label: "Payment due" };
   const brief = briefComplete
     ? { state: "complete", complete: true, label: "Brief complete", missing: [] }
     : { state: "incomplete", complete: false, label: "Brief incomplete", missing: briefCheck.missing };
   const work = !paymentVerified
-    ? { state: "not_started_payment", started: false, label: "Work not started, payment first" }
+    ? { state: "not_started_payment", started: false, label: "Not started" }
     : !briefComplete
-      ? { state: "waiting_brief", started: false, label: "Work waiting for your brief" }
+      ? { state: "waiting_brief", started: false, label: "Waiting for brief" }
       : workStarted
         ? { state: row.status, started: true, label: STATUS_LABELS[row.status] || "Work started" }
-        : { state: "queued", started: false, label: "Brief complete, queued for your AI agent" };
+        : { state: "queued", started: false, label: "Queued" };
   return { payment, brief, work };
 }
 function shapeOrder(row, proof, full, batches) {
@@ -870,7 +907,7 @@ function shapeOrder(row, proof, full, batches) {
     parentOrderId: row.parent_order_id || null, windowDays: [7,14,30].includes(Number(row.window_days)) ? Number(row.window_days) : 7, inputPackStatus: briefCompleteness(row).complete ? "complete" : "missing", missingInputPack: briefCompleteness(row).missing, inputPack: briefCompleteness(row).pack, caps: windowFor(row.slug, row.window_days)?.caps || null,
     status: row.status,
     statusLabel: (() => { const st = orderStates(row);
-      return st.payment.verified && !st.brief.complete ? "Payment verified, brief incomplete"
+      return st.payment.verified && !st.brief.complete ? "Brief incomplete"
         : !st.payment.verified && st.brief.complete ? "Brief saved, payment not verified"
         : STATUS_LABELS[row.status] || row.status; })(),
     states: orderStates(row),
@@ -902,7 +939,7 @@ function shapeOrder(row, proof, full, batches) {
     })(),
     records: {
       batches: (batches || []).length,
-      awaitingApproval: (batches || []).filter((b) => b.status === "awaiting_approval").length,
+      awaitingApproval: (() => { const latest = (batches || [])[(batches || []).length - 1]; const expires = latest?.approvalExpiresAt ? Date.parse(latest.approvalExpiresAt) : NaN; return row.status === "awaiting_approval" && latest?.status === "awaiting_approval" && (Number.isNaN(expires) || expires > Date.now()) ? 1 : 0; })(),
       approved: (batches || []).filter((b) => ["approved", "in_delivery", "proof_ready"].includes(b.status)).length,
       evidence: (proof || []).length,
     },
@@ -1123,6 +1160,7 @@ async function autoAssign(env, orderId) {
 // race for the candidate retries with the next one instead of failing.
 async function claimNext(env, args, identity) {
   if (!(await hasClaimColumns(env))) return claimUnavailable();
+  await expireStaleApprovals(env).catch(() => 0);
   await ensureMetricsSchema(env).catch(() => {});
   await healBriefStatuses(env, (await env.DB.prepare(`SELECT id, slug, input_pack_json, input_pack_status FROM outcome_orders WHERE payment_status IN ('Successful','Free') AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) ORDER BY created_at ASC LIMIT 200`).bind(...MARKETED_SLUGS).all().catch(() => ({ results: [] }))).results);
   if (args.status && !CLAIM_NEXT_STATUSES.includes(args.status)) {
@@ -1174,6 +1212,7 @@ async function claimNext(env, args, identity) {
 // Fair share across connected agents prevents first-agent starvation;
 // one connected agent claims everything eligible up to capacity max 5.
 async function sweepWork(env, identity) {
+  await expireStaleApprovals(env).catch(() => 0);
   const presence = await agentsPresence(env).catch(() => ({ connected: 1, agents: [] }));
   const connected = Math.max(1, presence.connected || 1);
   const placeholders = CLAIM_NEXT_STATUSES.map(() => "?").join(", ");
@@ -2837,14 +2876,14 @@ async function operatorStateFor(env, row) {
   }[row.status] || "Working your window";
   if (["Successful", "Free"].includes(row.payment_status) && pricingFor(row.slug) && !briefCompleteness(row).complete) {
     const missing = briefCompleteness(row).missing;
-    return { state: "waiting_brief", label: "Payment verified. Waiting for your brief", detail: `Your payment is verified and your window is recorded. Work has not started yet because the brief is incomplete: complete ${missing.map((field) => field.replaceAll("_", " ")).join(", ")} in Pursuit and your AI agent can start immediately.`, lastActivityAt, missingInputPack: missing };
+    return { state: "waiting_brief", label: "Waiting for brief", detail: "Complete brief to start.", lastActivityAt, missingInputPack: missing };
   }
-  if (row.status === "awaiting_approval") return { state: "waiting_approval", label: "Waiting for your approval", detail: "Your batch is ready. Nothing moves until you decide.", lastActivityAt };
+  if (row.status === "awaiting_approval") return { state: "waiting_approval", label: "Approval needed", detail: "Nothing sends without you.", lastActivityAt };
   if (row.status === "needs_info") return { state: "waiting_approval", label: "Waiting for you", detail: "Your AI agent needs one thing from you.", lastActivityAt };
-  if (row.status === "proof_ready") return { state: "evidence_ready", label: "Evidence ready", detail: "Proof and files are in your dashboard below.", lastActivityAt };
-  if (row.status === "awaiting_payment" || row.status === "payment_failed") return { state: "waiting_payment", label: "Payment not verified yet", detail: "Work starts after Dropimus verifies payment with Bachs. If you already paid, refresh: Dropimus rechecks Bachs directly.", lastActivityAt };
+  if (row.status === "proof_ready") return { state: "evidence_ready", label: "Evidence ready", detail: "Proof is ready.", lastActivityAt };
+  if (row.status === "awaiting_payment" || row.status === "payment_failed") return { state: "waiting_payment", label: "Payment pending", detail: "Pay to start.", lastActivityAt };
   if (fresh) return { state: "working", label: "AI agent working", detail: beat.current_batch_title ? `${stage}: ${String(beat.current_batch_title).slice(0, 90)}` : stage, lastActivityAt };
-  return { state: "continue_shortly", label: "AI agent will continue shortly", detail: row.status === "queued" ? "Your pursuit is in line. You will be notified when a decision is needed." : "Work is saved. You will be notified when a decision is needed or evidence lands.", lastActivityAt };
+  return { state: "continue_shortly", label: "Agent queued", detail: row.status === "queued" ? "Queued." : "Work saved.", lastActivityAt };
 }
 function renewalPrice(offer, currency, days = 7) {
   if (!offer) return null;
@@ -2857,6 +2896,7 @@ function renewalPrice(offer, currency, days = 7) {
 }
 async function accountOrders(env, account) {
   await linkOrdersToAccount(env, account);
+  await expireStaleApprovals(env, account.id).catch(() => 0);
   const foundRaw = await env.DB.prepare("SELECT * FROM outcome_orders WHERE account_id = ? ORDER BY created_at DESC").bind(account.id).all();
   const found = { results: await healBriefStatuses(env, foundRaw.results || []) };
   // Heal lost webhooks on sight, bounded: newest unpaid orders first.
@@ -3272,7 +3312,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       // files are dashboard-only and are never shaped into this payload.
       return json({ ok: true,
         entry: { id: row.id, offerName: canonicalOfferName(row.slug, row.offer_name), status: row.status,
-          statusLabel: orderStates(row).payment.verified && !orderStates(row).brief.complete ? "Payment verified, brief incomplete" : STATUS_LABELS[row.status] || row.status,
+          statusLabel: orderStates(row).payment.verified && !orderStates(row).brief.complete ? "Brief incomplete" : STATUS_LABELS[row.status] || row.status,
           states: orderStates(row),
           paymentStatus: row.payment_status, depositDisplay: row.deposit_display,
           pilotDisplay: row.pilot_display, inputPackStatus: briefCompleteness(row).complete ? "complete" : "missing",

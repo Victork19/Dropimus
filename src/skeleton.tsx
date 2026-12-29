@@ -132,7 +132,7 @@ function PursuitSkeleton() {
 }
 
 function ApprovalsSkeleton() {
-  return <section className="cmd-order cmd-order--approvals" aria-hidden="true">
+  return <><section className="cmd-approvals-toolbar" aria-hidden="true"><div className="cmd-approval-filters">{[0,1,2,3,4].map((i) => <Sk key={i} className="sk-shape sk-text-line sk-w-55" />)}</div><div className="cmd-approval-search"><Sk className="sk-shape sk-text-line sk-w-80" /></div></section><section className="cmd-order cmd-order--approvals" aria-hidden="true">
     <div className="cmd-stream">
       <section className="cmd-decision sk-decision-exact">
         <div className="cmd-decision-top">
@@ -163,22 +163,9 @@ function ApprovalsSkeleton() {
           <Sk className="sk-shape sk-decision-action" />
         </div>
       </section>
-      <section className="cmd-ledger cmd-ledger--batches sk-ledger-exact">
-        <LedgerHeadSkeleton />
-        {[0, 1].map((i) => <article className="cmd-row sk-row-exact" key={i}>
-          <Sk className="sk-shape cmd-row-num sk-row-num-shape" />
-          <div>
-            <Sk className="sk-shape sk-row-title" />
-            <Sk className="sk-shape sk-text-line sk-w-80" />
-            <Sk className="sk-shape sk-text-line sk-w-55" />
-          </div>
-          <Sk className="sk-shape sk-state-tag-shape" />
-        </article>)}
-      </section>
     </div>
-  </section>
+  </section><section className="cmd-approval-history" aria-hidden="true"><div className="cmd-approval-history-toggle"><Sk className="sk-shape sk-card-title" /><Sk className="sk-shape sk-text-line sk-w-55" /></div></section></>
 }
-
 function EvidenceSkeleton() {
   return <section className="cmd-order cmd-order--evidence" aria-hidden="true">
     <div className="cmd-stream">
