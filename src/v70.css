@@ -168,3 +168,13 @@
 .execution-step::before,.cmd-node,.status-dot,.pulse-dot{display:none!important}
 .cmd-timeline li{grid-template-columns:110px minmax(0,1fr) auto!important}
 ul li::marker{color:#4055E8}
+/* Top header card removed, contrast guaranteed */
+.buyer-app .cmd-page .cmd-head,.buyer-app .cmd-page--overview .cmd-head,.buyer-app .cmd-page--approvals .cmd-head,.buyer-app .cmd-page--pursuit .cmd-head,.buyer-app .cmd-page--evidence .cmd-head,.buyer-app .cmd-page--activity .cmd-head,.buyer-app .cmd-page--marketplace .cmd-head,.buyer-app .cmd-page--account .cmd-head{background:transparent!important;background-image:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:16px 2px 12px!important}
+.buyer-app .cmd-head h1{color:#090A0D!important}
+.buyer-app .cmd-head .cmd-sub{color:#525252!important}
+.buyer-app .cmd-head .cmd-kicker{color:#4055E8!important}
+.buyer-app .cmd-head .cmd-auto-update{color:#737373!important}
+/* Skeleton exact bounds, no bleed */
+.cmd-skeleton,.dashboard-skeleton,.sk-wrap{overflow:hidden!important;max-width:100%!important;box-sizing:border-box!important}
+.sk-shape{max-width:100%!important;overflow:hidden!important}
+.buyer-app{overflow-x:clip}
