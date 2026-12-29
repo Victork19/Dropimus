@@ -66,3 +66,6 @@ import './v66.css'
 import './v67.css'
 import './v68.css'
 import './v69.css'
+
+import './v70.css'
+import './v71.css'

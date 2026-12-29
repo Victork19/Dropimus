@@ -1,0 +1,61 @@
+/* Victor clarification, 29 Dec 2026: React Bits means sophisticated,
+   very clean, almost minimal restraint. Keep Dropimus colours and
+   identity (ultramarine, acid citron, black, light Grainient field),
+   apply the restraint to spacing, type, borders and surfaces across
+   dashboard and webapp. Hairline borders over heavy shadows, one
+   radius family, calm translucent surfaces, generous quiet spacing.
+   Citron stays as accent, never stripped. */
+.buyer-app .arc-metric-card,
+.buyer-app .cmd-order,
+.buyer-app .cmd-account,
+.buyer-app .cmd-approvals-clear,
+.buyer-app .catalog-v4 .catalog-operator{
+  border:1px solid rgba(9,10,13,.09)!important;
+  border-radius:18px!important;
+  box-shadow:0 1px 2px rgba(9,10,13,.04),0 12px 32px rgba(9,10,13,.05)!important;
+}
+.buyer-app .cmd-page{gap:clamp(20px,2.6vw,30px)}
+.buyer-app .cmd-head{padding-bottom:clamp(18px,2.4vw,26px)}
+.buyer-app .cmd-summary{gap:16px}
+.buyer-app .arc-metric-card{padding:22px 24px!important}
+.buyer-app .cmd-head-actions{gap:10px;align-items:center}
+.buyer-app .cmd-head-actions button{
+  border-radius:14px!important;border:1px solid rgba(9,10,13,.14)!important;
+  background:rgba(255,255,255,.72)!important;color:#090A0D!important;
+  box-shadow:none!important;cursor:pointer;
+  transition:background .16s ease,border-color .16s ease,transform .16s ease;
+}
+.buyer-app .cmd-head-actions button:hover{
+  background:#FFFFFF!important;border-color:rgba(9,10,13,.32)!important;transform:translateY(-1px);
+}
+.buyer-app .cmd-head-actions button:active{transform:scale(.97)}
+.buyer-app .cmd-head-actions button:focus-visible{outline:3px solid #D7E64B;outline-offset:3px}
+.buyer-app input,.buyer-app textarea{
+  border:1px solid rgba(9,10,13,.14)!important;border-radius:12px!important;
+  box-shadow:none!important;font-size:15px;
+}
+.buyer-app input:focus,.buyer-app textarea:focus{
+  border-color:#4055E8!important;outline:2px solid #D7E64B;outline-offset:1px;
+}
+/* Landing surfaces below hero: same quiet system */
+.landing-flow .acc{border-bottom:1px solid rgba(9,10,13,.10)!important;box-shadow:none!important}
+.landing-flow .approval-doc{
+  border:1px solid rgba(9,10,13,.09)!important;border-radius:20px!important;
+  box-shadow:0 1px 2px rgba(9,10,13,.04),0 16px 40px rgba(9,10,13,.06)!important;
+}
+.catalog-v4 .catalog-operator{
+  border:1px solid rgba(9,10,13,.09)!important;border-radius:18px!important;
+  box-shadow:0 1px 2px rgba(9,10,13,.04),0 12px 32px rgba(9,10,13,.05)!important;
+}
+.button{cursor:pointer}
+.button:focus-visible,a:focus-visible{outline:3px solid #D7E64B;outline-offset:3px}
+@media(max-width:760px){
+  .buyer-app .arc-metric-card{padding:19px 20px!important}
+  .buyer-app .cmd-summary{gap:12px}
+}
+.buyer-app .cmd-head-buy{white-space:nowrap}
+.buyer-app .arc-metric-card{min-height:0!important}
+@media(max-width:760px){
+  .buyer-app .cmd-head-buy{padding:0 18px}
+  .buyer-app .cmd-head-actions button{padding:0 16px;font-size:14px;white-space:nowrap}
+}

@@ -1,0 +1,78 @@
+/* Victor, 29 Dec 2026: overview Buy more did not look clickable, and
+   many things/text are too huge. Reference: React Bits website scale
+   restraint. Their UI chrome is small and quiet (body ~15px, labels
+   12-13px, card titles ~18-22px, section heads ~36-48px) and only the
+   hero/showcase moments go cinematic. Apply that scale here: hero and
+   the How-it-works stage keep their cinema, everything else steps down.
+   Root cause on Buy more: .cmd-head-buy had no styles at all, a plain
+   text link beside a real button. It is now the primary action. */
+.buyer-app .cmd-head-buy{
+  display:inline-flex;align-items:center;gap:10px;
+  min-height:48px;padding:0 24px;border-radius:14px;
+  background:#4055E8;color:#FFFFFF!important;
+  border:1.5px solid #4055E8;
+  font:700 15px var(--sans);letter-spacing:-.01em;text-decoration:none;
+  cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;
+  box-shadow:0 14px 30px rgba(9,10,13,.30),inset 0 1px 0 rgba(255,255,255,.35);
+  transition:transform .16s ease,background .16s ease,color .16s ease,box-shadow .16s ease;
+}
+.buyer-app .cmd-head-buy::after{content:"→";font-weight:800;transition:transform .16s ease}
+.buyer-app .cmd-head-buy:hover{
+  background:#090A0D;border-color:#090A0D;color:#D7E64B!important;
+  transform:translateY(-1px);
+  box-shadow:0 18px 36px rgba(9,10,13,.34),inset 0 1px 0 rgba(255,255,255,.22);
+}
+.buyer-app .cmd-head-buy:hover::after{transform:translateX(3px)}
+.buyer-app .cmd-head-buy:active{transform:translateY(0) scale(.97);box-shadow:0 8px 18px rgba(9,10,13,.3)}
+.buyer-app .cmd-head-buy:focus-visible{outline:3px solid #D7E64B;outline-offset:3px}
+
+/* Dashboard scale: quiet chrome, one clear head size */
+.buyer-app .cmd-head h1,
+.buyer-app .cmd-page--marketplace .cmd-head h1{
+  font-size:clamp(30px,3.2vw,40px)!important;line-height:1.02;letter-spacing:-.035em;
+}
+.buyer-app .cmd-sub{font-size:15px;line-height:1.55;max-width:52ch}
+.buyer-app .cmd-kicker{font-size:11px;letter-spacing:.16em}
+.buyer-app .arc-metric-card>b{font-size:clamp(30px,3vw,38px)!important;line-height:1}
+.buyer-app .arc-metric-card p{font-size:13.5px}
+.buyer-app .cmd-identity h2{font-size:clamp(24px,2.6vw,32px)!important;line-height:1.08}
+.buyer-app .cmd-order h3,.buyer-app .cmd-account h2,.buyer-app .cmd-doc-body h4{
+  font-size:clamp(18px,1.8vw,22px)!important;line-height:1.2;
+}
+.buyer-app .cmd-page p{font-size:15px}
+.buyer-app .cmd-head-actions button{min-height:48px;font-size:14.5px}
+.buyer-app .login-identity h1{font-size:clamp(38px,4.6vw,58px)!important}
+.buyer-app .login-panel-head h2{font-size:clamp(26px,3vw,34px)!important}
+
+/* Landing scale below the hero: section heads and card titles step
+   down to React Bits restraint. Hero h1 and process stage untouched. */
+.landing-flow .scene-head h2,
+.landing-flow .approval-copy h2,
+.landing-flow .final-copy h2{
+  font-size:clamp(34px,4vw,52px)!important;line-height:1.02;letter-spacing:-.04em;
+}
+.landing-flow .scene-head p,.landing-flow .approval-copy p,.landing-flow .final-copy p{
+  font-size:16px;line-height:1.6;
+}
+.landing-flow .process-scene .scene-head h2{font-size:clamp(26px,2.6vw,40px)!important}
+.catalog-public .catalog-intro h1,.catalog-app .catalog-intro h1{
+  font-size:clamp(34px,4.2vw,50px)!important;line-height:1.02;
+}
+.catalog-v4 .catalog-operator h3{font-size:clamp(21px,2.2vw,26px)!important;line-height:1.12}
+.landing-flow .acc summary{font-size:clamp(17px,1.7vw,20px)!important}
+.landing-flow .operator-grid h3,.landing-flow .op-row h3{
+  font-size:clamp(20px,2.1vw,25px)!important;line-height:1.14;
+}
+@media(max-width:760px){
+  .buyer-app .cmd-head h1,.buyer-app .cmd-page--marketplace .cmd-head h1{font-size:31px!important}
+  .buyer-app .cmd-head-actions{width:100%}
+  .buyer-app .cmd-head-buy{flex:1;justify-content:center}
+  .buyer-app .arc-metric-card>b{font-size:32px!important}
+  .landing-flow .scene-head h2,.landing-flow .approval-copy h2,.landing-flow .final-copy h2{font-size:33px!important}
+  .landing-flow .process-scene .scene-head h2{font-size:27px!important}
+  .catalog-public .catalog-intro h1,.catalog-app .catalog-intro h1{font-size:34px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  .buyer-app .cmd-head-buy,.buyer-app .cmd-head-buy::after{transition:none}
+  .buyer-app .cmd-head-buy:hover{transform:none}
+}
