@@ -74,12 +74,27 @@ function useMotion(hash: string) {
          scroll stretch and a white gap before the next section.
          The hero simply scrolls away over its Grainient field. */
       if (document.querySelector('.process-scene')) {
-        gsap.fromTo('.process-progress span', { scaleX: 0 }, { scaleX: 1, ease: 'none',
-          scrollTrigger: { trigger: '.process-scene', start: 'top 75%', end: 'bottom 45%', scrub: 1 } })
-        gsap.utils.toArray<HTMLElement>('.outcome-step').forEach((step) => {
-          gsap.fromTo(step, { y: 90, opacity: .25 }, { y: 0, opacity: 1, ease: 'none',
-            scrollTrigger: { trigger: step, start: 'top 95%', end: 'top 55%', scrub: 1 } })
-        })
+        const process = document.querySelector<HTMLElement>('.process-scene')
+        const steps = document.querySelector<HTMLElement>('.process-scene .outcome-steps')
+        if (process && steps && window.innerWidth > 760) {
+          const panels = gsap.utils.toArray<HTMLElement>('.process-scene .outcome-step')
+          gsap.set(panels, { opacity: 1, y: 0 })
+          gsap.to(steps, {
+            xPercent: -66.6667,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: process,
+              start: 'top top',
+              end: () => `+=${window.innerWidth * (panels.length - 1)}`,
+              scrub: 1,
+              pin: true,
+              anticipatePin: 1,
+              invalidateOnRefresh: true,
+            },
+          })
+          gsap.fromTo('.process-progress span', { scaleX: 0 }, { scaleX: 1, ease: 'none',
+            scrollTrigger: { trigger: process, start: 'top top', end: () => `+=${window.innerWidth * (panels.length - 1)}`, scrub: 1 } })
+        }
       }
       gsap.to('.scroll-progress span', { scaleX: 1, ease: 'none',
         scrollTrigger: { start: 0, end: 'max', scrub: .3 } })
@@ -470,10 +485,12 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
         <p>Simple enough to explain in one breath. That is the point.</p>
       </div>
       <div className="process-progress" aria-hidden="true"><span /></div>
-      <div className="outcome-steps">
-        <article className="outcome-step"><span className="stage-number">01</span><h3>We set up your AI agent</h3><p>You explain the pursuit once: CV, profile or objective, plus the boundaries we must respect.</p></article>
-        <article className="outcome-step"><span className="stage-number">02</span><h3>Your AI agent works</h3><p>Daily search, eligibility checks, preparation and execution across your operating window.</p></article>
-        <article className="outcome-step"><span className="stage-number">03</span><h3>You see the evidence</h3><p>Every submission, reply and next action in your dashboard at app.dropimus.com. Yours to inspect and keep.</p></article>
+      <div className="process-rail">
+        <div className="outcome-steps">
+          <article className="outcome-step"><span className="stage-number">01</span><div><h3>We set up your AI agent</h3><p>You explain the pursuit once: CV, profile or objective, plus the boundaries we must respect.</p></div></article>
+          <article className="outcome-step"><span className="stage-number">02</span><div><h3>Your AI agent works</h3><p>Daily search, eligibility checks, preparation and execution across your operating window.</p></div></article>
+          <article className="outcome-step"><span className="stage-number">03</span><div><h3>You see the evidence</h3><p>Every submission, reply and next action in your dashboard at app.dropimus.com. Yours to inspect and keep.</p></div></article>
+        </div>
       </div>
     </section>
 
