@@ -32,6 +32,15 @@ export async function ensureMetricsSchema(env) {
   return ready;
 }
 async function ensureMetricsSchemaInner(env) {
+  // Fast path: migrations already applied in production. One sentinel
+  // query instead of dozens of PRAGMA round trips on a cold isolate,
+  // which made claim_next time out (29 Dec 2026).
+  try {
+    const cols = await columns(env, "outcome_orders");
+    const tables = new Set(((await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('execution_events','buyer_document_uploads','buyer_messages','operators','execution_ledger')").all()).results || []).map((r) => r.name));
+    if (["window_days","input_pack_json","input_pack_status","attribution_operator_id","input_pack_version"].every((c) => cols.has(c))
+      && tables.size === 5) return;
+  } catch { /* fall through to full ensure */ }
   await addColumn(env, "outcome_orders", "window_days", "INTEGER NOT NULL DEFAULT 7");
   await addColumn(env, "outcome_orders", "input_pack_json", "TEXT");
   await addColumn(env, "outcome_orders", "input_pack_status", "TEXT NOT NULL DEFAULT 'missing'");
@@ -79,6 +88,13 @@ export async function ensureOperatorSchema(env) {
   return ready;
 }
 async function ensureOperatorSchemaInner(env) {
+  try {
+    const cols = await columns(env, "outcome_orders");
+    if (["attribution_operator_id","acquired_by_operator_id","completed_by_operator_id","completed_at"].every((c) => cols.has(c))) {
+      const t = await env.DB.prepare("SELECT count(*) AS c FROM sqlite_master WHERE type='table' AND name IN ('operators','operator_agents','execution_ledger','operator_settlements','operator_settlement_allocations')").first();
+      if (Number(t?.c || 0) === 5) return;
+    }
+  } catch { /* full ensure below */ }
   for (const [name, definition] of [
     ["attribution_operator_id", "TEXT"], ["executing_operator_id", "TEXT"],
     ["acquired_by_operator_id", "TEXT"], ["assigned_to_operator_id", "TEXT"],

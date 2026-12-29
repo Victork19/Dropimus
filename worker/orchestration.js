@@ -9,6 +9,11 @@ export async function ensureOrchestrationSchema(env) {
   if (ready && readyFor === env.DB) return ready;
   readyFor = env.DB;
   ready = (async () => {
+    try {
+      const t = await env.DB.prepare("SELECT count(*) AS c FROM sqlite_master WHERE type='table' AND name IN ('work_items','ops_alerts','buyer_profile_facts','inbox_events')").first();
+      const cols = new Set(((await env.DB.prepare("PRAGMA table_info(outcome_orders)").all()).results || []).map((c) => c.name));
+      if (Number(t?.c || 0) === 4 && cols.has("lease_expires_at") && cols.has("claim_epoch")) return true;
+    } catch { /* full ensure below */ }
     const addColumns = async (table, columns) => {
       const cols = await env.DB.prepare(`PRAGMA table_info(${table})`).all().catch(() => ({ results: [] }));
       const have = new Set((cols.results || []).map((c) => c.name));

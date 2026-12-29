@@ -53,6 +53,12 @@ export async function ensureDoctrine(env) {
   if (!ready || readyFor !== env.DB) {
     readyFor = env.DB;
     ready = (async () => {
+      // Fast path: current Doctrine version already seeded. Avoids
+      // 60+ sequential writes on every cold isolate claim.
+      try {
+        const seeded = await env.DB.prepare("SELECT (SELECT count(*) FROM doctrine_versions WHERE version = ? AND hash = ?) AS v, (SELECT count(*) FROM operator_packs) AS p, (SELECT count(*) FROM doctrine_operator_controls) AS c").bind(DOCTRINE_VERSION, DOCTRINE_HASH).first();
+        if (Number(seeded?.v || 0) === 1 && Number(seeded?.p || 0) >= 5 && Number(seeded?.c || 0) >= 5) return true;
+      } catch { /* seed below */ }
       const stmts = [
         `CREATE TABLE IF NOT EXISTS doctrine_versions (version TEXT PRIMARY KEY, hash TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
         `CREATE TABLE IF NOT EXISTS operator_packs (slug TEXT PRIMARY KEY, operator_key TEXT NOT NULL, name TEXT NOT NULL, pack_version TEXT NOT NULL, pack_hash TEXT NOT NULL, doctrine_version TEXT NOT NULL, cap_json TEXT NOT NULL, hard_rules_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
