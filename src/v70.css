@@ -144,7 +144,7 @@
 .cmd-approval-filters{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important}
 .cmd-approval-filters button{min-height:40px!important;padding:0 14px!important;font-size:14px!important;border-radius:8px!important;flex:1 0 auto!important}
 .cmd-head-buy{background:#4055E8!important;color:#FFFFFF!important}
-.cmd-operator-orb{background:radial-gradient(circle at 50% 45%,#D7E64B 0 18%,#4055E8 42%,#090A0D 78%)!important}
+.cmd-operator-orb{background:#090A0D!important;box-shadow:inset 0 0 0 2px #D7E64B!important}
 .cmd-head{padding:22px!important}
 .cmd-head h1{margin:6px 0!important}
 /* Approval badge absolute, reserved space, no layout shift */
@@ -157,3 +157,9 @@
 .cmd-kicker{color:#4055E8!important}
 .cmd-sub{color:#525252!important;font-size:14px!important;margin-top:4px!important}
 .cmd-head-actions{display:flex;align-items:center;gap:12px}
+/* Acid citron square behind numbers, ultramarine balance */
+.catalog-index,.execution-proof span{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#D7E64B;color:#090A0D!important;font-family:var(--mono);font-size:12.5px;font-weight:700}
+.execution-process li::before{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#D7E64B;color:#090A0D;font-weight:700}
+.catalog-tag{color:#4055E8!important}
+.cmd-metrics .cmd-icon{color:#4055E8}
+.execution-section h2{box-shadow:inset 0 -3px 0 #D7E64B;display:inline-block;padding-bottom:4px}
