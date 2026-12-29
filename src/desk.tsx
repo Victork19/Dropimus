@@ -448,7 +448,8 @@ function ConnectAgentPanel() {
         </div>
         {issued && <div className="connect-generated-id"><span>Generated agent ID</span><strong>{issued.agent_id}</strong><small>{issued.name} · {issued.role} · scope {issued.operator_scope}. Credential shown once in the pack below; hash only stored.</small></div>}
         {issued && <details className="connect-details" open><summary>Pack for {issued.name} ({issued.role}), shown once</summary><pre>{issued.pack}</pre></details>}
-        <p className="connect-note">Treat each pack like a password for that one agent.</p>
+        {issued && <p className="connect-note">If the agent platform asks to add a custom connector: name dropimus, MCP URL {issued.url}, auth type API key (Bearer), header Authorization. In the API key field paste only the drp_agent_ credential from the pack, no Bearer prefix, not the whole pack or agent ID.</p>}
+        <p className="connect-note">Treat each pack like a password for that one agent. Credential goes only in the connector API key field, never in chat.</p>
       </>}
       {copied && <p className="connect-copied" role="status">{copied}</p>}
     </div>

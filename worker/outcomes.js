@@ -1690,11 +1690,34 @@ export function buildConnectionPack(origin, token, agent) {
   const config = JSON.stringify({
     mcpServers: { dropimus: { url, headers: { Authorization: `Bearer ${token}` } } },
   }, null, 2);
+  const host = new URL(url).hostname;
+  const connector = {
+    name: "dropimus",
+    url,
+    host,
+    auth_type: "api_key",
+    header: "Authorization",
+    header_value: `Bearer ${token}`,
+    api_key: token,
+  };
+  const connectorSteps = [
+    "CUSTOM CONNECTOR SETUP (if the agent platform asks to add a custom connector):",
+    "1. Connector name: dropimus",
+    `2. MCP server URL: ${url}`,
+    `3. API host (only if asked): ${host}`,
+    "4. Auth type: API key (Bearer). Not OAuth, not username and password.",
+    "5. Header name (only if asked): Authorization",
+    `6. API key field: paste ONLY this credential, with no Bearer prefix and nothing else: ${token}`,
+    "7. If the platform instead asks for a full header value, use: Authorization: Bearer <that same credential>.",
+    "Do not paste the whole pack, prompt, config JSON or agent ID into the API key field. The agent ID is not the key. The credential belongs only in the connector API key field, never in chat.",
+  ];
   const prompt = [
     `You are ${agent.name} (${agent.agentId}), role ${agent.role}, AI agent scope ${agent.operatorScope || "all"}, connecting to the Dropimus Outcomes MCP server.`,
     "",
     `MCP endpoint: ${url}`,
     `Authorization: Bearer ${token}`,
+    "",
+    ...connectorSteps,
     "",
     "Your identity is bound to this credential. Do not pass a different agent_id; it will be refused.",
     "Schedule this as a recurring task every 5 minutes. Each run: agent_heartbeat, then claim_next repeatedly (max 5 orders) until no work is available. Orders are auto-assigned to connected agents, so check every run even if nobody told you work arrived. If your platform cannot schedule recurring tasks, say so plainly to Victor instead of silently working once.",
@@ -1708,8 +1731,8 @@ export function buildConnectionPack(origin, token, agent) {
       : "You are a worker agent: queue work only. Invoicing and catalog changes are top-agent only and will be refused.",
     "Never invent proof, never mark payment states, and never work an order claimed by another agent.",
   ].join("\n");
-  const pack = ["DROPIMUS AGENT CONNECTION PACK", "", `Agent ID: ${agent.agentId}`, `Agent: ${agent.name}, role ${agent.role}, AI agent scope ${agent.operatorScope || "all"}`, "", "MCP config JSON:", config, "", "Agent prompt:", prompt].join("\n");
-  return { url, config, prompt, pack, tools };
+  const pack = ["DROPIMUS AGENT CONNECTION PACK", "", `Agent ID: ${agent.agentId}`, `Agent: ${agent.name}, role ${agent.role}, AI agent scope ${agent.operatorScope || "all"}`, "", ...connectorSteps, "", "MCP config JSON:", config, "", "Agent prompt:", prompt].join("\n");
+  return { url, config, prompt, pack, tools, connector };
 }
 const rpcError = (id, code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 const mcpResult = (payload, isError = false) => ({ content: [{ type: "text", text: JSON.stringify(payload) }], structuredContent: payload, isError });

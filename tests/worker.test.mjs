@@ -646,6 +646,16 @@ test("MCP connection pack is admin-only and copy-ready", async () => {
   assert.match(issued.json.token, /^drp_agent_/);
   assert.ok(issued.json.config.includes(issued.json.token));
   assert.ok(issued.json.prompt.includes("claim_next"));
+  assert.equal(issued.json.connector.name, "dropimus");
+  assert.equal(issued.json.connector.url, "https://worker.test/mcp");
+  assert.equal(issued.json.connector.host, "worker.test");
+  assert.equal(issued.json.connector.auth_type, "api_key");
+  assert.equal(issued.json.connector.header, "Authorization");
+  assert.equal(issued.json.connector.api_key, issued.json.token);
+  assert.ok(issued.json.pack.includes("CUSTOM CONNECTOR SETUP"));
+  assert.ok(issued.json.pack.includes("paste ONLY this credential, with no Bearer prefix"));
+  assert.ok(issued.json.pack.includes("Do not paste the whole pack"));
+  assert.ok(issued.json.prompt.includes("never in chat"));
   assert.ok(!issued.json.tools.includes("create_invoice"), "worker pack has no top tools");
   // The issued credential actually authenticates, bound to its identity.
   const beat = await call(env, "/mcp", {
