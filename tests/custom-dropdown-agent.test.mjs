@@ -31,7 +31,7 @@ test('Desk connect agent has no manual agent ID field', () => {
   assert.ok(!panel.includes('placeholder="jacky-main"'))
   assert.ok(!panel.includes('Agent id<input'))
   assert.ok(panel.includes('Generate agent ID and credential'))
-  assert.ok(panel.includes('Operator scope'))
+  assert.ok(panel.includes('AI agent scope'))
   assert.ok(panel.includes('Copy MCP config JSON'))
   assert.ok(panel.includes('Rotate credential'))
   assert.ok(panel.includes('Revoke agent'))

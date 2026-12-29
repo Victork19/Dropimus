@@ -9,7 +9,7 @@ test("catalog is five clean rows with one hire each", () => {
   assert.match(catalog, /OPERATOR_FOCUS\.map/);
   assert.equal((catalog.match(/catalog-hire/g) || []).length, 1);
   assert.doesNotMatch(catalog, /catalog-proof|catalog-window|catalog-close|capText|See details/);
-  for (const name of ["Career Applications Operator","Scholarship Operator","Grant Operator","Client Pipeline Operator","Airdrop Operator"]) assert.match(src, new RegExp(name));
+  for (const name of ["Career Applications AI Agent","Scholarship AI Agent","Grant AI Agent","Client Pipeline AI Agent","Airdrop AI Agent"]) assert.match(src, new RegExp(name));
 });
 
 test("claim_next empty and contention are ok claimed false", () => {
@@ -52,7 +52,7 @@ test("desk catalog delete is hidden-only with typed confirmation and history war
   const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
   assert.match(desk, /Delete hidden catalog entry\?/);
   assert.match(desk, /Type the exact slug to confirm/);
-  assert.match(desk, /protected final five operators/);
+  assert.match(desk, /protected final five AI agents/);
   assert.match(desk, /method: 'DELETE'/);
   assert.match(desk, /disabled=\{offer\.active \|\| saving \|\| deleting\}/);
   assert.match(worker, /Live outcomes cannot be deleted/);

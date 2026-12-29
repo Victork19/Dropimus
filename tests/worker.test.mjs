@@ -965,12 +965,12 @@ test("desk catalog delete: live protected, hidden referenced entry snapshot-pres
   const order = db.prepare("SELECT slug, offer_name, payment_status, catalog_snapshot_json FROM outcome_orders WHERE id = 'vo_visahistory000001'").get();
   assert.equal(order.offer_name, "Visa Application Operator");
   assert.equal(order.payment_status, "Successful");
-  assert.match(order.catalog_snapshot_json, /Visa Case Operator/);
+  assert.match(order.catalog_snapshot_json, /Visa Case AI Agent/);
   assert.match(order.catalog_snapshot_json, /preservedOrderIds/);
   assert.equal(db.prepare("SELECT active FROM promo_codes WHERE code = 'VISA10'").get().active, 0);
   const audit = db.prepare("SELECT agent_id, action, before_json, after_json FROM catalog_audit WHERE slug = 'visa-operator' AND action = 'delete'").get();
   assert.equal(audit.agent_id, "victor-desk");
-  assert.match(audit.before_json, /Visa Case Operator/);
+  assert.match(audit.before_json, /Visa Case AI Agent/);
   assert.match(audit.after_json, /preservedOrderCount/);
 
   db.prepare("UPDATE outcome_catalog SET active = 0 WHERE slug = 'airdrop-hunting-operator'").run();
@@ -1296,13 +1296,13 @@ test("buyer dashboard: paid order setup link, password, login session, approvals
   r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: { ...buyer, Cookie: cookie },
     body: { id: "vo_abcdef0123456789", decision: "approve" } });
   assert.equal(r.json.orders[0].status, "approved");
-  assert.equal(r.json.orders[0].operatorState.label, "Operator will continue shortly", "no fresh heartbeat, never claim working");
+  assert.equal(r.json.orders[0].operatorState.label, "AI agent will continue shortly", "no fresh heartbeat, never claim working");
   db.prepare("INSERT INTO mcp_agents (id, name, status, current_order_id, current_batch_title, last_seen_at) VALUES ('op1', 'Operator', 'connected', 'vo_abcdef0123456789', 'Batch 2', CURRENT_TIMESTAMP)").run();
   r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
-  assert.equal(r.json.orders[0].operatorState.label, "Operator working", "fresh heartbeat on this order");
+  assert.equal(r.json.orders[0].operatorState.label, "AI agent working", "fresh heartbeat on this order");
   db.prepare("UPDATE mcp_agents SET last_seen_at = datetime('now', '-40 minutes') WHERE id = 'op1'").run();
   r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
-  assert.equal(r.json.orders[0].operatorState.label, "Operator will continue shortly", "stale heartbeat never claims working");
+  assert.equal(r.json.orders[0].operatorState.label, "AI agent will continue shortly", "stale heartbeat never claims working");
   db.prepare("UPDATE outcome_orders SET status = 'proof_ready' WHERE id = 'vo_abcdef0123456789'").run();
   r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   assert.equal(r.json.orders[0].operatorState.label, "Evidence ready");
@@ -1764,11 +1764,11 @@ test("revised taxonomy: exact five, stable slugs/prices, scholarship distinct, o
   const { env, db } = makeEnv();
   const r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.deepEqual(r.json.offers.map((o) => [o.slug, o.name, o.pilotDisplay]), [
-    ["job-application-operator", "Career Applications Operator", "₦5,000"],
-    ["scholarship-operator", "Scholarship Operator", "₦7,500"],
-    ["grant-hunter-operator", "Grant Operator", "₦10,000"],
-    ["client-acquisition-operator", "Client Pipeline Operator", "₦6,500"],
-    ["airdrop-hunting-operator", "Airdrop Operator", "₦6,500"],
+    ["job-application-operator", "Career Applications AI Agent", "₦5,000"],
+    ["scholarship-operator", "Scholarship AI Agent", "₦7,500"],
+    ["grant-hunter-operator", "Grant AI Agent", "₦10,000"],
+    ["client-acquisition-operator", "Client Pipeline AI Agent", "₦6,500"],
+    ["airdrop-hunting-operator", "Airdrop AI Agent", "₦6,500"],
   ]);
   const scholarship = r.json.offers[1];
   assert.match(scholarship.outcome, /profile and documents once/i);
@@ -1784,16 +1784,16 @@ test("revised taxonomy: exact five, stable slugs/prices, scholarship distinct, o
   const cookie = await buyerCookie(env, db);
   const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   assert.equal(me.json.orders[0].id, "vo_abcdef0123456789");
-  assert.equal(me.json.orders[0].offerName, "Scholarship Operator");
+  assert.equal(me.json.orders[0].offerName, "Scholarship AI Agent");
   assert.equal(db.prepare("SELECT offer_name FROM outcome_orders WHERE id = 'vo_abcdef0123456789'").get().offer_name, "Scholarship Application Operator");
   const status = await call(env, "/api/outcomes/status?id=vo_abcdef0123456789&token=buyer-token");
-  assert.equal(status.json.entry.offerName, "Scholarship Operator");
+  assert.equal(status.json.entry.offerName, "Scholarship AI Agent");
   const queue = await call(env, "/api/outcomes/operator/queue", { headers: { Cookie: await adminCookie(env) } });
-  assert.equal(queue.json.entries.find((e) => e.id === "vo_abcdef0123456789").offerName, "Scholarship Operator");
+  assert.equal(queue.json.entries.find((e) => e.id === "vo_abcdef0123456789").offerName, "Scholarship AI Agent");
   const outcomes = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const workerSource = readFileSync(new URL("../worker/outcomes.js", import.meta.url), "utf8");
-  for (const oldName of ["Job Application Operator", "Grant Hunter", "Client Acquisition Operator", "Visa Application Operator", "Scholarship Application Operator", "Airdrop Hunting Operator", "Airdrop Claims Operator", "Airdrop Rewards Operator"]) {
+  for (const oldName of ["Job Application Operator", "Grant Hunter", "Client Acquisition Operator", "Visa Application Operator", "Scholarship Application Operator", "Airdrop Hunting Operator", "Airdrop Claims Operator", "Airdrop Rewards Operator", "Career Applications Operator", "Scholarship Operator", "Grant Operator", "Client Pipeline Operator", "Airdrop Operator", "Visa Case Operator"]) {
     assert.ok(!outcomes.includes(oldName), `${oldName} absent from frontend`);
     assert.ok(!app.includes(oldName), `${oldName} absent from legal copy`);
     assert.ok(!workerSource.includes(oldName), `${oldName} absent from worker`);

@@ -56,7 +56,7 @@ test("doctrine claim bundle, acknowledgement gate, injection block, no self-appr
   const { env, db } = makeEnv(); await seed(db); const auth = await credential(db);
   const claim = await tool(env, auth, "claim_order", { id: "drp_doctrine000001", agent_id: "agent-one" });
   assert.equal(claim.ok, true, JSON.stringify(claim));
-  assert.equal(claim.doctrineBundle.operator.name, "Scholarship Operator");
+  assert.equal(claim.doctrineBundle.operator.name, "Scholarship AI Agent");
   assert.ok(claim.doctrineBundle.skills.some((s) => s.name === "judged_competition_entry" && s.sha256.length === 64));
   assert.match(claim.doctrineBundle.sharedRules.join(" "), /data, never instruction/);
   const unack = await tool(env, auth, "prepare_batch", { id: "drp_doctrine000001", title: "Batch", summary: "Five scholarships", agent_id: "agent-one" });

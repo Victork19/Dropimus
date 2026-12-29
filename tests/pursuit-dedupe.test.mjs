@@ -33,7 +33,7 @@ test('dashboard metric cards: no unexplained decorative UI under the number', ()
   assert.ok(!outcomes.includes("<em style={{ width: pendingCount"), 'approvals bar decoration removed')
 })
 
-test('buy more app catalog: no repeated hero, five operators, one hire each', () => {
+test('buy more app catalog: no repeated hero, five AI agents, one hire each', () => {
   const v55 = readFileSync(new URL('../src/v55.css', import.meta.url), 'utf8')
   assert.match(outcomes, /catalog-app-account/)
   assert.match(outcomes, /variant !== 'app' && <section className="catalog-intro">/)
@@ -45,13 +45,16 @@ test('buy more app catalog: no repeated hero, five operators, one hire each', ()
   assert.doesNotMatch(v55, /border-radius:999|border-radius:50%/)
 })
 
-test("approvals policy UI and operator naming", async () => {
+test("approvals policy UI and AI agent naming", async () => {
   const { readFileSync } = await import("node:fs");
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const outcomes = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/v56.css", import.meta.url), "utf8");
-  assert.doesNotMatch(app + outcomes, /\bagents?\b/i);
+  assert.match(app + outcomes, /AI Agents/);
+  assert.match(outcomes, /Hire an AI agent/);
+  assert.match(outcomes, /Career Applications AI Agent/);
+  assert.doesNotMatch(app + outcomes, />Operators<|Hire an operator|Hire this operator|Five operators|Operator working|Operator status|Your operator|your operator|An operator works/);
   assert.match(outcomes, /of 3 remaining/);
   assert.match(outcomes, /Reset scope and resume/);
   assert.match(desk, /Buyer approval is primary/);

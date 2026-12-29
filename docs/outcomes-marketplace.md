@@ -4,8 +4,8 @@ Marketing and checkout live on dropimus.com. The buyer dashboard is a
 separate app shell at app.dropimus.com (create password, login,
 approvals, evidence, files, tracking) with no landing masthead or
 footer. Desk is separate at desk.dropimus.com. Five outcomes only, Victor approved revised taxonomy 28 Dec 2026:
-Career Applications Operator, Scholarship Operator, Grant Operator,
-Client Pipeline Operator, Airdrop Operator. Visa is archived inactive and not purchasable; existing Visa orders are preserved.
+Career Applications AI Agent, Scholarship AI Agent, Grant AI Agent,
+Client Pipeline AI Agent, Airdrop AI Agent. Visa is archived inactive and not purchasable; existing Visa orders are preserved.
 Scholarship is personal education funding with profile and documents
 supplied once for multiple eligible applications. Grant is project,
 business or nonprofit funding, not personal study funding. Slugs, order
@@ -35,24 +35,24 @@ Marketplace buyers never get a desk invoice. Flow:
 
 ## Routes
 
-- `GET /api/outcomes/health` public ok check; database, checkout, operator and MCP detail only with operator auth or an admin session.
+- `GET /api/outcomes/health` public ok check; database, checkout, AI agent and MCP detail only with AI agent auth or an admin session.
 - `GET /api/outcomes/locale` country currency pricing.
 - `GET /api/outcomes/offers` offers with localised prices.
 - `POST /api/outcomes/checkout` intake plus deposit checkout.
 - `POST /api/outcomes/checkout/resume` new checkout for an unpaid order.
 - `GET /api/outcomes/status?id=&token=` buyer dashboard data.
 - `POST /api/outcomes/approve` buyer approve or reject.
-- `GET /api/outcomes/operator/queue` operator queue, per-agent credential.
-- `POST /api/outcomes/operator/update` operator update, per-agent credential.
+- `GET /api/outcomes/operator/queue` AI agent queue, per-agent credential.
+- `POST /api/outcomes/operator/update` AI agent update, per-agent credential.
 - `GET /api/outcomes/catalog` and `POST /api/outcomes/catalog` authenticated catalog management for adding products and changing prices.
-- `POST /mcp` operator MCP, per-agent credential Bearer or .
+- `POST /mcp` AI agent MCP, per-agent credential Bearer or .
 
 Approval gate is enforced in `worker/outcomes.js` shared by dashboard and
 MCP: no delivery or proof before buyer approval, no work before verified
 deposit, and batches never overlap. Each `prepare_batch` records an
 `outcome_batches` row with the next sequence number; the buyer approves or
 rejects that batch, proof closes it, and only then can the next batch be
-prepared. Operator updates cannot set buyer decisions or payment states.
+prepared. AI agent updates cannot set buyer decisions or payment states.
 
 ## Unified Control Room
 
@@ -74,7 +74,7 @@ for a durable named presence.
 
 `list_outcomes`, `queue_list`, `queue_get`, `claim_next`, `claim_order`,
 `release_order`, `prepare_batch`, `upload_proof`, `set_status`,
-`agent_heartbeat`, `agents_list` (11 tools). Connect the operator agent from Desk, Agents, Copy connection pack. That
+`agent_heartbeat`, `agents_list` (11 tools). Connect the AI agent agent from Desk, Agents, Copy connection pack. That
 copies the endpoint, config JSON and a working prompt in one pack. The agent
 heartbeats first, then appears in the Desk, which refreshes every 15 seconds. MCP runs the queue, batch
 preparation and proof. It never creates invoices or checkout sessions.
@@ -95,7 +95,7 @@ and queue, prepare and proof keep working unclaimed.
 
 - per-agent credential: set in the existing desk Worker production secrets (the
   workers.dev Worker that already holds the Bachs secrets), not on Pages.
-  Until set, operator dashboard and MCP honestly return not-configured.
+  Until set, AI agent dashboard and MCP honestly return not-configured.
 - `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`: already set on that desk Worker
   and reused as-is. Bachs keys are environment-bound and routed by prefix
   in `worker/bachs.js`: `sk_sandbox_...` keys call

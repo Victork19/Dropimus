@@ -1,7 +1,7 @@
 {
   "name": "Dropimus",
   "short_name": "Dropimus",
-  "description": "Choose an outcome. An operator works your pursuit daily, nothing moves without your approval.",
+  "description": "Choose an outcome. An AI agent works your pursuit daily, nothing moves without your approval.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

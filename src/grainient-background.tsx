@@ -6,9 +6,10 @@ import { useEffect, useRef, useState, type ComponentType } from 'react'
   Package: honestui/shaders, MIT. Imported lazily only when a surface
   is near the viewport, so the shader and OGL stay out of first paint.
 
-  Surfaces: inside the hero record card and behind the login identity
-  panel. The existing static record/login backgrounds remain underneath
-  as the fallback. Reduced motion, save-data, and low-core devices do
+  Surfaces: the full landing hero section, behind headline and record
+  card, and behind the login identity panel. The hero record card keeps
+  its prior static background. Static hero/login backgrounds remain
+  underneath as the fallback. Reduced motion, save-data, and low-core devices do
   not load WebGL at all. Honest UI pauses offscreen and in hidden tabs.
 */
 export const DROPIMUS_GRAINIENT_SETTINGS = {

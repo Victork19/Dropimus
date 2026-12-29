@@ -121,10 +121,10 @@ export async function deskMetrics(env, now = new Date()) {
     revenue: { byCurrency },
     excluded,
     definitions: {
-      gross: "Live successful operator orders plus live successful invoice payments, before refunds, by currency. Currencies are never blended.",
+      gross: "Live successful AI agent orders plus live successful invoice payments, before refunds, by currency. Currencies are never blended.",
       net: "Gross minus recorded refunds in the same currency.",
-      activeWindow: "Live paid operator order inside its selected 7, 14 or 30 day window and not refunded, cancelled or completed.",
-      conversion: "Paid operator orders divided by real checkout-started operator orders. Account conversion is distinct paid buyers divided by real buyer accounts.",
+      activeWindow: "Live paid AI agent order inside its selected 7, 14 or 30 day window and not refunded, cancelled or completed.",
+      conversion: "Paid AI agent orders divided by real checkout-started AI agent orders. Account conversion is distinct paid buyers divided by real buyer accounts.",
     },
   };
 }

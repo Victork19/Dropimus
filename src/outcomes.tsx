@@ -22,11 +22,11 @@ type Offer = {
 
 /* Victor 28 Dec 2026: exactly five marketed outcomes. Prices API-only. */
 const OFFERS: Offer[] = [
-  {"slug": "job-application-operator", "rank": 1, "name": "Career Applications Operator", "outcome": "Give your CV, target roles, locations and constraints once. In 7 days your operator researches up to 100 roles, screens 60 and prepares up to 20 tailored applications for your approval. Approved applications are submitted and replies or interviews received in the window are tracked. No job or interview is guaranteed.", "buyer": "People pursuing matched roles without daily application fatigue", "pain": "Everyone applying manually stops. Forms eat hours, deadlines pass, momentum dies.", "scope": "7, 14 or 30 day operating window", "pilotDisplay": "₦5,000", "depositDisplay": "₦5,000", "subDisplay": "₦9,000 to ₦15,000", "subNote": "manual renewal only, unused time and cap do not roll over", "included": ["Input pack checked before work starts", "Up to 100 roles researched and 60 screened in 7 days", "Up to 20 tailored applications prepared for approval", "Approved applications submitted with dates", "Replies and interviews received in the window tracked"], "notIncluded": ["Inventing experience or credentials", "Applying outside your agreed target", "Guaranteeing interviews or offers"], "proof": ["Roles researched and screened", "Applications prepared and approved", "Applications submitted with dates", "Replies or interviews received in the window"], "youSupply": "CV or profile, target roles, accepted locations and constraints such as salary floor, work authorisation and claims that must never be made.", "bundle": false, "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦5,000, 14 days at ₦9,000, or 30 days at ₦15,000. Caps are ceilings, not quotas, and no outcome is guaranteed.", "windows": [{"days": 7, "ngn": 5000, "usd": 4, "display": "₦5,000", "caps": {"researched": 100, "screened": 60, "prepared": 20}}, {"days": 14, "ngn": 9000, "usd": 7.2, "display": "₦9,000", "caps": {"researched": 200, "screened": 120, "prepared": 40}}, {"days": 30, "ngn": 15000, "usd": 12, "display": "₦15,000", "caps": {"researched": 400, "screened": 240, "prepared": 80}}], "capText": "Up to 100 roles researched, 60 screened and 20 applications prepared in 7 days. Longer windows scale the same cumulative ceilings: 200/120/40 in 14 days and 400/240/80 in 30 days.", "inputPack": ["cv_or_profile", "target_roles", "locations", "constraints"], "capacity": {"activeWindows": 5, "clientPipeline": 2, "scholarshipGrant": 2}},
-  {"slug": "scholarship-operator", "rank": 2, "name": "Scholarship Operator", "outcome": "Give your profile and documents once. In 7 days your operator researches multiple eligible scholarships, up to 15 personal-education scholarships, screens 5 for eligibility and prepares up to 3 applications for your approval. Approved applications are submitted before deadlines and responses received in the window are tracked. Awards are not guaranteed. Personal education funding only.", "buyer": "Students and applicants pursuing personal education funding", "pain": "Scholarships reward whoever finishes every application before every deadline. Most people stop.", "scope": "7, 14 or 30 day operating window", "pilotDisplay": "₦7,500", "depositDisplay": "₦7,500", "subDisplay": "₦13,500 to ₦22,500", "subNote": "manual renewal only, unused time and cap do not roll over", "included": ["Profile and documents supplied once", "Up to 15 scholarships researched and 5 screened in 7 days", "Up to 3 applications prepared for approval", "Essays coached and reviewed in your voice", "Approved applications submitted before deadlines"], "notIncluded": ["Project or business funding, which belongs to Grant Operator", "Ghostwriting your personal story or fabricating transcripts", "Applying where you are not eligible", "Guaranteeing an award"], "proof": ["Scholarships researched and screened", "Applications prepared and approved", "Applications submitted with dates", "Responses received in the window"], "youSupply": "Profile, transcripts and documents you can supply once, study goals, countries and fields you accept. Personal education funding only.", "bundle": false, "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦7,500, 14 days at ₦13,500, or 30 days at ₦22,500. Caps are ceilings, not quotas, and no outcome is guaranteed.", "windows": [{"days": 7, "ngn": 7500, "usd": 6, "display": "₦7,500", "caps": {"researched": 15, "screened": 5, "prepared": 3}}, {"days": 14, "ngn": 13500, "usd": 10.8, "display": "₦13,500", "caps": {"researched": 30, "screened": 10, "prepared": 6}}, {"days": 30, "ngn": 22500, "usd": 18, "display": "₦22,500", "caps": {"researched": 60, "screened": 20, "prepared": 12}}], "capText": "Up to 15 scholarships researched, 5 screened for eligibility and 3 applications prepared in 7 days. Longer windows scale the same cumulative ceilings: 30/10/6 in 14 days and 60/20/12 in 30 days.", "inputPack": ["profile", "documents", "study_goals", "countries_fields"], "capacity": {"activeWindows": 5, "clientPipeline": 2, "scholarshipGrant": 2}},
-  {"slug": "grant-hunter-operator", "rank": 3, "name": "Grant Operator", "outcome": "Give your project or business profile once. In 7 days your operator researches up to 10 grants, screens 3 for fit and prepares up to 2 applications and budgets for your approval. Approved applications are submitted and decisions received in the window are tracked. Awards are not guaranteed. Not personal study funding.", "buyer": "Founders, projects, businesses and nonprofits pursuing grant funding", "pain": "Grant money exists. Finding fit, proving eligibility and finishing before deadlines is the whole job.", "scope": "7, 14 or 30 day operating window", "pilotDisplay": "₦10,000", "depositDisplay": "₦10,000", "subDisplay": "₦18,000 to ₦30,000", "subNote": "manual renewal only, unused time and cap do not roll over", "included": ["Project or business input pack checked", "Up to 10 grants researched and 3 screened in 7 days", "Up to 2 applications and budgets prepared for approval", "Eligibility and deadline gates checked", "Approved applications submitted and tracked"], "notIncluded": ["Personal scholarships or study funding, which belongs to Scholarship Operator", "Inventing impact, budgets, traction or registration", "Applying where you are not eligible", "Guaranteeing an award"], "proof": ["Grants researched and screened", "Applications prepared and approved", "Applications submitted with dates", "Decisions received in the window"], "youSupply": "Project or business profile, funding need, eligibility documents and budget. Not personal study funding.", "bundle": false, "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦10,000, 14 days at ₦18,000, or 30 days at ₦30,000. Caps are ceilings, not quotas, and no outcome is guaranteed.", "windows": [{"days": 7, "ngn": 10000, "usd": 8, "display": "₦10,000", "caps": {"researched": 10, "screened": 3, "prepared": 2}}, {"days": 14, "ngn": 18000, "usd": 14.4, "display": "₦18,000", "caps": {"researched": 20, "screened": 6, "prepared": 4}}, {"days": 30, "ngn": 30000, "usd": 24, "display": "₦30,000", "caps": {"researched": 40, "screened": 12, "prepared": 8}}], "capText": "Up to 10 grants researched, 3 screened for fit and 2 applications prepared in 7 days. Longer windows scale the same cumulative ceilings: 20/6/4 in 14 days and 40/12/8 in 30 days.", "inputPack": ["project_profile", "funding_need", "eligibility_documents", "budget"], "capacity": {"activeWindows": 5, "clientPipeline": 2, "scholarshipGrant": 2}},
-  {"slug": "client-acquisition-operator", "rank": 4, "name": "Client Pipeline Operator", "outcome": "Give one offer, one ideal client and one channel once. In 7 days your operator researches up to 25 prospects, reviews 10, prepares up to 10 initial outreach messages and 10 follow-ups for approval, handles replies and works toward booked calls. Clients and revenue are not guaranteed.", "buyer": "Businesses and freelancers who need a worked client pipeline", "pain": "Prospecting stops the moment delivery gets busy, so pipeline dies in cycles.", "scope": "7, 14 or 30 day operating window", "pilotDisplay": "₦6,500", "depositDisplay": "₦6,500", "subDisplay": "₦12,000 to ₦20,000", "subNote": "manual renewal only, unused time and cap do not roll over", "included": ["One offer, one ideal client, one channel", "Up to 25 prospects researched and 10 reviewed in 7 days", "Up to 10 initial outreach messages prepared for approval", "Up to 10 follow-ups prepared for approval", "Replies and booked calls received in the window tracked"], "notIncluded": ["Spam blasts or bought lists", "Promising clients or revenue", "Discounting in your name without approval"], "proof": ["Prospects researched and reviewed", "Outreach approved and sent", "Replies received in the window", "Calls booked in the window"], "youSupply": "Offer, ideal client, one channel, price or next step, and proof or assets the operator may use.", "bundle": false, "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦6,500, 14 days at ₦12,000, or 30 days at ₦20,000. Caps are ceilings, not quotas, and no outcome is guaranteed.", "windows": [{"days": 7, "ngn": 6500, "usd": 5.2, "display": "₦6,500", "caps": {"researched": 25, "reviewed": 10, "initialOutreach": 10, "followups": 10}}, {"days": 14, "ngn": 12000, "usd": 9.6, "display": "₦12,000", "caps": {"researched": 50, "reviewed": 20, "initialOutreach": 20, "followups": 20}}, {"days": 30, "ngn": 20000, "usd": 16, "display": "₦20,000", "caps": {"researched": 100, "reviewed": 40, "initialOutreach": 40, "followups": 40}}], "capText": "Up to 25 prospects researched, 10 reviewed, 10 initial outreach messages and 10 follow-ups in 7 days. Longer windows scale the same cumulative ceilings: 50/20/20/20 in 14 days and 100/40/40/40 in 30 days.", "inputPack": ["offer", "ideal_client", "channel", "proof_or_assets"], "capacity": {"activeWindows": 5, "clientPipeline": 2, "scholarshipGrant": 2}},
-  {"slug": "airdrop-hunting-operator", "rank": 5, "name": "Airdrop Operator", "outcome": "Give one public wallet, chains, risk limits and task limits once. In 7 days your operator monitors up to 10 eligible programmes across 21 monitoring batches, prepares approved tasks before deadlines and tracks claims. No reward is guaranteed and points are worth zero until paid.", "buyer": "Crypto users who want eligible programmes, tasks, deadlines and claims worked daily", "pain": "Airdrops reward daily consistency. Most people miss eligibility windows, then stop.", "scope": "7, 14 or 30 day operating window", "pilotDisplay": "₦6,500", "depositDisplay": "₦6,500", "subDisplay": "₦12,000 to ₦20,000", "subNote": "manual renewal only, unused time and cap do not roll over", "included": ["One public wallet only", "Up to 10 programmes monitored in 7 days", "21 monitoring batches", "Tasks prepared for approval before deadlines", "Claims and rewards received in the window tracked"], "notIncluded": ["Guaranteeing any airdrop, token or reward", "Treating points as money: points are zero until paid", "Ever asking for or holding your seed phrase or private key", "Signing or spending without your approval", "Sybil farming or breaking programme rules"], "proof": ["Programmes monitored", "Tasks prepared and approved", "Deadlines and claims tracked", "Rewards received in the window"], "youSupply": "One public wallet address, chains, risk limits and task limits. Never your seed phrase or private key.", "bundle": false, "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦6,500, 14 days at ₦12,000, or 30 days at ₦20,000. Caps are ceilings, not quotas, and no outcome is guaranteed.", "windows": [{"days": 7, "ngn": 6500, "usd": 5.2, "display": "₦6,500", "caps": {"publicWallets": 1, "programmes": 10, "monitoringBatches": 21}}, {"days": 14, "ngn": 12000, "usd": 9.6, "display": "₦12,000", "caps": {"publicWallets": 1, "programmes": 10, "monitoringBatches": 42}}, {"days": 30, "ngn": 20000, "usd": 16, "display": "₦20,000", "caps": {"publicWallets": 1, "programmes": 20, "monitoringBatches": 90}}], "capText": "One public wallet, up to 10 programmes and 21 monitoring batches in 7 days. Fourteen days keeps 10 programmes with 42 monitoring batches. Thirty days allows up to 20 programmes and 90 monitoring batches.", "inputPack": ["public_wallet", "chains", "risk_limits", "task_limits"], "capacity": {"activeWindows": 5, "clientPipeline": 2, "scholarshipGrant": 2}},
+  {"slug": "job-application-operator", "rank": 1, "name": "Career Applications AI Agent", "outcome": "Give your CV, target roles, locations and constraints once. In 7 days your AI agent researches up to 100 roles, screens 60 and prepares up to 20 tailored applications for your approval. Approved applications are submitted and replies or interviews received in the window are tracked. No job or interview is guaranteed.", "buyer": "People pursuing matched roles without daily application fatigue", "pain": "Everyone applying manually stops. Forms eat hours, deadlines pass, momentum dies.", "scope": "7, 14 or 30 day operating window", "pilotDisplay": "₦5,000", "depositDisplay": "₦5,000", "subDisplay": "₦9,000 to ₦15,000", "subNote": "manual renewal only, unused time and cap do not roll over", "included": ["Input pack checked before work starts", "Up to 100 roles researched and 60 screened in 7 days", "Up to 20 tailored applications prepared for approval", "Approved applications submitted with dates", "Replies and interviews received in the window tracked"], "notIncluded": ["Inventing experience or credentials", "Applying outside your agreed target", "Guaranteeing interviews or offers"], "proof": ["Roles researched and screened", "Applications prepared and approved", "Applications submitted with dates", "Replies or interviews received in the window"], "youSupply": "CV or profile, target roles, accepted locations and constraints such as salary floor, work authorisation and claims that must never be made.", "bundle": false, "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦5,000, 14 days at ₦9,000, or 30 days at ₦15,000. Caps are ceilings, not quotas, and no outcome is guaranteed.", "windows": [{"days": 7, "ngn": 5000, "usd": 4, "display": "₦5,000", "caps": {"researched": 100, "screened": 60, "prepared": 20}}, {"days": 14, "ngn": 9000, "usd": 7.2, "display": "₦9,000", "caps": {"researched": 200, "screened": 120, "prepared": 40}}, {"days": 30, "ngn": 15000, "usd": 12, "display": "₦15,000", "caps": {"researched": 400, "screened": 240, "prepared": 80}}], "capText": "Up to 100 roles researched, 60 screened and 20 applications prepared in 7 days. Longer windows scale the same cumulative ceilings: 200/120/40 in 14 days and 400/240/80 in 30 days.", "inputPack": ["cv_or_profile", "target_roles", "locations", "constraints"], "capacity": {"activeWindows": 5, "clientPipeline": 2, "scholarshipGrant": 2}},
+  {"slug": "scholarship-operator", "rank": 2, "name": "Scholarship AI Agent", "outcome": "Give your profile and documents once. In 7 days your AI agent researches multiple eligible scholarships, up to 15 personal-education scholarships, screens 5 for eligibility and prepares up to 3 applications for your approval. Approved applications are submitted before deadlines and responses received in the window are tracked. Awards are not guaranteed. Personal education funding only.", "buyer": "Students and applicants pursuing personal education funding", "pain": "Scholarships reward whoever finishes every application before every deadline. Most people stop.", "scope": "7, 14 or 30 day operating window", "pilotDisplay": "₦7,500", "depositDisplay": "₦7,500", "subDisplay": "₦13,500 to ₦22,500", "subNote": "manual renewal only, unused time and cap do not roll over", "included": ["Profile and documents supplied once", "Up to 15 scholarships researched and 5 screened in 7 days", "Up to 3 applications prepared for approval", "Essays coached and reviewed in your voice", "Approved applications submitted before deadlines"], "notIncluded": ["Project or business funding, which belongs to Grant AI Agent", "Ghostwriting your personal story or fabricating transcripts", "Applying where you are not eligible", "Guaranteeing an award"], "proof": ["Scholarships researched and screened", "Applications prepared and approved", "Applications submitted with dates", "Responses received in the window"], "youSupply": "Profile, transcripts and documents you can supply once, study goals, countries and fields you accept. Personal education funding only.", "bundle": false, "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦7,500, 14 days at ₦13,500, or 30 days at ₦22,500. Caps are ceilings, not quotas, and no outcome is guaranteed.", "windows": [{"days": 7, "ngn": 7500, "usd": 6, "display": "₦7,500", "caps": {"researched": 15, "screened": 5, "prepared": 3}}, {"days": 14, "ngn": 13500, "usd": 10.8, "display": "₦13,500", "caps": {"researched": 30, "screened": 10, "prepared": 6}}, {"days": 30, "ngn": 22500, "usd": 18, "display": "₦22,500", "caps": {"researched": 60, "screened": 20, "prepared": 12}}], "capText": "Up to 15 scholarships researched, 5 screened for eligibility and 3 applications prepared in 7 days. Longer windows scale the same cumulative ceilings: 30/10/6 in 14 days and 60/20/12 in 30 days.", "inputPack": ["profile", "documents", "study_goals", "countries_fields"], "capacity": {"activeWindows": 5, "clientPipeline": 2, "scholarshipGrant": 2}},
+  {"slug": "grant-hunter-operator", "rank": 3, "name": "Grant AI Agent", "outcome": "Give your project or business profile once. In 7 days your AI agent researches up to 10 grants, screens 3 for fit and prepares up to 2 applications and budgets for your approval. Approved applications are submitted and decisions received in the window are tracked. Awards are not guaranteed. Not personal study funding.", "buyer": "Founders, projects, businesses and nonprofits pursuing grant funding", "pain": "Grant money exists. Finding fit, proving eligibility and finishing before deadlines is the whole job.", "scope": "7, 14 or 30 day operating window", "pilotDisplay": "₦10,000", "depositDisplay": "₦10,000", "subDisplay": "₦18,000 to ₦30,000", "subNote": "manual renewal only, unused time and cap do not roll over", "included": ["Project or business input pack checked", "Up to 10 grants researched and 3 screened in 7 days", "Up to 2 applications and budgets prepared for approval", "Eligibility and deadline gates checked", "Approved applications submitted and tracked"], "notIncluded": ["Personal scholarships or study funding, which belongs to Scholarship AI Agent", "Inventing impact, budgets, traction or registration", "Applying where you are not eligible", "Guaranteeing an award"], "proof": ["Grants researched and screened", "Applications prepared and approved", "Applications submitted with dates", "Decisions received in the window"], "youSupply": "Project or business profile, funding need, eligibility documents and budget. Not personal study funding.", "bundle": false, "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦10,000, 14 days at ₦18,000, or 30 days at ₦30,000. Caps are ceilings, not quotas, and no outcome is guaranteed.", "windows": [{"days": 7, "ngn": 10000, "usd": 8, "display": "₦10,000", "caps": {"researched": 10, "screened": 3, "prepared": 2}}, {"days": 14, "ngn": 18000, "usd": 14.4, "display": "₦18,000", "caps": {"researched": 20, "screened": 6, "prepared": 4}}, {"days": 30, "ngn": 30000, "usd": 24, "display": "₦30,000", "caps": {"researched": 40, "screened": 12, "prepared": 8}}], "capText": "Up to 10 grants researched, 3 screened for fit and 2 applications prepared in 7 days. Longer windows scale the same cumulative ceilings: 20/6/4 in 14 days and 40/12/8 in 30 days.", "inputPack": ["project_profile", "funding_need", "eligibility_documents", "budget"], "capacity": {"activeWindows": 5, "clientPipeline": 2, "scholarshipGrant": 2}},
+  {"slug": "client-acquisition-operator", "rank": 4, "name": "Client Pipeline AI Agent", "outcome": "Give one offer, one ideal client and one channel once. In 7 days your AI agent researches up to 25 prospects, reviews 10, prepares up to 10 initial outreach messages and 10 follow-ups for approval, handles replies and works toward booked calls. Clients and revenue are not guaranteed.", "buyer": "Businesses and freelancers who need a worked client pipeline", "pain": "Prospecting stops the moment delivery gets busy, so pipeline dies in cycles.", "scope": "7, 14 or 30 day operating window", "pilotDisplay": "₦6,500", "depositDisplay": "₦6,500", "subDisplay": "₦12,000 to ₦20,000", "subNote": "manual renewal only, unused time and cap do not roll over", "included": ["One offer, one ideal client, one channel", "Up to 25 prospects researched and 10 reviewed in 7 days", "Up to 10 initial outreach messages prepared for approval", "Up to 10 follow-ups prepared for approval", "Replies and booked calls received in the window tracked"], "notIncluded": ["Spam blasts or bought lists", "Promising clients or revenue", "Discounting in your name without approval"], "proof": ["Prospects researched and reviewed", "Outreach approved and sent", "Replies received in the window", "Calls booked in the window"], "youSupply": "Offer, ideal client, one channel, price or next step, and proof or assets the AI agent may use.", "bundle": false, "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦6,500, 14 days at ₦12,000, or 30 days at ₦20,000. Caps are ceilings, not quotas, and no outcome is guaranteed.", "windows": [{"days": 7, "ngn": 6500, "usd": 5.2, "display": "₦6,500", "caps": {"researched": 25, "reviewed": 10, "initialOutreach": 10, "followups": 10}}, {"days": 14, "ngn": 12000, "usd": 9.6, "display": "₦12,000", "caps": {"researched": 50, "reviewed": 20, "initialOutreach": 20, "followups": 20}}, {"days": 30, "ngn": 20000, "usd": 16, "display": "₦20,000", "caps": {"researched": 100, "reviewed": 40, "initialOutreach": 40, "followups": 40}}], "capText": "Up to 25 prospects researched, 10 reviewed, 10 initial outreach messages and 10 follow-ups in 7 days. Longer windows scale the same cumulative ceilings: 50/20/20/20 in 14 days and 100/40/40/40 in 30 days.", "inputPack": ["offer", "ideal_client", "channel", "proof_or_assets"], "capacity": {"activeWindows": 5, "clientPipeline": 2, "scholarshipGrant": 2}},
+  {"slug": "airdrop-hunting-operator", "rank": 5, "name": "Airdrop AI Agent", "outcome": "Give one public wallet, chains, risk limits and task limits once. In 7 days your AI agent monitors up to 10 eligible programmes across 21 monitoring batches, prepares approved tasks before deadlines and tracks claims. No reward is guaranteed and points are worth zero until paid.", "buyer": "Crypto users who want eligible programmes, tasks, deadlines and claims worked daily", "pain": "Airdrops reward daily consistency. Most people miss eligibility windows, then stop.", "scope": "7, 14 or 30 day operating window", "pilotDisplay": "₦6,500", "depositDisplay": "₦6,500", "subDisplay": "₦12,000 to ₦20,000", "subNote": "manual renewal only, unused time and cap do not roll over", "included": ["One public wallet only", "Up to 10 programmes monitored in 7 days", "21 monitoring batches", "Tasks prepared for approval before deadlines", "Claims and rewards received in the window tracked"], "notIncluded": ["Guaranteeing any airdrop, token or reward", "Treating points as money: points are zero until paid", "Ever asking for or holding your seed phrase or private key", "Signing or spending without your approval", "Sybil farming or breaking programme rules"], "proof": ["Programmes monitored", "Tasks prepared and approved", "Deadlines and claims tracked", "Rewards received in the window"], "youSupply": "One public wallet address, chains, risk limits and task limits. Never your seed phrase or private key.", "bundle": false, "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦6,500, 14 days at ₦12,000, or 30 days at ₦20,000. Caps are ceilings, not quotas, and no outcome is guaranteed.", "windows": [{"days": 7, "ngn": 6500, "usd": 5.2, "display": "₦6,500", "caps": {"publicWallets": 1, "programmes": 10, "monitoringBatches": 21}}, {"days": 14, "ngn": 12000, "usd": 9.6, "display": "₦12,000", "caps": {"publicWallets": 1, "programmes": 10, "monitoringBatches": 42}}, {"days": 30, "ngn": 20000, "usd": 16, "display": "₦20,000", "caps": {"publicWallets": 1, "programmes": 20, "monitoringBatches": 90}}], "capText": "One public wallet, up to 10 programmes and 21 monitoring batches in 7 days. Fourteen days keeps 10 programmes with 42 monitoring batches. Thirty days allows up to 20 programmes and 90 monitoring batches.", "inputPack": ["public_wallet", "chains", "risk_limits", "task_limits"], "capacity": {"activeWindows": 5, "clientPipeline": 2, "scholarshipGrant": 2}},
 ]
 
 function normalizeOffer(offer: Offer): Offer {
@@ -52,7 +52,7 @@ function normalizeOffer(offer: Offer): Offer {
     buyer: offer.buyer || 'Anyone who wants this outcome worked daily',
     pain: offer.pain || offer.outcome,
     included, proof, notIncluded,
-    youSupply: offer.youSupply || 'What you are pursuing, your profile or list, and the boundaries your operator must respect.',
+    youSupply: offer.youSupply || 'What you are pursuing, your profile or list, and the boundaries your AI agent must respect.',
   }
 }
 
@@ -69,11 +69,10 @@ function useMotion(hash: string) {
       const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
       tl.from('.outcomes-nav', { y: -28, opacity: 0, duration: .8 })
         .from('.outcome-hero-copy > *', { y: 56, opacity: 0, duration: 1, stagger: .12 }, '-=.45')
-      /* v17 decluttered hero: copy exits up, dither scales. Nothing else. */
+      /* Hero copy exits up over the full-section Grainient background. */
       if (document.querySelector('.outcome-hero')) {
         gsap.timeline({ scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: window.innerWidth > 860 ? '+=70%' : 'bottom top', scrub: 1, pin: window.innerWidth > 860, anticipatePin: 1 } })
           .to('.outcome-hero-copy', { y: -90, opacity: 0, ease: 'none' }, 0)
-          .to('.silk-canvas', { scale: 1.12, ease: 'none' }, 0)
       }
       if (document.querySelector('.process-scene')) {
         gsap.fromTo('.process-progress span', { scaleX: 0 }, { scaleX: 1, ease: 'none',
@@ -157,7 +156,7 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
     <header className={`nav outcomes-nav ${menuOpen ? 'nav-open' : ''} ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
       <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
       <nav className="masthead-inline" aria-label="Primary">
-        <a href={`${site}/outcomes/`}>Operators</a>
+        <a href={`${site}/outcomes/`}>AI Agents</a>
         <a href={`${site}/#how`}>How it works</a>
         <a href={`${app}/`}>Dashboard</a>
       </nav>
@@ -166,7 +165,7 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
       </div>
       <nav className="nav-links" id="masthead-menu" aria-label="Main navigation" aria-hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
         {item(`${site}/`, '01', 'Home')}
-        {item(`${site}/outcomes/`, '02', 'Operators')}
+        {item(`${site}/outcomes/`, '02', 'AI Agents')}
         {item(`${site}/#how`, '03', 'How it works')}
         {item(`${app}/`, '04', 'Dashboard')}
         {item(`${site}/contact`, '05', 'Contact')}
@@ -184,7 +183,7 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
           <p className="ledger-sub">You buy execution. We show the work, in your dashboard, before anything sends in your name.</p>
         </div>
         <nav className="ledger-index" aria-label="Footer">
-          {[[`${site}/`, '01', 'Home'], [`${site}/outcomes/`, '02', 'Operators'], [`${site}/#how`, '03', 'How it works'], [`${app}/`, '04', 'Dashboard'], [`${site}/contact`, '05', 'Contact'], [`${site}/privacy`, '06', 'Privacy'], [`${site}/terms`, '07', 'Terms']].map(([href, num, label]) => (
+          {[[`${site}/`, '01', 'Home'], [`${site}/outcomes/`, '02', 'AI Agents'], [`${site}/#how`, '03', 'How it works'], [`${app}/`, '04', 'Dashboard'], [`${site}/contact`, '05', 'Contact'], [`${site}/privacy`, '06', 'Privacy'], [`${site}/terms`, '07', 'Terms']].map(([href, num, label]) => (
             <a key={label} href={href}><small>{num}</small><span>{label}</span></a>
           ))}
           <a href="mailto:contact@dropimus.com"><small>08</small><span>contact@dropimus.com</span></a>
@@ -211,7 +210,7 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
 
 /* Buyer app shell (Victor, 28 Dec 2026): app.dropimus.com is a separate
    product surface like Desk. Own sidebar/header/navigation, no landing
-   masthead, no Operator Ledger footer, no marketing sections. */
+   masthead, no AI agent Ledger footer, no marketing sections. */
 type DashboardPageId = 'overview' | 'pursuit' | 'approvals' | 'evidence' | 'activity' | 'marketplace' | 'account'
 const DASHBOARD_NAV: { id: DashboardPageId; label: string; icon: 'grid' | 'target' | 'shield' | 'doc' | 'activity' | 'plus' | 'user' }[] = [
   { id: 'overview', label: 'Overview', icon: 'grid' },
@@ -269,7 +268,7 @@ function PaymentShell({ children }: { children: React.ReactNode }) {
   </div>
 }
 
-function path0(hash: string) { const p = hash.replace(/^#/, '').split('?')[0] || '/'; return p.startsWith('/outcome/') || p.startsWith('/start/') || p === '/status' || p === '/operator' || p.startsWith('/dashboard') || p === '/setup' ? p : 'home' }
+function path0(hash: string) { const p = hash.replace(/^#/, '').split('?')[0] || '/'; return p.startsWith('/outcome/') || p.startsWith('/start/') || p === '/status' || p === '/AI agent' || p.startsWith('/dashboard') || p === '/setup' ? p : 'home' }
 
 export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog' | 'dashboard' } = {}) {
   const [hash, setHash] = useState(window.location.hash || (mode === 'dashboard' ? '#/dashboard' : '#/'))
@@ -351,79 +350,12 @@ export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog
   if (path.startsWith('/dashboard')) content = <DashboardPage page={dashboardPage} offers={offers} currencyNote={currencyNote} marketplaceRoute={marketplaceRoute} onNavigate={navigate} />
   else if (path === '/setup') content = <SetupPage onNavigate={navigate} />
   else if (path === '/status') content = <PaymentReturnPage onNavigate={navigate} />
-  else if (path === '/operator') content = <OperatorPage />
+  else if (path === '/AI agent') content = <OperatorPage />
   else if (path.startsWith('/start/')) { const slug = path.split('/')[2]; const offer = offers.find((o) => o.slug === slug); content = offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={navigate} /> : <CatalogPage offers={offers} onNavigate={navigate} /> }
   else if (selected) content = <DetailPage offer={selected} currencyNote={currencyNote} onNavigate={navigate} />
   else content = mode === 'landing' ? <LandingPage offers={offers} onNavigate={navigate} /> : <CatalogPage offers={offers} onNavigate={navigate} />
   const shell = isAppRoute ? <BuyerAppShell route={path === '/setup' ? 'setup' : 'dashboard'} page={dashboardPage}>{content}</BuyerAppShell> : path === '/status' ? <PaymentShell>{content}</PaymentShell> : <OutcomeShell>{content}</OutcomeShell>
   return <LazyMotion features={loadMotionFeatures} strict><MotionConfig reducedMotion="user">{shell}</MotionConfig></LazyMotion>
-}
-
-
-/* v13 Dither shader, React Bits Dither https://www.reactbits.dev/backgrounds/dither MIT+Commons own product, original implementation. Exact resources docs/background-resources-v12.md:
-   React Bits CRT Warp + Faulty Terminal, 21st Old Television Shader concept,
-   Aceternity Noise, Magic UI Noise/Flickering/Dither. Original code, zero deps. */
-function SilkCanvas(){
-  const ref=useRef<HTMLCanvasElement>(null)
-  useEffect(()=>{
-    const cv=ref.current; if(!cv) return
-    const gl0=cv.getContext('webgl',{antialias:false,alpha:false,powerPreference:'low-power'})
-    if(!gl0) return
-    const gl:WebGLRenderingContext=gl0; const canvas:HTMLCanvasElement=cv
-    const vs=`attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`
-    const fs=`precision mediump float;uniform vec2 r;uniform float t;uniform vec2 m;
-    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-    float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.03+vec2(17.3,9.1);a*=.5;}return v;}
-    void main(){vec2 uv=(gl_FragCoord.xy-.5*r)/r.y;
-      float curve=dot(uv,uv); vec2 cuv=uv*(1.0+curve*.18);
-      float tt=t*.06;
-      float waves=fbm(cuv*2.2+vec2(tt*1.7,-tt));
-      float signal=.5+.5*sin((cuv.x*2.4+cuv.y*4.2+waves*8.0)*3.14159);
-      signal=pow(signal,3.0);
-      float snow=hash(floor(gl_FragCoord.xy/2.0)+floor(t*18.0)*17.0);
-      float snow2=hash(floor(gl_FragCoord.xy/5.0)-floor(t*9.0)*31.0);
-      float scan=.82+.18*sin(gl_FragCoord.y*3.14159);
-      float hum=smoothstep(.18,.0,abs(fract(cuv.y*.55-t*.045)-.5));
-      float glitch=step(.997,hash(vec2(floor(cuv.y*42.0),floor(t*2.0))))*.55;
-      float cursor=exp(-3.2*length(uv-m*vec2(.9,.55)));
-      float dither=step(.72,hash(floor(gl_FragCoord.xy/4.0)+floor(waves*4.0)))*.16;
-      float v=.035+waves*.16+signal*.68+snow*.30+snow2*.10+hum*.16+glitch+cursor*.18+dither;
-      v*=scan;
-      float vig=smoothstep(1.45,.30,length(uv*vec2(.76,1.04)));
-      v*=mix(.38,1.08,vig);
-      v*= .96+.04*sin(t*23.0);
-      float bayer=mod(floor(gl_FragCoord.x/3.0)+floor(gl_FragCoord.y/3.0)*2.0,4.0)/4.0;
-      float band=step(bayer,clamp((waves*.72+signal*.34+cursor*.18)*vig,0.,1.));
-      vec3 obs=vec3(.035,.039,.051); vec3 ultra=vec3(.251,.333,.910); vec3 porc=vec3(1.,1.,1.);
-      // Strict palette: exact black, exact #4055E8, or exact white pixels.
-      // No interpolation, tint, shade, vignette scaling or halo.
-      vec3 col=obs;
-      if(band>.5) col=ultra;
-      if(band>.5 && snow>.965) col=porc;
-      gl_FragColor=vec4(col,1.);}`
-    const sh=(ty:number,src:string)=>{const o=gl.createShader(ty)!;gl.shaderSource(o,src);gl.compileShader(o);return o}
-    const pr=gl.createProgram()!;gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr)
-    const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
-    const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0)
-    const uR=gl.getUniformLocation(pr,'r'),uT=gl.getUniformLocation(pr,'t'),uM=gl.getUniformLocation(pr,'m')
-    let raf=0,run=true,mx=.35,my=.1,tx=mx,ty=my
-    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const resize=()=>{const d=Math.min(window.devicePixelRatio||1,1)*0.8;canvas.width=canvas.clientWidth*d;canvas.height=canvas.clientHeight*d;gl.viewport(0,0,canvas.width,canvas.height)}
-    resize();window.addEventListener('resize',resize)
-    const io=new IntersectionObserver(e=>{run=e[0].isIntersecting;if(run&&!reduced)raf=requestAnimationFrame(frame)},{threshold:.02});io.observe(cv)
-    const move=(e:PointerEvent)=>{const b=canvas.getBoundingClientRect();tx=((e.clientX-b.left)/b.width-.5)*1.4;ty=-((e.clientY-b.top)/b.height-.5)}
-    window.addEventListener('pointermove',move,{passive:true})
-    const t0=performance.now()
-    function frame(now:number){if(!run)return;mx+=(tx-mx)*.04;my+=(ty-my)*.04
-      gl.uniform2f(uR,canvas.width,canvas.height);gl.uniform1f(uT,(now-t0)/1000);gl.uniform2f(uM,mx,my)
-      gl.drawArrays(gl.TRIANGLES,0,3);raf=requestAnimationFrame(frame)}
-    if(reduced){gl.uniform2f(uR,canvas.width,canvas.height);gl.uniform1f(uT,14);gl.uniform2f(uM,mx,my);gl.drawArrays(gl.TRIANGLES,0,3)}
-    else raf=requestAnimationFrame(frame)
-    return ()=>{cancelAnimationFrame(raf);io.disconnect();window.removeEventListener('resize',resize);window.removeEventListener('pointermove',move)}
-  },[])
-  return <canvas ref={ref} className="silk-canvas" aria-hidden="true" />
 }
 
 
@@ -444,11 +376,11 @@ function Beams(){return <svg className="beams" aria-hidden="true" viewBox="0 0 1
 </svg>}
 
 const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; image?: string; alt?: string; record: string[]; title: React.ReactNode }[] = [
-  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Career applications', image: '/img/career-application.svg', alt: 'Career application checklist, briefcase, magnifying glass and rising chart', record: ['Role matched', 'CV tailored', 'Approval first'], title: <>Career Applications Operator</> },
-  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Personal education funding', image: '/img/scholarship-checklist.svg', alt: 'Graduation cap, books, diploma and scholarship checklist', record: ['Documents once', 'Multiple scholarships', 'Deadline tracked'], title: <>Scholarship Operator</> },
-  { slug: 'grant-hunter-operator', variant: 'grant', tag: '03 · Project and business funding', image: '/img/grant-proposal.svg', alt: 'Grant proposal document with coins, approval seal and rising arrow', record: ['Fit checked', 'Budget prepared', 'Approval first'], title: <>Grant Operator</> },
-  { slug: 'client-acquisition-operator', variant: 'opportunity', tag: '04 · Client pipeline', image: '/img/client-pipeline.svg', alt: 'Client funnel, prospect checklist and rising pipeline chart', record: ['Prospect researched', 'Outreach approved', 'Reply worked'], title: <>Client Pipeline Operator</> },
-  { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '05 · Eligible programmes and rewards', image: '/img/airdrop-wallet-v2.svg', alt: 'Airdrop parachutes, wallet and eligibility checklist', record: ['Eligibility checked', 'Task approved', 'Claim tracked'], title: <>Airdrop Operator</> },
+  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Career applications', image: '/img/career-application.svg', alt: 'Career application checklist, briefcase, magnifying glass and rising chart', record: ['Role matched', 'CV tailored', 'Approval first'], title: <>Career Applications AI Agent</> },
+  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Personal education funding', image: '/img/scholarship-checklist.svg', alt: 'Graduation cap, books, diploma and scholarship checklist', record: ['Documents once', 'Multiple scholarships', 'Deadline tracked'], title: <>Scholarship AI Agent</> },
+  { slug: 'grant-hunter-operator', variant: 'grant', tag: '03 · Project and business funding', image: '/img/grant-proposal.svg', alt: 'Grant proposal document with coins, approval seal and rising arrow', record: ['Fit checked', 'Budget prepared', 'Approval first'], title: <>Grant AI Agent</> },
+  { slug: 'client-acquisition-operator', variant: 'opportunity', tag: '04 · Client pipeline', image: '/img/client-pipeline.svg', alt: 'Client funnel, prospect checklist and rising pipeline chart', record: ['Prospect researched', 'Outreach approved', 'Reply worked'], title: <>Client Pipeline AI Agent</> },
+  { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '05 · Eligible programmes and rewards', image: '/img/airdrop-wallet-v2.svg', alt: 'Airdrop parachutes, wallet and eligibility checklist', record: ['Eligibility checked', 'Task approved', 'Claim tracked'], title: <>Airdrop AI Agent</> },
 ]
 
 function OperatorCard({ offer, focus, onNavigate, showSuppliedImage = false }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void; showSuppliedImage?: boolean }) {
@@ -470,7 +402,7 @@ function OperatorCard({ offer, focus, onNavigate, showSuppliedImage = false }: {
       <div className="op-row-foot">
         <div className="op-price"><strong>{offer.pilotDisplay}</strong><span>{offer.scope}</span></div>
         <div className="op-row-actions">
-          <a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire this operator</a>
+          <a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire this AI agent</a>
           
         </div>
       </div>
@@ -490,23 +422,22 @@ function OperatorGrid({ offers, onNavigate, showSuppliedImages = false }: { offe
 function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
   return <main>
     <section className="outcome-hero">
-      <SilkCanvas />
+      <GrainientBackground className="hero-section-grainient" />
       <div className="outcome-hero-copy">
         <h1><span className="hero-line-a">Choose an</span><span className="hero-line-b">OUTCOME.</span></h1>
-        <p className="outcome-lede"><span>An operator works your pursuit daily.</span><span>Nothing moves without your approval.</span></p>
+        <p className="outcome-lede"><span>An AI agent works your pursuit daily.</span><span>Nothing moves without your approval.</span></p>
         <div className="outcome-actions">
-          <a className="button button-dark" href="/outcomes/">Hire an operator</a>
+          <a className="button button-dark" href="/outcomes/">Hire an AI agent</a>
           <a className="hero-text-link" href="#how">How it works</a>
         </div>
       </div>
       <m.aside className="hero-record" aria-label="How an operating window runs" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
-        <GrainientBackground />
         <div className="hero-record-copy">
           <p>Illustrative operating window</p>
           <h2>Work prepared.<br />You approve.</h2>
         </div>
         <ol className="hero-record-rows">
-          <li><span>01</span><div><b>Operator works daily</b><small>Search, preparation and follow-through</small></div></li>
+          <li><span>01</span><div><b>AI agent works daily</b><small>Search, preparation and follow-through</small></div></li>
           <li><span>02</span><div><b>Batch waits for you</b><small>Nothing sends in your name first</small></div></li>
           <li><span>03</span><div><b>Evidence stays yours</b><small>Files and activity in your dashboard</small></div></li>
         </ol>
@@ -516,11 +447,11 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
 
     <section className="scene operators-scene" id="outcomes">
       <div className="scene-head scroll-reveal">
-        <div><h2>Operators, not<br />another app.</h2></div>
+        <div><h2>AI agents, not<br />another app.</h2></div>
         <p>Five distinct pursuits. Scholarship is personal education funding. Grant is project or business funding. Each is worked daily, with your approval gate and evidence at every step.</p>
       </div>
       <OperatorGrid offers={offers} onNavigate={onNavigate} showSuppliedImages />
-      <p className="scene-more"><a className="outcome-text-link" href="/outcomes/">Compare all five operators</a></p>
+      <p className="scene-more"><a className="outcome-text-link" href="/outcomes/">Compare all five AI agents</a></p>
     </section>
 
     <section className="scene process-scene" id="how">
@@ -530,8 +461,8 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       </div>
       <div className="process-progress" aria-hidden="true"><span /></div>
       <div className="outcome-steps">
-        <article className="outcome-step"><span className="stage-number">01</span><h3>We set up your operator</h3><p>You explain the pursuit once: CV, profile or objective, plus the boundaries we must respect.</p></article>
-        <article className="outcome-step"><span className="stage-number">02</span><h3>Your operator works</h3><p>Daily search, eligibility checks, preparation and execution across your operating window.</p></article>
+        <article className="outcome-step"><span className="stage-number">01</span><h3>We set up your AI agent</h3><p>You explain the pursuit once: CV, profile or objective, plus the boundaries we must respect.</p></article>
+        <article className="outcome-step"><span className="stage-number">02</span><h3>Your AI agent works</h3><p>Daily search, eligibility checks, preparation and execution across your operating window.</p></article>
         <article className="outcome-step"><span className="stage-number">03</span><h3>You see the evidence</h3><p>Every submission, reply and next action in your dashboard at app.dropimus.com. Yours to inspect and keep.</p></article>
       </div>
     </section>
@@ -540,8 +471,8 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       <div className="approval-grid">
         <div className="approval-copy scroll-reveal">
           <h2>Approval before anything is sent in your name.</h2>
-          <p>Your operator prepares the batch. You review it. Nothing is submitted, sent or spent until you approve. That gate is the product, not a feature.</p>
-          <div className="outcome-actions"><a className="button button-dark" href="/outcomes/">Hire an operator</a><a className="outcome-text-link" href="https://app.dropimus.com/">Open your dashboard</a></div>
+          <p>Your AI agent prepares the batch. You review it. Nothing is submitted, sent or spent until you approve. That gate is the product, not a feature.</p>
+          <div className="outcome-actions"><a className="button button-dark" href="/outcomes/">Hire an AI agent</a><a className="outcome-text-link" href="https://app.dropimus.com/">Open your dashboard</a></div>
         </div>
         <div className="approval-doc scroll-reveal" aria-label="Example approval batch structure">
           <div className="approval-doc-head"><span>Prepared batch</span><span>Awaiting you</span></div>
@@ -560,11 +491,11 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
     <section className="scene faq-scene" id="story">
       <div className="scene-head scroll-reveal">
         <div><h2>Before you hand it over.</h2></div>
-        <p>Straight answers. If an operator does not fit your pursuit, we say so plainly.</p>
+        <p>Straight answers. If an AI agent does not fit your pursuit, we say so plainly.</p>
       </div>
       <div className="acc-stack">
-        <Accordion title="What exactly am I buying?" open><p>An operating window: a set period where your operator researches, prepares and executes toward your outcome. Not software access, not a course, not a list of links.</p></Accordion>
-        <Accordion title="What happens after checkout?"><p>After payment is verified, we send your order confirmation email with a create-password link. Create your password, then log in at app.dropimus.com. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you.</p></Accordion>
+        <Accordion title="What exactly am I buying?" open><p>An operating window: a set period where your AI agent researches, prepares and executes toward your outcome. Not software access, not a course, not a list of links.</p></Accordion>
+        <Accordion title="What happens after checkout?"><p>After payment is verified, we send your order confirmation email with a create-password link. Create your password, then log in at app.dropimus.com. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you.</p></Accordion>
         <Accordion title="Do I approve everything?"><p>Anything sent in your name or spending your money waits for your approval. Research and preparation happen without bothering you.</p></Accordion>
         <Accordion title="What if it does not work?"><p>No outcome is guaranteed, and anyone promising one is lying. What is guaranteed is properly worked pursuit, your approval gate, and evidence you own. Renew only if the evidence earns it.</p></Accordion>
       </div>
@@ -573,7 +504,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
     <section className="scene final-scene" id="start">
       <div className="final-copy scroll-reveal">
         <h2>Tell us where work gets stuck.</h2>
-        <p>Not sure which operator fits? Describe what you are pursuing and we will point you to the right operator.</p>
+        <p>Not sure which AI agent fits? Describe what you are pursuing and we will point you to the right AI agent.</p>
         <a className="button button-dark" href="mailto:contact@dropimus.com">contact@dropimus.com</a>
       </div>
     </section>
@@ -611,13 +542,13 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail }: {
     {variant !== 'app' && <section className="catalog-intro">
       <GridBackground size={52} speed={0} direction="diagonal" fade={82} className="catalog-grid" />
       <div className="catalog-intro-copy">
-        <p className="catalog-kicker">Five operators</p>
+        <p className="catalog-kicker">Five AI agents</p>
         <h1>Choose one pursuit.</h1>
-        <p>An operator works it daily. You approve every batch. Evidence stays in your dashboard.</p>
+        <p>An AI agent works it daily. You approve every batch. Evidence stays in your dashboard.</p>
       </div>
       <p className="catalog-rule-line">7, 14 or 30 days <span>·</span> Manual renewal <span>·</span> No outcome guaranteed</p>
     </section>}
-    <section className="catalog-list" id="outcomes" aria-label="The five Dropimus operators">
+    <section className="catalog-list" id="outcomes" aria-label="The five Dropimus AI agents">
       {five.map((offer, i) => <article className="catalog-operator" key={offer.slug}>
         <div className="catalog-operator-main">
           <span className="catalog-index">{String(i + 1).padStart(2, '0')}</span>
@@ -633,7 +564,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail }: {
         <a className="button catalog-hire" href={variant === 'app' ? `#/dashboard/marketplace/start/${offer.slug}` : `#/start/${offer.slug}`} onClick={() => onNavigate(variant === 'app' ? `#/dashboard/marketplace/start/${offer.slug}` : `#/start/${offer.slug}`)}>Hire</a>
       </article>)}
     </section>
-    <p className="catalog-note">Caps are ceilings, not quotas. If eligible supply is short, your operator reports it instead of sending weak work.</p>
+    <p className="catalog-note">Caps are ceilings, not quotas. If eligible supply is short, your AI agent reports it instead of sending weak work.</p>
   </Root>
 }
 
@@ -658,7 +589,7 @@ function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currenc
         <div><span>Due today</span><b>Selected window price</b></div>
         <div><span>Scope</span><b>{offer.scope}</b></div>
         <div><span>After the window</span><b>Manual renewal, no rollover</b></div>
-        <a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire this operator</a>
+        <a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire this AI agent</a>
         <p>{currencyNote} You approve every batch before anything sends in your name. Your list and proof stay yours.</p>
         <p className="buybox-contact">Questions first? <a href="mailto:contact@dropimus.com">contact@dropimus.com</a></p>
       </aside>
@@ -669,11 +600,11 @@ function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currenc
 function DetailBlock({ title, children }: { title: string; children: React.ReactNode }) { return <section className="detail-block"><h3 className="detail-title">{title}</h3>{children}</section> }
 
 const INTAKE: Record<string, { goalQ: string; goals: [string, string][]; readyQ: string; ready: [string, string][]; volumeQ: string; volumes: string[]; example: string }> = {
-  'job-application-operator': { goalQ: 'What job are you pursuing?', goals: [['Remote roles in my field', 'Example: remote Python or support roles'], ['Local roles near me', 'Jobs you can attend in person'], ['Any good fit, operator decides', 'Widest search, strongest matches first']], readyQ: 'What do you already have ready?', ready: [['CV ready', 'Operator tailors it per role'], ['CV needs work', 'Operator fixes it first'], ['Starting from scratch', 'Operator builds from your history']], volumeQ: 'How hard should we push this week?', volumes: ['Use the cumulative cap for my window', 'Prioritise strongest matches inside the cap', 'Prioritise deadlines inside the cap'], example: 'Example: 3 years support experience, avoid night shifts, salary floor matters.' },
-  'grant-hunter-operator': { goalQ: 'What should the grant fund?', goals: [['My business or project', 'Growth, equipment or programme costs'], ['Community or nonprofit work', 'Impact funding'], ['Research project or organisation', 'Project funding, not personal study']], readyQ: 'What do you already have ready?', ready: [['Proposal ready', 'Operator matches and submits'], ['Idea only', 'Operator shapes the case'], ['Registered organisation', 'More grants open to you']], volumeQ: 'How wide should we search?', volumes: ['Use the cumulative cap for my window', 'Best fits first inside the cap', 'Urgent deadlines first inside the cap'], example: 'Example: registered 2024, seeking equipment funding, no grants won yet.' },
-  'client-acquisition-operator': { goalQ: 'Who should enter your pipeline?', goals: [['Businesses like my current clients', 'Proven buyer profile'], ['A new market', 'Operator tests the angle'], ['Anyone with the problem I solve', 'Widest prospecting']], readyQ: 'What can the operator use?', ready: [['Offer and price ready', 'Outreach can start fast'], ['Offer needs sharpening', 'Operator drafts it first'], ['Past clients or proof', 'Strongest outreach angle']], volumeQ: 'How many prospects this week?', volumes: ['Use the cumulative cap for my window', 'Highest intent first inside the cap', 'Follow-ups first inside the cap'], example: 'Example: I sell websites to clinics, average deal NGN 300,000.' },
-  'scholarship-operator': { goalQ: 'What personal education funding are you pursuing?', goals: [['Undergraduate degree', 'Full or partial funding'], ['Masters or PhD', 'Research and taught routes'], ['Short course or fellowship', 'Faster funded programmes']], readyQ: 'Which documents can you supply once?', ready: [['Transcripts, CV and documents ready', 'Multiple applications can start fast'], ['Documents ready, essays need work', 'Operator prepares with you'], ['Starting from scratch', 'Operator lists and builds your pack']], volumeQ: 'How many scholarships should we pursue?', volumes: ['Use the cumulative cap for my window', 'Best eligibility fit first', 'Nearest deadlines first'], example: 'Example: second class upper, want data science masters, open to any country.' },
-  'airdrop-hunting-operator': { goalQ: 'Which reward programmes should the operator work?', goals: [['Biggest potential rewards', 'Quality over quantity'], ['Daily eligibility and tasks', 'Consistency every day'], ['Both, operator balances it', 'Recommended for most wallets']], readyQ: 'What is your wallet situation?', ready: [['Public wallet address ready', 'Never share seed phrase or private key'], ['New wallet, need guidance', 'Operator tells you safe setup steps'], ['One public wallet only', 'Required. Never share seed phrase or private key']], volumeQ: 'How active should reward work be?', volumes: ['Use the cumulative cap for my window', 'Deadlines first inside the cap', 'Lowest risk first inside the cap'], example: 'Example: Base and Solana wallets, 30 minutes a day max, no paid mints.' },
+  'job-application-operator': { goalQ: 'What job are you pursuing?', goals: [['Remote roles in my field', 'Example: remote Python or support roles'], ['Local roles near me', 'Jobs you can attend in person'], ['Any good fit, AI agent decides', 'Widest search, strongest matches first']], readyQ: 'What do you already have ready?', ready: [['CV ready', 'AI agent tailors it per role'], ['CV needs work', 'AI agent fixes it first'], ['Starting from scratch', 'AI agent builds from your history']], volumeQ: 'How hard should we push this week?', volumes: ['Use the cumulative cap for my window', 'Prioritise strongest matches inside the cap', 'Prioritise deadlines inside the cap'], example: 'Example: 3 years support experience, avoid night shifts, salary floor matters.' },
+  'grant-hunter-operator': { goalQ: 'What should the grant fund?', goals: [['My business or project', 'Growth, equipment or programme costs'], ['Community or nonprofit work', 'Impact funding'], ['Research project or organisation', 'Project funding, not personal study']], readyQ: 'What do you already have ready?', ready: [['Proposal ready', 'AI agent matches and submits'], ['Idea only', 'AI agent shapes the case'], ['Registered organisation', 'More grants open to you']], volumeQ: 'How wide should we search?', volumes: ['Use the cumulative cap for my window', 'Best fits first inside the cap', 'Urgent deadlines first inside the cap'], example: 'Example: registered 2024, seeking equipment funding, no grants won yet.' },
+  'client-acquisition-operator': { goalQ: 'Who should enter your pipeline?', goals: [['Businesses like my current clients', 'Proven buyer profile'], ['A new market', 'AI agent tests the angle'], ['Anyone with the problem I solve', 'Widest prospecting']], readyQ: 'What can the AI agent use?', ready: [['Offer and price ready', 'Outreach can start fast'], ['Offer needs sharpening', 'AI agent drafts it first'], ['Past clients or proof', 'Strongest outreach angle']], volumeQ: 'How many prospects this week?', volumes: ['Use the cumulative cap for my window', 'Highest intent first inside the cap', 'Follow-ups first inside the cap'], example: 'Example: I sell websites to clinics, average deal NGN 300,000.' },
+  'scholarship-operator': { goalQ: 'What personal education funding are you pursuing?', goals: [['Undergraduate degree', 'Full or partial funding'], ['Masters or PhD', 'Research and taught routes'], ['Short course or fellowship', 'Faster funded programmes']], readyQ: 'Which documents can you supply once?', ready: [['Transcripts, CV and documents ready', 'Multiple applications can start fast'], ['Documents ready, essays need work', 'AI agent prepares with you'], ['Starting from scratch', 'AI agent lists and builds your pack']], volumeQ: 'How many scholarships should we pursue?', volumes: ['Use the cumulative cap for my window', 'Best eligibility fit first', 'Nearest deadlines first'], example: 'Example: second class upper, want data science masters, open to any country.' },
+  'airdrop-hunting-operator': { goalQ: 'Which reward programmes should the AI agent work?', goals: [['Biggest potential rewards', 'Quality over quantity'], ['Daily eligibility and tasks', 'Consistency every day'], ['Both, AI agent balances it', 'Recommended for most wallets']], readyQ: 'What is your wallet situation?', ready: [['Public wallet address ready', 'Never share seed phrase or private key'], ['New wallet, need guidance', 'AI agent tells you safe setup steps'], ['One public wallet only', 'Required. Never share seed phrase or private key']], volumeQ: 'How active should reward work be?', volumes: ['Use the cumulative cap for my window', 'Deadlines first inside the cap', 'Lowest risk first inside the cap'], example: 'Example: Base and Solana wallets, 30 minutes a day max, no paid mints.' },
 }
 
 function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer; currencyNote: string; onNavigate: (hash: string) => void; account?: { email: string; name?: string } }) {
@@ -747,47 +678,47 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
   const choices = (items: [string, string][] | string[], key: string) => <div className="chat-choices">{items.map((item) => { const [label, help] = Array.isArray(item) ? item : [item, '']; return <button type="button" className="chat-choice" key={label} onClick={() => pick(key, label)}>{label}{help && <small>{help}</small>}</button> })}</div>
   const Root = account ? 'section' : 'main'
   return <Root className={`outcome-page${account ? ' outcome-page--app' : ''}`}><div className="outcome-page-inner">
-    <a className="outcome-back" href={account ? '#/dashboard/marketplace' : `#/outcome/${offer.slug}`} onClick={() => onNavigate(account ? '#/dashboard/marketplace' : `#/outcome/${offer.slug}`)}>{account ? 'Back to Buy more' : 'Back to the operator'}</a>
+    <a className="outcome-back" href={account ? '#/dashboard/marketplace' : `#/outcome/${offer.slug}`} onClick={() => onNavigate(account ? '#/dashboard/marketplace' : `#/outcome/${offer.slug}`)}>{account ? 'Back to Buy more' : 'Back to the AI agent'}</a>
     <div className="outcome-detail-head start-head"><h1>Hire the<br /><em>{offer.name}.</em></h1><p>From {offer.windows?.[0]?.display || offer.pilotDisplay}. Choose 7, 14 or 30 days, complete the input pack once, confirm, then pay.{account ? ` This order will be added to ${account.email}.` : ''}</p></div>
     <section className="chat-intake" aria-label="Conversational intake">
       <div className="chat-progress"><i style={{ width: `${Math.min(100, (((account && step === 8 ? 6 : step) + 1) / total) * 100)}%` }} /></div>
       {step === 0 && <><h2 className="chat-q">{script.goalQ}</h2><p className="chat-help">Tap one. You can add detail later.</p>{choices(script.goals, 'goal')}</>}
-      {step === 1 && <><h2 className="chat-q">{script.readyQ}</h2><p className="chat-help">Honest answer, operator adapts.</p>{choices(script.ready, 'readiness')}</>}
-      {step === 2 && <><h2 className="chat-q">{script.volumeQ}</h2><p className="chat-help">Your operator works daily inside the window.</p>{choices(script.volumes, 'volume')}</>}
-      {step === 3 && <><h2 className="chat-q">Anything the operator must know?</h2><p className="chat-help">Optional. {script.example}</p><div className="chat-input"><textarea value={answers.notes} onChange={(e) => setAnswers((a) => ({ ...a, notes: e.target.value }))} placeholder={script.example} rows={4} /><div className="chat-nav"><button className="button button-dark" onClick={() => setStep(4)}>{answers.notes.trim() ? 'Continue to input pack' : 'Skip to input pack'}</button></div></div></>}
+      {step === 1 && <><h2 className="chat-q">{script.readyQ}</h2><p className="chat-help">Honest answer, AI agent adapts.</p>{choices(script.ready, 'readiness')}</>}
+      {step === 2 && <><h2 className="chat-q">{script.volumeQ}</h2><p className="chat-help">Your AI agent works daily inside the window.</p>{choices(script.volumes, 'volume')}</>}
+      {step === 3 && <><h2 className="chat-q">Anything the AI agent must know?</h2><p className="chat-help">Optional. {script.example}</p><div className="chat-input"><textarea value={answers.notes} onChange={(e) => setAnswers((a) => ({ ...a, notes: e.target.value }))} placeholder={script.example} rows={4} /><div className="chat-nav"><button className="button button-dark" onClick={() => setStep(4)}>{answers.notes.trim() ? 'Continue to input pack' : 'Skip to input pack'}</button></div></div></>}
       {step === 4 && <><h2 className="chat-q">Complete your input pack once.</h2><p className="chat-help">Work cannot start until this is complete. Links or clear summaries are accepted. Never enter a seed phrase, private key, password or card detail.</p><div className="input-pack-fields">{(offer.inputPack || []).map((field) => <label key={field}>{field.replaceAll('_', ' ')}<textarea value={inputPack[field] || ''} onChange={(e) => setInputPack((pack) => ({ ...pack, [field]: e.target.value }))} rows={3} placeholder={`Add ${field.replaceAll('_', ' ')}`} /></label>)}</div><div className="chat-nav"><button className="button button-dark" disabled={(offer.inputPack || []).some((field) => (inputPack[field] || '').trim().length < 3)} onClick={() => setStep(5)}>Input pack complete</button></div></>}
       {step === 5 && <><h2 className="chat-q">Choose your operating window.</h2><p className="chat-help">{offer.capText} Caps are ceilings, not quotas. Renewal is manual. Unused time and cap do not roll over.</p><div className="window-choices">{offer.windows?.map((window) => <button type="button" key={window.days} className={windowDays === window.days ? 'selected' : ''} onClick={() => { setWindowDays(window.days); if (account) { setStep(8); void parseBrief() } else setStep(6) }}><strong>{window.days} days</strong><span>{window.display}</span><small>{Object.entries(window.caps).map(([key, value]) => `${value} ${key}`).join(' · ')}</small></button>)}</div></>}
       {step === 6 && <><h2 className="chat-q">What is your name?</h2><p className="chat-help">The name that approves the work.</p><div className="chat-input"><input value={answers.name} onChange={(e) => setAnswers((a) => ({ ...a, name: e.target.value }))} autoComplete="name" placeholder="Your full name" /><div className="chat-nav"><button className="button button-dark" disabled={answers.name.trim().length < 2} onClick={() => setStep(7)}>Continue</button></div></div></>}
       {step === 7 && <><h2 className="chat-q">Where do we send your dashboard link?</h2><p className="chat-help">Order confirmation, create-password link and login codes go to this email.</p><div className="chat-input"><input type="email" value={answers.email} onChange={(e) => setAnswers((a) => ({ ...a, email: e.target.value }))} autoComplete="email" placeholder="you@example.com" /><div className="chat-nav"><button className="button button-dark" disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(answers.email)} onClick={() => { setStep(8); void parseBrief() }}>See my summary</button></div></div></>}
       {step === 8 && <><p className="confirm-kicker">Check before you pay</p><h2 className="chat-q">Confirm this is exactly what you want.</h2>
         <div className="chat-summary confirm-summary">
-          <div className="confirm-operator"><span>Operator</span><h3>{offer.name}</h3></div>
+          <div className="confirm-operator"><span>AI agent</span><h3>{offer.name}</h3></div>
           <dl>
             <div><dt>Your pursuit</dt><dd>{answers.goal}</dd></div>
             <div><dt>Starting point</dt><dd>{answers.readiness}</dd></div>
             <div><dt>Pace</dt><dd>{answers.volume}</dd></div>
-            {answers.notes.trim() && <div><dt>Operator must know</dt><dd>{answers.notes.trim()}</dd></div>}
+            {answers.notes.trim() && <div><dt>AI agent must know</dt><dd>{answers.notes.trim()}</dd></div>}
             <div><dt>Name</dt><dd>{answers.name}</dd></div>
             <div><dt>{account ? 'Account email' : 'Dashboard email'}</dt><dd>{account?.email || answers.email}</dd></div>
             <div><dt>Operating window</dt><dd>{windowDays} days</dd></div><div><dt>Cumulative cap</dt><dd>{offer.capText}</dd></div><div><dt>Input pack</dt><dd>Complete</dd></div>
             <div className="confirm-total"><dt>Due today</dt><dd>{priceKnown ? dueDisplay : 'Loading price…'}{promo?.ok ? ` (promo saves ${promo.discountDisplay})` : ''}</dd></div>
           </dl>
-          <p className="confirm-brief"><span>Brief for your operator</span>{brief?.summary || [answers.goal, answers.readiness, answers.volume, answers.notes].filter(Boolean).join('. ')}</p>
+          <p className="confirm-brief"><span>Brief for your AI agent</span>{brief?.summary || [answers.goal, answers.readiness, answers.volume, answers.notes].filter(Boolean).join('. ')}</p>
         </div>
         <div className="confirm-next"><strong>What happens next</strong><ol>
           <li>You pay {priceKnown ? dueDisplay : 'the amount above'} for the {windowDays}-day operating window. Renewal is manual and unused time or cap does not roll over.</li>
           {account ? <>
             <li>Payment returns to your signed-in dashboard at <strong>app.dropimus.com</strong>. No new password is needed.</li>
-            <li>This operator is added to <strong>{account.email}</strong> beside your existing pursuits.</li>
+            <li>This AI agent is added to <strong>{account.email}</strong> beside your existing pursuits.</li>
           </> : <>
             <li>After payment is verified, your order confirmation email is sent to <strong>{answers.email}</strong> with a create-password link.</li>
             <li>Create your password from that email, then log in at <strong>app.dropimus.com</strong> with the same email and password.</li>
           </>}
-          <li>Operator activity, approvals, evidence and downloads live in that dashboard. Email only notifies you; proof is not sent by email.</li>
+          <li>AI agent activity, approvals, evidence and downloads live in that dashboard. Email only notifies you; proof is not sent by email.</li>
         </ol></div>
         <label className="outcome-consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /><span>I approve this brief. Nothing sends in my name, and no money decision is made, until I approve it in my dashboard.</span></label>
         <p className="intake-note">By paying you agree to the <a href="https://dropimus.com/terms">terms</a> and <a href="https://dropimus.com/privacy">privacy policy</a>. No outcome is guaranteed; the work and evidence are.</p>
-        <details className="promo-details"><summary>Have a promo code?</summary><label>Promo code<input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Enter code" autoComplete="off" /></label>{promoCode && <p role="status">{promo?.ok ? `Promo applied. Due today ${promo.depositDisplay}.` : promo ? 'That code is not valid for this operator.' : 'Checking code…'}</p>}</details>
+        <details className="promo-details"><summary>Have a promo code?</summary><label>Promo code<input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Enter code" autoComplete="off" /></label>{promoCode && <p role="status">{promo?.ok ? `Promo applied. Due today ${promo.depositDisplay}.` : promo ? 'That code is not valid for this AI agent.' : 'Checking code…'}</p>}</details>
         {state.message && <p className={`outcome-message ${state.type}`} role={state.type === 'error' ? 'alert' : 'status'}>{state.message}</p>}
         {checkoutRetry && state.type === 'error' && <div className="chat-nav"><button className="button button-dark" disabled={Boolean(checkoutAction)} onClick={retryCheckout}>{checkoutAction === 'retry' ? 'Opening checkout…' : 'Retry checkout'}</button><a className="button button-quiet" href={account ? `#/dashboard/marketplace/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}` : `#/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}`}>Finish payment</a></div>}
         <div className="chat-nav confirm-actions"><button className="button button-dark" disabled={!consent || !priceKnown || (Boolean(promoCode) && !promo?.ok) || Boolean(checkoutAction)} onClick={submit}>{checkoutAction === 'pay' ? 'Opening secure checkout…' : priceKnown ? `Pay ${dueDisplay} for ${windowDays} days` : 'Loading price…'}</button><button className="button button-quiet" disabled={Boolean(checkoutAction)} onClick={() => { setConsent(false); setBrief(null); setStep(0) }}>Change my answers</button></div>
@@ -797,7 +728,7 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
   </div></Root>
 }
 
-/* Payment return only (Victor, 28 Dec 2026): the old My operator /
+/* Payment return only (Victor, 28 Dec 2026): the old My AI agent /
    status page duplicated the dashboard and is removed. This page
    exists solely for Bachs success/cancel returns and unpaid retry.
    Activity, approvals, evidence and files live in the dashboard at
@@ -849,23 +780,23 @@ function PaymentReturnPage({ onNavigate, inApp = false }: { onNavigate: (hash: s
   const waitingInputPack = paid && entry.inputPackStatus !== 'complete' && missingInputPack.length > 0
   return <section className="outcome-page payment-return"><div className="outcome-page-inner payment-return-inner">
     <p className="outcome-kicker">{paid ? 'Payment confirmed' : 'Payment not completed'}</p>
-    <h1>{waitingInputPack ? 'Payment confirmed. One step left.' : paid ? 'Your operator is queued.' : 'Finish your payment.'}</h1>
+    <h1>{waitingInputPack ? 'Payment confirmed. One step left.' : paid ? 'Your AI agent is queued.' : 'Finish your payment.'}</h1>
     <div className="payment-summary">
-      <div><span>Operator</span><strong>{entry.offerName}</strong></div>
+      <div><span>AI agent</span><strong>{entry.offerName}</strong></div>
       <div><span>Order</span><strong>{entry.id}</strong></div>
       <div><span>Amount</span><strong>{entry.depositDisplay || entry.pilotDisplay}</strong></div>
       <div><span>Status</span><strong>{entry.statusLabel}</strong></div>
     </div>
     {paid ? <>
-      {waitingInputPack && <div className="payment-next-action" role="alert"><strong>Complete your input pack to start work.</strong><p>Missing: {missingInputPack.map((field) => field.replaceAll('_', ' ')).join(', ')}. Your operator cannot start until these are complete, then work becomes claimable immediately.</p></div>}
+      {waitingInputPack && <div className="payment-next-action" role="alert"><strong>Complete your input pack to start work.</strong><p>Missing: {missingInputPack.map((field) => field.replaceAll('_', ' ')).join(', ')}. Your AI agent cannot start until these are complete, then work becomes claimable immediately.</p></div>}
       {setup.hasAccount
-        ? <p className="outcome-lede">{inApp ? (waitingInputPack ? 'Open Pursuit and complete the missing fields. Approvals, evidence and files live in this dashboard.' : 'This operator is now in your signed-in dashboard. Approvals, evidence and files live here. Email only notifies you.') : <>Your account is ready. Log in at <strong>app.dropimus.com</strong> with your email and password{waitingInputPack ? ', then open Pursuit to complete the missing input pack' : ''}. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you.</>}</p>
+        ? <p className="outcome-lede">{inApp ? (waitingInputPack ? 'Open Pursuit and complete the missing fields. Approvals, evidence and files live in this dashboard.' : 'This AI agent is now in your signed-in dashboard. Approvals, evidence and files live here. Email only notifies you.') : <>Your account is ready. Log in at <strong>app.dropimus.com</strong> with your email and password{waitingInputPack ? ', then open Pursuit to complete the missing input pack' : ''}. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you.</>}</p>
         : setup.confirmationEmailSent
-          ? <p className="outcome-lede">Your order confirmation email was sent to <strong>{setup.email}</strong> with a create-password link. Open that email, create your password, then log in at <strong>app.dropimus.com</strong> with the same email and password. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you; proof is not sent by email.</p>
-          : <p className="outcome-lede">Check <strong>{setup.email}</strong> for your order confirmation email with a create-password link, then log in at <strong>app.dropimus.com</strong>. If it has not arrived, use an email login code there instead. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you.</p>}
+          ? <p className="outcome-lede">Your order confirmation email was sent to <strong>{setup.email}</strong> with a create-password link. Open that email, create your password, then log in at <strong>app.dropimus.com</strong> with the same email and password. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you; proof is not sent by email.</p>
+          : <p className="outcome-lede">Check <strong>{setup.email}</strong> for your order confirmation email with a create-password link, then log in at <strong>app.dropimus.com</strong>. If it has not arrived, use an email login code there instead. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you.</p>}
       <div className="outcome-actions">{inApp ? <><a className="button button-dark" href={waitingInputPack ? "#/dashboard/pursuit" : "#/dashboard/overview"}>{waitingInputPack ? "Complete input pack" : "Open Overview"}</a><a className="button button-quiet" href="#/dashboard/marketplace">Buy more outcomes</a></> : <a className="button button-dark" href={waitingInputPack ? "https://app.dropimus.com/#/dashboard/pursuit" : "https://app.dropimus.com/"}>{waitingInputPack ? "Log in and complete input pack" : "Log in to dashboard"}</a>}</div>
     </> : <>
-      <p className="outcome-lede">{inApp ? 'This order is saved in your account and unpaid. Nothing has been charged and work has not started. Pay now and payment returns to this dashboard.' : <>This order is saved and unpaid. Nothing has been charged and work has not started. After payment is verified, your order confirmation email will be sent to your checkout email with a create-password link. Create your password, then log in at <strong>app.dropimus.com</strong>. Operator activity, approvals, evidence and files live in that dashboard. Email only notifies you.</>}</p>
+      <p className="outcome-lede">{inApp ? 'This order is saved in your account and unpaid. Nothing has been charged and work has not started. Pay now and payment returns to this dashboard.' : <>This order is saved and unpaid. Nothing has been charged and work has not started. After payment is verified, your order confirmation email will be sent to your checkout email with a create-password link. Create your password, then log in at <strong>app.dropimus.com</strong>. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you.</>}</p>
       {payError && <p className="form-error" role="alert">{payError}</p>}
       <div className="outcome-actions"><button type="button" className="button button-dark" disabled={busy} onClick={() => void payNow()}>{busy ? 'Opening secure checkout...' : 'Pay now'}</button>{inApp ? <a className="outcome-text-link" href="#/dashboard/marketplace">Back to Buy more</a> : <a className="outcome-text-link" href="https://app.dropimus.com/">Log in at app.dropimus.com</a>}</div>
     </>}
@@ -909,7 +840,7 @@ function SetupPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
   return <main className="outcome-page app-auth"><div className="outcome-page-inner app-auth-inner">
     <p className="outcome-kicker">Your dashboard account</p>
     <h1>Create your password.</h1>
-    <p className="outcome-lede">This password logs you in at <strong>app.dropimus.com</strong> with your checkout email. Operator activity, approvals, evidence and files live in that dashboard.</p>
+    <p className="outcome-lede">This password logs you in at <strong>app.dropimus.com</strong> with your checkout email. AI agent activity, approvals, evidence and files live in that dashboard.</p>
     <form className="auth-form" onSubmit={(e) => void submit(e)} noValidate>
       <PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" autoFocus disabled={busy || Boolean(success)} />
       <PasswordInput label="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" disabled={busy || Boolean(success)} />
@@ -973,7 +904,7 @@ function downloadText(filename: string, lines: string[]) {
   URL.revokeObjectURL(url)
 }
 function proofPackLines(entry: any): string[] {
-  const lines = [`Dropimus evidence file`, `Order: ${entry.id}`, `Operator: ${entry.offerName}`, `Status: ${entry.statusLabel}`, '']
+  const lines = [`Dropimus evidence file`, `Order: ${entry.id}`, `AI agent: ${entry.offerName}`, `Status: ${entry.statusLabel}`, '']
   for (const batch of entry.batches || []) lines.push(`Batch ${batch.seq}: ${batch.title} (${humanStatus(batch.status)})`, batch.summary || '', '')
   for (const proof of entry.proof || []) {
     const meta = evidenceMeta(proof)
@@ -1004,7 +935,7 @@ function CmdIcon({ name }: { name: 'target' | 'shield' | 'stack' | 'doc' | 'rece
   return <Icon className="cmd-icon" strokeWidth={1.9} aria-hidden="true" />
 }
 function OperatorIndicator({ entry }: { entry: any }) {
-  const state = entry.operatorState || { state: 'continue_shortly', label: 'Operator will continue shortly', detail: 'Work is saved. You will be notified when a decision is needed or evidence lands.', lastActivityAt: entry.updatedAt }
+  const state = entry.operatorState || { state: 'continue_shortly', label: 'AI agent will continue shortly', detail: 'Work is saved. You will be notified when a decision is needed or evidence lands.', lastActivityAt: entry.updatedAt }
   const ago = (() => { if (!state.lastActivityAt) return ''; const t = new Date(String(state.lastActivityAt).includes('T') ? state.lastActivityAt : `${String(state.lastActivityAt).replace(' ', 'T')}Z`).getTime(); if (Number.isNaN(t)) return ''; const mins = Math.max(0, Math.round((Date.now() - t) / 60000)); return mins < 1 ? 'Updated just now' : mins < 60 ? `Updated ${mins} min ago` : `Updated ${fmtDate(state.lastActivityAt)}` })()
   const orbState = state.state === 'working' ? 'thinking' : state.state === 'waiting_approval' ? 'listening' : state.state === 'evidence_ready' ? 'speaking' : 'idle'
   // The shell stays fixed. Only the plasma inside moves: calm at idle,
@@ -1022,7 +953,7 @@ function OperatorIndicator({ entry }: { entry: any }) {
         <PlasmaOrb state={orbState} size={0.72} background="#090A0D" {...orbMotion} detail="balanced" interactive={false} />
       </Suspense>
     </span>
-    <div><small>Operator status</small><b>{state.label}</b><p>{state.detail}</p>{ago && <span className="cmd-operator-ago"><CmdIcon name="clock" />{ago}</span>}</div>
+    <div><small>AI agent status</small><b>{state.label}</b><p>{state.detail}</p>{ago && <span className="cmd-operator-ago"><CmdIcon name="clock" />{ago}</span>}</div>
   </div>
 }
 
@@ -1053,7 +984,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           <PlasmaOrb state="idle" size={0.8} background="#090A0D" center="#4055E8" glass="#FFFFFF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" energy={0.54} swirl={0.4} glow={0.44} speed={0.72} detail="balanced" interactive={false} />
         </Suspense>
       </div>
-      <p className="login-kicker">Operator workspace</p>
+      <p className="login-kicker">AI agent workspace</p>
       <h1>Your work,<br />under your<br />approval.</h1>
       <p className="login-identity-copy">Approvals, evidence and activity live here. Email only notifies you.</p>
       <ul className="login-records">
@@ -1086,7 +1017,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     approvals: { kicker: 'Your word first', title: 'Approvals', sub: pendingCount ? `${pendingCount} batch${pendingCount === 1 ? '' : 'es'} waiting for your decision. Nothing sends before you approve.` : 'No batch is waiting. Prepared work will appear here before anything sends.' },
     evidence: { kicker: 'Proof home', title: 'Evidence', sub: evidenceCount ? `${evidenceCount} evidence record${evidenceCount === 1 ? '' : 's'} in your dashboard, ready to inspect and download.` : 'Evidence lands here as work is done. Never by email.' },
     activity: { kicker: 'Recorded in order', title: 'Activity', sub: 'Orders, batches, decisions and evidence uploads, exactly as recorded.' },
-    marketplace: { kicker: 'Same five operators', title: 'Buy more outcomes', sub: 'Add another pursuit to this account. Checkout returns here, never to the landing page.' },
+    marketplace: { kicker: 'Same five AI agents', title: 'Buy more outcomes', sub: 'Add another pursuit to this account. Checkout returns here, never to the landing page.' },
     account: { kicker: 'Account and help', title: 'Account', sub: 'Payment details, operating window and help, kept off the working pages.' },
   }
   return <m.main key={page} className={`cmd-page cmd-page--${page}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
@@ -1115,7 +1046,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     : orders.length && page !== 'account' ? <>{page === 'pursuit' && orders.length > 1 && <nav className="cmd-pursuit-switcher" aria-label="Choose pursuit">{orders.map((item) => <button key={item.id} type="button" aria-pressed={(orders.find((o) => o.id === selectedPursuitId) || orders[0]).id === item.id} onClick={() => setSelectedPursuitId(item.id)}><span>{item.offerName}</span><small>{humanStatus(item.status)}</small></button>)}</nav>}{(page === 'pursuit' ? [orders.find((o) => o.id === selectedPursuitId) || orders[0]] : orders).map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
       {page === 'pursuit' && <aside className={`cmd-dossier cmd-dossier--${page}`} aria-label="Pursuit record">
         <div className="cmd-identity">
-          <p className="cmd-identity-eyebrow">Active operator</p>
+          <p className="cmd-identity-eyebrow">Active AI agent</p>
           <h2>{entry.offerName}</h2>
           <div className="cmd-identity-meta"><span>{windowLabel(entry)}</span><span className="cmd-mono">{entry.id}</span></div>
         </div>
@@ -1124,13 +1055,13 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       <div className="cmd-stream">
         {page === 'overview' && orderIndex === 0 && <section className="cmd-overview-next" aria-label="Next step">
           <OperatorIndicator entry={entry} />
-          <div><p>{entry.status === 'awaiting_approval' ? 'Approval needed' : entry.status === 'needs_info' ? 'Needed from you' : 'Next step'}</p><h3>{entry.inputPackStatus !== 'complete' ? 'Complete your input pack' : entry.status === 'awaiting_approval' ? (entry.preparedBatch?.title || 'Review the prepared batch') : entry.status === 'needs_info' ? 'Your operator needs one thing' : entry.status === 'proof_ready' ? 'Review the evidence record' : 'Your operator is on it'}</h3><span>{entry.inputPackStatus !== 'complete' ? 'Work cannot start until the input pack is complete.' : entry.status === 'awaiting_approval' ? 'The full batch and decision live in Approvals.' : entry.status === 'proof_ready' ? 'Files and source receipts live in Evidence.' : 'Pursuit details live in Pursuit. Approvals and evidence have their own pages.'}</span></div>
+          <div><p>{entry.status === 'awaiting_approval' ? 'Approval needed' : entry.status === 'needs_info' ? 'Needed from you' : 'Next step'}</p><h3>{entry.inputPackStatus !== 'complete' ? 'Complete your input pack' : entry.status === 'awaiting_approval' ? (entry.preparedBatch?.title || 'Review the prepared batch') : entry.status === 'needs_info' ? 'Your AI agent needs one thing' : entry.status === 'proof_ready' ? 'Review the evidence record' : 'Your AI agent is on it'}</h3><span>{entry.inputPackStatus !== 'complete' ? 'Work cannot start until the input pack is complete.' : entry.status === 'awaiting_approval' ? 'The full batch and decision live in Approvals.' : entry.status === 'proof_ready' ? 'Files and source receipts live in Evidence.' : 'Pursuit details live in Pursuit. Approvals and evidence have their own pages.'}</span></div>
           <a className="cmd-approve" href={entry.inputPackStatus !== 'complete' ? '#/dashboard/pursuit' : entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? '#/dashboard/approvals' : entry.status === 'proof_ready' ? '#/dashboard/evidence' : '#/dashboard/pursuit'}>{entry.inputPackStatus !== 'complete' ? 'Complete input pack' : entry.status === 'awaiting_approval' ? 'Review approval' : entry.status === 'proof_ready' ? 'Open evidence' : 'Open pursuit record'}</a>
         </section>}
         {page === 'approvals' && entry.status !== 'awaiting_approval' && entry.status !== 'needs_info' ? null : page === 'approvals' && (entry.status === 'awaiting_approval' ? <section className="cmd-decision t-panel-slide" role="alert" aria-label="Approval needed">
           <div className="cmd-decision-top"><p className="cmd-decision-label">Approval needed</p>{entry.preparedBatch?.count != null && <span className="cmd-count-chip">{entry.preparedBatch.count} items</span>}</div>
           <h3>{entry.preparedBatch?.title || 'Approve or reject this batch'}</h3>
-          <p>{entry.preparedBatch?.summary || 'Your operator prepared work for your decision.'}</p>
+          <p>{entry.preparedBatch?.summary || 'Your AI agent prepared work for your decision.'}</p>
           <div className="cmd-decision-preview" aria-label="Prepared batch record">
             <span className="cmd-preview-icon"><CmdIcon name="shield" /></span>
             <dl>
@@ -1152,17 +1083,17 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           </div>
         </section> : entry.status === 'needs_info' ? <section className="cmd-decision dark t-panel-slide" role="alert" aria-label="Information needed">
           <p className="cmd-decision-label">Needed from you</p>
-          <h3>{entry.revisionPolicy?.exhausted ? 'Scope reset needed' : 'Your operator needs one thing'}</h3>
+          <h3>{entry.revisionPolicy?.exhausted ? 'Scope reset needed' : 'Your AI agent needs one thing'}</h3>
           <p>{entry.revisionPolicy?.exhausted ? 'All 3 revision rounds are used, so work is paused. Reset the scope when you are ready for a fresh batch with 3 new revision rounds.' : (entry.operatorNote || 'Reply to your confirmation email with the missing detail.')}</p>
           <p className="cmd-record-note">{entry.revisionPolicy?.exhausted ? '0 of 3 revision rounds remaining. Nothing sends while paused.' : 'Work already prepared stays saved. Nothing sends until the missing detail is resolved and you approve the batch.'}</p>{entry.revisionPolicy?.exhausted && <div className="cmd-decision-actions"><button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => void resetScope(entry.id)}>{deciding === entry.id + 'reset' ? 'Resetting scope' : 'Reset scope and resume'}</button></div>}
-        </section> : <section className="cmd-decision dark t-panel-slide" aria-label="Next operator action">
-          <p className="cmd-decision-label">Next operator action</p>
+        </section> : <section className="cmd-decision dark t-panel-slide" aria-label="Next AI agent action">
+          <p className="cmd-decision-label">Next AI agent action</p>
           <h3>{entry.status === 'proof_ready' ? 'Review the evidence record' : entry.operatorActivity?.doing || 'Working your window'}</h3>
           <p>{entry.operatorActivity?.updatedAt ? `Last record update ${fmtDate(entry.operatorActivity.updatedAt)}. ` : ''}Email only notifies you when a decision is needed or evidence lands.</p>
         </section>)}
         {page === 'pursuit' && <div className="cmd-pursuit-detail">
           {entry.inputPackStatus !== 'complete' ? <section className="cmd-pursuit-card cmd-input-pack-card cmd-pursuit-action"><small>Your next step</small><h3>Complete your input pack</h3><p>Work starts as soon as these fields are complete. Never enter a seed phrase, private key, password or card detail.</p><div className="input-pack-fields">{(offers.find((offer) => offer.slug === entry.slug)?.inputPack || []).map((field) => <label key={field}>{field.replaceAll('_', ' ')}<textarea rows={3} value={(packDrafts[entry.id] || entry.inputPack || {})[field] || ''} onChange={(e) => setPackDrafts((current) => ({ ...current, [entry.id]: { ...(current[entry.id] || entry.inputPack || {}), [field]: e.target.value } }))} placeholder={`Add ${field.replaceAll('_', ' ')}`} /></label>)}</div>{packError && <p role="alert" className="buyer-error">{packError}</p>}<button type="button" className="cmd-approve" disabled={Boolean(packAction) || (offers.find((offer) => offer.slug === entry.slug)?.inputPack || []).some((field) => (((packDrafts[entry.id] || entry.inputPack || {})[field] || '').trim().length < 3))} onClick={() => void completeInputPack(entry)}>{packAction === entry.id ? 'Saving input pack…' : 'Save and start work'}</button></section>
-          : entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Your next step</small><h3>{entry.status === 'awaiting_approval' ? (entry.preparedBatch?.title || 'Review the prepared batch') : 'Your operator needs one thing'}</h3><p>{entry.status === 'awaiting_approval' ? 'The batch, its summary and your decision are in Approvals. Nothing sends before you approve. ${entry.revisionPolicy?.remaining ?? 3} of 3 revision rounds remain.' : entry.revisionPolicy?.exhausted ? 'All 3 revision rounds are used. Reset the scope in Approvals to resume.' : (entry.operatorNote || 'The missing detail is recorded in Approvals.')}</p><a className="cmd-approve" href="#/dashboard/approvals">Open Approvals</a></section>
+          : entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Your next step</small><h3>{entry.status === 'awaiting_approval' ? (entry.preparedBatch?.title || 'Review the prepared batch') : 'Your AI agent needs one thing'}</h3><p>{entry.status === 'awaiting_approval' ? 'The batch, its summary and your decision are in Approvals. Nothing sends before you approve. ${entry.revisionPolicy?.remaining ?? 3} of 3 revision rounds remain.' : entry.revisionPolicy?.exhausted ? 'All 3 revision rounds are used. Reset the scope in Approvals to resume.' : (entry.operatorNote || 'The missing detail is recorded in Approvals.')}</p><a className="cmd-approve" href="#/dashboard/approvals">Open Approvals</a></section>
           : entry.status === 'proof_ready' ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Your next step</small><h3>Review the evidence</h3><p>Files, source receipts and downloads are in Evidence.</p><a className="cmd-approve" href="#/dashboard/evidence">Open Evidence</a></section> : null}
           {entry.detailsPreview && entry.detailsPreview.trim().toLowerCase() !== String(entry.business || '').trim().toLowerCase() && <section className="cmd-pursuit-card cmd-brief-card"><small>Your brief</small><p>{entry.detailsPreview}{entry.detailsPreview.length >= 240 ? '…' : ''}</p></section>}
           <section className="cmd-pursuit-card cmd-facts-card"><small>Details</small><dl className="cmd-facts">
@@ -1208,7 +1139,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       </div>
     </section> })}</> : page !== 'account' ? <div className="cmd-empty-state">
       <p className="cmd-kicker">No pursuit running</p>
-      <h2>{page === 'overview' ? 'Pick an outcome. An operator starts.' : `No ${page} yet.`}</h2>
+      <h2>{page === 'overview' ? 'Pick an outcome. An AI agent starts.' : `No ${page} yet.`}</h2>
       <p>Confirm a brief, complete the input pack, pay for 7, 14 or 30 days, and every approval, evidence file and activity entry lives here.</p>
       <a className="cmd-approve" href="#/dashboard/marketplace">Buy an outcome</a>
       <div className="cmd-empty-records"><span>Approvals</span><span>Evidence</span><span>Activity</span></div>
@@ -1253,5 +1184,5 @@ function OperatorPage() {
   const [key, setKey] = useState(''); const [entries, setEntries] = useState<any[]>([]); const [message, setMessage] = useState('')
   const load = async (event: FormEvent) => { event.preventDefault(); setMessage('Loading queue…'); try { const response = await fetch(api('/api/outcomes/operator/queue'), { headers: { Authorization: `Bearer ${key}` } }); const data = await response.json(); if (!response.ok || !data.ok) throw new Error(data.error || 'Could not load the queue.'); setEntries(data.entries); setMessage('') } catch (e) { setMessage(e instanceof Error ? e.message : 'Could not load the queue.') } }
   const update = async (id: string, payload: Record<string, unknown>) => { const response = await fetch(api('/api/outcomes/operator/update'), { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ id, ...payload }) }); const data = await response.json(); setMessage(response.ok && data.ok ? `Saved. Status: ${data.entry.statusLabel}` : data.error || 'Update failed.') }
-  return <main className="outcome-page"><div className="outcome-page-inner"><div className="outcome-detail-head"><h1>Operator<br /><em>queue.</em></h1><p>Human fallback for the same approval-gated workflow used by MCP.</p></div><form className="operator-login" onSubmit={load}><PasswordInput label="Operator credential" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" placeholder="drp_agent_…" /><button className="button button-dark">Load queue</button>{message && <p role="alert">{message}</p>}</form><div className="operator-list">{entries.map((entry) => <article className="operator-entry" key={entry.id}><div><h3>{entry.offerName} · {entry.business}</h3><p>{entry.name} · {entry.email}</p><details><summary>Buyer details</summary><p>{entry.details}</p></details></div><div className="operator-actions"><button className="button button-dark" onClick={() => update(entry.id, { status: 'agent_working', note: 'Your operator is working your list now.' })}>Mark working</button><button className="button button-quiet" onClick={() => update(entry.id, { status: 'awaiting_approval', preparedBatch: { title: 'Prepared batch', summary: 'Prepared for your approval.', count: null } })}>Prepare approval</button></div></article>)}</div></div></main>
+  return <main className="outcome-page"><div className="outcome-page-inner"><div className="outcome-detail-head"><h1>AI agent<br /><em>queue.</em></h1><p>Human fallback for the same approval-gated workflow used by MCP.</p></div><form className="operator-login" onSubmit={load}><PasswordInput label="AI agent credential" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" placeholder="drp_agent_…" /><button className="button button-dark">Load queue</button>{message && <p role="alert">{message}</p>}</form><div className="operator-list">{entries.map((entry) => <article className="operator-entry" key={entry.id}><div><h3>{entry.offerName} · {entry.business}</h3><p>{entry.name} · {entry.email}</p><details><summary>Buyer details</summary><p>{entry.details}</p></details></div><div className="operator-actions"><button className="button button-dark" onClick={() => update(entry.id, { status: 'agent_working', note: 'Your AI agent is working your list now.' })}>Mark working</button><button className="button button-quiet" onClick={() => update(entry.id, { status: 'awaiting_approval', preparedBatch: { title: 'Prepared batch', summary: 'Prepared for your approval.', count: null } })}>Prepare approval</button></div></article>)}</div></div></main>
 }
