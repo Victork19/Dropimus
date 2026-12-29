@@ -850,8 +850,8 @@ export function briefCompleteness(row) {
   if (!pricingFor(row?.slug)) return { complete: row?.input_pack_status === "complete", missing: [], pack: null };
   let pack = {};
   try { pack = row?.input_pack_json ? JSON.parse(row.input_pack_json) : {}; } catch { pack = {}; }
-  const checked = validateInputPack(row.slug, pack);
-  return { complete: checked.ok, missing: checked.missing, pack };
+  const checked = validateInputPack(row.slug, pack, row.details || "");
+  return { complete: checked.ok, missing: checked.missing, pack: checked.clean };
 }
 async function healBriefStatus(env, row) {
   if (!env?.DB || !row?.id || !pricingFor(row.slug)) return row;
@@ -1162,7 +1162,7 @@ async function claimNext(env, args, identity) {
   if (!(await hasClaimColumns(env))) return claimUnavailable();
   await expireStaleApprovals(env).catch(() => 0);
   await ensureMetricsSchema(env).catch(() => {});
-  await healBriefStatuses(env, (await env.DB.prepare(`SELECT id, slug, input_pack_json, input_pack_status FROM outcome_orders WHERE payment_status IN ('Successful','Free') AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) ORDER BY created_at ASC LIMIT 200`).bind(...MARKETED_SLUGS).all().catch(() => ({ results: [] }))).results);
+  await healBriefStatuses(env, (await env.DB.prepare(`SELECT id, slug, input_pack_json, input_pack_status, details FROM outcome_orders WHERE payment_status IN ('Successful','Free') AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) ORDER BY created_at ASC LIMIT 200`).bind(...MARKETED_SLUGS).all().catch(() => ({ results: [] }))).results);
   if (args.status && !CLAIM_NEXT_STATUSES.includes(args.status)) {
     return { httpStatus: 400, payload: { ok: false, httpStatus: 400, error: "claim_next status must be one of: " + CLAIM_NEXT_STATUSES.join(", ") } };
   }
@@ -1219,7 +1219,7 @@ async function sweepWork(env, identity) {
   const scopeClause = identity.operatorScope && identity.operatorScope !== "all" ? " AND slug = ?" : "";
   const scopeBind = scopeClause ? [identity.operatorScope] : [];
   await ensureMetricsSchema(env).catch(() => {});
-  await healBriefStatuses(env, (await env.DB.prepare(`SELECT id, slug, input_pack_json, input_pack_status FROM outcome_orders WHERE payment_status IN ('Successful','Free') AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) ORDER BY created_at ASC LIMIT 200`).bind(...MARKETED_SLUGS).all().catch(() => ({ results: [] }))).results);
+  await healBriefStatuses(env, (await env.DB.prepare(`SELECT id, slug, input_pack_json, input_pack_status, details FROM outcome_orders WHERE payment_status IN ('Successful','Free') AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) ORDER BY created_at ASC LIMIT 200`).bind(...MARKETED_SLUGS).all().catch(() => ({ results: [] }))).results);
   const counts = await env.DB.prepare(`SELECT
       SUM(CASE WHEN assigned_agent_id = ? AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) AND input_pack_status = 'complete' THEN 1 ELSE 0 END) AS own_claimed,
       SUM(CASE WHEN (assigned_agent_id IS NULL OR assigned_agent_id = '') AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) AND input_pack_status = 'complete' THEN 1 ELSE 0 END) AS unclaimed,
@@ -3140,7 +3140,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const selectedWindow = windowForOffer(offer, body.windowDays);
       if (!selectedWindow || ![7, 14, 30].includes(Number(body.windowDays || 7))) return json({ ok: false, error: "Choose a 7, 14 or 30 day operating window." }, 400, cors);
       if (containsSecretMaterial(details)) return json({ ok: false, error: "Never put a seed phrase, private key or password in Dropimus. Public wallet address only." }, 400, cors);
-      const inputPack = validateInputPack(body.slug, { application_email: email, ...(body.inputPack || {}) });
+      const inputPack = validateInputPack(body.slug, { application_email: email, ...(body.inputPack || {}) }, details);
       if (!inputPack.ok) return json({ ok: false, error: inputPack.error, missingInputPack: inputPack.missing }, 400, cors);
       await ensureMetricsSchema(env);
       await ensureBuyerTables(env);
@@ -3604,7 +3604,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         if (!row || row.account_id !== account.id) return json({ ok: false, error: "Order not found." }, 404, cors);
         if (["awaiting_approval", "approved", "in_delivery"].includes(row.status) && briefCompleteness(row).complete)
           return json({ ok: false, error: "Your brief is locked while a batch is awaiting approval or being delivered. Reject the batch or send a dashboard message with the change." }, 409, cors);
-        const inputPack = validateInputPack(row.slug, parsed.body.inputPack);
+        const inputPack = validateInputPack(row.slug, parsed.body.inputPack, row.details || "");
         if (!inputPack.ok) return json({ ok: false, error: inputPack.error, missingInputPack: inputPack.missing }, 400, cors);
         await env.DB.prepare(`UPDATE outcome_orders SET input_pack_json = ?, input_pack_status = 'complete',
           input_pack_version = COALESCE(input_pack_version, 1) + 1,

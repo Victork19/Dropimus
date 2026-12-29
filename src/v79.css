@@ -1,0 +1,11 @@
+/* One brief, one next step (Victor, 29 Dec 2026). */
+.cmd-missing-brief ul{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0;padding:0;list-style:none}
+.cmd-missing-brief button{min-height:40px;padding:0 14px;border:1px solid rgba(9,10,13,.14);border-radius:10px;background:#fff;color:#090a0d;font:500 14px/1 Geist,system-ui,sans-serif;cursor:pointer}
+.cmd-missing-brief button:hover{border-color:#4055e8;color:#4055e8}
+.cmd-missing-brief button:focus-visible,.cmd-brief-details summary:focus-visible{outline:2px solid #4055e8;outline-offset:2px}
+.cmd-identity-note{max-width:34ch;margin:8px 0 0;color:rgba(255,255,255,.72);font-size:14px;line-height:1.5}
+.cmd-brief-details summary{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;cursor:pointer;list-style:none;font:500 15px/1.4 Geist,system-ui,sans-serif}
+.cmd-brief-details summary::-webkit-details-marker{display:none}
+.cmd-brief-details summary span{color:rgba(9,10,13,.62)}
+.cmd-brief-details summary b{color:#090a0d}
+.cmd-brief-details[open] summary{margin-bottom:16px}
