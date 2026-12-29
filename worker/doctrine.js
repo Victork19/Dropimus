@@ -375,7 +375,21 @@ export async function claimGate(env, order, identity) {
 export async function registerClaim(env, order, identity) {
   await ensureDoctrine(env);
   const existing = await activeClaim(env, order.id, identity.id);
-  if (existing) return { claim: existing, bundle: await doctrineBundle(env, order, identity, existing.id, existing.loaded_at) };
+  const existingCurrent = existing
+    && existing.doctrine_version === DOCTRINE_VERSION
+    && existing.doctrine_hash === DOCTRINE_HASH
+    && (existing.state !== "acknowledged"
+      || (existing.confidentiality_ack_at && existing.confidentiality_nda_version === CONFIDENTIALITY_NDA_VERSION));
+  if (existingCurrent) return { claim: existing, bundle: await doctrineBundle(env, order, identity, existing.id, existing.loaded_at) };
+  if (existing) {
+    // Doctrine or NDA changed since this claim was loaded. Supersede it
+    // and issue a fresh claim ID bound to the current bundle, otherwise
+    // acknowledgement can never match the new hash.
+    await env.DB.prepare(`UPDATE doctrine_claims
+      SET state='released', released_at=?, release_reason='doctrine_superseded'
+      WHERE id=? AND state IN ('loaded','acknowledged')`)
+      .bind(new Date().toISOString(), existing.id).run();
+  }
   const claimId = "claim_" + crypto.randomUUID().replaceAll("-", "").slice(0, 24);
   const loadedAt = new Date().toISOString();
   const bundle = await doctrineBundle(env, order, identity, claimId, loadedAt);

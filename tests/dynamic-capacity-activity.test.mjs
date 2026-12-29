@@ -134,6 +134,9 @@ test("approved queued batch heals, notification holder loses stale lease, CV vis
     VALUES ('doc-cv-1', 'drp_stalled00001', 'drp_stalled00001/cv.pdf', 'Victor_Uko_CV.pdf',
       'application/pdf', 85089, 'abc123', 'confirmed', CURRENT_TIMESTAMP, 'basic_signature_scan_clean')`).run();
 
+  db.prepare(`INSERT INTO doctrine_claims
+    (id, order_id, operator_slug, agent_id, agent_name, doctrine_version, doctrine_hash, pack_hash, state, acknowledged_at, loaded_at)
+    VALUES ('claim_old_jacky', 'drp_stalled00001', 'job-application-operator', 'agent-jacky-test', 'Jacky', '1.3.0', 'oldhash', 'oldpack', 'acknowledged', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`).run();
   const claim = await tool(env, jacky, "claim_next", { agent_id: "agent-jacky-test" });
   assert.equal(claim.ok, true, JSON.stringify(claim));
   assert.equal(claim.claimed, true);
