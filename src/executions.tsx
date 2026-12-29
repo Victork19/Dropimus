@@ -1646,6 +1646,10 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     </div> : null}
     {page === 'account' && <section className="cmd-account" aria-label="Account and help">
       <div><p className="cmd-dossier-label">Account</p><h2>{account.email}</h2><p>Records stay in this dashboard.</p></div>
+      <div className="cmd-account-top-actions">
+        <a href="#/dashboard/marketplace">Buy more executions</a>
+        <a href="https://dropimus.com/contact">Get help</a>
+      </div>
       {orders.length ? <div className="cmd-account-payments">{orders.map((entry) => <div key={entry.id}><p className="cmd-account-payment-title">{entry.offerName}</p>
         <section className="cmd-paywindow cmd-account-payment" aria-label="Payment and operating window">
           <header><span><CmdIcon name="receipt" />Payment details</span><b>{humanStatus(entry.payment?.status || entry.paymentStatus)}</b></header>
@@ -1683,9 +1687,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
         <h3>Help</h3>
         <p>Decisions and proof stay here.</p>
       </div>
-      <div className="cmd-account-actions">
-        <a href="#/dashboard/marketplace">Buy more executions</a>
-        <a href="https://dropimus.com/contact">Get help</a>
+      <div className="cmd-account-actions cmd-account-logout">
         <m.button type="button" onClick={logout} whileTap={{ scale: 0.98 }}><LogOut aria-hidden="true" />Log out</m.button>
       </div>
     </section>}

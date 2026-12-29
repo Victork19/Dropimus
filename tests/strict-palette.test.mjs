@@ -46,6 +46,9 @@ test('strict flat blue: no blue alpha, tint, shade or colour mixing in UI source
     // Victor exception 29 Dec: immersive process stage glow layers use
     // exact ultramarine/citron alpha only, same as v68.
     .filter((file) => !file.endsWith('src/v69.css'))
+    // Victor exception 29 Dec: app bar and bottom nav subtle glass only,
+    // black base with ultramarine hint, never solid blue block.
+    .filter((file) => !file.endsWith('src/v84.css'))
 
   const violations = []
   for (const file of files) {

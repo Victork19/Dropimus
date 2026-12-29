@@ -1,0 +1,48 @@
+/* Victor correction 29 Dec 2026: app bar and bottom nav only.
+   Subtle glass: black base, ultramarine hint, never a solid blue block. */
+.buyer-app .cmd-bar{
+  background:
+    radial-gradient(560px 120px at 82% -55%,rgba(64,85,232,.34),rgba(64,85,232,0) 62%),
+    linear-gradient(90deg,rgba(9,10,13,.94),rgba(9,10,13,.86) 58%,rgba(9,10,13,.94))!important;
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+  border-bottom:1px solid rgba(215,230,75,.32)!important;
+  box-shadow:0 10px 34px rgba(9,10,13,.16)!important;
+}
+.buyer-app .cmd-bottom-nav{
+  background:
+    radial-gradient(420px 110px at 50% -70%,rgba(64,85,232,.30),rgba(64,85,232,0) 64%),
+    linear-gradient(90deg,rgba(9,10,13,.95),rgba(9,10,13,.88) 52%,rgba(9,10,13,.95))!important;
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+  border:1px solid rgba(215,230,75,.30)!important;
+  box-shadow:0 16px 42px rgba(9,10,13,.24)!important;
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .buyer-app .cmd-bar,.buyer-app .cmd-bottom-nav{background:#090A0D!important}
+}
+@media(prefers-reduced-motion:reduce){
+  .buyer-app .cmd-bar,.buyer-app .cmd-bottom-nav{-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+
+/* Account: buy action at top, logout alone at bottom. */
+.buyer-app .cmd-account-top-actions{
+  display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:18px 0 4px;
+}
+.buyer-app .cmd-account-top-actions a{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:40px;padding:10px 16px;border-radius:10px;
+  font-size:14px;font-weight:500;line-height:1.5;letter-spacing:-.01em;
+  text-decoration:none;box-shadow:none;
+}
+.buyer-app .cmd-account-top-actions a:first-child{background:#D7E64B;color:#090A0D;border:1px solid #D7E64B;font-weight:600}
+.buyer-app .cmd-account-top-actions a:nth-child(2){background:#F5F5F5;color:#090A0D;border:1px solid transparent}
+.buyer-app .cmd-account-logout{
+  display:block!important;margin-top:34px!important;padding-top:22px!important;
+  border-top:1px solid rgba(9,10,13,.12)!important;
+}
+.buyer-app .cmd-account-logout button{
+  width:100%;margin-top:0!important;background:#FFFFFF!important;color:#090A0D!important;
+  border:1px solid rgba(9,10,13,.16)!important;
+}
+@media(max-width:768px){
+  .buyer-app .cmd-account-top-actions{grid-template-columns:1fr}
+}
