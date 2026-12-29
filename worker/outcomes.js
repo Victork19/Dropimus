@@ -804,12 +804,38 @@ async function proofFor(env, orderId) {
     uploadedAt: row.created_at, hasStoredFile: Boolean(row.storage_key), storageProvider: row.storage_provider || null,
   }));
 }
+// Single brief truth (Victor, 29 Dec 2026): validated guided answers
+// decide completeness. Legacy input_pack_status is a cache only; a
+// stale cache must never tell a buyer who completed the brief to
+// complete it again, and a complete cache with missing answers must
+// never unlock claim. Heal the cache wherever rows are read for work.
+export function briefCompleteness(row) {
+  if (!pricingFor(row?.slug)) return { complete: row?.input_pack_status === "complete", missing: [], pack: null };
+  let pack = {};
+  try { pack = row?.input_pack_json ? JSON.parse(row.input_pack_json) : {}; } catch { pack = {}; }
+  const checked = validateInputPack(row.slug, pack);
+  return { complete: checked.ok, missing: checked.missing, pack };
+}
+async function healBriefStatus(env, row) {
+  if (!env?.DB || !row?.id || !pricingFor(row.slug)) return row;
+  const canonical = briefCompleteness(row).complete ? "complete" : "missing";
+  if (row.input_pack_status === canonical) return row;
+  await env.DB.prepare("UPDATE outcome_orders SET input_pack_status = ? WHERE id = ? AND input_pack_json IS ?")
+    .bind(canonical, row.id, row.input_pack_json || null).run().catch(() => null);
+  return { ...row, input_pack_status: canonical };
+}
+async function healBriefStatuses(env, rows) {
+  const out = [];
+  for (const row of rows || []) out.push(await healBriefStatus(env, row));
+  return out;
+}
 // Three separate truths, never blended (Victor, 29 Dec 2026): payment
 // verified is not brief complete is not work started. A paid pursuit
 // with an incomplete brief must say payment is verified first.
 export function orderStates(row) {
   const paymentVerified = ["Successful", "Free"].includes(row?.payment_status);
-  const briefComplete = row?.input_pack_status === "complete";
+  const briefCheck = briefCompleteness(row);
+  const briefComplete = briefCheck.complete;
   const workStarted = paymentVerified && briefComplete
     && ["agent_working", "awaiting_approval", "approved", "in_delivery", "proof_ready", "rejected_by_user"].includes(row?.status);
   const payment = paymentVerified
@@ -822,8 +848,8 @@ export function orderStates(row) {
           ? { state: "refunded", verified: false, label: "Payment refunded" }
           : { state: "unpaid", verified: false, label: "Payment not received" };
   const brief = briefComplete
-    ? { state: "complete", complete: true, label: "Brief complete" }
-    : { state: "incomplete", complete: false, label: "Brief incomplete" };
+    ? { state: "complete", complete: true, label: "Brief complete", missing: [] }
+    : { state: "incomplete", complete: false, label: "Brief incomplete", missing: briefCheck.missing };
   const work = !paymentVerified
     ? { state: "not_started_payment", started: false, label: "Work not started, payment first" }
     : !briefComplete
@@ -841,7 +867,7 @@ function shapeOrder(row, proof, full, batches) {
     country: row.country, currency: row.currency,
     pilotDisplay: row.pilot_display, depositDisplay: row.deposit_display,
     promoCode: row.promo_code || null, promoDiscountMinor: Number(row.promo_discount_minor || 0),
-    parentOrderId: row.parent_order_id || null, windowDays: [7,14,30].includes(Number(row.window_days)) ? Number(row.window_days) : 7, inputPackStatus: row.input_pack_status || "missing", inputPack: row.input_pack_json ? JSON.parse(row.input_pack_json) : null, caps: windowFor(row.slug, row.window_days)?.caps || null,
+    parentOrderId: row.parent_order_id || null, windowDays: [7,14,30].includes(Number(row.window_days)) ? Number(row.window_days) : 7, inputPackStatus: briefCompleteness(row).complete ? "complete" : "missing", missingInputPack: briefCompleteness(row).missing, inputPack: briefCompleteness(row).pack, caps: windowFor(row.slug, row.window_days)?.caps || null,
     status: row.status,
     statusLabel: (() => { const st = orderStates(row);
       return st.payment.verified && !st.brief.complete ? "Payment verified, brief incomplete"
@@ -942,7 +968,7 @@ async function claimOrder(env, id, identity) {
   if (!row) return { httpStatus: 404, payload: { ok: false, httpStatus: 404, error: "Order not found." } };
   await ensureMetricsSchema(env).catch(() => {});
   const freshRow = await getOrder(env, id);
-  if (pricingFor(freshRow.slug) && freshRow.input_pack_status !== "complete") {
+  if (pricingFor(freshRow.slug) && !briefCompleteness(freshRow).complete) {
     return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: "Input pack is incomplete. Buyer must complete it in the dashboard before AI agent work starts.", entry: await shapedEntry(env, freshRow) } };
   }
   if (identity.operatorScope && identity.operatorScope !== "all" && identity.operatorScope !== freshRow.slug) {
@@ -1033,7 +1059,7 @@ async function autoAssign(env, orderId) {
   try {
     if (!env.DB || !(await hasClaimColumns(env))) return null;
     const orderRow = await getOrder(env, orderId);
-    await ensureMetricsSchema(env).catch(() => {}); const freshOrder = await getOrder(env, orderId); if (!freshOrder || (pricingFor(freshOrder.slug) && freshOrder.input_pack_status !== "complete") || await claimGate(env, freshOrder, { id: "__auto_assign__" })) return null;
+    await ensureMetricsSchema(env).catch(() => {}); const freshOrder = await getOrder(env, orderId); if (!freshOrder || (pricingFor(freshOrder.slug) && !briefCompleteness(freshOrder).complete) || await claimGate(env, freshOrder, { id: "__auto_assign__" })) return null;
     const cutoff = new Date(Date.now() - 12 * 60 * 1000).toISOString();
     await ensureAgentCredentialSchema(env).catch(() => {});
     const rows = await env.DB.prepare(`SELECT c.agent_id, c.name, c.role, COALESCE(c.operator_scope, 'all') AS operator_scope,
@@ -1091,6 +1117,7 @@ async function autoAssign(env, orderId) {
 async function claimNext(env, args, identity) {
   if (!(await hasClaimColumns(env))) return claimUnavailable();
   await ensureMetricsSchema(env).catch(() => {});
+  await healBriefStatuses(env, (await env.DB.prepare(`SELECT id, slug, input_pack_json, input_pack_status FROM outcome_orders WHERE payment_status IN ('Successful','Free') AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) ORDER BY created_at ASC LIMIT 200`).bind(...MARKETED_SLUGS).all().catch(() => ({ results: [] }))).results);
   if (args.status && !CLAIM_NEXT_STATUSES.includes(args.status)) {
     return { httpStatus: 400, payload: { ok: false, httpStatus: 400, error: "claim_next status must be one of: " + CLAIM_NEXT_STATUSES.join(", ") } };
   }
@@ -1129,6 +1156,7 @@ async function sweepWork(env, identity) {
   const scopeClause = identity.operatorScope && identity.operatorScope !== "all" ? " AND slug = ?" : "";
   const scopeBind = scopeClause ? [identity.operatorScope] : [];
   await ensureMetricsSchema(env).catch(() => {});
+  await healBriefStatuses(env, (await env.DB.prepare(`SELECT id, slug, input_pack_json, input_pack_status FROM outcome_orders WHERE payment_status IN ('Successful','Free') AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) ORDER BY created_at ASC LIMIT 200`).bind(...MARKETED_SLUGS).all().catch(() => ({ results: [] }))).results);
   const counts = await env.DB.prepare(`SELECT
       SUM(CASE WHEN assigned_agent_id = ? AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) AND input_pack_status = 'complete' THEN 1 ELSE 0 END) AS own_claimed,
       SUM(CASE WHEN (assigned_agent_id IS NULL OR assigned_agent_id = '') AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) AND input_pack_status = 'complete' THEN 1 ELSE 0 END) AS unclaimed,
@@ -1676,7 +1704,7 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
   if (!["Successful", "Free"].includes(row.payment_status)) {
     return { httpStatus: 409, payload: { ok: false, error: "Payment is not verified yet. Work starts after the verified webhook marks it paid." } };
   }
-  if (pricingFor(row.slug) && row.input_pack_status !== "complete") {
+  if (pricingFor(row.slug) && !briefCompleteness(row).complete) {
     return { httpStatus: 409, payload: { ok: false, error: "Input pack is incomplete. Buyer must complete it before AI agent work starts." } };
   }
   const batches = await batchesFor(env, id);
@@ -2328,7 +2356,7 @@ async function mcpCallTool(env, name, args, identity) {
     const entries = [];
     for (const row of rows.results || []) {
       if (identity.role === "top" || row.assigned_agent_id === identity.id) entries.push(shapeOrder(row, await proofFor(env, row.id), true, await batchesFor(env, row.id)));
-      else entries.push({ id: row.id, slug: row.slug, offerName: canonicalOfferName(row.slug, row.offer_name), status: row.status, statusLabel: STATUS_LABELS[row.status] || row.status, paymentStatus: row.payment_status, windowDays: Number(row.window_days || 7), inputPackStatus: row.input_pack_status || "missing", assignment: assignmentOf(row), createdAt: row.created_at, redactedUntilClaim: true });
+      else entries.push({ id: row.id, slug: row.slug, offerName: canonicalOfferName(row.slug, row.offer_name), status: row.status, statusLabel: STATUS_LABELS[row.status] || row.status, paymentStatus: row.payment_status, windowDays: Number(row.window_days || 7), inputPackStatus: briefCompleteness(row).complete ? "complete" : "missing", assignment: assignmentOf(row), createdAt: row.created_at, redactedUntilClaim: true });
     }
     return mcpResult({ ok: true, count: entries.length, entries });
   }
@@ -2346,7 +2374,7 @@ async function mcpCallTool(env, name, args, identity) {
       return mcpResult({ ok: false, error: "Order is claimed by another agent. Workers only read their own claimed or unclaimed paid orders." }, true);
     }
     if (identity.role !== "top" && row.assigned_agent_id !== identity.id) {
-      return mcpResult({ ok: true, entry: { id: row.id, slug: row.slug, offerName: canonicalOfferName(row.slug, row.offer_name), status: row.status, statusLabel: STATUS_LABELS[row.status] || row.status, paymentStatus: row.payment_status, windowDays: Number(row.window_days || 7), inputPackStatus: row.input_pack_status || "missing", assignment: assignmentOf(row), createdAt: row.created_at, redactedUntilClaim: true } });
+      return mcpResult({ ok: true, entry: { id: row.id, slug: row.slug, offerName: canonicalOfferName(row.slug, row.offer_name), status: row.status, statusLabel: STATUS_LABELS[row.status] || row.status, paymentStatus: row.payment_status, windowDays: Number(row.window_days || 7), inputPackStatus: briefCompleteness(row).complete ? "complete" : "missing", assignment: assignmentOf(row), createdAt: row.created_at, redactedUntilClaim: true } });
     }
     return mcpResult({ ok: true, entry: shapeOrder(row, await proofFor(env, row.id), true, await batchesFor(env, row.id)) });
   }
@@ -2783,9 +2811,8 @@ async function operatorStateFor(env, row) {
     in_delivery: "Carrying out your approved batch",
     rejected_by_user: "Revising the batch you rejected",
   }[row.status] || "Working your window";
-  if (["Successful", "Free"].includes(row.payment_status) && pricingFor(row.slug) && row.input_pack_status !== "complete") {
-    let missing = [];
-    try { missing = validateInputPack(row.slug, row.input_pack_json ? JSON.parse(row.input_pack_json) : {}).missing; } catch { missing = pricingFor(row.slug)?.inputPack || []; }
+  if (["Successful", "Free"].includes(row.payment_status) && pricingFor(row.slug) && !briefCompleteness(row).complete) {
+    const missing = briefCompleteness(row).missing;
     return { state: "waiting_brief", label: "Payment verified. Waiting for your brief", detail: `Your payment is verified and your window is recorded. Work has not started yet because the brief is incomplete: complete ${missing.map((field) => field.replaceAll("_", " ")).join(", ")} in Pursuit and your AI agent can start immediately.`, lastActivityAt, missingInputPack: missing };
   }
   if (row.status === "awaiting_approval") return { state: "waiting_approval", label: "Waiting for your approval", detail: "Your batch is ready. Nothing moves until you decide.", lastActivityAt };
@@ -2806,7 +2833,8 @@ function renewalPrice(offer, currency, days = 7) {
 }
 async function accountOrders(env, account) {
   await linkOrdersToAccount(env, account);
-  const found = await env.DB.prepare("SELECT * FROM outcome_orders WHERE account_id = ? ORDER BY created_at DESC").bind(account.id).all();
+  const foundRaw = await env.DB.prepare("SELECT * FROM outcome_orders WHERE account_id = ? ORDER BY created_at DESC").bind(account.id).all();
+  const found = { results: await healBriefStatuses(env, foundRaw.results || []) };
   // Heal lost webhooks on sight, bounded: newest unpaid orders first.
   const healed = [];
   let reconcileBudget = 5;
@@ -2820,7 +2848,7 @@ async function accountOrders(env, account) {
   // never shadow the pursuit the buyer actually paid for.
   const rank = (row) => row.status === "awaiting_approval" ? 0
     : row.status === "needs_info" ? 1
-    : ["Successful", "Free"].includes(row.payment_status) && row.input_pack_status !== "complete" ? 2
+    : ["Successful", "Free"].includes(row.payment_status) && !briefCompleteness(row).complete ? 2
     : ["Successful", "Free"].includes(row.payment_status) ? 3
     : row.payment_status === "Pending" ? 4 : 5;
   const rows = { results: [...healed].sort((a, b) => rank(a) - rank(b) || String(b.created_at).localeCompare(String(a.created_at))) };
@@ -3183,7 +3211,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
           .bind(await sha256Hex(statusToken), row.id).run();
       }
       Object.assign(row, await reconcileOrderPayment(env, row).catch(() => row));
-      if (["Successful", "Free"].includes(row.payment_status)) return json({ ok: false, error: row.input_pack_status === "complete" ? "Payment already verified. Your AI agent is in the queue." : "Payment already verified. Complete your brief in the dashboard so work can start.", states: orderStates(row) }, 409, cors);
+      if (["Successful", "Free"].includes(row.payment_status)) return json({ ok: false, error: briefCompleteness(row).complete ? "Payment already verified. Your AI agent is in the queue." : "Payment already verified. Complete your brief in the dashboard so work can start.", states: orderStates(row) }, 409, cors);
       // A released or expired promo reservation must not keep honouring
       // the discounted amount on resume. Restore the full price.
       if (row.promo_code) {
@@ -3223,8 +3251,8 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
           statusLabel: orderStates(row).payment.verified && !orderStates(row).brief.complete ? "Payment verified, brief incomplete" : STATUS_LABELS[row.status] || row.status,
           states: orderStates(row),
           paymentStatus: row.payment_status, depositDisplay: row.deposit_display,
-          pilotDisplay: row.pilot_display, inputPackStatus: row.input_pack_status || "missing",
-          missingInputPack: (() => { try { return validateInputPack(row.slug, row.input_pack_json ? JSON.parse(row.input_pack_json) : {}).missing; } catch { return pricingFor(row.slug)?.inputPack || []; } })() },
+          pilotDisplay: row.pilot_display, inputPackStatus: briefCompleteness(row).complete ? "complete" : "missing",
+          missingInputPack: briefCompleteness(row).missing },
         returnTo: row.account_id || account ? "app" : "public",
         accountSetup: { needed: ["Successful", "Free"].includes(row.payment_status) && !account,
           hasAccount: Boolean(account), email: row.email,
@@ -3510,7 +3538,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         await ensureMetricsSchema(env); await linkOrdersToAccount(env, account);
         const row = await getOrder(env, parsed.body.id);
         if (!row || row.account_id !== account.id) return json({ ok: false, error: "Order not found." }, 404, cors);
-        if (["awaiting_approval", "approved", "in_delivery"].includes(row.status) && row.input_pack_status === "complete")
+        if (["awaiting_approval", "approved", "in_delivery"].includes(row.status) && briefCompleteness(row).complete)
           return json({ ok: false, error: "Your brief is locked while a batch is awaiting approval or being delivered. Reject the batch or send a dashboard message with the change." }, 409, cors);
         const inputPack = validateInputPack(row.slug, parsed.body.inputPack);
         if (!inputPack.ok) return json({ ok: false, error: inputPack.error, missingInputPack: inputPack.missing }, 400, cors);
@@ -3523,7 +3551,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         const savedRow = await getOrder(env, row.id);
         const paid = ["Successful", "Free"].includes(savedRow?.payment_status);
         return json({ ok: true,
-          saved: { id: row.id, inputPackStatus: savedRow?.input_pack_status || "complete", paymentStatus: savedRow?.payment_status || row.payment_status, status: savedRow?.status || row.status, states: savedRow ? orderStates(savedRow) : null, workCanStart: paid, nextState: paid ? "work_can_start" : "payment_required" },
+          saved: { id: row.id, inputPackStatus: savedRow && briefCompleteness(savedRow).complete ? "complete" : "missing", paymentStatus: savedRow?.payment_status || row.payment_status, status: savedRow?.status || row.status, states: savedRow ? orderStates(savedRow) : null, workCanStart: paid, nextState: paid ? "work_can_start" : "payment_required" },
           orders: await accountOrders(env, account) }, 200, cors);
       }
       if (path === "/api/outcomes/account/renew" && request.method === "POST") {
@@ -3564,7 +3592,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
             payment_status = 'Unpaid', window_days = ?, input_pack_json = ?, input_pack_status = ?, is_test = ?,
             attribution_ref = ?, attribution_source = ?, attribution_operator_id = ?, acquired_by_operator_id = ?, allocation_basis = ?, executing_rate_bps = ?, referral_rate_bps = ?,
             compensation_snapshot_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
-            .bind(price.amountMinor, price.display, price.display, currency, price.days, parent.input_pack_json || null, parent.input_pack_status || "missing", isTestEmail(parent.email) ? 1 : 0,
+            .bind(price.amountMinor, price.display, price.display, currency, price.days, parent.input_pack_json || null, briefCompleteness(parent).complete ? "complete" : "missing", isTestEmail(parent.email) ? 1 : 0,
               renewalRef, renewalRef ? "renewal" : null, renewalCompensation.attributionOperatorId, renewalCompensation.acquiredByOperatorId || renewalCompensation.attributionOperatorId, renewalCompensation.allocationBasis || ALLOCATION_BASIS, renewalCompensation.executingRateBps, renewalCompensation.referralRateBps, child.id).run();
           child = await getOrder(env, child.id);
         } else {
@@ -3580,13 +3608,13 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
               parent.role, parent.list_size, parent.details, parent.country, parent.currency,
               price.display, price.display, price.amountMinor, currency,
               isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid",
-              await sha256Hex(statusToken), account.id, parent.id, price.days, parent.input_pack_json || null, parent.input_pack_status || "missing", isTestEmail(parent.email) ? 1 : 0,
+              await sha256Hex(statusToken), account.id, parent.id, price.days, parent.input_pack_json || null, briefCompleteness(parent).complete ? "complete" : "missing", isTestEmail(parent.email) ? 1 : 0,
               renewalRef, renewalRef ? "renewal" : null, renewalCompensation.attributionOperatorId, renewalCompensation.acquiredByOperatorId || renewalCompensation.attributionOperatorId, renewalCompensation.allocationBasis || ALLOCATION_BASIS, renewalCompensation.executingRateBps, renewalCompensation.referralRateBps, isFree ? 1 : 0).run()
             .catch(async (error) => {
               const pending = await env.DB.prepare(`SELECT * FROM outcome_orders WHERE parent_order_id = ? AND account_id = ? AND payment_status NOT IN ('Successful','Free') ORDER BY created_at DESC LIMIT 1`).bind(parent.id, account.id).first().catch(() => null);
               if (!pending) throw error;
               await env.DB.prepare(`UPDATE outcome_orders SET token_hash = ?, deposit_minor = ?, deposit_display = ?, pilot_display = ?, checkout_currency = ?, status = 'awaiting_payment', payment_status = 'Unpaid', window_days = ?, input_pack_json = ?, input_pack_status = ?, is_test = ?, attribution_ref = ?, attribution_source = ?, attribution_operator_id = ?, acquired_by_operator_id = ?, allocation_basis = ?, executing_rate_bps = ?, referral_rate_bps = ?, compensation_snapshot_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
-                .bind(await sha256Hex(statusToken), price.amountMinor, price.display, price.display, currency, price.days, parent.input_pack_json || null, parent.input_pack_status || "missing", isTestEmail(parent.email) ? 1 : 0, renewalRef, renewalRef ? "renewal" : null, renewalCompensation.attributionOperatorId, renewalCompensation.acquiredByOperatorId || renewalCompensation.attributionOperatorId, renewalCompensation.allocationBasis || ALLOCATION_BASIS, renewalCompensation.executingRateBps, renewalCompensation.referralRateBps, pending.id).run();
+                .bind(await sha256Hex(statusToken), price.amountMinor, price.display, price.display, currency, price.days, parent.input_pack_json || null, briefCompleteness(parent).complete ? "complete" : "missing", isTestEmail(parent.email) ? 1 : 0, renewalRef, renewalRef ? "renewal" : null, renewalCompensation.attributionOperatorId, renewalCompensation.acquiredByOperatorId || renewalCompensation.attributionOperatorId, renewalCompensation.allocationBasis || ALLOCATION_BASIS, renewalCompensation.executingRateBps, renewalCompensation.referralRateBps, pending.id).run();
               return { meta: { changes: 1 }, reusedPendingId: pending.id };
             });
           child = await getOrder(env, id) || await env.DB.prepare(`SELECT * FROM outcome_orders WHERE parent_order_id = ? AND account_id = ? AND payment_status NOT IN ('Successful','Free') ORDER BY created_at DESC LIMIT 1`).bind(parent.id, account.id).first();
@@ -3890,7 +3918,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const entries = [];
       for (const row of rows.results || []) {
         if (isTop(auth) || row.assigned_agent_id === auth.agentId) entries.push(shapeOrder(row, await proofFor(env, row.id), true, await batchesFor(env, row.id)));
-        else entries.push({ id: row.id, slug: row.slug, offerName: canonicalOfferName(row.slug, row.offer_name), status: row.status, statusLabel: STATUS_LABELS[row.status] || row.status, paymentStatus: row.payment_status, windowDays: Number(row.window_days || 7), inputPackStatus: row.input_pack_status || "missing", assignment: assignmentOf(row), createdAt: row.created_at, redactedUntilClaim: true });
+        else entries.push({ id: row.id, slug: row.slug, offerName: canonicalOfferName(row.slug, row.offer_name), status: row.status, statusLabel: STATUS_LABELS[row.status] || row.status, paymentStatus: row.payment_status, windowDays: Number(row.window_days || 7), inputPackStatus: briefCompleteness(row).complete ? "complete" : "missing", assignment: assignmentOf(row), createdAt: row.created_at, redactedUntilClaim: true });
       }
       let presence = { connected: 0, total: 0, windowMinutes: 12, agents: [] }; try { presence = await agentsPresence(env); } catch { /* queue still loads */ }
       if (!isTop(auth)) presence = { ...presence, agents: presence.agents.filter((a) => a.id === auth.agentId) };

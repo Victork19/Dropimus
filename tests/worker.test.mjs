@@ -196,11 +196,11 @@ async function seedOrder(db, overrides = {}) {
   };
   db.prepare(`INSERT INTO outcome_orders
     (id, slug, offer_name, name, email, business, details, deposit_minor, checkout_currency,
-     status, payment_status, payment_reference, provider_reference, token_hash, paid_at, window_days, input_pack_status)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, 7, 'complete')`)
+     status, payment_status, payment_reference, provider_reference, token_hash, paid_at, window_days, input_pack_status, input_pack_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, 7, 'complete', ?)`)
     .run(row.id, row.slug, row.offer_name, row.name, row.email, row.business, row.details,
       row.deposit_minor, row.checkout_currency, row.status, row.payment_status,
-      row.payment_reference, row.provider_reference, row.token_hash);
+      row.payment_reference, row.provider_reference, row.token_hash, JSON.stringify(INPUT_PACKS[row.slug] || {}));
   return row;
 }
 
@@ -2111,7 +2111,7 @@ test("payment truth: checkout.completed and overpaid settlement events mark paid
 test("payment truth: lost webhook heals by Bachs reconciliation on status, states separated", async () => {
   const { env, db } = makeEnv();
   await seedOrder(db, { status: "awaiting_payment", payment_status: "Pending" });
-  db.prepare("UPDATE outcome_orders SET input_pack_status='missing', paid_at=NULL WHERE id='vo_abcdef0123456789'").run();
+  db.prepare("UPDATE outcome_orders SET input_pack_status='missing', input_pack_json=NULL, paid_at=NULL WHERE id='vo_abcdef0123456789'").run();
   db.prepare(`INSERT INTO outcome_checkout_sessions (id, order_id, payment_reference, provider_reference, amount_minor, currency, status, environment)
     VALUES ('ocs_test1','vo_abcdef0123456789','vo_payref1','chk_1',500000,'NGN','Pending','sandbox')`).run();
   const originalFetch = globalThis.fetch;
@@ -2158,4 +2158,44 @@ test("application brief: email, profiles, consent validated, credentials refused
   assert.equal(validateInputPack("job-application-operator", { ...base, account_creation_consent: "do whatever" }).ok, false);
   assert.equal(validateInputPack("job-application-operator", { ...base, notes: "password: hunter2" }).ok, false);
   assert.equal(validateInputPack("job-application-operator", { ...base, notes: "otp: 123456" }).ok, false);
+});
+
+test("brief truth: validated answers beat stale cache both ways and heal", async () => {
+  const { env, db } = makeEnv();
+  await seedOrder(db, { status: "queued", payment_status: "Successful" });
+  await seedOrder(db, { id: "vo_0123456789abcdef", status: "queued", payment_status: "Successful", payment_reference: "vo_payref2", provider_reference: "chk_2" });
+  // Completed guided answers, stale missing cache: must read complete.
+  db.prepare("UPDATE outcome_orders SET input_pack_status='missing' WHERE id='vo_abcdef0123456789'").run();
+  // Complete cache, answers gone: must read incomplete with missing fields.
+  db.prepare("UPDATE outcome_orders SET input_pack_status='complete', input_pack_json=NULL WHERE id='vo_0123456789abcdef'").run();
+  const cookie = await buyerCookie(env, db);
+  const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
+  assert.equal(me.status, 200, me.text);
+  const done = me.json.orders.find((o) => o.id === "vo_abcdef0123456789");
+  const stale = me.json.orders.find((o) => o.id === "vo_0123456789abcdef");
+  assert.equal(done.states.brief.complete, true);
+  assert.equal(done.inputPackStatus, "complete");
+  assert.notEqual(done.operatorState.state, "waiting_brief");
+  assert.equal(stale.states.brief.complete, false);
+  assert.deepEqual(stale.missingInputPack, ["target_role", "target_location", "experience_context"]);
+  assert.equal(db.prepare("SELECT input_pack_status FROM outcome_orders WHERE id='vo_abcdef0123456789'").get().input_pack_status, "complete", "cache healed up");
+  assert.equal(db.prepare("SELECT input_pack_status FROM outcome_orders WHERE id='vo_0123456789abcdef'").get().input_pack_status, "missing", "cache healed down");
+});
+
+test("brief truth: save response keeps completed pursuit complete beside incomplete duplicate", async () => {
+  const { env, db } = makeEnv();
+  await seedOrder(db, { status: "queued", payment_status: "Successful" });
+  await seedOrder(db, { id: "vo_0123456789abcdef", status: "queued", payment_status: "Successful", payment_reference: "vo_payref2", provider_reference: "chk_2" });
+  db.prepare("UPDATE outcome_orders SET input_pack_status='missing', input_pack_json=NULL WHERE id='vo_abcdef0123456789'").run();
+  db.prepare("UPDATE outcome_orders SET input_pack_status='missing', input_pack_json=NULL WHERE id='vo_0123456789abcdef'").run();
+  const cookie = await buyerCookie(env, db);
+  const r = await call(env, "/api/outcomes/account/input-pack", { method: "POST", headers: { "x-dropimus-buyer": "1", Cookie: cookie }, body: { id: "vo_abcdef0123456789", inputPack: INPUT_PACKS["job-application-operator"] } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.saved.states.brief.complete, true);
+  assert.equal(r.json.orders.find((o) => o.id === "vo_abcdef0123456789").states.brief.complete, true);
+  assert.equal(r.json.orders.find((o) => o.id === "vo_0123456789abcdef").states.brief.complete, false);
+  const src = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  assert.match(src, /setSelectedPursuitId\(entry\.id\)/, "saved pursuit stays pinned");
+  assert.match(src, /Another pursuit needs its brief/, "duplicate named, never blended");
+  assert.match(src, /initialReview/, "completed brief opens at review");
 });
