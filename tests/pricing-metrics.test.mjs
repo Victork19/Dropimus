@@ -53,8 +53,8 @@ test("approved tiered prices and cumulative caps are canonical", () => {
   assert.deepEqual(OPERATOR_PRICING["grant-hunter-operator"].windows[0].caps, { researched: 10, screened: 3, prepared: 2 });
   assert.deepEqual(OPERATOR_PRICING["client-acquisition-operator"].windows[0].caps, { researched: 25, reviewed: 10, initialOutreach: 10, followups: 10 });
   assert.deepEqual(OPERATOR_PRICING["airdrop-hunting-operator"].windows[2].caps, { publicWallets: 1, programmes: 20, monitoringBatches: 90 });
-  assert.equal(validateInputPack("airdrop-hunting-operator", { public_wallet: "0xabc", chains: "Base", risk_limits: "low", task_limits: "daily" }).ok, true);
-  assert.equal(validateInputPack("airdrop-hunting-operator", { public_wallet: "seed phrase words", chains: "Base", risk_limits: "low", task_limits: "daily" }).ok, false);
+  assert.equal(validateInputPack("airdrop-hunting-operator", { ecosystem_preference: "Base", participation_profile: "Free tasks only daily", region_country: "Nigeria" }).ok, true);
+  assert.equal(validateInputPack("airdrop-hunting-operator", { ecosystem_preference: "Base", participation_profile: "seed phrase words here", region_country: "Nigeria" }).ok, false);
 });
 
 test("checkout requires input pack and selected window price", async () => {
@@ -62,14 +62,14 @@ test("checkout requires input pack and selected window price", async () => {
   const missing = await call(env, "/api/outcomes/checkout", { method: "POST", body: {
     slug: "scholarship-operator", windowDays: 14, name: "Buyer One", email: "buyer@real.test",
     details: "Masters scholarship pursuit with documents ready.", consent: true } });
-  assert.equal(missing.status, 400); assert.match(missing.json.error, /input pack/);
+  assert.equal(missing.status, 400); assert.match(missing.json.error, /unlock research/);
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ checkout_url: "https://bachs.test/checkout", checkout_id: "chk_1" });
   try {
     const ok = await call(env, "/api/outcomes/checkout", { method: "POST", body: {
       slug: "scholarship-operator", windowDays: 14, name: "Buyer One", email: "buyer@real.test",
       details: "Masters scholarship pursuit with documents ready.", consent: true,
-      inputPack: { profile: "Profile", documents: "Transcripts", study_goals: "Masters", countries_fields: "Data" } } });
+      inputPack: { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science" } } });
     assert.equal(ok.status, 200, ok.text);
     assert.equal(ok.json.depositDisplay, "₦13,500");
     assert.equal(ok.json.windowDays, 14);

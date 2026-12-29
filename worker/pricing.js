@@ -9,7 +9,7 @@ export const OPERATOR_PRICING = {
       { days: 30, ngn: 15000, usd: 12, caps: { researched: 400, screened: 240, prepared: 80 } },
     ],
     capText: "Up to 100 roles researched, 60 screened and 20 applications prepared in 7 days. Longer windows scale the same cumulative ceilings: 200/120/40 in 14 days and 400/240/80 in 30 days.",
-    inputPack: ["cv_or_profile", "target_roles", "locations", "constraints"],
+    inputPack: ["target_role", "target_location", "experience_context"],
   },
   "scholarship-operator": {
     windows: [
@@ -18,7 +18,7 @@ export const OPERATOR_PRICING = {
       { days: 30, ngn: 22500, usd: 18, caps: { researched: 60, screened: 20, prepared: 12 } },
     ],
     capText: "Up to 15 scholarships researched, 5 screened for eligibility and 3 applications prepared in 7 days. Longer windows scale the same cumulative ceilings: 30/10/6 in 14 days and 60/20/12 in 30 days.",
-    inputPack: ["profile", "documents", "study_goals", "countries_fields"],
+    inputPack: ["study_level", "intended_field", "destination_countries", "current_qualification"],
   },
   "grant-hunter-operator": {
     windows: [
@@ -27,7 +27,7 @@ export const OPERATOR_PRICING = {
       { days: 30, ngn: 30000, usd: 24, caps: { researched: 40, screened: 12, prepared: 8 } },
     ],
     capText: "Up to 10 grants researched, 3 screened for fit and 2 applications prepared in 7 days. Longer windows scale the same cumulative ceilings: 20/6/4 in 14 days and 40/12/8 in 30 days.",
-    inputPack: ["project_profile", "funding_need", "eligibility_documents", "budget"],
+    inputPack: ["applicant_type", "funding_purpose", "sector", "operating_country"],
   },
   "client-acquisition-operator": {
     windows: [
@@ -36,7 +36,7 @@ export const OPERATOR_PRICING = {
       { days: 30, ngn: 20000, usd: 16, caps: { researched: 100, reviewed: 40, initialOutreach: 40, followups: 40 } },
     ],
     capText: "Up to 25 prospects researched, 10 reviewed, 10 initial outreach messages and 10 follow-ups in 7 days. Longer windows scale the same cumulative ceilings: 50/20/20/20 in 14 days and 100/40/40/40 in 30 days.",
-    inputPack: ["offer", "ideal_client", "channel", "proof_or_assets"],
+    inputPack: ["service_offered", "ideal_client", "target_market"],
   },
   "airdrop-hunting-operator": {
     windows: [
@@ -45,7 +45,7 @@ export const OPERATOR_PRICING = {
       { days: 30, ngn: 20000, usd: 16, caps: { publicWallets: 1, programmes: 20, monitoringBatches: 90 } },
     ],
     capText: "One public wallet, up to 10 programmes and 21 monitoring batches in 7 days. Fourteen days keeps 10 programmes with 42 monitoring batches. Thirty days allows up to 20 programmes and 90 monitoring batches.",
-    inputPack: ["public_wallet", "chains", "risk_limits", "task_limits"],
+    inputPack: ["ecosystem_preference", "participation_profile", "region_country"],
   },
 };
 export const CAPACITY = { activeWindows: 5, clientPipeline: 2, scholarshipGrant: 2 };
@@ -54,20 +54,33 @@ export function windowFor(slug, days = 7) {
   const pricing = pricingFor(slug);
   return pricing?.windows.find((window) => window.days === Number(days)) || pricing?.windows[0] || null;
 }
+const INPUT_ALIASES = {
+  target_role: ["target_roles"], target_location: ["locations"], experience_context: ["cv_or_profile", "constraints"],
+  study_level: ["study_goals"], intended_field: ["countries_fields", "study_goals"], destination_countries: ["countries_fields"], current_qualification: ["profile"],
+  applicant_type: ["project_profile"], funding_purpose: ["funding_need"], sector: ["project_profile"], operating_country: ["project_profile"],
+  service_offered: ["offer"], target_market: ["channel"],
+  ecosystem_preference: ["chains"], participation_profile: ["risk_limits", "task_limits"], region_country: ["risk_limits"],
+};
+const INPUT_MINIMUMS = { experience_context: 12, current_qualification: 4, funding_purpose: 12, service_offered: 8, ideal_client: 4, participation_profile: 8, target_location: 2, operating_country: 2, region_country: 2 };
+const OPTIONAL_INPUT_KEYS = ["documents", "cv_or_profile", "profile", "proof_or_assets", "public_wallet", "constraints", "budget", "channel", "notes"];
 export function validateInputPack(slug, inputPack) {
   const required = pricingFor(slug)?.inputPack || [];
   const pack = inputPack && typeof inputPack === "object" && !Array.isArray(inputPack) ? inputPack : {};
-  const clean = {};
-  const missing = [];
+  const clean = {}; const missing = [];
   for (const key of required) {
-    const value = String(pack[key] || "").trim().slice(0, 2000);
-    clean[key] = value;
-    if (value.length < 3) missing.push(key);
+    let value = String(pack[key] || "").trim();
+    if (!value) for (const alias of INPUT_ALIASES[key] || []) { value = String(pack[alias] || "").trim(); if (value) break; }
+    value = value.slice(0, 2000); clean[key] = value;
+    if (value.length < (INPUT_MINIMUMS[key] || 3)) missing.push(key);
+  }
+  for (const key of OPTIONAL_INPUT_KEYS) { const value = String(pack[key] || "").trim().slice(0, 6000); if (value) clean[key] = value; }
+  if (clean.public_wallet && !/^(0x[a-fA-F0-9]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/.test(clean.public_wallet)) {
+    return { ok: false, missing, clean, error: "That does not look like a public wallet address. Never enter a seed phrase or private key." };
   }
   const serialized = JSON.stringify(clean);
   if (/seed phrase|private key|mnemonic/i.test(serialized)) {
     return { ok: false, missing, clean, error: "Never put a seed phrase, private key or mnemonic in Dropimus. Public wallet address only." };
   }
   return { ok: missing.length === 0, missing, clean,
-    error: missing.length ? `Complete the input pack before checkout: ${missing.join(", ").replaceAll("_", " ")}.` : null };
+    error: missing.length ? `Answer these to unlock research: ${missing.join(", ").replaceAll("_", " ")}.` : null };
 }

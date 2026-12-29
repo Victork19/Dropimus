@@ -1,0 +1,14 @@
+import test from "node:test"; import assert from "node:assert/strict"; import { readFileSync } from "node:fs";
+import { validateInputPack } from "../worker/pricing.js";
+const ui=readFileSync(new URL("../src/outcomes.tsx",import.meta.url),"utf8");
+const doc=readFileSync(new URL("../docs/private-document-storage.md",import.meta.url),"utf8");
+test("guided minimum-now packs unlock research without documents",()=>{
+ assert.equal(validateInputPack("scholarship-operator",{study_level:"Masters degree",intended_field:"Data science",destination_countries:"Open worldwide",current_qualification:"BSc Computer Science"}).ok,true);
+ assert.equal(validateInputPack("job-application-operator",{target_role:"Designer",target_location:"Remote",experience_context:"short"}).ok,false);
+ assert.equal(validateInputPack("scholarship-operator",{profile:"Victor profile",study_goals:"Masters",countries_fields:"Data science worldwide"}).ok,true);
+});
+test("guided UI one decision review edit multi-file progress retry preserves text",()=>{
+ for(const text of ["Question ${index + 1}","Review your brief","Needed later only","multiple","Uploading ${item.percent}%","Retry","Your typed answer stays","Already supplied"]) assert.ok(ui.includes(text),text);
+ assert.doesNotMatch(ui,/No file chosen/); assert.match(ui,/name\.toLowerCase\(\) !== 'host'/);
+});
+test("exact R2 variable names documented",()=>{for(const name of ["R2_ACCOUNT_ID","R2_BUCKET","R2_ACCESS_KEY_ID","R2_SECRET_ACCESS_KEY"]) assert.ok(doc.includes(name),name)});

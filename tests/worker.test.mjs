@@ -48,11 +48,11 @@ function makeEnv({ throughMigration = "9999" } = {}) {
 }
 
 const INPUT_PACKS = {
-  "job-application-operator": { cv_or_profile: "CV link", target_roles: "Remote support", locations: "Remote", constraints: "No night shifts" },
-  "scholarship-operator": { profile: "Profile", documents: "Transcripts", study_goals: "Masters", countries_fields: "Data science" },
-  "grant-hunter-operator": { project_profile: "Project", funding_need: "Equipment", eligibility_documents: "Registration", budget: "NGN 1m" },
-  "client-acquisition-operator": { offer: "Websites", ideal_client: "Clinics", channel: "Email", proof_or_assets: "Portfolio" },
-  "airdrop-hunting-operator": { public_wallet: "0xabc", chains: "Base", risk_limits: "No paid mints", task_limits: "30 minutes" },
+  "job-application-operator": { target_role: "Remote support", target_location: "Remote worldwide", experience_context: "Three years customer support with live chat proof" },
+  "scholarship-operator": { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science" },
+  "grant-hunter-operator": { applicant_type: "Community project", funding_purpose: "Equipment and training for youth coding programme", sector: "Education", operating_country: "Nigeria" },
+  "client-acquisition-operator": { service_offered: "Website redesign for clinics", ideal_client: "Private clinics", target_market: "Nigeria" },
+  "airdrop-hunting-operator": { ecosystem_preference: "Base", participation_profile: "Free tasks only, no spending, 30 minutes daily", region_country: "Nigeria" },
 };
 async function call(env, path, { method = "GET", body, headers = {} } = {}) {
   if (path === "/api/outcomes/checkout" && body && typeof body === "object" && !body.inputPack && INPUT_PACKS[body.slug]) {
