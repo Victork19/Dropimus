@@ -1,0 +1,38 @@
+/* Successful badge contrast, 29 Dec 2026.
+   Root cause: the legacy payment header rule
+   .cmd-paywindow>header span paints every descendant span ultramarine.
+   The black Successful StatusPill is one of those spans, so its intended
+   acid citron text lost on specificity and read blue on black.
+   This final layer owns the dark pill pair everywhere it appears. */
+.drp-status-pill--dark,
+.buyer-app .cmd-paywindow>header .drp-status-pill--dark{
+  background:#090A0D!important;
+  border-color:#090A0D!important;
+  color:#D7E64B!important;
+  box-shadow:none!important;
+}
+.drp-status-pill--dark svg,
+.buyer-app .cmd-paywindow>header .drp-status-pill--dark svg{
+  color:#D7E64B!important;
+}
+
+/* Dark-surface audit: accent text on black is acid citron, never
+   ultramarine. Body copy stays white for maximum legibility. */
+a.drp-status-pill--primary:hover,
+a.drp-status-pill--action:hover{
+  background:#090A0D!important;
+  border-color:#090A0D!important;
+  color:#D7E64B!important;
+}
+.execution-capacity-alt,
+.execution-capacity-chip,
+.catalog-capacity-chip{
+  color:#D7E64B!important;
+}
+.dropimus-toast strong{color:#FFFFFF!important}
+.dropimus-toast.success strong{color:#D7E64B!important}
+.buyer-app .cmd-stay-success p{color:#D7E64B!important}
+.buyer-app .cmd-stay-success h3{color:#FFFFFF!important}
+.buyer-app .cmd-empty-state .cmd-kicker,
+.buyer-app .cmd-save-card small,
+.execution-capacity-banner h3{color:#D7E64B!important}

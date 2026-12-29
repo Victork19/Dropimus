@@ -13,7 +13,7 @@
 .drp-status-pill--action,.drp-status-pill--wait{background:#D7E64B;border-color:rgba(9,10,13,.28);color:#090A0D!important}
 .drp-status-pill--primary{background:#4055E8;border-color:#4055E8;color:#FFFFFF;box-shadow:none}
 .drp-status-pill--ok{background:#FFFFFF;border-color:#4055E8;color:#090A0D;box-shadow:inset 0 0 0 1px #4055E8}
-.drp-status-pill--dark{background:#090A0D;border-color:#090A0D;color:#D7E64B;box-shadow:none}
+.drp-status-pill--dark{background:#090A0D!important;border-color:#090A0D!important;color:#D7E64B!important;box-shadow:none!important}
 .drp-status-pill--muted{background:#F5F5F5;border-color:rgba(9,10,13,.10);color:rgba(9,10,13,.68);box-shadow:none}
 a.drp-status-pill{cursor:pointer;transition:background .15s ease,border-color .15s ease,transform .1s ease}
 a.drp-status-pill--action:hover{background:#090A0D;border-color:#090A0D;color:#D7E64B!important}
