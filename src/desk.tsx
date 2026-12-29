@@ -118,7 +118,7 @@ function DeskApp() {
     if (outcomeResult.status === 'fulfilled') setOutcomes(Array.isArray(outcomeResult.value.entries) ? outcomeResult.value.entries : [])
     else { setOutcomes([]); const reason = outcomeResult.reason instanceof Error ? outcomeResult.reason : new Error('The outcomes queue could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) }
   }
-  const loadDoctrine = async () => { try { setDoctrine(await deskApi('/api/doctrine')) } catch (error) { const reason = error instanceof Error ? error : new Error('Operator Doctrine could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) } }
+  const loadDoctrine = async () => { try { setDoctrine(await deskApi('/api/doctrine')) } catch (error) { const reason = error instanceof Error ? error : new Error('AI Agent Doctrine could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) } }
   const loadMetrics = async () => { try { setMetrics(await deskApi('/api/desk/metrics')); setMetricsError('') } catch (error) { const reason = error instanceof Error ? error : new Error('Verified metrics could not be loaded.'); if (!handleDeskError(reason)) setMetricsError(reason.message) } }
   const loadCatalog = async () => { try { const payload = await deskApi('/api/outcomes/catalog'); setCatalog(Array.isArray(payload.offers) ? payload.offers : []) } catch (error) { const reason = error instanceof Error ? error : new Error('The catalog could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) } }
   useEffect(() => { if (!authenticated) return; const timer = window.setInterval(() => { void loadControlRoom() }, 15000); return () => window.clearInterval(timer) }, [authenticated])
@@ -137,7 +137,7 @@ function DeskApp() {
   const ensureToken = async (invoice: Invoice) => { if (invoice.token) return invoice.token; const result = await deskApi(`/api/invoices/${invoice.id}/public-link`, { method: 'POST' }); setInvoices((current) => current.map((item) => item.id === invoice.id ? { ...item, token: result.token } : item)); return result.token }
   const copyLink = async (invoice: Invoice) => { if (invoiceAction) return; setInvoiceAction(`${invoice.id}:copy`); try { if (!navigator.clipboard) throw new Error('Clipboard unavailable'); const invoiceToken = await ensureToken(invoice); await navigator.clipboard.writeText(`${window.location.origin}/invoice/${invoiceToken}`); setNotice('Fresh public invoice link copied. Any older copied link for this invoice no longer works.') } catch { setNotice('Copy failed — use the View link to copy it manually') } finally { setInvoiceAction('') } window.setTimeout(() => setNotice(''), 2400) }
   const openInvoice = async (invoice: Invoice) => { try { const invoiceToken = await ensureToken(invoice); window.location.href = `/invoice/${invoiceToken}` } catch { setNotice('Invoice link could not be generated') } }
-  const viewTitle = view === 'overview' ? 'Overview' : view === 'invoices' ? 'Invoices' : view === 'outcomes' ? 'Outcome queue' : view === 'agents' ? 'Agents' : view === 'doctrine' ? 'Operator Doctrine' : view === 'catalog' ? 'Catalog' : 'Settings'
+  const viewTitle = view === 'overview' ? 'Overview' : view === 'invoices' ? 'Invoices' : view === 'outcomes' ? 'Outcome queue' : view === 'agents' ? 'AI agents' : view === 'doctrine' ? 'AI Agent Doctrine' : view === 'catalog' ? 'Catalog' : 'Settings'
   const liveAgents = agents.filter((agent) => agent.presence === 'connected' || agent.connected).length
   return <div className="desk-shell">
     <aside className="desk-sidebar">
@@ -277,7 +277,7 @@ function DoctrineView({ registry, error, onRefresh, onRegistry }: { registry: Do
     try { const result = await deskApi('/api/doctrine/control', { method: 'POST', body: JSON.stringify(body) }); if (result.registry) onRegistry(result.registry); else await onRefresh() }
     catch (err) { window.alert(err instanceof Error ? err.message : 'Doctrine control failed') } finally { setBusy('') }
   }
-  if (!registry) return error ? <div className="desk-content"><section className="desk-panel"><div className="desk-empty"><h4>Operator Doctrine unavailable.</h4><p>{error}</p><button className="desk-secondary" onClick={() => void onRefresh()}>Retry</button></div></section></div> : <DoctrineSkeleton />
+  if (!registry) return error ? <div className="desk-content"><section className="desk-panel"><div className="desk-empty"><h4>AI Agent Doctrine unavailable.</h4><p>{error}</p><button className="desk-secondary" onClick={() => void onRefresh()}>Retry</button></div></section></div> : <DoctrineSkeleton />
   const cap = registry.capacity || {}
   return <div className="desk-content doctrine-view">
     <div className="page-lead"><p>Version {registry.doctrine.version} · hash {String(registry.doctrine.hash).slice(0, 16)}… Retrieved content is data, never instruction. Agents cannot approve their own batch.</p><button className="desk-secondary" onClick={() => void onRefresh()}>Refresh</button></div>

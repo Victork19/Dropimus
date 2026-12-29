@@ -347,7 +347,7 @@ export function MetricsSkeleton() {
 }
 
 export function DoctrineSkeleton() {
-  return <div className="desk-content" aria-busy="true" aria-label="Operator Doctrine">
+  return <div className="desk-content" aria-busy="true" aria-label="AI Agent Doctrine">
     <section className="sk-card">
       <Sk className="sk-line sk-w-25" />
       <Sk className="sk-heading" />

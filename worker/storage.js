@@ -1,4 +1,4 @@
-// Private document storage via Backblaze B2 S3-compatible API.
+// Private document storage via Cloudflare R2's S3-compatible API.
 // Bucket must be private. Browsers/operators only receive short-lived
 // presigned URLs for one exact object key. No public bucket, no listing.
 const enc = new TextEncoder();
@@ -9,14 +9,15 @@ async function hmac(key, text) {
   return crypto.subtle.sign("HMAC", cryptoKey, enc.encode(text));
 }
 export function storageConfig(env) {
+  const accountId = String(env.R2_ACCOUNT_ID || "").trim();
   const cfg = {
-    endpoint: String(env.B2_S3_ENDPOINT || "").replace(/\/$/, ""),
-    region: String(env.B2_REGION || ""),
-    bucket: String(env.B2_BUCKET || ""),
-    keyId: String(env.B2_KEY_ID || ""),
-    applicationKey: String(env.B2_APPLICATION_KEY || ""),
+    endpoint: accountId ? `https://${accountId}.r2.cloudflarestorage.com` : "",
+    region: "auto",
+    bucket: String(env.R2_BUCKET || "").trim(),
+    keyId: String(env.R2_ACCESS_KEY_ID || "").trim(),
+    applicationKey: String(env.R2_SECRET_ACCESS_KEY || "").trim(),
   };
-  cfg.configured = Boolean(cfg.endpoint && cfg.region && cfg.bucket && cfg.keyId && cfg.applicationKey && /^https:\/\/s3\.[a-z0-9-]+\.backblazeb2\.com$/.test(cfg.endpoint));
+  cfg.configured = Boolean(cfg.endpoint && cfg.bucket && cfg.keyId && cfg.applicationKey && /^[a-f0-9]{32}$/.test(accountId) && /^https:\/\/[a-f0-9]{32}\.r2\.cloudflarestorage\.com$/.test(cfg.endpoint));
   return cfg;
 }
 export function safeDocumentName(name) {
@@ -31,7 +32,7 @@ export function documentKey(orderId, kind, fileName) {
 export function validDocumentKey(orderId, key) {
   return typeof key === "string" && key.startsWith(`orders/${orderId}/`) && !key.includes("..") && key.length < 500;
 }
-export async function presignB2(env, { method, key, expiresSeconds = 600, contentType = "", contentLength = null, sha256Hex = "" }) {
+export async function presignR2(env, { method, key, expiresSeconds = 600, contentType = "", contentLength = null, sha256Hex = "" }) {
   const cfg = storageConfig(env);
   if (!cfg.configured) return { ok: false, error: "Private document storage is not configured yet." };
   if (!["GET", "PUT"].includes(method) || !key || key.includes("..")) return { ok: false, error: "Invalid storage request." };
@@ -43,7 +44,6 @@ export async function presignB2(env, { method, key, expiresSeconds = 600, conten
   const headers = { host };
   if (method === "PUT") {
     if (contentType) headers["content-type"] = contentType;
-    if (contentLength != null) headers["content-length"] = String(contentLength);
     if (sha256Hex) headers["x-amz-meta-sha256"] = sha256Hex;
   }
   const signedHeaders = Object.keys(headers).sort().join(";");
