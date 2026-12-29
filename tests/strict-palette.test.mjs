@@ -36,6 +36,8 @@ test('strict flat blue: no blue alpha, tint, shade or colour mixing in UI source
     .filter((file) => !file.endsWith('plasma-orb.engine.js'))
     // Victor exception 29 Dec: light fluid sections mix exact ultramarine/citron into white.
     .filter((file) => !file.endsWith('src/v63.css'))
+    // Victor exception 29 Dec: same light fluid field in dashboard and hero dissolve.
+    .filter((file) => !file.endsWith('src/v64.css'))
 
   const violations = []
   for (const file of files) {

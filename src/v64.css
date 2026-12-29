@@ -1,0 +1,98 @@
+/* Light Grainient everywhere it belongs, Victor 29 Dec 2026.
+   Dashboard shares the landing light-flow field. Hero dissolves into
+   that field instead of cutting. FAQ sits in the field, no white box. */
+
+/* Hero to flow: long dissolve, no edge. The fade lives above the hero
+   shader and below copy/card, ending in the exact light-flow base. */
+.hero-flow-dissolve{
+  
+  position:absolute;left:0;right:0;bottom:-1px;height:min(46svh,460px);
+  z-index:1;pointer-events:none;
+  background:
+    radial-gradient(52rem 24rem at 88% 108%,rgba(215,230,75,.72),transparent 66%),
+    radial-gradient(64rem 30rem at 8% 112%,rgba(64,85,232,.66),transparent 68%),
+    linear-gradient(180deg,rgba(9,10,13,0) 0%,rgba(64,85,232,.22) 38%,rgba(148,164,255,.58) 68%,#DCE2FF 100%);
+}
+.landing-flow{margin-top:-1px}
+.landing-flow::before{
+  height:min(520px,58svh);
+  background:
+    radial-gradient(48rem 24rem at 88% -6%,rgba(215,230,75,.62),transparent 68%),
+    radial-gradient(66rem 32rem at 6% -8%,rgba(64,85,232,.58),transparent 70%),
+    linear-gradient(180deg,#DCE2FF 0%,rgba(220,226,255,.72) 34%,rgba(220,226,255,0) 100%);
+}
+.landing-flow>.operators-scene{padding-top:clamp(72px,8vw,112px)!important}
+
+/* FAQ integrated into the flowing field: no displaced sharp white box.
+   Rows are translucent glass seams in the background itself. */
+.landing-flow .faq-scene .acc-stack{
+  gap:0;margin-top:clamp(28px,4vw,48px);
+  border-top:1px solid rgba(9,10,13,.18);
+}
+.landing-flow .faq-scene .acc{
+  background:transparent!important;
+  border:0!important;border-bottom:1px solid rgba(9,10,13,.18)!important;
+  border-radius:0!important;box-shadow:none!important;
+  padding:0 clamp(4px,1.5vw,18px);
+  transition:background .35s ease;
+}
+.landing-flow .faq-scene .acc[open]{
+  background:linear-gradient(90deg,rgba(255,255,255,.52),rgba(255,255,255,.16) 72%,rgba(215,230,75,.14))!important;
+  backdrop-filter:blur(12px);
+}
+.landing-flow .faq-scene .acc summary{padding-block:clamp(20px,2.6vw,30px)}
+.landing-flow .faq-scene .acc-body{padding-bottom:clamp(22px,3vw,34px);max-width:72ch}
+
+/* Dashboard: same lighter Grainient instance family as landing flow.
+   Fixed viewport field behind the app, static light gradients beneath
+   as fallback, cards become translucent white glass for readability. */
+.buyer-app{
+  position:relative;isolation:isolate;overflow-x:clip;
+  background:
+    radial-gradient(58rem 34rem at 88% 4%,rgba(215,230,75,.42),transparent 62%),
+    radial-gradient(72rem 44rem at 6% 18%,rgba(64,85,232,.30),transparent 64%),
+    radial-gradient(64rem 40rem at 96% 52%,rgba(64,85,232,.22),transparent 66%),
+    radial-gradient(52rem 34rem at 8% 82%,rgba(215,230,75,.34),transparent 64%),
+    linear-gradient(180deg,#DCE2FF 0%,#F4F7E8 18%,#EEF1FF 42%,#F7F9E9 68%,#E4E9FF 100%)!important;
+}
+.buyer-app>.dashboard-grainient{
+  position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.66;
+}
+.buyer-app>.dashboard-grainient::after{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(255,255,255,.40),rgba(255,255,255,.14) 38%,rgba(255,255,255,.36) 100%);
+}
+.buyer-app>.cmd-bar,.buyer-app>.buyer-app-main,.buyer-app>.cmd-bottom-nav{position:relative;z-index:2}
+.buyer-app .cmd-bar{
+  background:linear-gradient(180deg,rgba(9,10,13,.92),rgba(9,10,13,.82))!important;
+  backdrop-filter:blur(18px) saturate(1.15);
+}
+.buyer-app .arc-metric-card,
+.buyer-app .cmd-pursuit-card,
+.buyer-app .cmd-decision:not(.dark),
+.buyer-app .cmd-ledger,
+.buyer-app .cmd-account,
+.buyer-app .cmd-empty,
+.buyer-app .catalog-v4 .catalog-operator{
+  background:rgba(255,255,255,.78)!important;
+  border-color:rgba(255,255,255,.88)!important;
+  box-shadow:0 24px 70px rgba(64,85,232,.14)!important;
+  backdrop-filter:blur(16px) saturate(1.08);
+}
+.buyer-app .cmd-bottom-nav{
+  background:rgba(9,10,13,.88)!important;
+  backdrop-filter:blur(18px) saturate(1.15);
+}
+@media(max-width:760px){
+  .hero-flow-dissolve{height:min(38svh,360px)}
+  .buyer-app>.dashboard-grainient{opacity:.56}
+  .landing-flow .faq-scene .acc{padding-inline:2px}
+}
+
+.buyer-app .outcome-page,.buyer-app .buyer-app-main{background:transparent!important}
+.buyer-app .outcome-state,.buyer-app .buyer-auth,.buyer-app .dash-skeleton span{
+  background:rgba(255,255,255,.80)!important;backdrop-filter:blur(16px) saturate(1.08);
+  box-shadow:0 24px 70px rgba(64,85,232,.14)!important;
+}
+.landing-flow .faq-scene .acc summary,
+.landing-flow .faq-scene .acc-body{background:transparent!important;box-shadow:none!important;border-radius:0!important}

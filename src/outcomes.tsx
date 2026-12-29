@@ -232,6 +232,7 @@ function BuyerAppShell({ children, route, page = 'overview' }: { children: React
   }, [])
   const showNav = route === 'dashboard' && authed
   return <div className="buyer-app">
+    <GrainientBackground className="dashboard-grainient" variant="light" />
     <header className="cmd-bar">
       <a className="cmd-brand" href="#/dashboard/overview" aria-label="Dropimus app home"><Mark tone="light" /><span>Dropimus<small>APP</small></span></a>
       {showNav ? <nav className="cmd-links" aria-label="Dashboard">
@@ -421,6 +422,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
   return <main>
     <section className="outcome-hero">
       <GrainientBackground className="hero-section-grainient" />
+      <div className="hero-flow-dissolve" aria-hidden="true" />
       <div className="outcome-hero-copy">
         <h1><span className="hero-line-a">Choose an</span><span className="hero-line-b">OUTCOME.</span></h1>
         <p className="outcome-lede"><span>An AI agent works towards your outcome.</span><span>You review the work. You approve what happens next.</span></p>
