@@ -1036,7 +1036,6 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     account: { kicker: 'Account and help', title: 'Account', sub: 'Payment details, operating window and help, kept off the working pages.' },
   }
   return <m.main key={page} className={`cmd-page cmd-page--${page}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
-    <GridBackground size={56} speed={18} fade={82} />
     <div className="cmd-head">
       <div>
         <p className="cmd-kicker">{pageCopy[page].kicker}</p>

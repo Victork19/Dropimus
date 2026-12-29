@@ -1,0 +1,162 @@
+/* Dashboard repair, Victor 29 Dec 2026.
+   Root causes: v64 position:relative broke the sticky app bar and the
+   fixed mobile bottom nav; white glass cards inherited dark-card white
+   text. This layer restores positioning, locks horizontal overflow,
+   forces dark ink on every light glass surface, and softens the
+   landing hero dissolve further. Dashboard background is the light
+   Grainient only, the old grid is removed in outcomes.tsx. */
+
+/* Shell: block flow, never wider than the viewport */
+.buyer-app{
+  display:block!important;
+  width:100%;max-width:100%;
+  min-height:100svh;
+  overflow-x:clip;
+}
+.buyer-app>.dashboard-grainient{
+  position:fixed!important;inset:0!important;
+  width:100dvw;height:100dvh;
+  z-index:0!important;pointer-events:none;
+}
+.buyer-app>.buyer-app-main{
+  position:relative;z-index:1;
+  width:100%;max-width:100%;min-width:0;
+  overflow-x:clip;
+}
+.buyer-app .cmd-page{
+  width:100%;max-width:1320px;margin-inline:auto;
+  box-sizing:border-box;min-width:0;
+}
+.buyer-app .cmd-page>*,
+.buyer-app .cmd-order,
+.buyer-app .cmd-stream,
+.buyer-app .cmd-summary,
+.buyer-app .catalog-list{min-width:0;max-width:100%}
+
+/* App bar: sticky again, full width, always above the field */
+.buyer-app>.cmd-bar{
+  position:sticky!important;top:0;left:0;right:0;
+  z-index:60!important;
+  width:100%;max-width:100%;box-sizing:border-box;
+  margin:0!important;transform:none!important;
+}
+.buyer-app .cmd-brand{flex:0 1 auto;min-width:0}
+.buyer-app .cmd-links{min-width:0}
+
+/* Mobile bottom nav: fixed again, never in flow */
+@media(max-width:900px){
+  .buyer-app>.cmd-bottom-nav{
+    position:fixed!important;left:12px;right:12px;bottom:12px;
+    z-index:70!important;width:auto;max-width:none;
+    margin:0!important;transform:none!important;
+  }
+  .buyer-app .cmd-page{padding-bottom:118px}
+}
+
+/* No old grid anywhere in the dashboard */
+.buyer-app .ui-gb{display:none!important}
+
+/* Contrast: dark ink on every light glass surface */
+.buyer-app .arc-metric-card,
+.buyer-app .cmd-pursuit-card,
+.buyer-app .cmd-decision:not(.dark),
+.buyer-app .cmd-ledger,
+.buyer-app .cmd-account,
+.buyer-app .cmd-empty,
+.buyer-app .cmd-empty-state,
+.buyer-app .cmd-overview-next,
+.buyer-app .catalog-v4 .catalog-operator,
+.buyer-app .outcome-state,
+.buyer-app .buyer-auth{
+  color:#090A0D!important;
+}
+.buyer-app .arc-metric-card:first-child{
+  color:#090A0D!important;
+  background:rgba(255,255,255,.86)!important;
+}
+.buyer-app .arc-metric-card:first-child .arc-metric-top span{color:#3D3D3D!important}
+.buyer-app .arc-metric-card:first-child>b{color:#090A0D!important}
+.buyer-app .arc-metric-card:first-child p{color:#3D3D3D!important}
+.buyer-app .arc-metric-card:first-child footer{background:rgba(9,10,13,.08)!important}
+.buyer-app .arc-metric-card .cmd-evidence-summary,
+.buyer-app .arc-metric-card .cmd-evidence-summary b{color:#3D3D3D!important}
+
+.buyer-app .cmd-account h2,
+.buyer-app .cmd-account h3,
+.buyer-app .cmd-account-payment-title,
+.buyer-app .cmd-empty-state h2,
+.buyer-app .cmd-overview-next h3{color:#090A0D!important}
+.buyer-app .cmd-account p,
+.buyer-app .cmd-empty-state p,
+.buyer-app .cmd-overview-next span{color:#262626!important}
+.buyer-app .cmd-account .cmd-dossier-label{color:#4055E8!important}
+.buyer-app .cmd-empty-records span{
+  background:rgba(255,255,255,.72)!important;color:#090A0D!important;
+  border-color:rgba(9,10,13,.18)!important;
+}
+/* Account sub-surfaces that were designed for a dark parent */
+.buyer-app .cmd-account .cmd-renewal,
+.buyer-app .cmd-account .cmd-help{
+  background:rgba(255,255,255,.72)!important;
+  border:1px solid rgba(9,10,13,.14)!important;
+  color:#090A0D!important;
+}
+.buyer-app .cmd-account .cmd-renewal h3,
+.buyer-app .cmd-account .cmd-renewal p,
+.buyer-app .cmd-account .cmd-renewal span,
+.buyer-app .cmd-account .cmd-renewal strong,
+.buyer-app .cmd-account .cmd-help h3,
+.buyer-app .cmd-account .cmd-help p{color:#090A0D!important}
+.buyer-app .cmd-account-actions button{
+  background:#090A0D!important;color:#FFFFFF!important;border-color:#090A0D!important;
+}
+/* Ledger body dark ink, its dark header keeps white text */
+.buyer-app .cmd-ledger{color:#090A0D!important}
+.buyer-app .cmd-ledger>header{color:#FFFFFF!important}
+.buyer-app .cmd-ledger>header h3{color:#FFFFFF!important}
+.buyer-app .cmd-ledger--activity>header{color:#090A0D!important}
+.buyer-app .cmd-ledger--activity>header h3{color:#090A0D!important}
+/* Catalog cards in dashboard: dark ink, hire button keeps white */
+.buyer-app .catalog-v4 .catalog-operator h2,
+.buyer-app .catalog-v4 .catalog-prices b{color:#090A0D!important}
+.buyer-app .catalog-v4 .catalog-operator-outcome,
+.buyer-app .catalog-v4 .catalog-prices em,
+.buyer-app .catalog-v4 .catalog-prices small{color:#3D3D3D!important}
+/* Evidence docs on glass */
+.buyer-app .cmd-evidence-doc{color:#090A0D!important;background:rgba(255,255,255,.82)!important}
+.buyer-app .cmd-doc-type{color:#4055E8!important}
+
+/* Landing transition: even softer, longer dissolve, lower opacity steps */
+.hero-flow-dissolve{
+  height:min(74svh,760px)!important;
+  background:
+    radial-gradient(56rem 28rem at 88% 112%,rgba(215,230,75,.46),transparent 72%),
+    radial-gradient(70rem 36rem at 6% 116%,rgba(64,85,232,.44),transparent 74%),
+    linear-gradient(180deg,
+      rgba(9,10,13,0) 0%,
+      rgba(64,85,232,.10) 30%,
+      rgba(120,138,255,.28) 52%,
+      rgba(188,200,255,.58) 72%,
+      rgba(220,226,255,.88) 88%,
+      #DCE2FF 100%)!important;
+}
+.landing-flow::before{
+  height:min(760px,78svh)!important;
+  background:
+    radial-gradient(52rem 28rem at 88% -4%,rgba(215,230,75,.40),transparent 74%),
+    radial-gradient(72rem 38rem at 6% -6%,rgba(64,85,232,.38),transparent 76%),
+    linear-gradient(180deg,#DCE2FF 0%,rgba(220,226,255,.78) 30%,rgba(220,226,255,.42) 58%,rgba(220,226,255,0) 100%)!important;
+}
+@media(max-width:760px){
+  .hero-flow-dissolve{height:min(58svh,560px)!important}
+  .landing-flow::before{height:min(560px,62svh)!important}
+}
+/* Decision card is a dark surface by design, never white glass */
+.buyer-app .cmd-decision:not(.dark),.buyer-app .cmd-decision.dark{
+  background:linear-gradient(145deg,#4055E8 0%,#090A0D 88%)!important;
+  color:#FFFFFF!important;
+}
+.buyer-app .cmd-decision h3,.buyer-app .cmd-decision p,
+.buyer-app .cmd-decision .cmd-decision-label,
+.buyer-app .cmd-decision dd,.buyer-app .cmd-decision dt{color:#FFFFFF!important}
+.buyer-app .cmd-decision .cmd-count-chip{color:#090A0D!important;background:#D7E64B!important}

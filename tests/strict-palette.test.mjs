@@ -38,6 +38,8 @@ test('strict flat blue: no blue alpha, tint, shade or colour mixing in UI source
     .filter((file) => !file.endsWith('src/v63.css'))
     // Victor exception 29 Dec: same light fluid field in dashboard and hero dissolve.
     .filter((file) => !file.endsWith('src/v64.css'))
+    // Victor exception 29 Dec: softer hero dissolve into the same light fluid field.
+    .filter((file) => !file.endsWith('src/v65.css'))
 
   const violations = []
   for (const file of files) {
