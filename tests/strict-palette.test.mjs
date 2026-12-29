@@ -49,6 +49,8 @@ test('strict flat blue: no blue alpha, tint, shade or colour mixing in UI source
     // Victor exception 29 Dec: app bar and bottom nav subtle glass only,
     // black base with ultramarine hint, never solid blue block.
     .filter((file) => !file.endsWith('src/v84.css'))
+    // Victor exception 29 Dec: Desk liquid glass parity, exact citron/ultramarine alpha only.
+    .filter((file) => !file.endsWith('src/v91.css'))
 
   const violations = []
   for (const file of files) {
