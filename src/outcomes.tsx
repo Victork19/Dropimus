@@ -533,11 +533,23 @@ function OfferAccordions({ offer }: { offer: Offer }) {
   </div>
 }
 
+const CAP_LABELS: Record<string, string> = {
+  researched: 'researched', screened: 'screened', prepared: 'prepared', reviewed: 'reviewed',
+  initialOutreach: 'initial messages', followups: 'follow-ups', publicWallets: 'public wallet',
+  programmes: 'programmes', monitoringBatches: 'monitoring batches',
+}
+const capLine = (caps?: Record<string, number>) => Object.entries(caps || {})
+  .map(([key, value]) => `${value} ${CAP_LABELS[key] || key}`).join(' · ')
+
+/* One catalog system, two surfaces (Victor, 29 Dec 2026): the public
+   outcomes page and dashboard Buy more render this same component with
+   the same card anatomy in v60.css. Only the route, checkout return and
+   account line differ by variant. */
 function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail }: { offers: Offer[]; onNavigate: (hash: string) => void; variant?: 'public' | 'app'; accountEmail?: string }) {
   const focusBySlug = Object.fromEntries(OPERATOR_FOCUS.map((focus) => [focus.slug, focus]))
   const five = OPERATOR_FOCUS.map((focus) => offers.find((offer) => offer.slug === focus.slug)).filter(Boolean) as Offer[]
   const Root = variant === 'app' ? 'section' : 'main'
-  return <Root className={`catalog-page catalog-v3${variant === 'app' ? ' catalog-app' : ''}`}>
+  return <Root className={`catalog-page catalog-v3 catalog-v4${variant === 'app' ? ' catalog-app' : ' catalog-public'}`}>
     {variant === 'app' && <p className="catalog-app-account">Added to {accountEmail || 'your signed-in account'}. Same approval gate, same dashboard proof, no new password.</p>}
     {variant !== 'app' && <section className="catalog-intro">
       <GridBackground size={52} speed={0} direction="diagonal" fade={82} className="catalog-grid" />
@@ -559,12 +571,12 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail }: {
           </div>
         </div>
         <div className="catalog-prices" aria-label={`${offer.name} prices and windows`}>
-          {offer.windows?.map((window) => <span key={window.days}><small>{window.days} days</small><b>{window.display}</b></span>)}
+          {offer.windows?.map((window) => <span key={window.days}><small>{window.days} days</small><b>{window.display}</b><em>{capLine(window.caps)}</em></span>)}
         </div>
         <a className="button catalog-hire" href={variant === 'app' ? `#/dashboard/marketplace/start/${offer.slug}` : `#/start/${offer.slug}`} onClick={() => onNavigate(variant === 'app' ? `#/dashboard/marketplace/start/${offer.slug}` : `#/start/${offer.slug}`)}>Hire</a>
       </article>)}
     </section>
-    <p className="catalog-note">Caps are ceilings, not quotas. If eligible supply is short, your AI agent reports it instead of sending weak work.</p>
+    <p className="catalog-note">Caps are cumulative ceilings for the whole window, not quotas. If eligible supply is short, your AI agent reports it instead of sending weak work. Renewal is manual and unused time or cap does not roll over.</p>
   </Root>
 }
 
