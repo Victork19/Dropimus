@@ -605,6 +605,7 @@ function shapeAgent(row, now = Date.now()) {
     inputTokens: Number(row.input_tokens || 0),
     outputTokens: Number(row.output_tokens || 0),
     tokensReportedAt: row.tokens_reported_at || null,
+    tokensKnown: Boolean(row.tokens_reported_at),
     revokedAt: row.revoked_at || null,
     revokeReason: row.revoke_reason || null,
     // Filled in by agentsPresence from outcome_orders assignment (0009).
@@ -1730,7 +1731,8 @@ async function mcpCallTool(env, name, args, identity) {
     await heartbeat(env, identity, "tools/call:agent_heartbeat", { orderId: args.current_order_id || null, batchTitle: args.current_batch_title || null, batchStatus: args.current_batch_status || null });
     const sweep = await sweepWork(env, identity).catch(() => ({ claimedCount: 0, claims: [], error: "Sweep unavailable." }));
     const presence = await agentsPresence(env);
-    return mcpResult({ ok: true, you: identity.id, connectedAgents: presence.connected, totalAgents: presence.total, windowMinutes: presence.windowMinutes, agents: presence.agents, sweep });
+    const self = presence.agents.find((a) => a.id === identity.id);
+    return mcpResult({ ok: true, you: identity.id, connectedAgents: presence.connected, totalAgents: presence.total, windowMinutes: presence.windowMinutes, agents: presence.agents, sweep, tokenReporting: self && self.tokensKnown ? { reported: true, tokensSpentTotal: self.tokensSpent, inputTokensTotal: self.inputTokens, outputTokensTotal: self.outputTokens, reportedAt: self.tokensReportedAt } : { reported: false, tokensSpentTotal: null, inputTokensTotal: null, outputTokensTotal: null, note: "Unknown: no readable cumulative tokens reported yet. Report tokens_spent_total plus input/output totals on heartbeat only when you can read them, never estimated." } });
   }
   if (name === "agents_list") {
     await heartbeat(env, identity, "tools/call:agents_list");

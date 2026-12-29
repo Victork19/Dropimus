@@ -1,0 +1,24 @@
+/* v73: custom select menus are portalled to <body> and fixed-positioned
+   from the button rect (see custom-select.tsx). No parent overflow:hidden
+   can clip them, they flip up near the viewport bottom, and the menu
+   scrolls internally with touch, wheel and keyboard. */
+.custom-select-menu{
+  position:fixed;
+  right:auto;
+  box-sizing:border-box;
+  z-index:10000;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior:contain;
+  touch-action:pan-y;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+  scrollbar-color:#4055E8 #F0F0F0;
+}
+.custom-select-menu::-webkit-scrollbar{width:8px}
+.custom-select-menu::-webkit-scrollbar-track{background:#F0F0F0;border-radius:8px}
+.custom-select-menu::-webkit-scrollbar-thumb{background:#4055E8;border-radius:8px}
+.custom-select-menu[data-placement="up"]{
+  box-shadow:8px -8px 0 #4055E8,0 -24px 60px rgba(9,10,13,.22);
+}
+.custom-select-option{flex:none}
