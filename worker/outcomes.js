@@ -574,7 +574,7 @@ async function heartbeat(env, identity, method, current = {}) {
 // Statuses claim_next hands out: paid orders with work an agent can do
 // now. awaiting_approval and needs_info wait on the buyer, so they are
 // claimable explicitly with claim_order but never handed out as "next".
-const CLAIM_NEXT_STATUSES = ["queued", "agent_working", "approved", "in_delivery", "rejected_by_user"];
+const CLAIM_NEXT_STATUSES = ["queued", "agent_working", "approved", "in_delivery", "rejected_by_user", "proof_ready"]; // proof_ready stays claimable for reply follow-through inside the window
 // Cache only the positive per database binding: a negative answer is
 // re-checked so migration 0009 landing under a running isolate is seen,
 // and a fresh binding (tests, new isolate) is always checked honestly.
@@ -1440,12 +1440,33 @@ export async function outcomesPaymentEvent(env, body, event) {
   }
   if (["collection.refunded", "refund.succeeded", "collection.refund_succeeded"].includes(body.type) || event.status === "REFUNDED") {
     await ensureMetricsSchema(env);
-    const refundMinor = minorOf(event.amount) || Number(order.deposit_minor || 0);
-    if (session) await env.DB.prepare("UPDATE outcome_checkout_sessions SET status = 'Refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(session.id).run().catch(() => {});
+    const refundCurrency = String(event.currency || expectedCurrency || "").toUpperCase();
+    if (refundCurrency && expectedCurrency && refundCurrency !== String(expectedCurrency).toUpperCase())
+      return { matched: true, applied: false, reason: "refund_currency_mismatch" };
+    const collected = Number(order.deposit_minor || 0);
+    const thisRefund = minorOf(event.amount) || collected;
+    const totalRefunded = Math.min(collected, Number(order.refunded_minor || 0) + thisRefund);
+    const full = totalRefunded >= collected && collected > 0;
+    if (full) {
+      if (session) await env.DB.prepare("UPDATE outcome_checkout_sessions SET status = 'Refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(session.id).run().catch(() => {});
+      await releaseCapacity(env, order.id).catch(() => {});
+      await env.DB.prepare("UPDATE outcome_orders SET payment_status = 'Refunded', status = 'refunded', refunded_minor = ?, refunded_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind(totalRefunded, order.id).run();
+    } else {
+      // Partial refund accumulates and the window stays active.
+      await env.DB.prepare("UPDATE outcome_orders SET refunded_minor = ?, refunded_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind(totalRefunded, order.id).run();
+    }
+    return { matched: true, applied: true, reason: full ? "refunded" : "partially_refunded" };
+  }
+  if (["collection.chargeback", "chargeback.created", "dispute.created", "collection.disputed"].includes(body.type) || event.status === "CHARGEBACK") {
+    await ensureMetricsSchema(env);
     await releaseCapacity(env, order.id).catch(() => {});
-    await env.DB.prepare("UPDATE outcome_orders SET payment_status = 'Refunded', status = 'refunded', refunded_minor = ?, refunded_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
-      .bind(refundMinor, order.id).run();
-    return { matched: true, applied: true, reason: "refunded" };
+    await env.DB.prepare(`UPDATE outcome_orders SET status = 'needs_info',
+      refunded_minor = deposit_minor, refunded_at = CURRENT_TIMESTAMP,
+      operator_note = 'Chargeback or dispute received. Work paused and operator settlement held until resolved.',
+      updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(order.id).run();
+    return { matched: true, applied: true, reason: "chargeback_held" };
   }
   if (body.type === "collection.failed") {
     if (session) {
@@ -1555,6 +1576,13 @@ function cleanBatchItems(rawItems) {
     const deadlineAt = String(raw.deadline_at || raw.deadlineAt || "").trim() || null;
     if (deadlineAt && Number.isNaN(Date.parse(deadlineAt))) return { error: `Batch item ${index + 1} deadline_at must be an ISO date.` };
     const eligibilityBasis = String(raw.eligibility_basis || raw.eligibilityBasis || "").trim().slice(0, 1000) || null;
+    const eligibilityStatus = String(raw.eligibility_status || raw.eligibilityStatus || "").trim().toLowerCase() || null;
+    if (eligibilityStatus && !["eligible", "ineligible", "unknown"].includes(eligibilityStatus))
+      return { error: `Batch item ${index + 1} eligibility_status must be eligible, ineligible or unknown.` };
+    if (kind === "application" && eligibilityStatus && eligibilityStatus !== "eligible")
+      return { error: `Application item ${index + 1} eligibility is ${eligibilityStatus}. Unknown or ineligible work never enters buyer approval.` };
+    if (deadlineAt && Date.parse(deadlineAt) < Date.now())
+      return { error: `Batch item ${index + 1} deadline has already passed. Expired work never enters buyer approval.` };
     if (kind === "application" && (!recipient || !sourceUrl || !eligibilityBasis))
       return { error: `Application item ${index + 1} needs exact recipient, source_url and eligibility_basis before buyer approval.` };
     let attachments = [];
@@ -1586,7 +1614,7 @@ function cleanBatchItems(rawItems) {
       if (risk.identity_documents && !attachments.length)
         return { error: `Batch item ${index + 1} needs identity documents: attach the exact documents for buyer approval.` };
     }
-    items.push({ id, kind, title, destination, detail, recipient, source_url: sourceUrl,
+    items.push({ id, kind, title, destination, detail, recipient, source_url: sourceUrl, eligibility_status: eligibilityStatus,
       deadline_at: deadlineAt, eligibility_basis: eligibilityBasis, attachments, risk });
   }
   return { items };
@@ -1704,6 +1732,12 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
     await ensureOrchestrationSchema(env).catch(() => {});
     const ledger = await workLedgerFor(env, id).catch(() => ({ items: [] }));
     const alreadyLedgered = new Set((ledger.items || []).filter((i) => ["prepared", "approved", "submitted", "replied"].includes(i.stage)).map((i) => dedupeKeyFor(i)));
+    const withinBatch = new Set();
+    for (const item of cleaned.items) {
+      const key = dedupeKeyFor(item);
+      if (withinBatch.has(key)) return { httpStatus: 409, payload: { ok: false, error: `Duplicate item inside this batch: "${item.title}".` } };
+      withinBatch.add(key);
+    }
     const duplicateItem = cleaned.items.find((item) => item.kind !== "follow_up" && alreadyLedgered.has(dedupeKeyFor(item)));
     if (duplicateItem) return { httpStatus: 409, payload: { ok: false, error: `Duplicate work refused: "${duplicateItem.title}" was already prepared or submitted in this pursuit. Use kind follow_up linked to the original if this is a genuine follow-up.` } };
     const itemsHash = await sha256Hex(canonicalJson({ title, summary, items: cleaned.items, inputPackVersion: Number(row.input_pack_version || 1) }));

@@ -148,7 +148,10 @@ export async function syncExecutionLedger(env, now = new Date()) {
     const acquiredByOperatorId = order.acquired_by_operator_id || order.attribution_operator_id || null;
     const assignedToOperatorId = order.assigned_to_operator_id || order.executing_operator_id
       || (order.assigned_agent_id ? agentOperator.get(order.assigned_agent_id) : null) || null;
-    const completedByOperatorId = order.completed_by_operator_id || assignedToOperatorId || null;
+    // Completion must be proof-backed: assignment alone never earns.
+    const proofRow = await env.DB.prepare("SELECT COUNT(*) AS n FROM outcome_proof WHERE order_id = ?").bind(order.id).first().catch(() => null);
+    const hasProof = Number(proofRow?.n || 0) > 0;
+    const completedByOperatorId = order.completed_by_operator_id || null;
     const executingOperatorId = completedByOperatorId;
     const attributionOperatorId = acquiredByOperatorId;
     let kind = "none"; let operatorId = null; let rate = 0;
@@ -174,6 +177,7 @@ export async function syncExecutionLedger(env, now = new Date()) {
     // collected no longer covers the operator share. Cash never leaves
     // on money already returned to the buyer.
     const status = grossMinor <= 0 || netMinor <= 0 ? "reversed"
+      : !hasProof && kind === "executing" ? "held_incomplete"
       : refundMinor > 0 && netMinor < operatorShareMinor ? "held_refund_review"
       : !agreementOk ? "held_no_agreement"
       : paidMinor >= operatorShareMinor ? "paid"
@@ -256,8 +260,8 @@ export async function operatorStatement(env, now = new Date()) {
     bucket.operatorShareMinor += entry.operatorShareMinor;
     bucket.dropimusShareMinor += entry.dropimusShareMinor;
     bucket.paidMinor += entry.paidMinor;
-    bucket.outstandingMinor += ["held_no_agreement", "held_refund_review", "reversed"].includes(entry.status) ? 0 : entry.outstandingMinor;
-    bucket.heldMinor += ["held_no_agreement", "held_refund_review"].includes(entry.status) ? entry.outstandingMinor : 0;
+    bucket.outstandingMinor += ["held_no_agreement", "held_refund_review", "held_incomplete", "reversed"].includes(entry.status) ? 0 : Math.max(0, Math.min(entry.operatorShareMinor, entry.netMinor) - entry.paidMinor);
+    bucket.heldMinor += ["held_no_agreement", "held_refund_review", "held_incomplete"].includes(entry.status) ? entry.outstandingMinor : 0;
     bucket.overpaidMinor += entry.overpaidMinor;
     bucket.entries += 1;
   }
@@ -368,6 +372,7 @@ export async function recordOperatorSettlement(env, body) {
   const reference = String(body.reference || "").trim().slice(0, 160) || null;
   if (!operatorId || !/^[A-Z]{3}$/.test(currency) || !Number.isInteger(amountMinor) || amountMinor <= 0)
     return { ok: false, status: 400, error: "operatorId, currency and positive amountMinor are required." };
+  if (!reference) return { ok: false, status: 400, error: "Settlement reference is required so replays are idempotent." };
   const operator = await env.DB.prepare("SELECT * FROM operators WHERE id = ?").bind(operatorId).first();
   if (!operator) return { ok: false, status: 404, error: "Operator not found." };
   if (operator.agreement_status !== "agreed")
@@ -380,8 +385,9 @@ export async function recordOperatorSettlement(env, body) {
   const rows = ((await env.DB.prepare(`SELECT * FROM execution_ledger
     WHERE operator_id = ? AND currency = ? AND status IN ('accrued','partially_paid')
     ORDER BY completed_at ASC, created_at ASC`).bind(operatorId, currency).all()).results || [])
-    .filter((row) => Number(row.operator_share_minor || 0) > Number(row.paid_minor || 0));
-  const outstanding = rows.reduce((sum, row) => sum + Number(row.operator_share_minor || 0) - Number(row.paid_minor || 0), 0);
+    .filter((row) => Math.min(Number(row.operator_share_minor || 0), Number(row.net_minor || 0)) > Number(row.paid_minor || 0));
+  // Settleable never exceeds net cash collected on the entry.
+  const outstanding = rows.reduce((sum, row) => sum + Math.min(Number(row.operator_share_minor || 0), Number(row.net_minor || 0)) - Number(row.paid_minor || 0), 0);
   if (!outstanding) return { ok: false, status: 409, error: "No outstanding operator share in that currency." };
   if (amountMinor > outstanding)
     return { ok: false, status: 409, error: `Settlement exceeds outstanding share (${outstanding} minor units).` };
@@ -395,14 +401,20 @@ export async function recordOperatorSettlement(env, body) {
   let remaining = amountMinor;
   for (const row of rows) {
     if (!remaining) break;
-    const due = Number(row.operator_share_minor || 0) - Number(row.paid_minor || 0);
+    const due = Math.min(Number(row.operator_share_minor || 0), Number(row.net_minor || 0)) - Number(row.paid_minor || 0);
     const allocation = Math.min(due, remaining);
     const paidMinor = Number(row.paid_minor || 0) + allocation;
     await env.DB.prepare("INSERT INTO operator_settlement_allocations (id, settlement_id, ledger_id, amount_minor) VALUES (?, ?, ?, ?)")
       .bind(randomId("alloc_"), settlementId, row.id, allocation).run();
-    await env.DB.prepare(`UPDATE execution_ledger SET paid_minor = ?,
+    const moved = await env.DB.prepare(`UPDATE execution_ledger SET paid_minor = ?,
       status = CASE WHEN ? >= operator_share_minor THEN 'paid' ELSE 'partially_paid' END,
-      updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(paidMinor, paidMinor, row.id).run();
+      updated_at = CURRENT_TIMESTAMP WHERE id = ? AND paid_minor = ?`).bind(paidMinor, paidMinor, row.id, Number(row.paid_minor || 0)).run();
+    if (!moved?.meta?.changes) {
+      // Concurrent settlement won first. Compensate this attempt.
+      await env.DB.prepare("DELETE FROM operator_settlement_allocations WHERE settlement_id = ?").bind(settlementId).run().catch(() => {});
+      await env.DB.prepare("DELETE FROM operator_settlements WHERE id = ?").bind(settlementId).run().catch(() => {});
+      return { ok: false, status: 409, error: "Settlement state changed concurrently. Nothing was settled by this attempt; refresh the statement." };
+    }
     remaining -= allocation;
   }
   return { ok: true, settlementId, allocatedMinor: amountMinor - remaining };
