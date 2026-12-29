@@ -188,3 +188,57 @@ test("approved queued batch heals, notification holder loses stale lease, CV vis
   const eventsAfter = db.prepare("SELECT count(*) c, COALESCE(SUM(credited_minutes),0) m FROM agent_work_events WHERE agent_id='agent-jacky-test'").get();
   assert.deepEqual(eventsAfter, eventsBefore);
 });
+
+test("actual work aggregation: Desk queue carries per-order per-agent day totals, first meaningful signal nonzero", async () => {
+  const { env, db } = makeEnv();
+  const jacky = await seedAgent(db, "agent-jacky-actual");
+  await seedAgent(db, "agent-beans-actual");
+  await seedOrder(db, "drp_actual000001", "job-application-operator", {
+    status: "in_delivery", assignedAgentId: "agent-jacky-actual", assignedAgentName: "Jacky",
+    claimedAt: new Date().toISOString(), leaseExpiresAt: new Date(Date.now() + 20 * 60000).toISOString(),
+    lastProgressAt: new Date().toISOString(),
+  });
+  // Prior agent work today on same order, plus a session-start row that
+  // must not count as a work signal.
+  const now = new Date().toISOString();
+  db.prepare(`INSERT INTO agent_work_events (id, agent_id, order_id, action, signal_type, credited_minutes, created_at)
+    VALUES ('evt-beans-1','agent-beans-actual','drp_actual000001','tools/call:record_work_items','meaningful_tool',2.5,?)`).run(now);
+  db.prepare(`INSERT INTO agent_work_events (id, agent_id, order_id, action, signal_type, credited_minutes, created_at)
+    VALUES ('evt-beans-start','agent-beans-actual','drp_actual000001','tools/call:doctrine_acknowledge','session_start',0,?)`).run(now);
+  // Doctrine ack current so record_work_items gate opens.
+  const claim = await tool(env, jacky, "claim_next", { agent_id: "agent-jacky-actual" });
+  assert.equal(claim.claimed, true, JSON.stringify(claim));
+  const ack = await tool(env, jacky, "doctrine_acknowledge", {
+    claim_id: claim.doctrineBundle.audit.claimId,
+    doctrine_version: claim.doctrineBundle.doctrine.version,
+    doctrine_hash: claim.doctrineBundle.doctrine.hash,
+    confidentiality_acknowledged: true,
+    confidentiality_nda_version: claim.doctrineBundle.confidentialityGate.ndaVersion,
+    agent_id: "agent-jacky-actual",
+  });
+  assert.equal(ack.ok, true, JSON.stringify(ack));
+  const recorded = await tool(env, jacky, "record_work_items", {
+    id: "drp_actual000001", agent_id: "agent-jacky-actual",
+    items: [{ title: "Creative Chaos Full Stack Engineer", destination: "https://example.org/cc", stage: "parked", reason: "Customer final action" }],
+  });
+  assert.equal(recorded.ok, true, JSON.stringify(recorded));
+  // Desk queue endpoint (the surface that showed 0) must aggregate.
+  const queue = await call(env, "/api/outcomes/operator/queue", { headers: jacky });
+  assert.equal(queue.status, 200, queue.text);
+  const entry = queue.json.entries.find((e) => e.id === "drp_actual000001");
+  assert.ok(entry, JSON.stringify(queue.json.entries.map((e) => e.id)));
+  assert.ok(entry.actualWorkMinutesToday >= 0.1, `current agent minutes ${entry.actualWorkMinutesToday}`);
+  assert.equal(entry.actualWorkEventsToday, 1);
+  assert.ok(entry.actualWorkOrderMinutesToday >= 2.6, `order minutes ${entry.actualWorkOrderMinutesToday}`);
+  assert.equal(entry.actualWorkOrderEventsToday, 2);
+  const byAgent = Object.fromEntries(entry.actualWorkByAgentToday.map((r) => [r.agentId, r]));
+  assert.equal(byAgent["agent-beans-actual"].minutes, 2.5);
+  assert.equal(byAgent["agent-beans-actual"].events, 1);
+  assert.ok(byAgent["agent-jacky-actual"].minutes >= 0.1);
+  assert.equal(byAgent["agent-jacky-actual"].events, 1);
+  assert.equal(entry.plannedDailyMinutes, 120);
+  // Agent presence aggregation agrees, meaningful signals only.
+  const presenceAgent = queue.json.agents.agents.find((a) => a.id === "agent-jacky-actual");
+  assert.ok(presenceAgent.actualWorkMinutesToday >= 0.1);
+  assert.equal(presenceAgent.actualWorkEventsToday, 1);
+});

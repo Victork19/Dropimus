@@ -576,11 +576,15 @@ async function recordActualWorkSignal(env, identity, method, current, nowIso) {
   const nowMs = Date.parse(nowIso);
   const previousMs = previous ? Date.parse(previous.created_at) : NaN;
   const gapMinutes = Number.isFinite(previousMs) ? (nowMs - previousMs) / 60000 : 0;
-  // Credit only the server-observed interval between work signals on
-  // the same order, capped at the 12-minute connected window. A first
-  // signal, claim, acknowledgement or notification credits zero.
-  const credited = (meaningful || explicitHeartbeat) && gapMinutes > 0 && gapMinutes <= 12
+  // Credit the server-observed interval between work signals on the
+  // same order, capped at the 12-minute connected window. A meaningful
+  // tool call itself is observed work, so it credits at least the
+  // 0.1-minute display granularity even when it is the first signal or
+  // follows a longer gap. Claim, acknowledgement and notification
+  // signals credit zero on their own.
+  const intervalCredit = (meaningful || explicitHeartbeat) && gapMinutes > 0 && gapMinutes <= 12
     ? Math.round(gapMinutes * 10) / 10 : 0;
+  const credited = meaningful ? Math.max(0.1, intervalCredit) : intervalCredit;
   const signalType = meaningful ? "meaningful_tool" : explicitHeartbeat ? "explicit_heartbeat" : "session_start";
   await env.DB.prepare(`INSERT INTO agent_work_events
     (id, agent_id, order_id, action, signal_type, credited_minutes, created_at)
@@ -588,17 +592,53 @@ async function recordActualWorkSignal(env, identity, method, current, nowIso) {
     .bind(crypto.randomUUID(), identity.id, current.orderId, String(method || ""), signalType, credited, nowIso).run().catch(() => {});
   return { creditedMinutes: credited, signalType };
 }
-async function actualWorkFor(env, orderId, agentId = null) {
+const roundMinutes = (value) => Math.round(Number(value || 0) * 10) / 10;
+// One aggregation for every Desk/MCP surface: credited minutes and
+// meaningful-tool signal counts grouped by order and agent for the
+// current Africa/Lagos day. Session-start and heartbeat rows can carry
+// interval credit, but only meaningful_tool rows count as work signals.
+async function actualWorkMap(env, orderIds = []) {
+  const ids = [...new Set((orderIds || []).filter(Boolean))].slice(0, 200);
+  const byOrder = new Map(ids.map((id) => [id, { minutes: 0, events: 0, byAgent: [] }]));
+  if (!env?.DB || !ids.length) return byOrder;
   await ensureAgentWorkEvents(env).catch(() => {});
-  const start = lagosDayStartIso();
-  const row = agentId
-    ? await env.DB.prepare(`SELECT COALESCE(SUM(credited_minutes), 0) AS minutes, COUNT(*) AS events
-        FROM agent_work_events WHERE order_id = ? AND agent_id = ? AND created_at >= ?`)
-        .bind(orderId, agentId, start).first().catch(() => null)
-    : await env.DB.prepare(`SELECT COALESCE(SUM(credited_minutes), 0) AS minutes, COUNT(*) AS events
-        FROM agent_work_events WHERE order_id = ? AND created_at >= ?`)
-        .bind(orderId, start).first().catch(() => null);
-  return { minutes: Math.round(Number(row?.minutes || 0) * 10) / 10, events: Number(row?.events || 0) };
+  const placeholders = ids.map(() => "?").join(", ");
+  const rows = await env.DB.prepare(`SELECT order_id, agent_id,
+      COALESCE(SUM(credited_minutes), 0) AS minutes,
+      SUM(CASE WHEN signal_type = 'meaningful_tool' THEN 1 ELSE 0 END) AS events,
+      MAX(created_at) AS last_event_at
+    FROM agent_work_events
+    WHERE created_at >= ? AND order_id IN (${placeholders})
+    GROUP BY order_id, agent_id
+    ORDER BY order_id ASC, minutes DESC, agent_id ASC`)
+    .bind(lagosDayStartIso(), ...ids).all().catch(() => ({ results: [] }));
+  for (const row of rows.results || []) {
+    const bucket = byOrder.get(row.order_id);
+    if (!bucket) continue;
+    const agentBucket = { agentId: row.agent_id, minutes: roundMinutes(row.minutes),
+      events: Number(row.events || 0), lastEventAt: row.last_event_at || null };
+    bucket.byAgent.push(agentBucket);
+    bucket.minutes = roundMinutes(bucket.minutes + agentBucket.minutes);
+    bucket.events += agentBucket.events;
+  }
+  return byOrder;
+}
+async function actualWorkFor(env, orderId, agentId = null) {
+  const bucket = (await actualWorkMap(env, [orderId])).get(orderId) || { minutes: 0, events: 0, byAgent: [] };
+  if (!agentId) return bucket;
+  const mine = bucket.byAgent.find((row) => row.agentId === agentId);
+  return { minutes: mine?.minutes || 0, events: mine?.events || 0,
+    orderMinutes: bucket.minutes, orderEvents: bucket.events, byAgent: bucket.byAgent };
+}
+function attachActualWork(entry, bucket, assignedAgentId = null) {
+  const safe = bucket || { minutes: 0, events: 0, byAgent: [] };
+  const mine = assignedAgentId ? safe.byAgent.find((row) => row.agentId === assignedAgentId) : null;
+  entry.actualWorkMinutesToday = assignedAgentId ? (mine?.minutes || 0) : safe.minutes;
+  entry.actualWorkEventsToday = assignedAgentId ? (mine?.events || 0) : safe.events;
+  entry.actualWorkOrderMinutesToday = safe.minutes;
+  entry.actualWorkOrderEventsToday = safe.events;
+  entry.actualWorkByAgentToday = safe.byAgent;
+  return entry;
 }
 async function heartbeat(env, identity, method, current = {}) {
   try {
@@ -811,7 +851,7 @@ async function agentsPresence(env) {
   try {
     await ensureAgentWorkEvents(env);
     const actualRows = await env.DB.prepare(`SELECT agent_id,
-        COALESCE(SUM(credited_minutes), 0) AS minutes, COUNT(*) AS events
+        COALESCE(SUM(credited_minutes), 0) AS minutes, SUM(CASE WHEN signal_type = 'meaningful_tool' THEN 1 ELSE 0 END) AS events
       FROM agent_work_events WHERE created_at >= ? GROUP BY agent_id`)
       .bind(lagosDayStartIso()).all();
     const byAgent = new Map((actualRows.results || []).map((r) => [r.agent_id, r]));
@@ -1234,11 +1274,11 @@ async function shapedEntry(env, row) {
     ? await doctrineAckCurrent(env, healed.id, healed.assigned_agent_id).catch(() => false) : false;
   const shaped = shapeOrder({ ...healed, doctrine_ack_current: ackCurrent ? 1 : 0 },
     await proofFor(env, healed.id), true, await batchesFor(env, healed.id), await inputDocumentsFor(env, healed));
-  const actual = await actualWorkFor(env, healed.id, healed.assigned_agent_id || null).catch(() => ({ minutes: 0, events: 0 }));
+  const actual = await actualWorkFor(env, healed.id, healed.assigned_agent_id || null)
+    .catch(() => ({ minutes: 0, events: 0, orderMinutes: 0, orderEvents: 0, byAgent: [] }));
   const allocation = healed.assigned_agent_id
     ? await allocationForAgent(env, healed.assigned_agent_id).catch(() => ({ ...ALLOCATION_DEFAULTS })) : { ...ALLOCATION_DEFAULTS };
-  shaped.actualWorkMinutesToday = actual.minutes;
-  shaped.actualWorkEventsToday = actual.events;
+  attachActualWork(shaped, { minutes: actual.orderMinutes, events: actual.orderEvents, byAgent: actual.byAgent }, healed.assigned_agent_id || null);
   shaped.plannedDailyMinutes = allocation.dailyMinutesPerExecution;
   shaped.plannedSliceMinutes = allocation.sliceMinutes;
   return shaped;
@@ -4996,8 +5036,23 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         ? await env.DB.prepare(`SELECT * FROM outcome_orders WHERE status = ?${scope} ORDER BY created_at DESC LIMIT 200`).bind(status, ...scopeBind).all()
         : await env.DB.prepare(`SELECT * FROM outcome_orders WHERE 1 = 1${scope} ORDER BY created_at DESC LIMIT 200`).bind(...scopeBind).all();
       const entries = [];
+      // Desk queue must carry the same actual-work aggregation as
+      // shapedEntry. shapeOrder alone has no work-event fields, which
+      // made Desk default a real record_work_items signal to 0.
+      const actualByOrder = await actualWorkMap(env, (rows.results || []).map((row) => row.id)).catch(() => new Map());
+      const allocationRows = await allocationSettings(env).catch(() => []);
+      const allocationByAgent = new Map(allocationRows.map((row) => [row.agentId, row]));
       for (const row of rows.results || []) {
-        if (isTop(auth) || row.assigned_agent_id === auth.agentId) entries.push(shapeOrder(row, await proofFor(env, row.id), true, await batchesFor(env, row.id)));
+        if (isTop(auth) || row.assigned_agent_id === auth.agentId) {
+          const entry = shapeOrder(row, await proofFor(env, row.id), true, await batchesFor(env, row.id), await inputDocumentsFor(env, row));
+          attachActualWork(entry, actualByOrder.get(row.id), row.assigned_agent_id || null);
+          const allocation = allocationByAgent.get(row.assigned_agent_id) || ALLOCATION_DEFAULTS;
+          entry.plannedDailyMinutes = allocation.dailyMinutesPerExecution;
+          entry.plannedSliceMinutes = allocation.sliceMinutes;
+          entry.doctrineAckCurrent = row.assigned_agent_id
+            ? await doctrineAckCurrent(env, row.id, row.assigned_agent_id).catch(() => false) : false;
+          entries.push(entry);
+        }
         else entries.push({ id: row.id, slug: row.slug, offerName: orderDisplayName(row), scopeId: row.scope_id || null, scopeName: row.scope_name || null, scopeSnapshot: orderScopeSnapshot(row), accessMode: row.access_mode || null, briefCompleteAt: parseOrderDate(row.brief_complete_at), executionStartedAt: parseOrderDate(row.execution_started_at), dueAt: parseOrderDate(row.due_at), status: row.status, statusLabel: STATUS_LABELS[row.status] || row.status, paymentStatus: row.payment_status, windowDays: Number(row.window_days || 7), inputPackStatus: briefCompleteness(row).complete ? "complete" : "missing", assignment: assignmentOf(row), createdAt: row.created_at, redactedUntilClaim: true });
       }
       let presence = { connected: 0, total: 0, windowMinutes: 12, agents: [] }; try { presence = await agentsPresence(env); } catch { /* queue still loads */ }
