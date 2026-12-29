@@ -933,7 +933,14 @@ async function applyBatchDecision(env, row, decision, source, reason, expected =
   const reject = decision === "reject";
   const exhausted = reject && policy.used + 1 >= REVISION_LIMIT;
   const next = reject ? (exhausted ? "needs_info" : "rejected_by_user") : "approved";
-  const note = exhausted ? "Revision rounds used. Work is paused until you reset the scope in Approvals." : row.operator_note;
+  const approvedItems = reject ? [] : (current.items || []).filter((item) => !excludedIds.includes(item.id));
+  const readyNow = approvedItems.filter((item) => item.agent_submit_allowed);
+  const blockedItems = approvedItems.filter((item) => !item.agent_submit_allowed && item.access_scenario);
+  const approvalNote = reject ? null : [
+    readyNow.length ? `${readyNow.length} approved public no-login item${readyNow.length === 1 ? "" : "s"} submitting now, no extra confirmation needed: ${readyNow.map((i) => i.title).join("; ")}.` : null,
+    ...blockedItems.map((i) => `Blocked: ${i.title}. ${i.access_basis || "Customer action required."} Next: ${i.customer_action || "Complete the customer step in the dashboard."}`),
+  ].filter(Boolean).join(" ").slice(0, 1000);
+  const note = exhausted ? "Revision rounds used. Work is paused until you reset the scope in Approvals." : (approvalNote || row.operator_note);
   const decided = await env.DB.prepare("UPDATE outcome_orders SET status = ?, operator_note = ?, decided_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'awaiting_approval'").bind(next, note, row.id).run();
   if (!decided?.meta?.changes) return { ok: false, status: 409, error: "Already decided." };
   const batchMoved = await env.DB.prepare("UPDATE outcome_batches SET status = ?, decided_at = ?, decision_source = ?, decision_reason = ? WHERE id = ? AND status = 'awaiting_approval'")
@@ -948,7 +955,9 @@ async function applyBatchDecision(env, row, decision, source, reason, expected =
   for (const item of decidedItems) {
     const stage = item.item_status === "prepared" ? "approved" : item.item_status;
     await recordWorkItem(env, { orderId: row.id, batchId: current.id, item, stage,
-      reason: reject ? String(reason || "").slice(0, 300) : excludedIds.includes(item.id) ? "Excluded by buyer at approval" : null }).catch(() => {});
+      reason: reject ? String(reason || "").slice(0, 300) : excludedIds.includes(item.id) ? "Excluded by buyer at approval"
+        : ["awaiting_customer_auth", "awaiting_customer_action"].includes(item.item_status)
+          ? `${item.access_basis || "Customer action required."} Next: ${item.customer_action || "Complete the customer step."}`.slice(0, 500) : null }).catch(() => {});
   }
   await auditEvent(env, { actorType: source === "buyer" ? "customer" : "admin", actorId: expected.accountId || source,
     action: reject ? "approval.rejected" : "approval.approved", orderId: row.id, accountId: expected.accountId || row.account_id || null,

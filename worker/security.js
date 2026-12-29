@@ -269,8 +269,8 @@ export const MCP_TOOL_POLICY = {
 export const ACCESS_SCENARIOS = {
   public_no_login: {
     id: "public_no_login", label: "Public, no login",
-    detail: "No customer account is required. The assigned AI agent may submit only after exact buyer approval and only where destination terms permit third-party or automated submission.",
-    finalActor: "agent_if_permitted", customerAction: "Approve the exact batch.",
+    detail: "No customer account is required. Buyer approval of the exact batch authorises immediate agent submission where destination terms permit third-party or automated submission. No extra confirmation is requested.",
+    finalActor: "agent_if_permitted", customerAction: "Approve the exact batch; permitted public items submit immediately.",
   },
   account_based: {
     id: "account_based", label: "Account-based",
@@ -301,7 +301,7 @@ export function classifyBatchItem(raw, kind) {
   const statusAfterApproval = !effectiveScenario ? "prepared"
     : effectiveScenario === "account_based" ? "awaiting_customer_auth"
     : effectiveScenario === "restricted_identity" ? "awaiting_customer_action"
-    : agentSubmitAllowed ? "prepared" : "awaiting_customer_action";
+    : agentSubmitAllowed ? "approved" : "awaiting_customer_action";
   return {
     access_scenario: effectiveScenario,
     access_label: effectiveScenario ? ACCESS_SCENARIOS[effectiveScenario].label : null,
@@ -323,5 +323,7 @@ export function batchAccessSummary(items = []) {
   }
   return { mixed: Object.keys(byScenario).length > 1, byScenario, byStatus,
     agentSubmitAllowed: items.filter((item) => item.agent_submit_allowed).length,
+    readyToSubmitNow: items.filter((item) => item.agent_submit_allowed && ["approved", "prepared"].includes(item.item_status || item.status_after_approval)).length,
+    blocked: items.filter((item) => ["awaiting_customer_auth", "awaiting_customer_action", "parked", "failed"].includes(item.item_status || item.status_after_approval)).length,
     customerFinalAction: items.filter((item) => ["awaiting_customer_auth", "awaiting_customer_action"].includes(item.status_after_approval)).length };
 }
