@@ -603,15 +603,16 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail }: {
   const five = OPERATOR_FOCUS.map((focus) => offers.find((offer) => offer.slug === focus.slug)).filter(Boolean) as Offer[]
   const Root = variant === 'app' ? 'section' : 'main'
   return <Root className={`catalog-page catalog-v3${variant === 'app' ? ' catalog-app' : ''}`}>
-    <section className="catalog-intro">
+    {variant === 'app' && <p className="catalog-app-account">Added to {accountEmail || 'your signed-in account'}. Same approval gate, same dashboard proof, no new password.</p>}
+    {variant !== 'app' && <section className="catalog-intro">
       <GridBackground size={52} speed={0} direction="diagonal" fade={82} className="catalog-grid" />
       <div className="catalog-intro-copy">
-        <p className="catalog-kicker">{variant === 'app' ? 'Buy more outcomes' : 'Five operators'}</p>
-        <h1>{variant === 'app' ? 'Add another operator.' : 'Choose one pursuit.'}</h1>
-        <p>{variant === 'app' ? `Same five operators, added to your signed-in account${accountEmail ? ` (${accountEmail})` : ''}. No new password, no landing page detour.` : 'An operator works it daily. You approve every batch. Evidence stays in your dashboard.'}</p>
+        <p className="catalog-kicker">Five operators</p>
+        <h1>Choose one pursuit.</h1>
+        <p>An operator works it daily. You approve every batch. Evidence stays in your dashboard.</p>
       </div>
       <p className="catalog-rule-line">7, 14 or 30 days <span>·</span> Manual renewal <span>·</span> No outcome guaranteed</p>
-    </section>
+    </section>}
     <section className="catalog-list" id="outcomes" aria-label="The five Dropimus operators">
       {five.map((offer, i) => <article className="catalog-operator" key={offer.slug}>
         <div className="catalog-operator-main">

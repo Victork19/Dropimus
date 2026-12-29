@@ -1,0 +1,47 @@
+/* Buy more, authenticated: premium clean, no repeated hero.
+   AffectUI grid lives in page head, Arc price anatomy, BoardUI stat
+   discipline, Bencho window restraint, Grainient only public intro,
+   Transitions press motion, HorizonX orb stays dashboard/login. */
+.catalog-app{padding:0!important;background:transparent!important}
+.catalog-app-account{margin:0 0 18px;color:#444444;font-size:15px;line-height:1.55;overflow-wrap:anywhere}
+.catalog-app .catalog-list{max-width:none;margin:0;padding:0;display:grid;gap:16px}
+.catalog-app .catalog-operator{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:36px;align-items:stretch;background:#FFFFFF;border:1px solid rgba(9,10,13,.14);border-radius:26px;padding:32px;box-shadow:0 16px 40px rgba(9,10,13,.06);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+.catalog-app .catalog-operator:hover{transform:translateY(-2px);border-color:#4055E8;box-shadow:0 24px 54px rgba(9,10,13,.1)}
+.catalog-app .catalog-operator-main{grid-row:span 2;display:flex;gap:20px;align-items:flex-start;min-width:0}
+.catalog-app .catalog-index{display:grid;place-items:center;width:46px;height:46px;flex:0 0 46px;border-radius:15px;background:#090A0D;color:#FFFFFF;font-size:13px;font-weight:900;letter-spacing:.08em;padding:0}
+.catalog-app .catalog-operator:nth-child(2) .catalog-index{background:#4055E8}
+.catalog-app .catalog-tag{margin:2px 0 8px;color:#4055E8;font-size:11px;font-weight:850;letter-spacing:.14em;text-transform:uppercase}
+.catalog-app .catalog-operator h2{margin:0!important;font-size:29px!important;line-height:1.05;letter-spacing:-.03em;overflow-wrap:anywhere}
+.catalog-app .catalog-operator-outcome{margin:13px 0 0;max-width:580px;color:#3D3D3D;font-size:16px;line-height:1.6}
+.catalog-app .catalog-prices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-self:start;border:0;border-radius:0;overflow:visible;gap:0}
+.catalog-app .catalog-prices span{padding:4px 14px;text-align:left;border-left:1px solid rgba(9,10,13,.14)}
+.catalog-app .catalog-prices span+span{border-left:1px solid rgba(9,10,13,.14)}
+.catalog-app .catalog-prices small{display:block;color:#666666;font-size:11px;font-weight:850;letter-spacing:.1em;text-transform:uppercase}
+.catalog-app .catalog-prices b{display:block;margin-top:6px;font-size:19px;white-space:nowrap}
+.catalog-app .catalog-hire{grid-column:2;justify-self:stretch;align-self:end;background:#4055E8!important;color:#FFFFFF!important;border:0!important;border-radius:16px!important;padding:16px 20px!important;text-align:center;font-weight:850;user-select:none;-webkit-tap-highlight-color:transparent}
+.catalog-app .catalog-hire:hover{background:#090A0D!important}
+.catalog-app .catalog-note{max-width:none;margin:20px 2px 0;padding:0;color:#555555;font-size:14px;line-height:1.6}
+@media(max-width:980px){
+ .catalog-app .catalog-operator{grid-template-columns:minmax(0,1fr);gap:24px;padding:26px 22px;border-radius:22px}
+ .catalog-app .catalog-hire{grid-column:1;width:100%}
+ .catalog-app .catalog-prices span:first-child{border-left:0;padding-left:0}
+}
+@media(max-width:520px){
+ .catalog-app-account{font-size:13.5px;margin-bottom:14px}
+ .catalog-app .catalog-list{gap:14px}
+ .catalog-app .catalog-operator{gap:18px;padding:20px 18px;border-radius:20px}
+ .catalog-app .catalog-operator-main{gap:12px}
+ .catalog-app .catalog-index{width:34px;height:34px;flex-basis:34px;border-radius:11px;font-size:11px}
+ .catalog-app .catalog-tag{font-size:10px;margin-bottom:5px}
+ .catalog-app .catalog-operator h2{font-size:23px!important;line-height:1.12;letter-spacing:-.02em}
+ .catalog-app .catalog-operator-outcome{font-size:14.5px;line-height:1.55;margin-top:9px}
+ .catalog-app .catalog-prices{border-top:1px solid rgba(9,10,13,.14);padding-top:14px}
+ .catalog-app .catalog-prices span{padding:0 10px}
+ .catalog-app .catalog-prices small{font-size:10px}
+ .catalog-app .catalog-prices b{font-size:15.5px;margin-top:4px}
+ .catalog-app .catalog-hire{padding:14px 18px!important;border-radius:14px!important;font-size:15px}
+ .catalog-app .catalog-note{font-size:13px;margin-top:16px}
+}
+@media(prefers-reduced-motion:reduce){.catalog-app .catalog-operator{transition:none}.catalog-app .catalog-operator:hover{transform:none}}
+.catalog-app .catalog-prices span{border-top:0!important;border-right:0!important;border-bottom:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+.catalog-app .catalog-prices span:first-child{border-left:0!important;padding-left:0}
