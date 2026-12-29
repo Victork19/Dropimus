@@ -3,6 +3,7 @@ import { DeskRouter } from './desk'
 import { ExecutionsPage } from './executions'
 import { Mark } from './logo'
 import { CustomSelect } from './custom-select'
+import { EXECUTION_NAME_LIST } from './names'
 
 function App() {
   const path = window.location.pathname
@@ -110,7 +111,7 @@ function ContactPage() {
         <div className="contact-grid">
           <aside className="contact-card">
             <h2>Before you write</h2>
-            <p><strong>Five outcome categories:</strong> Job Search & Applications, Scholarship Pursuit, Funding & Grant Pursuit, Client Acquisition and Airdrop Eligibility & Monitoring.</p>
+            <p><strong>Five outcome categories:</strong> {EXECUTION_NAME_LIST.slice(0,4).join(', ')} and {EXECUTION_NAME_LIST[4]}.</p>
             <p><strong>Scopes:</strong> discovery, preparation, managed execution and monitoring are separate. Execution window and caps sit underneath. Caps are ceilings, not quotas.</p>
             <p><strong>Approval:</strong> nothing sends in your name until you approve the exact batch in your dashboard.</p>
             <p><strong>Never send:</strong> seed phrases, private keys, passwords, one-time codes or card details.</p>
@@ -118,7 +119,7 @@ function ContactPage() {
           <form className="contact-form" action="mailto:contact@dropimus.com" method="post" encType="text/plain">
             <label>Full name<input name="full_name" required autoComplete="name" /></label>
             <label>Email<input type="email" name="email" required autoComplete="email" /></label>
-            <CustomSelect label="Outcome category" name="outcome_category" required value={agent} onChange={setAgent} options={['Job Search & Applications','Scholarship Pursuit','Funding & Grant Pursuit','Client Acquisition','Airdrop Eligibility & Monitoring','Not sure yet'].map((label) => ({ value: label, label }))} />
+            <CustomSelect label="Outcome category" name="outcome_category" required value={agent} onChange={setAgent} options={[...EXECUTION_NAME_LIST,'Not sure yet'].map((label) => ({ value: label, label }))} />
             <CustomSelect label="Scope" name="scope" required value={windowChoice} onChange={setWindowChoice} options={['Discovery','Preparation','Managed execution or monitoring','Custom quote','Not sure yet'].map((label) => ({ value: label, label }))} />
             <label className="full-field">Where are you starting from?<input name="starting_point" placeholder="CV ready, documents ready, offer ready, public wallet ready" /></label>
             <label className="full-field">What should your AI agent work on?<textarea name="pursuit" rows={6} required placeholder="Execution needed, deadline, constraints and what success would look like. No result is guaranteed." /></label>

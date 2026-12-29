@@ -1827,10 +1827,10 @@ test("scope taxonomy: exact five, stable slugs, pilot prices, scholarship distin
   const cookie = await buyerCookie(env, db);
   const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   assert.equal(me.json.orders[0].id, "vo_abcdef0123456789");
-  assert.equal(me.json.orders[0].offerName, "Scholarship Application Operator", "legacy order display preserved");
+  assert.equal(me.json.orders[0].offerName, "Scholarship Pursuit", "historical order maps slug to current name");
   assert.equal(db.prepare("SELECT offer_name FROM outcome_orders WHERE id = 'vo_abcdef0123456789'").get().offer_name, "Scholarship Application Operator");
   const status = await call(env, "/api/outcomes/status?id=vo_abcdef0123456789&token=buyer-token");
-  assert.equal(status.json.entry.offerName, "Scholarship Application Operator");
+  assert.equal(status.json.entry.offerName, "Scholarship Pursuit");
   const queue = await call(env, "/api/outcomes/operator/queue", { headers: { Cookie: await adminCookie(env) } });
   assert.equal(queue.json.entries.find((e) => e.id === "vo_abcdef0123456789").offerName, "Scholarship Application Operator");
   const executions = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");

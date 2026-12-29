@@ -11,6 +11,7 @@ import { Activity, Check, CircleCheck, CircleHelp, CircleUserRound, Clock3, Down
 const PlasmaOrb = lazy(() => import('./vendor/horizonx/plasma-orb'))
 import { Mark } from './logo'
 import { StatusPill } from './status-pill'
+import { EXECUTION_NAMES, executionName } from './names'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
@@ -534,11 +535,11 @@ function Beams(){return <svg className="beams" aria-hidden="true" viewBox="0 0 1
 </svg>}
 
 const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; image?: string; alt?: string; record: string[]; title: React.ReactNode }[] = [
-  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Career applications', image: '/img/career-application.svg', alt: 'Career application checklist, briefcase, magnifying glass and rising chart', record: ['Role matched', 'CV tailored', 'Approval first'], title: <>Job Search & Applications</> },
-  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Personal education funding', image: '/img/scholarship-checklist.svg', alt: 'Graduation cap, books, diploma and scholarship checklist', record: ['Documents once', 'Multiple scholarships', 'Deadline tracked'], title: <>Scholarship Pursuit</> },
-  { slug: 'grant-hunter-operator', variant: 'grant', tag: '03 · Project and business funding', image: '/img/grant-proposal.svg', alt: 'Grant proposal document with coins, approval seal and rising arrow', record: ['Fit checked', 'Budget prepared', 'Approval first'], title: <>Funding & Grant Pursuit</> },
-  { slug: 'client-acquisition-operator', variant: 'opportunity', tag: '04 · Client pipeline', image: '/img/client-pipeline.svg', alt: 'Client funnel, prospect checklist and rising pipeline chart', record: ['Prospect researched', 'Outreach approved', 'Reply worked'], title: <>Client Acquisition</> },
-  { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '05 · Eligible programmes and rewards', image: '/img/airdrop-wallet-v2.svg', alt: 'Airdrop parachutes, wallet and eligibility checklist', record: ['Eligibility checked', 'Task approved', 'Claim tracked'], title: <>Airdrop Eligibility & Monitoring</> },
+  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Career applications', image: '/img/career-application.svg', alt: 'Career application checklist, briefcase, magnifying glass and rising chart', record: ['Role matched', 'CV tailored', 'Approval first'], title: <>{EXECUTION_NAMES['job-application-operator']}</> },
+  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Personal education funding', image: '/img/scholarship-checklist.svg', alt: 'Graduation cap, books, diploma and scholarship checklist', record: ['Documents once', 'Multiple scholarships', 'Deadline tracked'], title: <>{EXECUTION_NAMES['scholarship-operator']}</> },
+  { slug: 'grant-hunter-operator', variant: 'grant', tag: '03 · Project and business funding', image: '/img/grant-proposal.svg', alt: 'Grant proposal document with coins, approval seal and rising arrow', record: ['Fit checked', 'Budget prepared', 'Approval first'], title: <>{EXECUTION_NAMES['grant-hunter-operator']}</> },
+  { slug: 'client-acquisition-operator', variant: 'opportunity', tag: '04 · Client pipeline', image: '/img/client-pipeline.svg', alt: 'Client funnel, prospect checklist and rising pipeline chart', record: ['Prospect researched', 'Outreach approved', 'Reply worked'], title: <>{EXECUTION_NAMES['client-acquisition-operator']}</> },
+  { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '05 · Eligible programmes and rewards', image: '/img/airdrop-wallet-v2.svg', alt: 'Airdrop parachutes, wallet and eligibility checklist', record: ['Eligibility checked', 'Task approved', 'Claim tracked'], title: <>{EXECUTION_NAMES['airdrop-hunting-operator']}</> },
 ]
 
 function OperatorCard({ offer, focus, onNavigate, showSuppliedImage = false }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void; showSuppliedImage?: boolean }) {

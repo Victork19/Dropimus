@@ -867,7 +867,7 @@ export function orderScopeSnapshot(row) {
 }
 export function orderDisplayName(row) {
   const snapshot = orderScopeSnapshot(row);
-  return snapshot?.outcomeName || row?.offer_name || canonicalOfferName(row?.slug, row?.offer_name);
+  return canonicalOfferName(row?.slug, snapshot?.outcomeName || row?.offer_name);
 }
 function parseOrderDate(value) {
   if (!value) return null;
