@@ -42,7 +42,7 @@ test('catalog one hire action per AI agent, no supplied images, resource languag
   const catalog = executions.slice(executions.indexOf('function CatalogPage'), executions.indexOf('function DetailPage'))
   assert.equal((catalog.match(/catalog-hire/g) || []).length, 1)
   assert.doesNotMatch(catalog, /See details|op-supplied-visual|airdrop-wallet|career-application/)
-  assert.match(catalog, /GridBackground/)
+  assert.doesNotMatch(catalog, /GridBackground/)
   assert.match(catalog, /Five executions/)
   assert.match(catalog, /approve every batch/)
   assert.doesNotMatch(executions, /masthead-cta|ledger-cta/)

@@ -124,7 +124,7 @@ function ShareExecution({ offer, compact = false }: { offer: Offer; compact?: bo
     }
   }
   return <span className={`share-execution${compact ? ' share-execution--compact' : ''}`}>
-    <button type="button" className="button button-quiet" onClick={() => void share()}>Share execution</button>
+    <button type="button" className="share-icon-button" onClick={() => void share()} aria-label={`Share ${offer.name} execution`} title="Share execution"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" /></svg></button>
     {message && <small role="status">{message}</small>}
   </span>
 }
@@ -717,7 +717,6 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
     {variant === 'app' && <p className="catalog-app-account">Added to {accountEmail || 'your signed-in account'}. Cards open the same canonical execution page; purchase returns to this account.</p>}
     {offersError && <p className="catalog-note" role="alert">{offersError}</p>}
     {variant !== 'app' && <section className="catalog-intro">
-      <GridBackground size={52} speed={0} direction="diagonal" fade={82} className="catalog-grid" />
       <div className="catalog-intro-copy">
         <p className="catalog-kicker">Five executions</p>
         <h1>Choose one execution.</h1>
@@ -760,7 +759,7 @@ function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currenc
     ? <p className="execution-closed" role="status">{offer.availability.label}. Purchase is closed until capacity changes.</p>
     : <a className="button button-dark execution-buy" href={source === 'app_marketplace' ? `https://app.dropimus.com/#/dashboard/marketplace/start/${offer.slug}?${query.toString()}` : startHash} onClick={(event) => { if (source !== 'app_marketplace') { event.preventDefault(); onNavigate(startHash) } }}>Buy {selectedDays} days · {selectedWindow?.display}</a>
   return <main className="execution-detail"><div className="execution-inner">
-    <a className="execution-back" href="/executions/">← All executions</a>
+    <div className="execution-top-row"><a className="execution-back" href="/executions/">← All executions</a><ShareExecution offer={offer} /></div>
     <header className="execution-head">
       <p className="execution-eyebrow">Execution · 7, 14 or 30 days</p>
       <h1>{offer.name.replace(' Pilot', '')}</h1>
@@ -772,7 +771,7 @@ function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currenc
       <div className="execution-windows" role="radiogroup" aria-label="Choose operating window">{offer.windows?.map((window) => <label key={window.days} className={selectedDays === window.days ? 'selected' : ''}><input type="radio" name={`window-${offer.slug}`} value={window.days} checked={selectedDays === window.days} onChange={() => setSelectedDays(window.days)} /><b>{window.days} days</b><strong>{window.display}</strong><span>{capLine(window.caps)}</span>{selectedDays === window.days && <em>Selected</em>}</label>)}</div>
       <p className="execution-selected-summary" role="status">Selected: {selectedDays} days for {selectedWindow?.display}. Caps: {capLine(selectedWindow?.caps)}. Checkout uses this exact window.</p>
       <p className="execution-cap-note">{offer.capText} Caps are cumulative ceilings, not quotas. Renewal is manual, with no rollover.</p>
-      <div className="execution-actions">{buy}<ShareExecution offer={offer} /></div>
+      <div className="execution-actions">{buy}</div>
       <p className="execution-trust">{currencyNote} You approve every batch before anything sends in your name. No result is guaranteed.</p>
     </section>
     <section className="execution-section"><h2>What you get</h2><ul className="execution-list">{offer.included.map((item) => <li key={item}>{item}</li>)}</ul></section>
@@ -1308,7 +1307,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({})
   const [needsInfoReplies, setNeedsInfoReplies] = useState<Record<string, string>>({})
   const [renewalConfirm, setRenewalConfirm] = useState(''); const [renewing, setRenewing] = useState(''); const [authAction, setAuthAction] = useState<'password' | 'code-request' | 'code-verify' | ''>(''); const [packDrafts, setPackDrafts] = useState<Record<string, Record<string, string>>>(() => { try { return JSON.parse(localStorage.getItem('drp_pursuit_drafts') || '{}') } catch { return {} } }); useEffect(() => { try { localStorage.setItem('drp_pursuit_drafts', JSON.stringify(packDrafts)) } catch { /* storage unavailable */ } }, [packDrafts]); const [packAction, setPackAction] = useState(''); const [packError, setPackError] = useState(''); const [packNotice, setPackNotice] = useState<{ type: 'success' | 'error'; orderId: string; title: string; detail: string; nextLabel?: string; nextHref?: string; payOrderId?: string } | null>(null); const [payAction, setPayAction] = useState(''); const [renewError, setRenewError] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState(''); const [selectedPursuitId, setSelectedPursuitId] = useState(() => { try { return localStorage.getItem('drp_selected_pursuit') || '' } catch { return '' } }); const [lastSavedPursuitId, setLastSavedPursuitId] = useState(''); const [currentPassword, setCurrentPassword] = useState(''); const [newPassword, setNewPassword] = useState(''); const [accountAction, setAccountAction] = useState(''); const [accountMessage, setAccountMessage] = useState('')
-  const [approvalFilter, setApprovalFilter] = useState<ApprovalFilter>('pending')
+  const [approvalFilter, setApprovalFilter] = useState<ApprovalFilter>('pending'); const [overviewFilter, setOverviewFilter] = useState<'all'|'action'|'working'|'brief'>('all'); const [overviewQuery, setOverviewQuery] = useState(''); const [overviewType, setOverviewType] = useState('')
   const [approvalQuery, setApprovalQuery] = useState('')
   const [approvalPursuitId, setApprovalPursuitId] = useState('')
   const [approvalHistoryOpen, setApprovalHistoryOpen] = useState(false); const [briefFocus, setBriefFocus] = useState<{ orderId: string; field: string; nonce: number }>({ orderId: '', field: '', nonce: 0 })
@@ -1524,13 +1523,18 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       <div><dt><CmdIcon name="stack" />Batches</dt><dd>{batchCount}</dd><span>prepared</span></div>
       <div><dt><CmdIcon name="doc" />Proof</dt><dd>{evidenceCount}</dd><span>records ready</span></div>
     </dl>}
-    {page === 'overview' && orders.length > 0 && <div className="cmd-current-head"><h2>Current executions</h2><span>{orders.length} {orders.length === 1 ? 'pursuit' : 'pursuits'}</span></div>}
+    {page === 'overview' && orders.length > 0 && <><div className="cmd-current-head"><h2>Current executions</h2><span>{orders.length} {orders.length === 1 ? 'pursuit' : 'pursuits'}</span></div>
+    <div className="cmd-overview-filters" role="group" aria-label="Filter current executions">
+      {([['all','All',orders.length],['action','Needs you',orders.filter((o) => o.status === 'awaiting_approval' || o.status === 'needs_info').length],['working','Working',orders.filter((o) => ['Successful','Free'].includes(o.paymentStatus) && briefComplete(o)).length],['brief','Brief needed',orders.filter((o) => !briefComplete(o)).length]] as const).map(([id,label,count]) => <button key={id} type="button" aria-pressed={overviewFilter === id} onClick={() => setOverviewFilter(id)}>{label}<b>{count}</b></button>)}
+      <input type="search" value={overviewQuery} onChange={(e) => setOverviewQuery(e.target.value)} placeholder="Search executions" aria-label="Search current executions" />
+      {[...new Set(orders.map((o) => o.offerName))].map((name) => <button key={name} type="button" aria-pressed={overviewType === name} onClick={() => setOverviewType(overviewType === name ? '' : name)}>{name}</button>)}
+    </div></>}
     {page === 'marketplace' ? (marketplaceRoute.kind === 'status'
       ? <PaymentReturnPage onNavigate={onNavigate} inApp />
       : marketplaceRoute.kind === 'start'
         ? (() => { const offer = offers.find((item) => item.slug === marketplaceRoute.slug); return offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={onNavigate} account={{ email: account.email, name: orders[0]?.name || account.name || '' }} /> : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} /> })()
         : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} />)
-    : orders.length && page !== 'account' ? <>{approvalsToolbar}{page === 'pursuit' && orders.length > 1 && <nav className="cmd-pursuit-switcher" aria-label="Switch pursuit"><span className="cmd-switch-label">Switch pursuit</span>{orders.map((item) => <button key={item.id} type="button" aria-pressed={(orders.find((o) => o.id === selectedPursuitId) || primary || orders[0]).id === item.id} onClick={() => setSelectedPursuitId(item.id)}><span>{item.offerName}</span><small>{fmtDate(item.createdAt)} · {item.states?.payment?.label || humanStatus(item.status)} · {item.states?.brief?.label || ''} · {String(item.id).slice(-6)}</small></button>)}</nav>}{(page === 'pursuit' ? [orders.find((o) => o.id === selectedPursuitId) || primary || orders[0]] : page === 'overview' ? [...orders].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))) : page === 'approvals' ? (approvalFilter === 'pending' ? orders.filter((entry) => (isCurrentApproval(entry) || entry.status === 'needs_info') && entryMatchesApprovalSearch(entry, approvalQuery, approvalPursuitId)) : []) : orders).map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
+    : orders.length && page !== 'account' ? <>{approvalsToolbar}{page === 'pursuit' && orders.length > 1 && <nav className="cmd-pursuit-switcher" aria-label="Switch pursuit"><span className="cmd-switch-label">Switch pursuit</span>{orders.map((item) => <button key={item.id} type="button" aria-pressed={(orders.find((o) => o.id === selectedPursuitId) || primary || orders[0]).id === item.id} onClick={() => setSelectedPursuitId(item.id)}><span>{item.offerName}</span><small>{fmtDate(item.createdAt)} · {item.states?.payment?.label || humanStatus(item.status)} · {item.states?.brief?.label || ''} · {String(item.id).slice(-6)}</small></button>)}</nav>}{(page === 'pursuit' ? [orders.find((o) => o.id === selectedPursuitId) || primary || orders[0]] : page === 'overview' ? [...orders].filter((o) => (overviewFilter === 'all' || (overviewFilter === 'action' ? o.status === 'awaiting_approval' || o.status === 'needs_info' : overviewFilter === 'working' ? ['Successful','Free'].includes(o.paymentStatus) && briefComplete(o) : !briefComplete(o))) && (!overviewType || o.offerName === overviewType) && (!overviewQuery || `${o.offerName} ${o.id}`.toLowerCase().includes(overviewQuery.toLowerCase()))).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))) : page === 'approvals' ? (approvalFilter === 'pending' ? orders.filter((entry) => (isCurrentApproval(entry) || entry.status === 'needs_info') && entryMatchesApprovalSearch(entry, approvalQuery, approvalPursuitId)) : []) : orders).map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
       {page === 'pursuit' && <aside className={`cmd-dossier cmd-dossier--${page}`} aria-label="Pursuit record">
         <div className="cmd-identity">
           <p className="cmd-identity-eyebrow">Selected pursuit</p>
