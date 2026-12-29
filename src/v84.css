@@ -261,3 +261,74 @@ textarea.guided-answer--custom{
 .cmd-head-actions{display:flex;align-items:flex-start;justify-content:flex-end}
 .cmd-head-status{display:inline-flex;align-items:center;min-height:40px;padding:9px 14px;border-radius:999px;background:rgba(255,255,255,.72);border:1px solid rgba(9,10,13,.16);color:#090A0D;font-size:13px;font-weight:700;white-space:nowrap;text-decoration:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
 .cmd-head-status.action{background:#D7E64B;border-color:rgba(9,10,13,.28)}
+
+/* Duplicate CTA + status pill consistency, 29 Dec 2026.
+   Account keeps one Buy more in the header. Get help is the only
+   in-card action and stays quiet. */
+.buyer-app .cmd-account-top-actions{grid-template-columns:1fr!important}
+.buyer-app .cmd-account-top-actions a:first-child{
+  background:#F5F5F5!important;color:#090A0D!important;
+  border:1px solid transparent!important;font-weight:500!important;
+}
+.buyer-app .cmd-state-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.buyer-app .cmd-history-state{justify-self:end}
+.buyer-app .cmd-operator-ago{margin-top:10px;text-transform:none;letter-spacing:-.01em}
+@media(max-width:640px){.buyer-app .cmd-history-state{justify-self:start}}
+
+/* Dashboard execution detail stays in the authenticated shell. */
+.buyer-app .execution-detail--app{
+  background:rgba(255,255,255,.82)!important;color:#090A0D!important;
+  border:1px solid rgba(255,255,255,.72);border-radius:20px;
+  padding:8px 20px 40px!important;overflow-x:clip;
+  box-shadow:0 18px 50px rgba(9,10,13,.08);
+}
+.buyer-app .execution-detail--app .execution-inner{max-width:920px!important;padding:20px 4px 24px!important}
+@media(max-width:640px){
+  .buyer-app .execution-detail--app{padding:4px 14px 28px!important;border-radius:16px}
+  .buyer-app .execution-detail--app .execution-inner{padding:16px 0 18px!important}
+}
+
+/* How it works: number rail plus one full-width text column.
+   Title and copy live in the same grid cell, horizontal writing,
+   never squeezed into the number column. */
+.execution-process{list-style:none;counter-reset:step;margin:0;padding:0;width:100%}
+.execution-process li{
+  display:grid!important;grid-template-columns:44px minmax(0,1fr)!important;
+  gap:14px!important;align-items:start;width:100%;box-sizing:border-box;
+  writing-mode:horizontal-tb!important;
+}
+.execution-process li>div{min-width:0;width:100%;writing-mode:horizontal-tb!important}
+.execution-process li b{display:block;white-space:normal;overflow-wrap:break-word}
+.execution-process li span{display:block;white-space:normal;overflow-wrap:break-word}
+@media(max-width:640px){
+  .execution-process li{grid-template-columns:36px minmax(0,1fr)!important;gap:12px!important}
+}
+
+/* Status pill final geometry beats legacy header-link rules. */
+.buyer-app .cmd-head-actions .drp-status-pill{
+  min-height:40px!important;height:auto!important;padding:9px 14px!important;
+  border-radius:999px!important;font-size:13px!important;font-weight:600!important;
+  line-height:1!important;letter-spacing:-.01em!important;white-space:nowrap!important;
+}
+.buyer-app .cmd-head-actions a.drp-status-pill--primary{background:#4055E8!important;color:#FFFFFF!important;border-color:#4055E8!important}
+.buyer-app .cmd-head-actions a.drp-status-pill--action{background:#D7E64B!important;color:#090A0D!important;border-color:rgba(9,10,13,.28)!important}
+
+/* Clean Sent popup: integrated check, short copy, auto-dismiss handled in React. */
+.dropimus-toast{align-items:center!important}
+.dropimus-toast-mark{border-radius:50%!important}
+
+/* Consistent card gaps every dashboard page, 29 Dec 2026.
+   One rhythm: page sections, pursuit cards, approvals, evidence,
+   activity, account and catalog all breathe by the same amount. */
+.buyer-app{--drp-card-gap:18px}
+.buyer-app .cmd-page>*+*{margin-top:var(--drp-card-gap)!important}
+.buyer-app .cmd-order{display:grid!important;gap:var(--drp-card-gap)!important;align-content:start}
+.buyer-app .cmd-stream,.buyer-app .cmd-pursuit-detail{
+  display:grid!important;gap:var(--drp-card-gap)!important;align-content:start;min-width:0;
+}
+.buyer-app .cmd-order+.cmd-order{margin-top:var(--drp-card-gap)!important}
+.buyer-app .cmd-account-payments{gap:var(--drp-card-gap)!important}
+.buyer-app .cmd-evidence-grid{gap:var(--drp-card-gap)!important}
+.buyer-app .catalog-v4 .catalog-list{gap:var(--drp-card-gap)!important}
+.buyer-app .cmd-metrics{gap:12px!important}
+@media(max-width:640px){.buyer-app{--drp-card-gap:16px}}

@@ -10,6 +10,7 @@ import { Activity, Check, CircleCheck, CircleHelp, CircleUserRound, Clock3, Down
 
 const PlasmaOrb = lazy(() => import('./vendor/horizonx/plasma-orb'))
 import { Mark } from './logo'
+import { StatusPill } from './status-pill'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
@@ -375,10 +376,10 @@ function BuyerAppShell({ children, route, page = 'overview' }: { children: React
           <summary className={DASHBOARD_SECONDARY_NAV.some((item) => item.id === page) ? 'active' : ''}><CmdIcon name="user" /><span>Account</span></summary>
           <div className="cmd-account-menu-panel">
             {DASHBOARD_SECONDARY_NAV.map((item) => <a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined}><CmdIcon name={item.icon} /><span>{item.label}</span>{item.id === 'approvals' && approvalCount > 0 && <b className="cmd-nav-count" aria-label={`${approvalCount} approvals waiting`}>{approvalCount}</b>}</a>)}
-            <a href={`${site}/contact`}><CmdIcon name="help" /><span>Help</span></a>
+            <a href={`${site}/contact`} target="_blank" rel="noopener noreferrer"><CmdIcon name="help" /><span>Help</span></a>
           </div>
         </details>
-      </nav> : authed === null ? <nav className="cmd-links cmd-links--skeleton" aria-hidden="true">{DASHBOARD_NAV.map((item) => <span key={item.id} className="cmd-nav-skeleton" />)}</nav> : <nav className="cmd-links cmd-links--quiet" aria-label="Account help"><a href={`${site}/contact`}><CmdIcon name="help" /><span>Help</span></a></nav>}
+      </nav> : authed === null ? <nav className="cmd-links cmd-links--skeleton" aria-hidden="true">{DASHBOARD_NAV.map((item) => <span key={item.id} className="cmd-nav-skeleton" />)}</nav> : <nav className="cmd-links cmd-links--quiet" aria-label="Account help"><a href={`${site}/contact`} target="_blank" rel="noopener noreferrer"><CmdIcon name="help" /><span>Help</span></a></nav>}
     </header>
     <div className="buyer-app-main">{children}</div>
     {showNav && <nav className="cmd-bottom-nav" aria-label="Dashboard mobile">
@@ -498,7 +499,7 @@ export function ExecutionsPage({ mode = 'catalog' }: { mode?: 'landing' | 'catal
   // dashboard, setup links keep their token.
   const path = mode === 'dashboard' && rawPath !== '/setup' && !rawPath.startsWith('/dashboard') ? '/dashboard/overview' : rawPath
   const dashboardPage = (['overview', 'pursuit', 'approvals', 'evidence', 'activity', 'marketplace', 'account'].includes(path.split('/')[2]) ? path.split('/')[2] : 'overview') as DashboardPageId
-  const marketplaceRoute = path.startsWith('/dashboard/marketplace/start/') ? { kind: 'start' as const, slug: path.split('/')[4] } : path === '/dashboard/marketplace/status' ? { kind: 'status' as const } : { kind: 'catalog' as const }
+  const marketplaceRoute = path.startsWith('/dashboard/marketplace/start/') ? { kind: 'start' as const, slug: path.split('/')[4] } : path.startsWith('/dashboard/marketplace/execution/') ? { kind: 'detail' as const, slug: path.split('/')[4] } : path === '/dashboard/marketplace/status' ? { kind: 'status' as const } : { kind: 'catalog' as const }
   const executionSlug = window.location.pathname.match(/^\/executions\/([a-z0-9][a-z0-9-]{2,63})\/?$/)?.[1]
   const selected = offers.find((offer) => offer.slug === executionSlug || `/execution/${offer.slug}` === path || `/outcome/${offer.slug}` === path)
   let content: React.ReactNode
@@ -714,7 +715,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
   const five = OPERATOR_FOCUS.map((focus) => offers.find((offer) => offer.slug === focus.slug)).filter(Boolean) as Offer[]
   const Root = variant === 'app' ? 'section' : 'main'
   return <Root className={`catalog-page catalog-v3 catalog-v4${variant === 'app' ? ' catalog-app' : ' catalog-public'}`}>
-    {variant === 'app' && <p className="catalog-app-account">Added to {accountEmail || 'your signed-in account'}. Cards open the same canonical execution page; purchase returns to this account.</p>}
+    {variant === 'app' && <p className="catalog-app-account">Added to {accountEmail || 'your signed-in account'}. Execution details stay inside your dashboard.</p>}
     {offersError && <p className="catalog-note" role="alert">{offersError}</p>}
     {variant !== 'app' && <section className="catalog-intro">
       <div className="catalog-intro-copy">
@@ -738,7 +739,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
           {offer.windows?.map((window) => <span key={window.days}><small>{window.days} days</small><b>{window.display}</b><em>{capLine(window.caps)}</em></span>)}
         </div>
         <div className="catalog-actions">
-          <a className="button catalog-hire" href={canonicalExecutionUrl(offer, variant === 'app' ? 'app_marketplace' : undefined)}>{offer.availability?.purchasable === false ? 'View availability' : 'View execution'}</a>
+          <a className="button catalog-hire" href={variant === 'app' ? `#/dashboard/marketplace/execution/${offer.slug}` : canonicalExecutionUrl(offer)} onClick={variant === 'app' ? (event) => { event.preventDefault(); onNavigate(`#/dashboard/marketplace/execution/${offer.slug}`) } : undefined}>{offer.availability?.purchasable === false ? 'View availability' : 'View execution'}</a>
           <ShareExecution offer={offer} compact />
           {offer.availability && <small>{offer.availability.label}</small>}
         </div>
@@ -748,8 +749,9 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
   </Root>
 }
 
-function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currencyNote: string; onNavigate: (hash: string) => void }) {
+function DetailPage({ offer, currencyNote, onNavigate, variant = 'public' }: { offer: Offer; currencyNote: string; onNavigate: (hash: string) => void; variant?: 'public' | 'app' }) {
   const r = RELIEF[offer.slug] || { pain: offer.pain, relief: offer.execution }
+  const inApp = variant === 'app'
   const source = new URLSearchParams(window.location.search).get('source')
   const [selectedDays, setSelectedDays] = useState(offer.windows?.[0]?.days || 7)
   const selectedWindow = offer.windows?.find((window) => window.days === selectedDays) || offer.windows?.[0]
@@ -757,9 +759,10 @@ function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currenc
   const startHash = `#/start/${offer.slug}?${query.toString()}`
   const buy = offer.availability?.purchasable === false
     ? <p className="execution-closed" role="status">{offer.availability.label}. Purchase is closed until capacity changes.</p>
-    : <a className="button button-dark execution-buy" href={source === 'app_marketplace' ? `https://app.dropimus.com/#/dashboard/marketplace/start/${offer.slug}?${query.toString()}` : startHash} onClick={(event) => { if (source !== 'app_marketplace') { event.preventDefault(); onNavigate(startHash) } }}>Buy {selectedDays} days · {selectedWindow?.display}</a>
-  return <main className="execution-detail"><div className="execution-inner">
-    <div className="execution-top-row"><a className="execution-back" href="/executions/">← All executions</a><ShareExecution offer={offer} /></div>
+    : <a className="button button-dark execution-buy" href={inApp || source === 'app_marketplace' ? `#/dashboard/marketplace/start/${offer.slug}?${query.toString()}` : startHash} onClick={(event) => { event.preventDefault(); onNavigate(inApp || source === 'app_marketplace' ? `#/dashboard/marketplace/start/${offer.slug}?${query.toString()}` : startHash) }}>Buy {selectedDays} days · {selectedWindow?.display}</a>
+  const Root = inApp ? 'section' : 'main'
+  return <Root className={`execution-detail${inApp ? ' execution-detail--app' : ''}`}><div className="execution-inner">
+    <div className="execution-top-row"><a className="execution-back" href={inApp ? '#/dashboard/marketplace' : '/executions/'} onClick={inApp ? (event) => { event.preventDefault(); onNavigate('#/dashboard/marketplace') } : undefined}>{inApp ? '← Back to Buy more' : '← All executions'}</a><ShareExecution offer={offer} /></div>
     <header className="execution-head">
       <p className="execution-eyebrow">Execution · 7, 14 or 30 days</p>
       <h1>{offer.name.replace(' Pilot', '')}</h1>
@@ -778,10 +781,10 @@ function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currenc
     <section className="execution-section"><h2>What you supply</h2><p className="execution-supply">{offer.youSupply}</p><p>Give it once. Your AI agent works from it across the window and asks only when a real decision is needed.</p></section>
     <section className="execution-section"><h2>Proof you keep</h2><div className="execution-proof">{offer.proof.map((item, i) => <div key={item}><span>{String(i + 1).padStart(2, '0')}</span><strong>{item}</strong></div>)}</div><p>Activity, approvals, evidence and downloads stay in your dashboard at app.dropimus.com.</p></section>
     <section className="execution-section"><h2>How it works</h2><ol className="execution-process">
-      <li><b>Choose a window</b><span>Pick 7, 14 or 30 days and complete the input pack once.</span></li>
-      <li><b>AI agent works daily</b><span>Research and preparation happen inside your cumulative caps.</span></li>
-      <li><b>You approve</b><span>Anything sent in your name or spending your money waits for you.</span></li>
-      <li><b>Evidence lands</b><span>Submitted work, dates, replies and downloads stay in your dashboard.</span></li>
+      <li><div><b>Choose a window</b><span>Pick 7, 14 or 30 days and complete the input pack once.</span></div></li>
+      <li><div><b>AI agent works daily</b><span>Research and preparation happen inside your cumulative caps.</span></div></li>
+      <li><div><b>You approve</b><span>Anything sent in your name or spending your money waits for you.</span></div></li>
+      <li><div><b>Evidence lands</b><span>Submitted work, dates, replies and downloads stay in your dashboard.</span></div></li>
     </ol></section>
     <section className="execution-section"><h2>What we never do</h2><ul className="execution-list negative">{offer.notIncluded.map((item) => <li key={item}>{item}</li>)}</ul></section>
     <section className="execution-section execution-faq"><h2>Questions</h2><div className="acc-stack">
@@ -792,7 +795,7 @@ function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currenc
     </div></section>
     <section className="execution-final"><div><span>{selectedDays} days · {selectedWindow?.display}</span><h2>Start the {offer.name.replace(' AI Agent', '').replace(' Pilot', '')} execution.</h2></div>{buy}</section>
     <p className="execution-contact">Questions first? <a href="mailto:contact@dropimus.com">contact@dropimus.com</a></p>
-  </div></main>
+  </div></Root>
 }
 
 function DetailBlock({ title, children }: { title: string; children: React.ReactNode }) { return <section className="detail-block"><h3 className="detail-title">{title}</h3>{children}</section> }
@@ -1272,7 +1275,7 @@ function OperatorIndicator({ entry }: { entry: any }) {
         <PlasmaOrb state={orbState} size={0.72} background="#090A0D" {...orbMotion} detail="balanced" interactive={false} />
       </Suspense>
     </span>
-    <div><small>AI agent status</small><b>{state.label}</b><p>{state.detail}</p>{ago && <span className="cmd-operator-ago"><CmdIcon name="clock" />{ago}</span>}</div>
+    <div><small>AI agent status</small><b>{state.label}</b><p>{state.detail}</p>{ago && <StatusPill tone="muted" size="compact" className="cmd-operator-ago"><CmdIcon name="clock" />{ago}</StatusPill>}</div>
   </div>
 }
 
@@ -1357,7 +1360,7 @@ function NeedsInfoForm({ entry, busy, onSend, onUpload }: { entry: any; busy: bo
   </div>
 }
 
-function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigate }: { page: DashboardPageId; offers: Offer[]; currencyNote: string; marketplaceRoute: { kind: 'catalog' | 'start' | 'status'; slug?: string }; onNavigate: (hash: string) => void }) {
+function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigate }: { page: DashboardPageId; offers: Offer[]; currencyNote: string; marketplaceRoute: { kind: 'catalog' | 'detail' | 'start' | 'status'; slug?: string }; onNavigate: (hash: string) => void }) {
   const [account, setAccount] = useState<any>(null); const [orders, setOrders] = useState<any[]>([]); const [loading, setLoading] = useState(true)
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loadError, setLoadError] = useState(''); const [deciding, setDeciding] = useState('')
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({})
@@ -1454,12 +1457,12 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const logout = async () => { await fetch(api('/api/executions/account/logout'), { method: 'POST', credentials: 'include', headers: { 'x-dropimus-buyer': '1' } }); setAccount(null); setOrders([]) }
   const downloadStored = async (proofId: string) => { const response = await fetch(api('/api/executions/account/document-download'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ proofId }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) { setError(data.error || 'Stored file could not be opened.'); return } window.open(data.downloadUrl, '_blank', 'noopener,noreferrer') }
   const resetScope = async (id: string) => { if (deciding) return; setDeciding(id + 'reset'); try { const response = await fetch(api('/api/executions/account/scope-reset'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, confirm: true }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) { setError(data.error || 'Scope could not be reset.'); return } setOrders(data.orders || []); setError('') } finally { setDeciding('') } }
-  const decide = async (entry: any, decision: string, reauthToken = '') => { if (deciding) return false; const id = entry.id; const batch = entry.currentBatch || entry.preparedBatch; const reason = decision === 'reject' ? (rejectReasons[id] || '').trim() : ''; if (decision === 'reject' && reason.length < 3) { setError('Tell your AI agent what to change before rejecting this batch.'); return false } setDeciding(id + decision); try { const response = await fetch(api('/api/executions/account/decide'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, decision, reason, batchId: batch?.id, itemsHash: batch?.itemsHash, reauthToken: reauthToken || undefined }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) { setError(data.error || 'Could not record decision.'); return false } setOrders(data.orders || []); setError(''); setApprovalReauth({ entryId: '', method: 'password', password: '', code: '', message: '', busy: '' }); return true } finally { setDeciding('') } }
+  const decide = async (entry: any, decision: string, reauthToken = '') => { if (deciding) return false; const id = entry.id; const batch = entry.currentBatch || entry.preparedBatch; const reason = decision === 'reject' ? (rejectReasons[id] || '').trim() : ''; if (decision === 'reject' && reason.length < 3) { setError('Tell your AI agent what to change before rejecting this batch.'); return false } setDeciding(id + decision); try { const response = await fetch(api('/api/executions/account/decide'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, decision, reason, batchId: batch?.id, itemsHash: batch?.itemsHash, reauthToken: reauthToken || undefined }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) { setError(data.error || 'Could not record decision.'); return false } setOrders(data.orders || []); setError(''); setApprovalReauth({ entryId: '', method: 'password', password: '', code: '', message: '', busy: '' }); setPackNotice({ type: 'success', orderId: id, title: decision === 'approve' ? 'Approved' : 'Sent back', detail: decision === 'approve' ? 'Your AI agent can send this exact batch.' : 'Your AI agent has your revision notes.' }); return true } finally { setDeciding('') } }
   const approvalBindingBody = (entry: any) => { const batch = entry.currentBatch || entry.preparedBatch; return { id: entry.id, batchId: batch?.id, itemsHash: batch?.itemsHash } }
   const requestApprovalCode = async (entry: any) => { if (approvalReauth.busy) return; setApprovalReauth((current) => ({ ...current, entryId: entry.id, method: 'email_code', busy: 'request', message: 'Sending approval code...' })); try { const response = await fetch(api('/api/executions/account/approval-reauth/request'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify(approvalBindingBody(entry)) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.error || 'Approval code could not be sent.'); setApprovalReauth((current) => ({ ...current, busy: '', message: data.message || 'Approval code sent.' })) } catch (e) { setApprovalReauth((current) => ({ ...current, busy: '', message: e instanceof Error ? e.message : 'Approval code could not be sent.' })) } }
   const confirmApproval = async (entry: any) => { if (approvalReauth.busy || deciding) return; const method = approvalReauth.method; if (method === 'password' && approvalReauth.password.length < 1) { setApprovalReauth((current) => ({ ...current, message: 'Enter your password to confirm approval.' })); return } if (method === 'email_code' && !/^\d{6}$/.test(approvalReauth.code.trim())) { setApprovalReauth((current) => ({ ...current, message: 'Enter the 6 digit approval code.' })); return } setApprovalReauth((current) => ({ ...current, busy: 'verify', message: 'Confirming approval...' })); try { const response = await fetch(api('/api/executions/account/approval-reauth/verify'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ ...approvalBindingBody(entry), method, password: method === 'password' ? approvalReauth.password : undefined, code: method === 'email_code' ? approvalReauth.code.trim() : undefined }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok || !data.reauthToken) throw new Error(data.error || 'Approval confirmation failed. Nothing was approved.'); setApprovalReauth((current) => ({ ...current, busy: '', password: '', code: '', message: 'Confirmed. Approving this exact batch...' })); await decide(entry, 'approve', data.reauthToken) } catch (e) { setApprovalReauth((current) => ({ ...current, busy: '', message: e instanceof Error ? e.message : 'Approval confirmation failed. Nothing was approved.' })) } }
   const decideProfileFact = async (factId: string, decision: string) => { try { const response = await fetch(api('/api/executions/account/profile-fact'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ factId, decision }) }); const data = await response.json(); if (response.ok && data.ok) setOrders(data.orders || []); else setError(data.error || 'Could not record fact decision.') } catch { setError('Could not record fact decision.') } }
-  const sendNeedsInfo = async (entry: any, provided?: string) => { const message = (provided || needsInfoReplies[entry.id] || '').trim(); if (message.length < 3 || deciding) return; setDeciding(entry.id + 'message'); try { const response = await fetch(api('/api/executions/account/message'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id: entry.id, message }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Could not send your reply.'); return } setOrders(data.orders || []); setNeedsInfoReplies((current) => ({ ...current, [entry.id]: '' })); setError('') } finally { setDeciding('') } }
+  const sendNeedsInfo = async (entry: any, provided?: string) => { const message = (provided || needsInfoReplies[entry.id] || '').trim(); if (message.length < 3 || deciding) return; setDeciding(entry.id + 'message'); try { const response = await fetch(api('/api/executions/account/message'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id: entry.id, message }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Could not send your reply.'); return } setOrders(data.orders || []); setNeedsInfoReplies((current) => ({ ...current, [entry.id]: '' })); setError(''); setPackNotice({ type: 'success', orderId: entry.id, title: 'Sent', detail: 'Your AI agent has your details.' }) } finally { setDeciding('') } }
   if (loading && !account) return <DashboardSkeleton page={page} />
   if (loadError && !account) return <main className="execution-page app-auth"><div className="execution-page-inner"><div className="execution-state error" role="alert">{loadError}<button className="button button-dark" onClick={() => void load()}>Try again</button></div></div></main>
   if (!account) return <main className="login-page">
@@ -1498,7 +1501,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const nextIncomplete = orders.find((entry) => entry.id !== primary?.id && !briefComplete(entry))
   const missingFields = (entry: any) => (entry.states?.brief?.missing || entry.missingInputPack || []) as string[]
   const stateChips = (entry: any) => { const st = entry.states || { payment: { label: ['Successful', 'Free'].includes(entry.paymentStatus) ? 'Payment verified' : 'Payment pending', verified: ['Successful', 'Free'].includes(entry.paymentStatus) }, brief: { label: briefComplete(entry) ? 'Brief complete' : 'Brief incomplete', complete: briefComplete(entry) }, work: { label: entry.operatorState?.label || humanStatus(entry.status), started: ['agent_working', 'awaiting_approval', 'approved', 'in_delivery', 'proof_ready'].includes(entry.status) } }
-    return <div className="cmd-state-chips" aria-label="Payment, brief and work state"><span className={st.payment.verified ? 'ok' : 'wait'}>{st.payment.label}</span><span className={st.brief.complete ? 'ok' : 'wait'}>{st.brief.label}</span><span className={st.work.started ? 'ok' : 'wait'}>{st.work.label}</span></div> }
+    return <div className="cmd-state-chips" aria-label="Payment, brief and work state"><StatusPill tone={st.payment.verified ? 'ok' : 'wait'} size="compact">{st.payment.label}</StatusPill><StatusPill tone={st.brief.complete ? 'ok' : 'wait'} size="compact">{st.brief.label}</StatusPill><StatusPill tone={st.work.started ? 'ok' : 'wait'} size="compact">{st.work.label}</StatusPill></div> }
   const pursuitStates = (entry: any) => { const st = entry.states || {}; return <dl className="cmd-pursuit-states"><div><dt>Payment</dt><dd>{st.payment?.label || humanStatus(entry.paymentStatus)}</dd></div><div><dt>Brief</dt><dd>{briefComplete(entry) ? 'Complete' : `Incomplete, answer ${fieldLabel(missingFields(entry)[0] || 'brief')}`}</dd></div><div><dt>Work</dt><dd>{st.work?.label || humanStatus(entry.status)}</dd></div></dl> }
   const fieldLabel = (field: string) => ({ study_level: 'Study level', intended_field: 'Field', destination_countries: 'Countries', current_qualification: 'Qualification', target_role: 'Target role', target_location: 'Location', experience_context: 'Experience', applicant_type: 'Applicant type', funding_purpose: 'Funding purpose', sector: 'Sector', operating_country: 'Country', service_offered: 'Service', ideal_client: 'Ideal client', target_market: 'Market', ecosystem_preference: 'Ecosystems', participation_profile: 'Participation', region_country: 'Country' } as Record<string, string>)[field] || field.replaceAll('_', ' ')
   const jumpToBriefField = (entry: any, field: string) => { setSelectedPursuitId(entry.id); setBriefFocus({ orderId: entry.id, field, nonce: Date.now() }); if (page !== 'pursuit') window.location.hash = '#/dashboard/pursuit' }
@@ -1515,13 +1518,13 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const windowLabel = (entry: any) => entry.window?.state === 'active' ? `Day ${entry.window.day} of ${entry.window.days || 7}` : entry.window?.state === 'ended' ? 'Window ended' : 'Starts after payment'
   const moneyLabel = (entry: any) => entry.payment?.display || entry.depositDisplay || entry.pilotDisplay || 'Recorded at checkout'
   const pageCopy: Record<DashboardPageId, { kicker: string; title: string; sub: string }> = {
-    overview: { kicker: 'Operating workspace', title: 'Overview', sub: `${orders.length} pursuit${orders.length === 1 ? '' : 's'}. ${orders.filter((entry) => !briefComplete(entry)).length} need${orders.filter((entry) => !briefComplete(entry)).length === 1 ? 's' : ''} a brief. ${orders.filter((entry) => briefComplete(entry) && ['Successful', 'Free'].includes(entry.paymentStatus)).length} with agent working or queued.` },
-    pursuit: { kicker: 'One pursuit, one next step', title: 'Pursuit', sub: 'Brief and next step.' },
-    approvals: { kicker: 'Your word first', title: 'Approvals', sub: pendingActionCount ? `${pendingActionCount} waiting. Nothing sends without you.` : 'Nothing waiting.' },
-    evidence: { kicker: 'Proof home', title: 'Evidence', sub: evidenceCount ? `${evidenceCount} record${evidenceCount === 1 ? '' : 's'} ready.` : 'No evidence yet.' },
+    overview: { kicker: 'Operating workspace', title: 'Overview', sub: 'Your pursuits and next steps.' },
+    pursuit: { kicker: 'Selected pursuit', title: 'Pursuit', sub: 'Brief, status and one next step.' },
+    approvals: { kicker: 'Your word first', title: 'Approvals', sub: pendingActionCount ? 'Nothing sends without you.' : 'Old decisions stay in history.' },
+    evidence: { kicker: 'Proof home', title: 'Evidence', sub: 'Receipts and files, grouped by pursuit.' },
     activity: { kicker: 'Recorded in order', title: 'Activity', sub: 'Every recorded step.' },
-    marketplace: { kicker: 'Same five AI agents', title: 'Buy more executions', sub: 'Add another pursuit.' },
-    account: { kicker: 'Account and help', title: 'Account', sub: 'Payment, window and help.' },
+    marketplace: { kicker: 'Execution catalog', title: 'Buy more executions', sub: 'Add another pursuit.' },
+    account: { kicker: 'Your account', title: 'Account', sub: 'Payment and operating window.' },
   }
 
   const approvalFilters: { id: ApprovalFilter; label: string; count: number }[] = [
@@ -1559,7 +1562,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           <p className="cmd-meta">Prepared {batch.preparedAt ? fmtDate(batch.preparedAt) : 'not recorded'}{batch.decidedAt ? ` · decided ${fmtDate(batch.decidedAt)}` : ''}{batch.approvalExpiresAt && category === 'expired' ? ` · expired ${fmtDate(batch.approvalExpiresAt)}` : ''}{batch.proofAt ? ` · evidence ${fmtDate(batch.proofAt)}` : ''}</p>
           {(batch.summary || batch.decisionReason || batch.items?.length) && <details><summary>Record details</summary>{batch.summary && <p>{batch.summary}</p>}{batch.decisionReason && <p><b>Decision note:</b> {batch.decisionReason}</p>}{batch.decisionSource === 'desk_emergency_override' && <p>Emergency Desk override, not buyer approval.</p>}{batch.items?.length > 0 && <ul>{batch.items.map((item: any, index: number) => <li key={item.id || index}>{item.title}{item.destination ? ` · ${item.destination}` : ''}</li>)}</ul>}</details>}
         </div>
-        <span className={`cmd-history-state cmd-history-state--${category}`}>{label}{batch.count != null ? ` · ${batch.count} items` : ''}</span>
+        <StatusPill tone={category === 'decided' ? 'ok' : category === 'expired' ? 'primary' : 'muted'} size="compact" className="cmd-history-state">{label}{batch.count != null ? ` · ${batch.count} items` : ''}</StatusPill>
       </article>) : <p className="cmd-empty">No archived approvals match. Clear search or choose another filter.</p>}
     </div>}
   </section> : null
@@ -1571,13 +1574,13 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
         <p className="cmd-sub">{pageCopy[page].sub}</p>
       </div>
         <div className="cmd-head-actions">
-          {page === 'overview' && <a className="cmd-head-buy" href="#/dashboard/marketplace">Buy more</a>}
-          {page === 'pursuit' && (pendingActionCount ? <a className="cmd-head-status action" href="#/dashboard/approvals">{pendingActionCount} waiting on you</a> : <span className="cmd-head-status">Agent working or queued</span>)}
-          {page === 'approvals' && <span className={`cmd-head-status${pendingActionCount ? ' action' : ''}`}>{pendingActionCount ? `${pendingActionCount} waiting` : 'All clear'}</span>}
-          {page === 'evidence' && <span className="cmd-head-status">{evidenceCount} proof record{evidenceCount === 1 ? '' : 's'}</span>}
-          {page === 'activity' && <span className="cmd-head-status">{orders.length} pursuit{orders.length === 1 ? '' : 's'} tracked</span>}
-          {page === 'marketplace' && <span className="cmd-head-status">5 AI agents</span>}
-          {page === 'account' && <a className="cmd-head-buy" href="#/dashboard/marketplace">Buy more</a>}
+          {page === 'overview' && <StatusPill tone="primary" href="#/dashboard/marketplace">Buy more</StatusPill>}
+          {page === 'pursuit' && (pendingActionCount ? <StatusPill tone="action" href="#/dashboard/approvals">{pendingActionCount} waiting on you</StatusPill> : <StatusPill>Agent working or queued</StatusPill>)}
+          {page === 'approvals' && <StatusPill tone={pendingActionCount ? 'action' : 'neutral'}>{pendingActionCount ? `${pendingActionCount} waiting` : 'All clear'}</StatusPill>}
+          {page === 'evidence' && <StatusPill>{evidenceCount} proof record{evidenceCount === 1 ? '' : 's'}</StatusPill>}
+          {page === 'activity' && <StatusPill>{orders.length} pursuit{orders.length === 1 ? '' : 's'} tracked</StatusPill>}
+          {page === 'marketplace' && <StatusPill>5 AI agents</StatusPill>}
+          {page === 'account' && <StatusPill tone="primary" href="#/dashboard/marketplace">Buy more</StatusPill>}
       </div>
     </div>
     {error && <p role="alert" className="buyer-error">{error}</p>}
@@ -1596,6 +1599,8 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     </div></>}
     {page === 'marketplace' ? (marketplaceRoute.kind === 'status'
       ? <PaymentReturnPage onNavigate={onNavigate} inApp />
+      : marketplaceRoute.kind === 'detail'
+        ? (() => { const offer = offers.find((item) => item.slug === marketplaceRoute.slug); return offer ? <DetailPage offer={offer} currencyNote={currencyNote} onNavigate={onNavigate} variant="app" /> : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} /> })()
       : marketplaceRoute.kind === 'start'
         ? (() => { const offer = offers.find((item) => item.slug === marketplaceRoute.slug); return offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={onNavigate} account={{ email: account.email, name: orders[0]?.name || account.name || '' }} /> : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} /> })()
         : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} />)
@@ -1662,7 +1667,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           <p className="cmd-decision-label">Needed from you</p>
           <h3>{entry.revisionPolicy?.exhausted ? 'Scope reset needed' : 'Answer these fields'}</h3>
           <p>{entry.revisionPolicy?.exhausted ? 'Reset scope to resume.' : 'Short answers are fine. Nothing sends without your approval.'}</p>
-          <p className="cmd-record-note">Nothing sends without approval.</p>{!entry.revisionPolicy?.exhausted && <NeedsInfoForm entry={entry} busy={Boolean(deciding)} onSend={(message) => void sendNeedsInfo(entry, message)} onUpload={['Successful', 'Free'].includes(entry.paymentStatus) ? (file, progress) => uploadInputDocument(entry, file, progress) : undefined} />}{entry.revisionPolicy?.exhausted && <div className="cmd-decision-actions"><button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => void resetScope(entry.id)}>{'Reset scope and resume'}{deciding === entry.id + 'reset' && <BusySkeleton />}</button></div>}
+          {!entry.revisionPolicy?.exhausted && <NeedsInfoForm entry={entry} busy={Boolean(deciding)} onSend={(message) => void sendNeedsInfo(entry, message)} onUpload={['Successful', 'Free'].includes(entry.paymentStatus) ? (file, progress) => uploadInputDocument(entry, file, progress) : undefined} />}{entry.revisionPolicy?.exhausted && <div className="cmd-decision-actions"><button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => void resetScope(entry.id)}>{'Reset scope and resume'}{deciding === entry.id + 'reset' && <BusySkeleton />}</button></div>}
         </section> : <section className="cmd-decision dark t-panel-slide" aria-label="Next AI agent action">
           <p className="cmd-decision-label">Next AI agent action</p>
           <h3>{entry.status === 'proof_ready' ? 'Review the evidence record' : entry.operatorActivity?.doing || 'Working your window'}</h3>
@@ -1701,18 +1706,17 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       <p className="cmd-kicker">No pursuit running</p>
       <h2>{page === 'overview' ? 'Pick an execution. An AI agent starts.' : `No ${page} yet.`}</h2>
       <p>Choose an execution to start.</p>
-      <a className="cmd-approve" href="#/dashboard/marketplace">Buy an execution</a>
+      {page !== 'overview' && <a className="cmd-approve" href="#/dashboard/marketplace">Buy an execution</a>}
       <div className="cmd-empty-records"><span>Approvals</span><span>Evidence</span><span>Activity</span></div>
     </div> : null}
     {page === 'account' && <section className="cmd-account" aria-label="Account and help">
       <div><p className="cmd-dossier-label">Account</p><h2>{account.email}</h2><p>Records stay in this dashboard.</p></div>
       <div className="cmd-account-top-actions">
-        <a href="#/dashboard/marketplace">Buy more executions</a>
-        <a href="https://dropimus.com/contact">Get help</a>
+        <a href="https://dropimus.com/contact" target="_blank" rel="noopener noreferrer">Get help</a>
       </div>
       {orders.length ? <div className="cmd-account-payments">{orders.map((entry) => <div key={entry.id}><p className="cmd-account-payment-title">{entry.offerName}</p>
         <section className="cmd-paywindow cmd-account-payment" aria-label="Payment and operating window">
-          <header><span><CmdIcon name="receipt" />Payment details</span><b>{humanStatus(entry.payment?.status || entry.paymentStatus)}</b></header>
+          <header><span><CmdIcon name="receipt" />Payment details</span><StatusPill tone={['Successful', 'Free'].includes(entry.payment?.status || entry.paymentStatus) ? 'dark' : 'action'} size="compact">{humanStatus(entry.payment?.status || entry.paymentStatus)}</StatusPill></header>
           <div className="cmd-pay-amount"><small>Amount</small><strong>{moneyLabel(entry)}</strong>{entry.payment?.promoCode && <em>Promo {entry.payment.promoCode}</em>}</div>
           <dl>
             {entry.payment?.paidAt && <div><dt>Paid</dt><dd>{fmtDate(entry.payment.paidAt)}</dd></div>}

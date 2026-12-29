@@ -8,7 +8,7 @@ const css = readFileSync(new URL('../src/v54.css', import.meta.url), 'utf8')
 test('pursuit page: one selected pursuit, one status, one next action', () => {
   assert.match(executions, /cmd-pursuit-switcher/)
   assert.match(executions, /page === 'pursuit' \? \[orders\.find/)
-  assert.match(executions, /One pursuit, one next step/)
+  assert.match(executions, /Selected pursuit/)
   assert.equal((executions.match(/cmd-pursuit-action/g) || []).length, 3, 'input, approval and evidence are mutually exclusive branches')
   assert.ok(!executions.includes('Pursuit record</p><span className="cmd-identity-state"'), 'status chip duplicate removed')
   assert.ok(!executions.includes('<RecordComposition columns={['), 'record composition recount removed from Pursuit')
