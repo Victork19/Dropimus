@@ -741,7 +741,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
         <div className="catalog-actions">
           <a className="button catalog-hire" href={variant === 'app' ? `#/dashboard/marketplace/execution/${offer.slug}` : canonicalExecutionUrl(offer)} onClick={variant === 'app' ? (event) => { event.preventDefault(); onNavigate(`#/dashboard/marketplace/execution/${offer.slug}`) } : undefined}>{offer.availability?.purchasable === false ? 'View availability' : 'View execution'}</a>
           <ShareExecution offer={offer} compact />
-          {offer.availability && <small>{offer.availability.label}</small>}
+          {offer.availability && <small className={offer.availability.purchasable === false ? 'catalog-capacity-chip' : undefined}>{offer.availability.label}</small>}
         </div>
       </article>)}
     </section>
@@ -757,8 +757,14 @@ function DetailPage({ offer, currencyNote, onNavigate, variant = 'public' }: { o
   const selectedWindow = offer.windows?.find((window) => window.days === selectedDays) || offer.windows?.[0]
   const query = new URLSearchParams(); query.set('window', String(selectedDays)); if (attributionRef()) query.set('ref', attributionRef())
   const startHash = `#/start/${offer.slug}?${query.toString()}`
-  const buy = offer.availability?.purchasable === false
-    ? <p className="execution-closed" role="status">{offer.availability.label}. Purchase is closed until capacity changes.</p>
+  const capacityClosed = offer.availability?.purchasable === false
+  const buy = capacityClosed
+    ? <div className="execution-capacity-banner" role="status" aria-label="Capacity full, purchase closed">
+        <p className="execution-capacity-title"><span aria-hidden="true">!</span>{offer.availability?.label || 'Capacity full right now'}</p>
+        <p className="execution-capacity-copy">Purchase is closed until capacity changes. There is no checkout button to find right now, and no payment will be taken for this execution.</p>
+        <button type="button" className="button execution-buy execution-buy--disabled" disabled aria-disabled="true">Buy {selectedDays} days · {selectedWindow?.display} · Closed</button>
+        <a className="execution-capacity-alt" href={inApp ? '#/dashboard/marketplace' : '/executions/'} onClick={inApp ? (event) => { event.preventDefault(); onNavigate('#/dashboard/marketplace') } : undefined}>See other executions</a>
+      </div>
     : <a className="button button-dark execution-buy" href={inApp || source === 'app_marketplace' ? `#/dashboard/marketplace/start/${offer.slug}?${query.toString()}` : startHash} onClick={(event) => { event.preventDefault(); onNavigate(inApp || source === 'app_marketplace' ? `#/dashboard/marketplace/start/${offer.slug}?${query.toString()}` : startHash) }}>Buy {selectedDays} days · {selectedWindow?.display}</a>
   const Root = inApp ? 'section' : 'main'
   return <Root className={`execution-detail${inApp ? ' execution-detail--app' : ''}`}><div className="execution-inner">
@@ -770,9 +776,9 @@ function DetailPage({ offer, currencyNote, onNavigate, variant = 'public' }: { o
       <p className="execution-for">For {offer.buyer.toLowerCase()}. {r.pain}</p>
     </header>
     <section className="execution-price" aria-label="Price and operating window">
-      <div className="execution-price-head"><div><span>From</span><strong>{offer.windows?.[0]?.display || offer.pilotDisplay}</strong></div><p>{offer.availability?.label || 'Availability checked at checkout'}</p></div>
+      <div className="execution-price-head"><div><span>From</span><strong>{offer.windows?.[0]?.display || offer.pilotDisplay}</strong></div>{capacityClosed ? <p className="execution-capacity-chip">Capacity full</p> : <p>{offer.availability?.label || 'Availability checked at checkout'}</p>}</div>
       <div className="execution-windows" role="radiogroup" aria-label="Choose operating window">{offer.windows?.map((window) => <label key={window.days} className={selectedDays === window.days ? 'selected' : ''}><input type="radio" name={`window-${offer.slug}`} value={window.days} checked={selectedDays === window.days} onChange={() => setSelectedDays(window.days)} /><b>{window.days} days</b><strong>{window.display}</strong><span>{capLine(window.caps)}</span>{selectedDays === window.days && <em>Selected</em>}</label>)}</div>
-      <p className="execution-selected-summary" role="status">Selected: {selectedDays} days for {selectedWindow?.display}. Caps: {capLine(selectedWindow?.caps)}. Checkout uses this exact window.</p>
+      <p className="execution-selected-summary" role="status">Selected: {selectedDays} days for {selectedWindow?.display}. Caps: {capLine(selectedWindow?.caps)}. {capacityClosed ? 'Checkout is closed for this window right now.' : 'Checkout uses this exact window.'}</p>
       <p className="execution-cap-note">{offer.capText} Caps are cumulative ceilings, not quotas. Renewal is manual, with no rollover.</p>
       <div className="execution-actions">{buy}</div>
       <p className="execution-trust">{currencyNote} You approve every batch before anything sends in your name. No result is guaranteed.</p>
@@ -793,7 +799,7 @@ function DetailPage({ offer, currencyNote, onNavigate, variant = 'public' }: { o
       <Accordion title="What if it does not work?"><p>No result is guaranteed. You buy properly worked execution, your approval gate and evidence you own. Renew only if the evidence earns it.</p></Accordion>
       <Accordion title="What happens after the window?"><p>Work stops at the end of the window. Renewal is manual, unused time and cap do not roll over, and nothing auto-charges.</p></Accordion>
     </div></section>
-    <section className="execution-final"><div><span>{selectedDays} days · {selectedWindow?.display}</span><h2>Start the {offer.name.replace(' AI Agent', '').replace(' Pilot', '')} execution.</h2></div>{buy}</section>
+    <section className="execution-final"><div><span>{selectedDays} days · {selectedWindow?.display}</span><h2>{capacityClosed ? 'Capacity is full right now.' : `Start the ${offer.name.replace(' AI Agent', '').replace(' Pilot', '')} execution.`}</h2></div>{buy}</section>
     <p className="execution-contact">Questions first? <a href="mailto:contact@dropimus.com">contact@dropimus.com</a></p>
   </div></Root>
 }

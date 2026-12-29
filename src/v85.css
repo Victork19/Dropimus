@@ -1,0 +1,97 @@
+/* Approvals overlap + capacity state, 29 Dec 2026.
+   Root cause of the bleed: the approvals toolbar was sticky at top:64px
+   with a translucent surface, so the needs-info card scrolled under it
+   and its heading showed through the toolbar while the rest of the card
+   sat far below, reading as a huge empty white space. The decision
+   card also ran a fade/blur reveal, so it could be caught washed out.
+   Fix: toolbar is a normal opaque card in flow, decision cards render
+   at full opacity immediately, intro copy stays compact. */
+.buyer-app .cmd-approvals-toolbar{
+  position:static!important;top:auto!important;z-index:auto!important;
+  background:#FFFFFF!important;margin:0 0 var(--drp-card-gap,16px)!important;
+}
+.buyer-app .cmd-decision.t-panel-slide{
+  animation:none!important;opacity:1!important;filter:none!important;transform:none!important;
+}
+.buyer-app .cmd-page--approvals .cmd-order,
+.buyer-app .cmd-page--approvals .cmd-stream{
+  min-height:0!important;height:auto!important;align-content:start!important;
+}
+.buyer-app .cmd-page--approvals .cmd-decision{
+  background:#FFFFFF!important;color:#090A0D!important;height:auto!important;min-height:0!important;
+}
+.buyer-app .needs-info-flow{gap:12px!important}
+.buyer-app .needs-info-why-line{
+  color:rgba(9,10,13,.78)!important;font-size:14px!important;line-height:1.55!important;
+  max-width:65ch;
+}
+.buyer-app .cmd-decision-label{margin:0 0 6px!important}
+.buyer-app .cmd-page--approvals .cmd-decision h3{margin:0 0 6px!important}
+.buyer-app .cmd-page--approvals .cmd-decision>p{margin:0 0 14px!important}
+
+/* Capacity full: impossible to miss, exactly where Buy would be.
+   Black banner, citron marker, plain copy, disabled Buy CTA showing
+   the exact selected window and price, one honest alternative link.
+   No waitlist exists, so none is promised. */
+.execution-capacity-banner{
+  display:grid;gap:10px;width:100%;box-sizing:border-box;
+  background:#090A0D;color:#FFFFFF;border:1px solid #090A0D;
+  border-radius:16px;padding:18px;text-align:left;
+}
+.execution-capacity-title{
+  display:flex;align-items:center;gap:10px;margin:0!important;
+  font-size:19px;font-weight:700;line-height:1.25;letter-spacing:-.02em;color:#FFFFFF!important;
+}
+.execution-capacity-title span{
+  flex:none;display:grid;place-items:center;width:28px;height:28px;
+  background:#D7E64B;color:#090A0D;border-radius:8px;font-weight:900;font-size:16px;
+}
+.execution-capacity-copy{margin:0!important;font-size:14.5px;line-height:1.55;color:rgba(255,255,255,.82)!important}
+.execution-buy--disabled{
+  width:100%;justify-content:center;min-height:52px;
+  background:rgba(255,255,255,.16)!important;color:rgba(255,255,255,.62)!important;
+  border:1px solid rgba(255,255,255,.28)!important;cursor:not-allowed!important;
+  box-shadow:none!important;
+}
+.execution-capacity-alt{
+  justify-self:start;color:#D7E64B;font-size:14px;font-weight:700;
+  text-decoration:underline;text-underline-offset:3px;min-height:44px;
+  display:inline-flex;align-items:center;
+}
+.execution-capacity-chip{
+  display:inline-flex;align-items:center;min-height:32px;padding:6px 12px;
+  background:#090A0D;color:#D7E64B;border-radius:999px;
+  font-size:13px;font-weight:700;white-space:nowrap;
+}
+.catalog-capacity-chip{
+  display:inline-flex;align-items:center;min-height:32px;padding:6px 12px;
+  background:#090A0D!important;color:#D7E64B!important;border-radius:999px;
+  font-size:12.5px!important;font-weight:700;
+}
+.execution-actions .execution-capacity-banner{flex:1 1 100%}
+.execution-final .execution-capacity-banner{flex:1 1 320px;max-width:520px}
+@media(max-width:640px){
+  .execution-final .execution-capacity-banner{flex-basis:100%;max-width:none}
+  .execution-capacity-banner{padding:16px}
+}
+
+/* White-on-white root cause: a legacy layer forces
+   .buyer-app .cmd-decision p{color:#fff!important}, which outranks the
+   needs-info text classes on the now-white decision card. That made the
+   why line, progress and outro invisible and the card look like a huge
+   empty space. Outrank it explicitly inside approvals. */
+.buyer-app .cmd-page--approvals .cmd-decision .needs-info-why-line{
+  color:rgba(9,10,13,.78)!important;
+}
+.buyer-app .cmd-page--approvals .cmd-decision .needs-info-progress{
+  color:#4055E8!important;
+}
+.buyer-app .cmd-page--approvals .cmd-decision .needs-info-outro{
+  color:rgba(9,10,13,.78)!important;
+}
+.buyer-app .cmd-page--approvals .cmd-decision .needs-info-fields p{
+  color:rgba(9,10,13,.72)!important;
+}
+.buyer-app .cmd-page--approvals .cmd-decision .cmd-decision-label{
+  color:#4055E8!important;
+}
