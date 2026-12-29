@@ -271,3 +271,13 @@ ul li::marker{color:#4055E8}
 .cmd-overview-type div{position:absolute;right:0;top:42px;z-index:30;display:grid;gap:4px;background:#FFFFFF;border:1px solid #E5E5E5;border-radius:12px;padding:6px;box-shadow:0 16px 40px rgba(9,10,13,.18);min-width:210px}
 .cmd-overview-type div button{min-height:40px;padding:0 12px;border:0;border-radius:8px;background:transparent;text-align:left;font:inherit;font-size:13.5px;white-space:nowrap}
 .cmd-overview-type div button[aria-pressed="true"]{background:#D7E64B;color:#090A0D;font-weight:600}
+/* Responsive overflow guard every page */
+*,*::before,*::after{box-sizing:border-box}
+html,body{max-width:100%;overflow-x:clip}
+.buyer-app,.buyer-app-main,.cmd-page,.cmd-order,.cmd-stream,.cmd-account,.catalog-page,.execution-detail{max-width:100%!important;min-width:0!important;overflow-x:clip}
+.cmd-order{display:block!important;width:100%!important;transform:none!important}
+.cmd-account{width:100%!important;margin:0!important;transform:none!important}
+.cmd-account h2{overflow-wrap:anywhere}
+.cmd-pursuit-switcher{max-width:100%!important}
+.cmd-overview-pursuit,.cmd-ledger,.cmd-decision,.cmd-pursuit-card{max-width:100%!important;overflow-wrap:anywhere}
+img,svg,video{max-width:100%}
