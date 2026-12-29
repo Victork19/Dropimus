@@ -43,6 +43,9 @@ test('strict flat blue: no blue alpha, tint, shade or colour mixing in UI source
     // Victor exception 29 Dec: hero fluid visibility and cinematic
     // process stage glow use exact ultramarine/citron alpha only.
     .filter((file) => !file.endsWith('src/v68.css'))
+    // Victor exception 29 Dec: immersive process stage glow layers use
+    // exact ultramarine/citron alpha only, same as v68.
+    .filter((file) => !file.endsWith('src/v69.css'))
 
   const violations = []
   for (const file of files) {

@@ -1,0 +1,195 @@
+/* Victor, 29 Dec 2026: horizontal cards still weak. Text sat at the
+   card edge, section felt slapped into the page, not immersive.
+   Redesign: no card-in-a-page at all. The section IS the stage:
+   full-bleed 100svh dark theatre, panels are full-viewport scenes,
+   text held deep inside a generous safe inset (never near an edge),
+   layered depth per panel: glow field, concentric rings, ghost
+   numeral, copy counter-parallax. Transitions carry scale, rotateY,
+   opacity and blur so panels pass through focus like film frames. */
+.landing-flow .process-scene{
+  position:relative;
+  width:100vw;max-width:none;
+  margin:0 calc(50% - 50vw);
+  height:100svh;min-height:640px;
+  padding:0!important;
+  overflow:hidden;
+  background:#090A0D!important;
+  color:#FFFFFF!important;
+  isolation:isolate;
+}
+/* Stage head: integrated overlay, not a page heading above a card */
+.landing-flow .process-scene .scene-head{
+  position:absolute;z-index:6;
+  top:0;left:0;right:0;
+  display:flex;align-items:flex-start;justify-content:space-between;gap:32px;
+  padding:clamp(104px,13vh,128px) clamp(56px,9vw,150px) 0;
+  pointer-events:none;
+}
+.landing-flow .process-scene .scene-head h2{
+  margin:0;color:#FFFFFF!important;
+  font-size:clamp(26px,2.6vw,40px);line-height:1;letter-spacing:-.04em;font-weight:750;
+}
+.landing-flow .process-scene .scene-head h2::before{
+  content:"";display:block;width:44px;height:4px;border-radius:99px;
+  background:#D7E64B;margin-bottom:16px;
+}
+.landing-flow .process-scene .scene-head p{
+  margin:6px 0 0;max-width:300px;text-align:right;
+  color:rgba(255,255,255,.62)!important;font-size:14.5px;line-height:1.55;
+}
+/* Rail fills the stage */
+.landing-flow .process-scene .process-rail{
+  position:absolute;inset:0;width:100%!important;margin:0;
+  overflow:hidden;perspective:1600px;
+}
+.landing-flow .process-scene .outcome-steps{
+  display:flex;width:300vw;height:100%;gap:0;margin:0;padding:0;will-change:transform;
+}
+/* Panel = full-viewport scene. Safe inset is the contract:
+   text never closer than 56px desktop / 40px mobile to any edge. */
+.landing-flow .process-scene .outcome-step{
+  position:relative;
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  flex:0 0 100vw;width:100vw;height:100%;min-height:0;
+  box-sizing:border-box;margin:0;
+  padding:clamp(140px,18vh,190px) clamp(56px,9vw,150px) clamp(120px,16vh,170px);
+  border:0;border-radius:0;overflow:hidden;
+  color:#FFFFFF!important;
+  background:
+    radial-gradient(90% 120% at 92% -20%,rgba(64,85,232,.82) 0%,rgba(64,85,232,0) 56%),
+    radial-gradient(60% 80% at -8% 118%,rgba(215,230,75,.30) 0%,rgba(215,230,75,0) 55%),
+    radial-gradient(50% 60% at 68% 88%,rgba(64,85,232,.28) 0%,rgba(64,85,232,0) 60%),
+    #090A0D!important;
+  box-shadow:none!important;
+  transform:scale(var(--panel-scale,1)) rotateY(var(--panel-rotate,0deg));
+  opacity:var(--panel-opacity,1);
+  filter:blur(var(--panel-blur,0px));
+  transform-style:preserve-3d;
+}
+.landing-flow .process-scene .outcome-step:nth-child(2){
+  background:
+    radial-gradient(90% 120% at 8% -20%,rgba(64,85,232,.78) 0%,rgba(64,85,232,0) 56%),
+    radial-gradient(65% 85% at 108% 112%,rgba(215,230,75,.34) 0%,rgba(215,230,75,0) 55%),
+    radial-gradient(50% 60% at 30% 90%,rgba(64,85,232,.26) 0%,rgba(64,85,232,0) 60%),
+    #090A0D!important;
+}
+.landing-flow .process-scene .outcome-step:nth-child(3){
+  background:
+    radial-gradient(100% 130% at 50% -30%,rgba(64,85,232,.86) 0%,rgba(64,85,232,0) 58%),
+    radial-gradient(60% 80% at 96% 118%,rgba(215,230,75,.36) 0%,rgba(215,230,75,0) 55%),
+    radial-gradient(45% 55% at 4% 84%,rgba(64,85,232,.24) 0%,rgba(64,85,232,0) 60%),
+    #090A0D!important;
+}
+/* Concentric ring depth layer, counter-parallax against copy */
+.landing-flow .process-scene .outcome-step::before{
+  content:""!important;position:absolute;z-index:0;
+  right:-14vmin;top:50%;
+  width:78vmin;height:78vmin;border-radius:50%;
+  transform:translate(calc(var(--ring-x,0px)),-50%);
+  background:repeating-radial-gradient(circle at center,
+    transparent 0,transparent 54px,
+    rgba(255,255,255,.10) 54px,rgba(255,255,255,.10) 55px);
+  -webkit-mask-image:radial-gradient(circle at center,#000 0%,transparent 72%);
+  mask-image:radial-gradient(circle at center,#000 0%,transparent 72%);
+  box-shadow:none;border:0;left:auto;bottom:auto;
+}
+.landing-flow .process-scene .outcome-step:nth-child(2)::before{right:auto;left:-14vmin}
+/* Ghost numeral, monumental, behind copy */
+.landing-flow .process-scene .outcome-step::after{
+  content:attr(data-ghost);
+  position:absolute;z-index:0;
+  right:clamp(20px,4vw,64px);bottom:-.14em;
+  font-size:clamp(300px,38vw,560px);font-weight:800;line-height:.78;letter-spacing:-.07em;
+  color:transparent;-webkit-text-stroke:2px rgba(255,255,255,.15);
+  transform:translateX(var(--ghost-x,0px));
+  pointer-events:none;
+}
+.landing-flow .process-scene .outcome-step:nth-child(2)::after{right:auto;left:clamp(20px,4vw,64px)}
+.landing-flow .process-scene .outcome-step>*{position:relative;z-index:2}
+.landing-flow .process-scene .outcome-step .stage-number{
+  display:inline-flex;align-items:center;gap:12px;width:auto;height:auto;white-space:nowrap;
+  padding:10px 18px;border:1px solid rgba(215,230,75,.6);border-radius:99px;
+  background:rgba(215,230,75,.10)!important;color:#D7E64B!important;
+  font:700 13px var(--mono);letter-spacing:.2em;text-transform:uppercase;
+}
+.landing-flow .process-scene .outcome-step .stage-number::before{
+  content:"";position:static;width:8px;height:8px;border-radius:50%;background:#D7E64B;box-shadow:none;
+}
+.landing-flow .process-scene .outcome-step .stage-number::after{content:attr(data-kicker)}
+.landing-flow .process-scene .outcome-step>div{
+  transform:translateX(var(--copy-x,0px));
+  max-width:820px;margin-top:clamp(30px,4.5vh,48px);
+}
+.landing-flow .process-scene .outcome-step h3{
+  margin:0;max-width:10ch;color:#FFFFFF!important;
+  font-size:clamp(58px,7.6vw,118px);line-height:.94;letter-spacing:-.055em;font-weight:780;
+  text-wrap:balance;
+}
+.landing-flow .process-scene .outcome-step p{
+  max-width:34em;margin:clamp(22px,3.4vh,34px) 0 0;
+  color:rgba(255,255,255,.84)!important;
+  font-size:clamp(17px,1.5vw,21px);line-height:1.62;
+}
+/* Progress + counter live inside the stage, same safe inset */
+.landing-flow .process-scene .process-progress{
+  position:absolute;z-index:6;
+  left:clamp(56px,9vw,150px);right:clamp(56px,9vw,150px);bottom:clamp(38px,5.5vh,56px);
+  height:3px;border-radius:99px;background:rgba(255,255,255,.16);overflow:hidden;
+}
+.landing-flow .process-scene .process-progress span{
+  display:block;height:100%;transform-origin:0 50%;
+  background:linear-gradient(90deg,#4055E8 0%,#4055E8 62%,#D7E64B 100%);
+  border-radius:99px;
+}
+.landing-flow .process-scene .process-count{
+  position:absolute;z-index:6;
+  right:clamp(56px,9vw,150px);bottom:clamp(58px,8vh,82px);
+  display:flex;align-items:baseline;gap:8px;margin:0;
+  font:700 15px var(--mono);letter-spacing:.14em;color:#FFFFFF;
+}
+.landing-flow .process-scene .process-count b{font-size:34px;color:#D7E64B}
+.landing-flow .process-scene .process-count span{color:rgba(255,255,255,.5)}
+.landing-flow .process-scene .process-hint{
+  position:absolute;z-index:6;
+  left:clamp(56px,9vw,150px);bottom:clamp(58px,8vh,82px);
+  font:700 11.5px var(--mono);letter-spacing:.22em;text-transform:uppercase;
+  color:rgba(255,255,255,.48);
+}
+@media(max-width:760px){
+  .landing-flow .process-scene{height:100svh;min-height:600px}
+  .landing-flow .process-scene .scene-head{
+    padding:98px 40px 0;gap:16px;
+  }
+  .landing-flow .process-scene .scene-head h2{font-size:27px}
+  .landing-flow .process-scene .scene-head h2::before{margin-bottom:12px;width:36px}
+  .landing-flow .process-scene .scene-head p{display:none}
+  .landing-flow .process-scene .outcome-step{
+    padding:128px 40px 118px;
+  }
+  .landing-flow .process-scene .outcome-step::before{width:96vmin;height:96vmin;right:-34vmin}
+  .landing-flow .process-scene .outcome-step:nth-child(2)::before{left:-34vmin}
+  .landing-flow .process-scene .outcome-step::after{font-size:270px;right:6px}
+  .landing-flow .process-scene .outcome-step:nth-child(2)::after{left:6px}
+  .landing-flow .process-scene .outcome-step h3{font-size:clamp(44px,12.5vw,56px)}
+  .landing-flow .process-scene .outcome-step p{font-size:16.5px;max-width:30em}
+  .landing-flow .process-scene .outcome-step>div{margin-top:28px}
+  .landing-flow .process-scene .process-progress{left:40px;right:40px;bottom:34px}
+  .landing-flow .process-scene .process-count{right:40px;bottom:52px}
+  .landing-flow .process-scene .process-count b{font-size:27px}
+  .landing-flow .process-scene .process-hint{left:40px;bottom:60px}
+}
+@media(prefers-reduced-motion:reduce){
+  .landing-flow .process-scene{height:auto;min-height:0}
+  .landing-flow .process-scene .scene-head{position:relative;padding:56px clamp(40px,9vw,150px) 8px}
+  .landing-flow .process-scene .scene-head p{display:block}
+  .landing-flow .process-scene .process-rail{position:relative;inset:auto}
+  .landing-flow .process-scene .outcome-steps{display:grid;width:auto;height:auto}
+  .landing-flow .process-scene .outcome-step{
+    flex:none;width:auto;height:auto;min-height:72svh;
+    padding:72px clamp(40px,9vw,150px);
+    transform:none;opacity:1;filter:none;
+  }
+  .landing-flow .process-scene .process-progress,
+  .landing-flow .process-scene .process-count,
+  .landing-flow .process-scene .process-hint{display:none}
+}

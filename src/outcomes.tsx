@@ -88,11 +88,13 @@ function useMotion(hash: string) {
             panels.forEach((panel, i) => {
               const offset = i - pos
               const depth = Math.min(Math.abs(offset), 1)
-              panel.style.setProperty('--panel-scale', String(1 - depth * 0.09))
-              panel.style.setProperty('--panel-opacity', String(1 - depth * 0.45))
-              panel.style.setProperty('--panel-rotate', `${offset * -7}deg`)
-              panel.style.setProperty('--ghost-x', `${offset * 90}px`)
-              panel.style.setProperty('--copy-x', `${offset * -46}px`)
+              panel.style.setProperty('--panel-scale', String(1 - depth * 0.14))
+              panel.style.setProperty('--panel-opacity', String(1 - depth * 0.55))
+              panel.style.setProperty('--panel-rotate', `${offset * -11}deg`)
+              panel.style.setProperty('--panel-blur', `${depth * 9}px`)
+              panel.style.setProperty('--ghost-x', `${offset * 140}px`)
+              panel.style.setProperty('--ring-x', `${offset * 70}px`)
+              panel.style.setProperty('--copy-x', `${offset * -64}px`)
             })
             if (counter) counter.textContent = String(Math.round(pos) + 1).padStart(2, '0')
           }
@@ -500,6 +502,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
         <p>Simple enough to explain in one breath. That is the point.</p>
       </div>
       <div className="process-progress" aria-hidden="true"><span /></div>
+      <div className="process-hint" aria-hidden="true">Scroll</div>
       <div className="process-count" aria-hidden="true"><b>01</b><span>/ 03</span></div>
       <div className="process-rail">
         <div className="outcome-steps">
