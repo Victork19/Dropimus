@@ -443,6 +443,8 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       </m.aside>
     </section>
 
+    <div className="landing-flow">
+      <GrainientBackground className="flow-grainient" variant="light" />
     <section className="scene operators-scene" id="outcomes">
       <div className="scene-head scroll-reveal">
         <div><h2>AI agents, not<br />another app.</h2></div>
@@ -506,6 +508,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
         <a className="button button-dark" href="mailto:contact@dropimus.com">contact@dropimus.com</a>
       </div>
     </section>
+    </div>
   </main>
 }
 

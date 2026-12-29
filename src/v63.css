@@ -1,0 +1,84 @@
+/* Light fluid continuation, Victor 29 Dec 2026.
+   Hero keeps its dark moving Grainient. Every section below shares
+   one lighter Grainient field: white base, visible ultramarine flow,
+   visible acid citron-green touches. The shader is sticky and
+   viewport-sized, so it feels fed from the hero and keeps flowing
+   through the scroll without a seam line or black section. Static
+   layered gradients are the no-WebGL / reduced-motion fallback. */
+.landing-flow{
+  position:relative;
+  isolation:isolate;
+  overflow:clip;
+  color:#090A0D;
+  background:
+    radial-gradient(58rem 34rem at 88% 4%,rgba(215,230,75,.42),transparent 62%),
+    radial-gradient(72rem 44rem at 6% 18%,rgba(64,85,232,.30),transparent 64%),
+    radial-gradient(64rem 40rem at 96% 52%,rgba(64,85,232,.22),transparent 66%),
+    radial-gradient(52rem 34rem at 8% 82%,rgba(215,230,75,.34),transparent 64%),
+    linear-gradient(180deg,#DCE2FF 0%,#F4F7E8 18%,#EEF1FF 42%,#F7F9E9 68%,#E4E9FF 100%);
+}
+.landing-flow>.flow-grainient{
+  position:sticky;
+  top:0;
+  height:100svh;
+  margin-bottom:-100svh;
+  z-index:0;
+  pointer-events:none;
+  opacity:.72;
+}
+.landing-flow>.flow-grainient::after{
+  content:'';
+  position:absolute;
+  inset:0;
+  background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.08) 34%,rgba(255,255,255,.30) 100%);
+}
+.landing-flow::before{
+  content:'';
+  position:absolute;
+  inset:0 0 auto;
+  height:min(380px,42svh);
+  z-index:1;
+  pointer-events:none;
+  background:
+    radial-gradient(44rem 20rem at 86% 0%,rgba(215,230,75,.55),transparent 66%),
+    linear-gradient(180deg,rgba(64,85,232,.78) 0%,rgba(64,85,232,.34) 42%,rgba(64,85,232,0) 100%);
+}
+.landing-flow>.operators-scene{padding-top:clamp(104px,10vw,140px)!important}
+.landing-flow>.scene{
+  position:relative;
+  z-index:2;
+  background:transparent!important;
+  color:#090A0D!important;
+  border-top:0!important;
+}
+.landing-flow .scene-head h2,
+.landing-flow .approval-copy h2,
+.landing-flow .final-copy h2,
+.landing-flow .outcome-step h3,
+.landing-flow .acc summary{color:#090A0D!important}
+.landing-flow .scene-head p,
+.landing-flow .approval-copy p,
+.landing-flow .final-copy p,
+.landing-flow .outcome-step p,
+.landing-flow .acc-body,
+.landing-flow .acc-body p{color:#262626!important}
+.landing-flow .scene-more .outcome-text-link,
+.landing-flow .approval-scene .outcome-text-link{color:#090A0D!important}
+.landing-flow .outcome-step{
+  background:rgba(255,255,255,.72)!important;
+  border:1px solid rgba(255,255,255,.82)!important;
+  box-shadow:0 24px 70px rgba(64,85,232,.14);
+  backdrop-filter:blur(14px);
+}
+.landing-flow .acc{border-top:1px solid rgba(9,10,13,.16)!important}
+.landing-flow .acc summary i{background:rgba(255,255,255,.66)!important}
+.landing-flow .acc summary i::before,
+.landing-flow .acc summary i::after{background:#090A0D!important}
+.landing-flow .acc[open] summary i{background:#4055E8!important}
+.landing-flow .acc[open] summary i::before,
+.landing-flow .acc[open] summary i::after{background:#FFFFFF!important}
+.landing-flow .final-copy{margin-top:0}
+@media(max-width:760px){
+  .landing-flow>.flow-grainient{opacity:.62}
+  .landing-flow .outcome-step{backdrop-filter:blur(10px)}
+}

@@ -34,6 +34,8 @@ test('strict flat blue: no blue alpha, tint, shade or colour mixing in UI source
   ].filter((file) => /\.(css|tsx|ts|js|html|webmanifest|svg)$/.test(file))
     // Victor exception: orb keeps prior plasma look; UI elsewhere strict.
     .filter((file) => !file.endsWith('plasma-orb.engine.js'))
+    // Victor exception 29 Dec: light fluid sections mix exact ultramarine/citron into white.
+    .filter((file) => !file.endsWith('src/v63.css'))
 
   const violations = []
   for (const file of files) {

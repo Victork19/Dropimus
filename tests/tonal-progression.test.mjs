@@ -2,13 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const read=(p)=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8')
-const css=read('src/v62.css'), main=read('src/main.tsx'), outcomes=read('src/outcomes.tsx')
-test('tonal progression: dark continuation to light, one shader',()=>{
-  assert.match(css,/\.operators-scene\{[^}]*#090A0D 0%/)
-  assert.match(css,/#4055E8 0 3px/)
-  assert.match(css,/\.process-scene\{[^}]*#262626 100%/)
-  assert.match(css,/\.faq-scene\{[^}]*#FFFFFF 240px/)
+const css=read('src/v63.css'), main=read('src/main.tsx'), outcomes=read('src/outcomes.tsx'), grainient=read('src/grainient-background.tsx')
+test('light fluid sections: no seam, no black tonal sections, citron visible',()=>{
+  assert.match(outcomes,/landing-flow[\s\S]*flow-grainient[^>]*variant="light"/)
+  assert.match(grainient,/DROPIMUS_LIGHT_GRAINIENT_SETTINGS[\s\S]*color2: '#FFFFFF'[\s\S]*color3: '#D7E64B'/)
+  assert.match(css,/\.landing-flow>\.flow-grainient\{[\s\S]*position:sticky/)
+  assert.match(css,/rgba\(215,230,75,\.42\)/)
+  assert.match(css,/rgba\(64,85,232,\.30\)/)
+  assert.doesNotMatch(css,/3px|#090A0D 0%|#161616|#262626 100%/)
   assert.equal((outcomes.match(/hero-section-grainient/g)||[]).length,1)
-  assert.ok(main.indexOf("import './v62.css'")>main.indexOf("import './v61.css'"))
-  assert.doesNotMatch(css,/\.buyer-app|\.cmd-/)
+  assert.ok(main.indexOf("import './v63.css'")>main.indexOf("import './v61.css'"))
+  assert.doesNotMatch(main,/v62\.css/)
 })

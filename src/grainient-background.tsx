@@ -37,11 +37,29 @@ export const DROPIMUS_GRAINIENT_SETTINGS = {
   zoom: 0.9,
 } as const
 
+export const DROPIMUS_LIGHT_GRAINIENT_SETTINGS = {
+  ...DROPIMUS_GRAINIENT_SETTINGS,
+  color1: '#4055E8',
+  color2: '#FFFFFF',
+  color3: '#D7E64B',
+  timeSpeed: 0.16,
+  colorBalance: 0.42,
+  warpStrength: 0.82,
+  warpFrequency: 5.6,
+  warpSpeed: 1.35,
+  warpAmplitude: 42,
+  blendSoftness: 0.34,
+  contrast: 1.02,
+  saturation: 1.04,
+  zoom: 1.05,
+} as const
+
+type GrainientSettings = typeof DROPIMUS_GRAINIENT_SETTINGS | typeof DROPIMUS_LIGHT_GRAINIENT_SETTINGS
 type GrainientComponent = ComponentType<
-  typeof DROPIMUS_GRAINIENT_SETTINGS & { className?: string; paused?: boolean }
+  GrainientSettings & { className?: string; paused?: boolean }
 >
 
-export function GrainientBackground({ className = '' }: { className?: string }) {
+export function GrainientBackground({ className = '', variant = 'hero' }: { className?: string; variant?: 'hero' | 'light' }) {
   const ref = useRef<HTMLDivElement>(null)
   const [Shader, setShader] = useState<GrainientComponent | null>(null)
   const [mode, setMode] = useState<'pending' | 'live' | 'still' | 'fallback'>('pending')
@@ -103,7 +121,7 @@ export function GrainientBackground({ className = '' }: { className?: string }) 
       data-grainient={mode}
       aria-hidden="true"
     >
-      {Shader ? <Shader {...DROPIMUS_GRAINIENT_SETTINGS} className="grainient-shader" /> : null}
+      {Shader ? <Shader {...(variant === 'light' ? DROPIMUS_LIGHT_GRAINIENT_SETTINGS : DROPIMUS_GRAINIENT_SETTINGS)} className="grainient-shader" /> : null}
     </div>
   )
 }
