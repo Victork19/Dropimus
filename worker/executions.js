@@ -3871,8 +3871,9 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           WHERE d.id = ? AND d.storage_key = ? AND (d.account_id = ? OR o.account_id = ? OR lower(o.email) = lower(?))`)
           .bind(String(parsed.body.documentId || ""), String(parsed.body.storageKey || ""), account.id, account.id, account.email || "").first().catch(() => null);
         if (!doc) return json({ ok: false, error: "Uploaded document record not found for this account." }, 404, cors);
-        const verified = await verifyStoredObject(env, { key: doc.storage_key, fileSizeBytes: doc.file_size_bytes, mimeType: doc.mime_type, contentSha256: doc.content_sha256 });
-        if (!verified.ok) return json({ ok: false, error: verified.error || "Stored document could not be verified in private storage. Retry the upload.", setupRequired: Boolean(verified.setupRequired) }, 409, cors);
+        let verified = await verifyStoredObject(env, { key: doc.storage_key, fileSizeBytes: doc.file_size_bytes, mimeType: doc.mime_type, contentSha256: doc.content_sha256 });
+        for (let retry = 0; !verified.ok && retry < 2; retry += 1) { await new Promise((resolve) => setTimeout(resolve, 700)); verified = await verifyStoredObject(env, { key: doc.storage_key, fileSizeBytes: doc.file_size_bytes, mimeType: doc.mime_type, contentSha256: doc.content_sha256 }); }
+        if (!verified.ok) return json({ ok: false, error: verified.setupRequired ? "Private document storage is not configured yet. Your typed brief can still unlock research." : "Your document did not reach private storage, so your AI agent cannot open it yet. Tap Retry upload. Your typed answers are saved in this form.", setupRequired: Boolean(verified.setupRequired) }, 409, cors);
         const confirmedAt = new Date().toISOString();
         await env.DB.prepare("UPDATE buyer_document_uploads SET status = 'confirmed', confirmed_at = ?, account_id = COALESCE(account_id, ?) WHERE id = ?")
           .bind(confirmedAt, account.id, doc.id).run();

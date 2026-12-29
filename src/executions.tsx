@@ -1393,7 +1393,7 @@ function NeedsInfoForm({ entry, busy, onSend, onUpload }: { entry: any; busy: bo
           <p>{field.question}</p>
           {field.kind === 'upload' && onUpload && <label className="needs-info-upload">
             <input type="file" accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg" onChange={(event) => void pickFile(event.target.files?.[0], i)} />
-            <span>{uploadState.percent === 100 ? `Uploaded ${uploadState.name}` : uploadState.name ? `Uploading ${uploadState.name} ${uploadState.percent}%` : 'Upload CV'}</span>
+            <span>{uploadState.percent === 100 ? `Uploaded ${uploadState.name}` : uploadState.error ? `Retry upload: ${uploadState.name}` : uploadState.name ? `Uploading ${uploadState.name} ${uploadState.percent}%` : 'Upload CV'}</span>
           </label>}
           {field.kind === 'upload' && !onUpload && <p className="needs-info-upload-note">Upload opens after payment is verified. Paste links below for now.</p>}
           {uploadState.error && field.kind === 'upload' && <p role="alert" className="needs-info-error">{uploadState.error}</p>}
@@ -1514,23 +1514,30 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     const digest = await crypto.subtle.digest('SHA-256', bytes)
     const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
     const ext = file.name.toLowerCase().split('.').pop() || ''; const mimeType = file.type || ({ pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', txt: 'text/plain', csv: 'text/csv', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' } as Record<string, string>)[ext] || 'application/octet-stream'
-    const response = await fetch(api('/api/executions/account/document-upload'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id: entry.id, fileName: file.name, mimeType, fileSizeBytes: file.size, contentSha256: hash }) })
-    const data = await response.json().catch(() => ({}))
-    if (!response.ok || !data.ok) throw new Error(data.setupRequired ? 'Private document storage is not configured yet. Your typed brief can still unlock research.' : data.error || 'The document upload could not be prepared.')
-    await new Promise<void>((resolve, reject) => {
-      const xhr = new XMLHttpRequest(); xhr.open('PUT', data.uploadUrl)
-      // Never set Host: browsers forbid it and R2 signs it from the URL.
-      Object.entries(data.headers || {}).forEach(([name, value]) => { if (name.toLowerCase() !== 'host') xhr.setRequestHeader(name, String(value)) })
-      xhr.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100)) }
-      xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Upload failed (${xhr.status}). Check connection and retry.`))
-      xhr.onerror = () => reject(new Error('Upload was blocked or connection dropped. Retry, your typed answer is saved in this form.'))
-      xhr.send(file)
-    })
-    const confirmResponse = await fetch(api('/api/executions/account/document-upload/confirm'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ documentId: data.documentId, storageKey: data.storageKey }) })
-    const confirmData = await confirmResponse.json().catch(() => ({}))
-    if (!confirmResponse.ok || !confirmData.ok) throw new Error(confirmData.error || 'Upload reached storage but could not be confirmed for your AI agent. Retry.')
-    onProgress(100)
-    return `Uploaded document: ${file.name} (private R2 key: ${data.storageKey})`
+    let lastError = 'Your document did not reach private storage. Tap Upload CV to retry. Your typed answers are saved in this form.'
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        onProgress(5)
+        const response = await fetch(api('/api/executions/account/document-upload'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id: entry.id, fileName: file.name, mimeType, fileSizeBytes: file.size, contentSha256: hash }) })
+        const data = await response.json().catch(() => ({}))
+        if (!response.ok || !data.ok) throw new Error(data.setupRequired ? 'Private document storage is not configured yet. Your typed brief can still unlock research.' : data.error || 'The document upload could not be prepared. Retry.')
+        await new Promise<void>((resolve, reject) => {
+          const xhr = new XMLHttpRequest(); xhr.open('PUT', data.uploadUrl)
+          Object.entries(data.headers || {}).forEach(([name, value]) => { if (!['host', 'content-length'].includes(name.toLowerCase())) xhr.setRequestHeader(name, String(value)) })
+          xhr.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(Math.max(5, Math.min(95, Math.round((event.loaded / event.total) * 100)))) }
+          xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Upload failed (${xhr.status}). Check connection and retry.`))
+          xhr.onerror = () => reject(new Error('Upload was blocked or connection dropped. Retry, your typed answer is saved in this form.'))
+          xhr.send(file)
+        })
+        onProgress(95)
+        const confirmResponse = await fetch(api('/api/executions/account/document-upload/confirm'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ documentId: data.documentId, storageKey: data.storageKey }) })
+        const confirmData = await confirmResponse.json().catch(() => ({}))
+        if (!confirmResponse.ok || !confirmData.ok) throw new Error(confirmData.error || 'Your document reached storage but could not be confirmed for your AI agent. Retry.')
+        onProgress(100)
+        return `Uploaded document: ${file.name} (private R2 key: ${data.storageKey})`
+      } catch (error) { lastError = error instanceof Error ? error.message : lastError }
+    }
+    throw new Error(lastError)
   }
   const changePassword = async (event: FormEvent) => { event.preventDefault(); if (accountAction) return; setAccountAction('password'); setAccountMessage(''); try { const response = await fetch(api('/api/executions/account/password'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ currentPassword, newPassword }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.error || 'Password could not be changed.'); setCurrentPassword(''); setNewPassword(''); setAccountMessage('Password changed. Other sessions were signed out.') } catch (e) { setAccountMessage(e instanceof Error ? e.message : 'Password could not be changed.') } finally { setAccountAction('') } }
   const revokeSessions = async () => { if (accountAction) return; setAccountAction('sessions'); setAccountMessage(''); try { const response = await fetch(api('/api/executions/account/sessions/revoke'), { method: 'POST', credentials: 'include', headers: { 'x-dropimus-buyer': '1' } }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.error || 'Sessions could not be revoked.'); setAccountMessage('All sessions revoked. Log in again.') ; setAccount(null); setOrders([]) } catch (e) { setAccountMessage(e instanceof Error ? e.message : 'Sessions could not be revoked.') } finally { setAccountAction('') } }
