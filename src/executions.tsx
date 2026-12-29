@@ -752,10 +752,13 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
 function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currencyNote: string; onNavigate: (hash: string) => void }) {
   const r = RELIEF[offer.slug] || { pain: offer.pain, relief: offer.outcome }
   const source = new URLSearchParams(window.location.search).get('source')
-  const startHash = `#/start/${offer.slug}${attributionRef() ? `?ref=${encodeURIComponent(attributionRef())}` : ''}`
+  const [selectedDays, setSelectedDays] = useState(offer.windows?.[0]?.days || 7)
+  const selectedWindow = offer.windows?.find((window) => window.days === selectedDays) || offer.windows?.[0]
+  const query = new URLSearchParams(); query.set('window', String(selectedDays)); if (attributionRef()) query.set('ref', attributionRef())
+  const startHash = `#/start/${offer.slug}?${query.toString()}`
   const buy = offer.availability?.purchasable === false
     ? <p className="execution-closed" role="status">{offer.availability.label}. Purchase is closed until capacity changes.</p>
-    : <a className="button button-dark execution-buy" href={source === 'app_marketplace' ? `https://app.dropimus.com/#/dashboard/marketplace/start/${offer.slug}${attributionRef() ? `?ref=${encodeURIComponent(attributionRef())}` : ''}` : startHash} onClick={(event) => { if (source !== 'app_marketplace') { event.preventDefault(); onNavigate(startHash) } }}>Buy this execution</a>
+    : <a className="button button-dark execution-buy" href={source === 'app_marketplace' ? `https://app.dropimus.com/#/dashboard/marketplace/start/${offer.slug}?${query.toString()}` : startHash} onClick={(event) => { if (source !== 'app_marketplace') { event.preventDefault(); onNavigate(startHash) } }}>Buy {selectedDays} days · {selectedWindow?.display}</a>
   return <main className="execution-detail"><div className="execution-inner">
     <a className="execution-back" href="/executions/">← All executions</a>
     <header className="execution-head">
@@ -766,7 +769,8 @@ function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currenc
     </header>
     <section className="execution-price" aria-label="Price and operating window">
       <div className="execution-price-head"><div><span>From</span><strong>{offer.windows?.[0]?.display || offer.pilotDisplay}</strong></div><p>{offer.availability?.label || 'Availability checked at checkout'}</p></div>
-      <div className="execution-windows">{offer.windows?.map((window) => <div key={window.days}><b>{window.days} days</b><strong>{window.display}</strong><span>{capLine(window.caps)}</span></div>)}</div>
+      <div className="execution-windows" role="radiogroup" aria-label="Choose operating window">{offer.windows?.map((window) => <label key={window.days} className={selectedDays === window.days ? 'selected' : ''}><input type="radio" name={`window-${offer.slug}`} value={window.days} checked={selectedDays === window.days} onChange={() => setSelectedDays(window.days)} /><b>{window.days} days</b><strong>{window.display}</strong><span>{capLine(window.caps)}</span>{selectedDays === window.days && <em>Selected</em>}</label>)}</div>
+      <p className="execution-selected-summary" role="status">Selected: {selectedDays} days for {selectedWindow?.display}. Caps: {capLine(selectedWindow?.caps)}. Checkout uses this exact window.</p>
       <p className="execution-cap-note">{offer.capText} Caps are cumulative ceilings, not quotas. Renewal is manual, with no rollover.</p>
       <div className="execution-actions">{buy}<ShareExecution offer={offer} /></div>
       <p className="execution-trust">{currencyNote} You approve every batch before anything sends in your name. No result is guaranteed.</p>
@@ -787,7 +791,7 @@ function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currenc
       <Accordion title="What if it does not work?"><p>No result is guaranteed. You buy properly worked execution, your approval gate and evidence you own. Renew only if the evidence earns it.</p></Accordion>
       <Accordion title="What happens after the window?"><p>Work stops at the end of the window. Renewal is manual, unused time and cap do not roll over, and nothing auto-charges.</p></Accordion>
     </div></section>
-    <section className="execution-final"><div><span>From {offer.windows?.[0]?.display || offer.pilotDisplay}</span><h2>Start the {offer.name.replace(' AI Agent', '').replace(' Pilot', '')} execution.</h2></div>{buy}</section>
+    <section className="execution-final"><div><span>{selectedDays} days · {selectedWindow?.display}</span><h2>Start the {offer.name.replace(' AI Agent', '').replace(' Pilot', '')} execution.</h2></div>{buy}</section>
     <p className="execution-contact">Questions first? <a href="mailto:contact@dropimus.com">contact@dropimus.com</a></p>
   </div></main>
 }
@@ -922,7 +926,7 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
   const draft = (() => { try { return JSON.parse(sessionStorage.getItem(draftKey) || 'null') || {} } catch { return {} } })()
   const [step, setStep] = useState(() => Math.min(8, Math.max(0, Number(draft.step) || 0)))
   const [answers, setAnswers] = useState<{ goal: string; readiness: string; volume: string; notes: string; name: string; email: string }>({ goal: '', readiness: '', volume: '', notes: '', name: account?.name || '', email: account?.email || '', ...(draft.answers || {}), ...(account ? { email: account.email, name: draft.answers?.name || account.name || '' } : {}) })
-  const [windowDays, setWindowDays] = useState([7, 14, 30].includes(draft.windowDays) ? draft.windowDays : 7)
+  const [windowDays, setWindowDays] = useState(() => { const fromUrl = Number(new URLSearchParams(window.location.hash.split('?')[1] || window.location.search).get('window')); return [7, 14, 30].includes(fromUrl) ? fromUrl : [7, 14, 30].includes(draft.windowDays) ? draft.windowDays : 7 })
   const [inputPack, setInputPack] = useState<Record<string, string>>(draft.inputPack || {})
   const [idempotencyKey] = useState(() => draft.idempotencyKey || (crypto.randomUUID ? crypto.randomUUID() : `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`))
   useEffect(() => { try { sessionStorage.setItem(draftKey, JSON.stringify({ step, answers, windowDays, inputPack, idempotencyKey })) } catch { /* storage unavailable */ } }, [draftKey, step, answers, windowDays, inputPack, idempotencyKey])
