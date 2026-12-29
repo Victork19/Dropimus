@@ -50,38 +50,7 @@
 }
 .sk-page--marketplace .sk-head-exact{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important}
 
-/* App bar + bottom nav skeleton: same 48px pills, 24px icons,
-   68px bottom targets, 30px icons, 11.5px labels. */
-.sk-nav-item{
-  display:inline-flex;align-items:center;gap:8px;min-height:48px;
-  padding:11px 15px;border-radius:999px;box-sizing:border-box;
-}
-.sk-nav-item .sk-nav-icon{width:24px;height:24px;border-radius:8px}
-.sk-nav-item .sk-nav-label{height:13px;border-radius:6px}
-.sk-nav-item.active{background:#FFFFFF}
-.sk-nav-item .sk,
-.sk-bottom-item .sk{
-  background:linear-gradient(100deg,rgba(255,255,255,.20) 40%,rgba(255,255,255,.45) 50%,rgba(255,255,255,.20) 60%);
-  background-size:220% 100%;
-}
-.sk-nav-item.active .sk{
-  background:linear-gradient(100deg,rgba(9,10,13,.14) 40%,rgba(9,10,13,.30) 50%,rgba(9,10,13,.14) 60%);
-  background-size:220% 100%;
-}
-.sk-bottom-item{
-  display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:5px;min-height:68px;padding:9px 2px 8px;border-radius:20px;box-sizing:border-box;
-}
-.sk-bottom-item .sk-nav-icon{width:30px;height:30px;border-radius:10px}
-.sk-bottom-item .sk-nav-label{height:11px;border-radius:5px}
-.sk-bottom-item.active{background:#FFFFFF}
-.sk-bottom-item.active .sk{
-  background:linear-gradient(100deg,rgba(9,10,13,.14) 40%,rgba(9,10,13,.30) 50%,rgba(9,10,13,.14) 60%);
-  background-size:220% 100%;
-}
-@media(max-width:1180px){.sk-nav-item .sk-nav-label{display:none}.sk-nav-item{padding:11px 12px}}
-@media(max-width:900px){.buyer-app .cmd-links .sk-nav-item{display:none}.buyer-app .cmd-links .sk-nav-item--account{display:inline-flex}}
-@media(max-width:760px){.sk-bottom-item .sk-nav-icon{width:25px;height:25px}}
+/* The app bar and mobile nav are stable chrome, not fetched content. */
 
 /* Overview metric cards: label + icon top, big value, context. */
 .sk-metric-exact{display:flex;flex-direction:column;height:100%}

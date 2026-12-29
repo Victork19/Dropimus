@@ -15,8 +15,9 @@ export function BusySkeleton() {
 
 /* Exact-geometry dashboard skeletons (Victor, 29 Dec 2026): every
    skeleton reuses the real layout classes and card containers of the
-   page it replaces, so dimensions, radius, spacing, app bar and
-   bottom nav match the loaded UI by construction. Only the text,
+   page it replaces, so dimensions, radius and spacing match the loaded
+   UI by construction. The app bar and bottom nav stay stable while the
+   page data is checked. Only the text,
    icons and numbers become shimmer shapes sized to the real thing. */
 
 const HEAD_SHAPES: Record<string, { kicker: number; title: number; sub: number }> = {

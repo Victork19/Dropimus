@@ -232,15 +232,11 @@ function BuyerAppShell({ children, route, page = 'overview' }: { children: React
     return () => window.removeEventListener('dropimus-auth', onAuth)
   }, [])
   const showNav = route === 'dashboard' && authed === true
-  const navSkeleton = route === 'dashboard' && authed === null
   return <div className="buyer-app">
     <GrainientBackground className="dashboard-grainient" variant="light" />
     <header className="cmd-bar">
       <a className="cmd-brand" href="#/dashboard/overview" aria-label="Dropimus app home"><Mark tone="light" /><span>Dropimus<small>APP</small></span></a>
-      {navSkeleton ? <nav className="cmd-links" aria-hidden="true">
-        {DASHBOARD_NAV.map((item) => <span key={item.id} className={`sk-nav-item${page === item.id ? ' active' : ''}`}><Sk className="sk-nav-icon" /><span className="sk sk-nav-label" style={{ width: item.label.length * 8 }} aria-hidden="true" /></span>)}
-        <span className="sk-nav-item sk-nav-item--account"><Sk className="sk-nav-icon" /><span className="sk sk-nav-label" style={{ width: 56 }} aria-hidden="true" /></span>
-      </nav> : showNav ? <nav className="cmd-links" aria-label="Dashboard">
+      {showNav ? <nav className="cmd-links" aria-label="Dashboard">
         {DASHBOARD_NAV.map((item) => <m.a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined} whileTap={{ scale: 0.97 }} transition={{ duration: 0.16 }}><CmdIcon name={item.icon} /><span>{item.label}</span></m.a>)}
         <details className="cmd-account-menu">
           <summary className={DASHBOARD_SECONDARY_NAV.some((item) => item.id === page) ? 'active' : ''}><CmdIcon name="user" /><span>Account</span></summary>
@@ -252,9 +248,6 @@ function BuyerAppShell({ children, route, page = 'overview' }: { children: React
       </nav> : <nav className="cmd-links cmd-links--quiet" aria-label="Account help"><a href={`${site}/contact`}><CmdIcon name="help" /><span>Help</span></a></nav>}
     </header>
     <div className="buyer-app-main">{children}</div>
-    {navSkeleton && <nav className="cmd-bottom-nav" aria-hidden="true">
-      {DASHBOARD_NAV.map((item) => <span key={item.id} className={`sk-bottom-item${page === item.id ? ' active' : ''}`}><Sk className="sk-nav-icon" /><span className="sk sk-nav-label" style={{ width: item.label.length * 6 }} aria-hidden="true" /></span>)}
-    </nav>}
     {showNav && <nav className="cmd-bottom-nav" aria-label="Dashboard mobile">
       {DASHBOARD_NAV.map((item) => <m.a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined} whileTap={{ scale: 0.97 }} transition={{ duration: 0.16 }}><CmdIcon name={item.icon} /><span>{item.label}</span></m.a>)}
     </nav>}

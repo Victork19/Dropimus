@@ -73,9 +73,9 @@ test('skeleton maps exact UI structure per page', () => {
   for (const page of ['overview', 'pursuit', 'approvals', 'evidence', 'activity', 'marketplace', 'account']) {
     assert.ok(skeleton.includes(`page === '${page}'`), `skeleton missing page ${page}`)
   }
-  assert.ok(outcomes.includes('sk-nav-item'), 'app bar skeleton missing')
-  assert.ok(outcomes.includes('sk-bottom-item'), 'bottom nav skeleton missing')
-  assert.ok(outcomes.includes('navSkeleton'), 'nav skeleton state missing')
+  assert.ok(!outcomes.includes('sk-nav-item'), 'app bar must not use a skeleton')
+  assert.ok(!outcomes.includes('sk-bottom-item'), 'bottom nav must not use a skeleton')
+  assert.ok(!outcomes.includes('navSkeleton'), 'shell nav must not have a loading state')
 })
 
 test('citron accents restored, approvals black ultramarine citron', () => {
