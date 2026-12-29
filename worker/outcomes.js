@@ -974,6 +974,14 @@ async function claimOrder(env, id, identity) {
   if (identity.operatorScope && identity.operatorScope !== "all" && identity.operatorScope !== freshRow.slug) {
     return { httpStatus: 403, payload: { ok: false, httpStatus: 403, error: `Credential scope is ${identity.operatorScope}; this order is ${freshRow.slug}. Claim refused.` } };
   }
+  // Cheap holder check before expensive eligibility and Doctrine
+  // gates: a fresh claim by another agent is an immediate 409.
+  const heldByOther = freshRow.assigned_agent_id && freshRow.assigned_agent_id !== identity.id;
+  const staleTakeover = heldByOther ? await staleClaimHolder(env, freshRow) : false;
+  if (heldByOther && !staleTakeover) {
+    const holder = assignmentOf(freshRow);
+    return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: `Order is already claimed by ${holder.agentName} (${holder.agentId}). Claim another order or wait for release.`, assignment: holder } };
+  }
   const endsAt = windowEndMs(freshRow);
   if (endsAt && Date.now() >= endsAt && !(Date.now() < endsAt + 7 * 86400000 && ["approved", "in_delivery"].includes(freshRow.status))) {
     return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: "This operating window has ended. Claim refused." } };
@@ -1016,7 +1024,6 @@ async function claimOrder(env, id, identity) {
   if (gateError) return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: gateError, entry: await shapedEntry(env, row) } };
   const alreadyClaimed = freshRow.assigned_agent_id === identity.id;
   const previousHolder = !alreadyClaimed && freshRow.assigned_agent_id ? freshRow.assigned_agent_id : null;
-  const staleTakeover = previousHolder ? await staleClaimHolder(env, freshRow) : false;
   const now = new Date().toISOString();
   const updated = staleTakeover
     ? await env.DB.prepare(`UPDATE outcome_orders
@@ -1124,16 +1131,33 @@ async function claimNext(env, args, identity) {
   const statuses = args.status ? [args.status] : CLAIM_NEXT_STATUSES;
   const placeholders = statuses.map(() => "?").join(", ");
   const attempted = [];
-  for (let attempt = 0; attempt < 25; attempt += 1) {
-    const scopeClause = identity.operatorScope && identity.operatorScope !== "all" ? " AND slug = ?" : "";
+  const startedAt = Date.now();
+  // Candidate must be unclaimed or stale-held. The old query selected
+  // already-claimed orders too, so an empty eligible pool still ground
+  // through up to 25 doomed claimOrder calls and timed out instead of
+  // returning claimed:false (queue watcher proof, 29 Dec 2026).
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    if (Date.now() - startedAt > 8000) {
+      return { httpStatus: 200, payload: { ok: true, claimed: false, assignment: null, entry: null, contention: true, message: "No claimable orders are waiting right now." } };
+    }
+    const scopeClause = identity.operatorScope && identity.operatorScope !== "all" ? " AND o.slug = ?" : "";
     const scopeBind = scopeClause ? [identity.operatorScope] : [];
-    const attemptedClause = attempted.length ? ` AND id NOT IN (${attempted.map(() => "?").join(", ")})` : "";
-    const candidate = await env.DB.prepare(`SELECT id FROM outcome_orders
-        WHERE payment_status IN ('Successful','Free')
-          AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")})
-          AND input_pack_status = 'complete'
-          AND status IN (${placeholders})${scopeClause}${attemptedClause}
-        ORDER BY created_at ASC, id ASC LIMIT 1`).bind(...MARKETED_SLUGS, ...statuses, ...scopeBind, ...attempted).first();
+    const attemptedClause = attempted.length ? ` AND o.id NOT IN (${attempted.map(() => "?").join(", ")})` : "";
+    const candidate = await env.DB.prepare(`SELECT o.id FROM outcome_orders o
+        LEFT JOIN mcp_agents holder ON holder.id = o.assigned_agent_id
+        LEFT JOIN agent_credentials cred ON cred.agent_id = o.assigned_agent_id
+        LEFT JOIN doctrine_claims ack ON ack.order_id = o.id AND ack.agent_id = ? AND ack.state = 'acknowledged'
+        WHERE o.payment_status IN ('Successful','Free')
+          AND o.slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")})
+          AND o.input_pack_status = 'complete'
+          AND o.status IN (${placeholders})${scopeClause}${attemptedClause}
+          AND (o.assigned_agent_id IS NULL OR o.assigned_agent_id = '' OR (o.assigned_agent_id = ? AND ack.id IS NULL)
+            OR (o.assigned_agent_id != ? AND o.claimed_at IS NOT NULL
+              AND datetime(replace(o.claimed_at, 'T', ' ')) < datetime('now', '-45 minutes')
+              AND (holder.id IS NULL OR holder.revoked_at IS NOT NULL OR cred.revoked_at IS NOT NULL
+                OR holder.last_seen_at IS NULL
+                OR datetime(replace(holder.last_seen_at, 'T', ' ')) < datetime('now', '-45 minutes'))))
+        ORDER BY o.created_at ASC, o.id ASC LIMIT 1`).bind(identity.id, ...MARKETED_SLUGS, ...statuses, ...scopeBind, ...attempted, identity.id, identity.id).first();
     if (!candidate) {
       return { httpStatus: 200, payload: { ok: true, claimed: false, assignment: null, entry: null, message: "No claimable orders are waiting." } };
     }

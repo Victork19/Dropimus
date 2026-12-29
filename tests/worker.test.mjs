@@ -2199,3 +2199,24 @@ test("brief truth: save response keeps completed pursuit complete beside incompl
   assert.match(src, /Another pursuit needs its brief/, "duplicate named, never blended");
   assert.match(src, /initialReview/, "completed brief opens at review");
 });
+
+test("claim_next: assigned pool returns claimed false, unclaimed behind assigned is claimed", async () => {
+  const { env, db } = makeEnv();
+  for (let i = 0; i < 4; i += 1) {
+    await seedOrder(db, { id: `vo_assigned${String(i).padStart(8, "0")}`, email: `a${i}@example.com`,
+      payment_reference: `pay_assigned_${i}`, provider_reference: `chk_assigned_${i}` });
+  }
+  db.prepare("UPDATE outcome_orders SET assigned_agent_id='holder-agent', assigned_agent_name='Holder', claimed_at=CURRENT_TIMESTAMP").run();
+  db.prepare("INSERT INTO mcp_agents (id, name, last_seen_at) VALUES ('holder-agent', 'Holder', CURRENT_TIMESTAMP)").run();
+  const started = Date.now();
+  const empty = await mcp(env, "tools/call", { name: "claim_next", arguments: { agent_id: "agent-z", agent_name: "Agent Z" } });
+  assert.equal(toolResult(empty).ok, true, JSON.stringify(toolResult(empty)));
+  assert.equal(toolResult(empty).claimed, false);
+  assert.equal(toolResult(empty).entry, null);
+  assert.ok(Date.now() - started < 5000, "empty eligible pool must not grind assigned candidates");
+  await seedOrder(db, { id: "vo_unclaimed0000001", email: "free@example.com",
+    payment_reference: "pay_unclaimed_1", provider_reference: "chk_unclaimed_1" });
+  const claim = await mcp(env, "tools/call", { name: "claim_next", arguments: { agent_id: "agent-z", agent_name: "Agent Z" } });
+  assert.equal(toolResult(claim).claimed, true, JSON.stringify(toolResult(claim)));
+  assert.equal(toolResult(claim).entry.id, "vo_unclaimed0000001");
+});

@@ -20,8 +20,18 @@ async function addColumn(env, table, name, definition) {
     try { await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`).run(); } catch { /* concurrent deploy */ }
   }
 }
+// Schema ensure is dozens of PRAGMA round trips. Cache per database
+// binding: claim_next repeating it per candidate timed out at 40s
+// (Victor queue watcher, 29 Dec 2026).
+const metricsSchemaReady = new WeakMap();
 export async function ensureMetricsSchema(env) {
   if (!env.DB) return;
+  if (metricsSchemaReady.has(env.DB)) return metricsSchemaReady.get(env.DB);
+  const ready = ensureMetricsSchemaInner(env).catch((e) => { metricsSchemaReady.delete(env.DB); throw e; });
+  metricsSchemaReady.set(env.DB, ready);
+  return ready;
+}
+async function ensureMetricsSchemaInner(env) {
   await addColumn(env, "outcome_orders", "window_days", "INTEGER NOT NULL DEFAULT 7");
   await addColumn(env, "outcome_orders", "input_pack_json", "TEXT");
   await addColumn(env, "outcome_orders", "input_pack_status", "TEXT NOT NULL DEFAULT 'missing'");
@@ -60,8 +70,15 @@ export async function ensureMetricsSchema(env) {
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run(); } catch {}
   await ensureOperatorSchema(env);
 }
+const operatorSchemaReady = new WeakMap();
 export async function ensureOperatorSchema(env) {
   if (!env.DB) return;
+  if (operatorSchemaReady.has(env.DB)) return operatorSchemaReady.get(env.DB);
+  const ready = ensureOperatorSchemaInner(env).catch((e) => { operatorSchemaReady.delete(env.DB); throw e; });
+  operatorSchemaReady.set(env.DB, ready);
+  return ready;
+}
+async function ensureOperatorSchemaInner(env) {
   for (const [name, definition] of [
     ["attribution_operator_id", "TEXT"], ["executing_operator_id", "TEXT"],
     ["acquired_by_operator_id", "TEXT"], ["assigned_to_operator_id", "TEXT"],
