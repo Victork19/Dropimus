@@ -11,7 +11,7 @@ function App() {
   if (host === 'app.dropimus.com') {
     document.title = 'Dropimus Dashboard'
     if (path === '/outcomes/status') window.history.replaceState(null, '', `/#/dashboard/marketplace/status${window.location.search}`)
-    else if (['/terms', '/privacy', '/contact'].includes(path) || path === '/executions' || path.startsWith('/executions/') || path === '/executions' || path.startsWith('/outcomes/')) window.location.replace(`https://dropimus.com${path === '/executions' || path === '/outcomes/' ? '/executions' : path.startsWith('/outcomes/') ? `/executions/${path.slice('/outcomes/'.length)}` : path}${window.location.search}`)
+    else if (['/terms', '/privacy', '/contact'].includes(path) || path === '/executions' || path.startsWith('/executions/') || path === '/outcomes' || path.startsWith('/outcomes/')) window.location.replace(`https://dropimus.com${path === '/executions' || path === '/outcomes/' ? '/executions' : path.startsWith('/outcomes/') ? `/executions/${path.slice('/outcomes/'.length)}` : path}${window.location.search}`)
     else if (path === '/setup') window.history.replaceState(null, '', `/#/setup${window.location.search}`)
     return <ExecutionsPage mode="dashboard" />
   }
@@ -19,7 +19,7 @@ function App() {
   if (path === '/privacy' || path === '/terms') return <LegalPage type={path.slice(1) as 'privacy' | 'terms'} />
   if (path === '/contact') return <ContactPage />
   /* Landing does the landing job. Executions live at canonical
-     /executions and /executions/<slug>. Legacy /executions redirects in
+     /executions and /executions/<slug>. Legacy /outcomes redirects in
      the Worker, preserving query attribution. */
   if (path === '/outcomes/status') {
     /* Bachs success/cancel landing: no hash fragment in provider URLs.
@@ -28,7 +28,7 @@ function App() {
     window.history.replaceState(null, '', `/executions/#/status${q}`)
     return <ExecutionsPage />
   }
-  if (path === '/executions' || path === '/executions/' || path.startsWith('/executions/') || path === '/executions' || path === '/outcomes/' || path.startsWith('/outcomes/')) return <ExecutionsPage />
+  if (path === '/executions' || path === '/executions/' || path.startsWith('/executions/') || path === '/outcomes' || path === '/outcomes/' || path.startsWith('/outcomes/')) return <ExecutionsPage />
   if (path === '/' || path === '') return <ExecutionsPage mode="landing" />
   return <NotFoundPage />
 }

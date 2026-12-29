@@ -117,10 +117,19 @@ async function buyerDecide(env, db, id, decision, email = "buyer@example.com") {
   const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   const order = (me.json.orders || []).find((o) => o.id === id);
   const batch = order?.currentBatch || order?.batches?.[order.batches.length - 1];
+  let reauthToken;
+  if (decision === "approve" && batch?.id) {
+    const verified = await call(env, "/api/executions/account/approval-reauth/verify", {
+      method: "POST", headers: { "x-dropimus-buyer": "1", Cookie: cookie },
+      body: { id, batchId: batch.id, itemsHash: batch.itemsHash, method: "password", password: "correct-horse-9" },
+    });
+    assert.equal(verified.status, 200, verified.text);
+    reauthToken = verified.json.reauthToken;
+  }
   return call(env, "/api/outcomes/account/decide", {
     method: "POST",
     headers: { "x-dropimus-buyer": "1", Cookie: cookie },
-    body: { id, decision, batchId: batch?.id, itemsHash: batch?.itemsHash, reason: decision === "reject" ? "Please revise these exact items." : "" },
+    body: { id, decision, batchId: batch?.id, itemsHash: batch?.itemsHash, reauthToken, reason: decision === "reject" ? "Please revise these exact items." : "" },
   });
 }
 const batchItems = (count = 2, label = "Item") => Array.from({ length: count }, (_, index) => ({
@@ -1324,8 +1333,11 @@ test("buyer dashboard: paid order setup link, password, login session, approvals
   assert.deepEqual(r.json.orders[0].records, { batches: 1, awaitingApproval: 1, approved: 0, evidence: 0 });
   assert.equal(r.json.orders[0].operatorState.label, "Approval needed");
   const dashBatch = r.json.orders[0].currentBatch;
+  const dashReauth = await call(env, "/api/executions/account/approval-reauth/verify", { method: "POST", headers: { ...buyer, Cookie: cookie },
+    body: { id: "vo_abcdef0123456789", batchId: dashBatch.id, itemsHash: dashBatch.itemsHash, method: "password", password: "correct-horse-9" } });
+  assert.equal(dashReauth.status, 200, dashReauth.text);
   r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: { ...buyer, Cookie: cookie },
-    body: { id: "vo_abcdef0123456789", decision: "approve", batchId: dashBatch.id, itemsHash: dashBatch.itemsHash } });
+    body: { id: "vo_abcdef0123456789", decision: "approve", batchId: dashBatch.id, itemsHash: dashBatch.itemsHash, reauthToken: dashReauth.json.reauthToken } });
   assert.equal(r.json.orders[0].status, "approved");
   assert.equal(r.json.orders[0].operatorState.label, "Agent queued", "no fresh heartbeat, never claim working");
   db.prepare("INSERT INTO mcp_agents (id, name, status, current_order_id, current_batch_title, last_seen_at) VALUES ('op1', 'Operator', 'connected', 'vo_abcdef0123456789', 'Batch 2', CURRENT_TIMESTAMP)").run();
@@ -2088,6 +2100,52 @@ test("approval policy: three buyer rejections pause, scope reset resumes, Desk o
 });
 
 
+test("approval reauth: password or fresh email code bound to exact batch, single use", async () => {
+  const { env, db } = makeEnv();
+  await seedOrder(db, { status: "awaiting_approval" });
+  const cookie = await buyerCookie(env, db);
+  const buyer = { "x-dropimus-buyer": "1", Cookie: cookie };
+  const items = JSON.stringify([{ id: "item-1", title: "One" }, { id: "item-2", title: "Two" }]);
+  db.prepare("INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch, items_json, items_hash) VALUES ('reauth-b1','vo_abcdef0123456789',1,'Batch','Two',2,'awaiting_approval',CURRENT_TIMESTAMP,0,?,'hash-reauth')").run(items);
+  const binding = { id: "vo_abcdef0123456789", batchId: "reauth-b1", itemsHash: "hash-reauth", excludedItemIds: ["item-2"] };
+  let r = await call(env, "/api/executions/account/decide", { method: "POST", headers: buyer, body: { ...binding, decision: "approve" } });
+  assert.equal(r.status, 401); assert.equal(r.json.reauthRequired, true);
+  r = await call(env, "/api/executions/account/approval-reauth/verify", { method: "POST", headers: buyer, body: { ...binding, method: "password", password: "wrong-password" } });
+  assert.equal(r.status, 401);
+  r = await call(env, "/api/executions/account/approval-reauth/verify", { method: "POST", headers: buyer, body: { ...binding, method: "password", password: "correct-horse-9" } });
+  assert.equal(r.status, 200, r.text);
+  const token = r.json.reauthToken;
+  r = await call(env, "/api/executions/account/decide", { method: "POST", headers: buyer, body: { ...binding, excludedItemIds: [], decision: "approve", reauthToken: token } });
+  assert.equal(r.status, 401, "excluded selection mismatch refused");
+  r = await call(env, "/api/executions/account/decide", { method: "POST", headers: buyer, body: { ...binding, decision: "approve", reauthToken: token } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(db.prepare("SELECT status FROM outcome_orders WHERE id='vo_abcdef0123456789'").get().status, "approved");
+  assert.equal(db.prepare("SELECT excluded_item_ids_json FROM outcome_batches WHERE id='reauth-b1'").get().excluded_item_ids_json, '["item-2"]');
+  // Replay on a fresh batch fails: token is used and bound to the old batch.
+  db.prepare("UPDATE outcome_orders SET status='awaiting_approval' WHERE id='vo_abcdef0123456789'").run(); db.prepare("UPDATE outcome_batches SET status='proof_ready' WHERE id='reauth-b1'").run();
+  db.prepare("INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch, items_json, items_hash) VALUES ('reauth-b2','vo_abcdef0123456789',2,'Batch 2','Two',2,'awaiting_approval',CURRENT_TIMESTAMP,0,?,'hash-reauth-2')").run(items);
+  r = await call(env, "/api/executions/account/decide", { method: "POST", headers: buyer, body: { id: binding.id, batchId: "reauth-b2", itemsHash: "hash-reauth-2", decision: "approve", reauthToken: token } });
+  assert.equal(r.status, 401);
+  // Fresh email code path: request creates a bound code row; wrong code
+  // refused, right code verifies once and approves.
+  r = await call(env, "/api/executions/account/approval-reauth/request", { method: "POST", headers: buyer, body: { id: binding.id, batchId: "reauth-b2", itemsHash: "hash-reauth-2" } });
+  assert.equal(r.status, 200, r.text);
+  const account = db.prepare("SELECT id FROM buyer_accounts WHERE email='buyer@example.com'").get();
+  db.prepare("UPDATE buyer_approval_reauth SET code_hash = ? WHERE account_id = ? AND batch_id = 'reauth-b2' AND verified_at IS NULL")
+    .run(await hmacHex("buyer@example.com:approval:reauth-b2:123456", "test-session-secret"), account.id);
+  r = await call(env, "/api/executions/account/approval-reauth/verify", { method: "POST", headers: buyer, body: { id: binding.id, batchId: "reauth-b2", itemsHash: "hash-reauth-2", method: "email_code", code: "000000" } });
+  assert.equal(r.status, 401);
+  r = await call(env, "/api/executions/account/approval-reauth/verify", { method: "POST", headers: buyer, body: { id: binding.id, batchId: "reauth-b2", itemsHash: "hash-reauth-2", method: "email_code", code: "123456" } });
+  assert.equal(r.status, 200, r.text);
+  r = await call(env, "/api/executions/account/decide", { method: "POST", headers: buyer, body: { id: binding.id, batchId: "reauth-b2", itemsHash: "hash-reauth-2", decision: "approve", reauthToken: r.json.reauthToken } });
+  assert.equal(r.status, 200, r.text);
+  // Reject needs no reauth.
+  db.prepare("UPDATE outcome_orders SET status='awaiting_approval' WHERE id='vo_abcdef0123456789'").run(); db.prepare("UPDATE outcome_batches SET status='proof_ready' WHERE id='reauth-b2'").run();
+  db.prepare("INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch, items_json, items_hash) VALUES ('reauth-b3','vo_abcdef0123456789',3,'Batch 3','Two',2,'awaiting_approval',CURRENT_TIMESTAMP,0,?,'hash-reauth-3')").run(items);
+  r = await call(env, "/api/executions/account/decide", { method: "POST", headers: buyer, body: { id: binding.id, batchId: "reauth-b3", itemsHash: "hash-reauth-3", decision: "reject", reason: "Revise these exact items." } });
+  assert.equal(r.status, 200, r.text);
+});
+
 test("payment truth: checkout.completed and overpaid settlement events mark paid", async () => {
   const { env, db } = makeEnv();
   await seedOrder(db, { status: "awaiting_payment", payment_status: "Pending" });
@@ -2246,4 +2304,28 @@ test("expired approval archives and returns pursuit to agent", async () => {
   assert.equal(order.batches[0].status, "expired");
   assert.equal(order.batches[0].summary, "Keep this record");
   assert.equal(order.operatorState.label, "Agent queued");
+});
+
+test("canonical executions API aliases preserve legacy outcomes API", async () => {
+  const { env, db } = makeEnv();
+  const canonical = await call(env, "/api/executions/offers", { headers: { "cf-ipcountry": "NG" } });
+  assert.equal(canonical.status, 200, canonical.text);
+  assert.equal(canonical.json.offers.length, 5);
+  assert.ok(canonical.json.offers.every((offer) => offer.execution && offer.outcome === offer.execution));
+  const legacy = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
+  assert.equal(legacy.status, 200, legacy.text);
+  assert.deepEqual(legacy.json.offers.map((offer) => offer.slug), canonical.json.offers.map((offer) => offer.slug));
+  const detail = await call(env, "/api/executions/executions/scholarship-operator", { headers: { "cf-ipcountry": "NG" } });
+  assert.equal(detail.status, 200, detail.text);
+  assert.equal(detail.json.offer.slug, "scholarship-operator");
+  assert.equal(detail.json.offer.execution, detail.json.offer.outcome);
+  const event = await call(env, "/api/executions/event", { method: "POST", body: { type: "view", slug: "scholarship-operator", source: "audit-test" } });
+  assert.equal(event.status, 200, event.text);
+  const legacyEvent = await call(env, "/api/outcomes/event", { method: "POST", body: { type: "view", slug: "scholarship-operator", source: "audit-test" } });
+  assert.equal(legacyEvent.status, 200, legacyEvent.text);
+  await seedOrder(db, {});
+  const cookie = await buyerCookie(env, db);
+  const me = await call(env, "/api/executions/account/me", { headers: { Cookie: cookie } });
+  assert.equal(me.status, 200, me.text);
+  assert.equal(me.json.orders.length, 1);
 });

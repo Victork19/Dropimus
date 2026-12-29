@@ -80,11 +80,16 @@ export function containsSecretMaterial(value) {
     || /(?:^|[\s"'])(?:0x)?[a-fA-F0-9]{64}(?=$|[\s"'])/.test(text) && /(?:wallet|private|seed|mnemonic|key)/i.test(text);
 }
 const INPUT_ALIASES = {
-  target_role: ["target_roles"], target_location: ["locations"], 
-  
-  funding_purpose: ["funding_need"],
-  service_offered: ["offer"], target_market: ["channel"],
-  
+  target_role: ["target_roles", "role", "roles"], target_location: ["locations", "location", "market_location"],
+  experience_context: ["experience", "experience_summary", "profile_summary"],
+  study_level: ["study_goals", "level"], intended_field: ["field", "course", "intended_course"],
+  destination_countries: ["countries", "destinations", "destination"], current_qualification: ["qualification", "current_degree"],
+  applicant_type: ["applicant", "organisation_type", "organization_type"], funding_purpose: ["funding_need", "purpose"],
+  sector: ["industry", "field_sector"], operating_country: ["country", "operatingCountry"],
+  service_offered: ["offer", "service"], ideal_client: ["idealClient", "client", "buyer", "audience"],
+  target_market: ["market", "targetMarket", "client_market"],
+  ecosystem_preference: ["chains", "ecosystems", "ecosystem"], participation_profile: ["participation", "task_profile"],
+  region_country: ["region", "country", "participation_country"],
 };
 const INPUT_MINIMUMS = { experience_context: 12, current_qualification: 4, funding_purpose: 12, service_offered: 8, ideal_client: 4, participation_profile: 8, target_location: 2, operating_country: 2, region_country: 2 };
 const OPTIONAL_INPUT_KEYS = ["documents", "cv_or_profile", "profile", "proof_or_assets", "public_wallet", "constraints", "budget", "channel", "notes",
@@ -108,7 +113,7 @@ export const IDENTITY_DOCUMENTS_STATUS = [
 const LEGACY_COUNTRIES = ["United Kingdom","United States","Canada","Germany","France","Netherlands","Ireland","Australia","New Zealand","Nigeria","Ghana","Kenya","South Africa","Europe","Open worldwide","worldwide"];
 function legacyDetails(details) {
   const text = String(details || ""); const out = {};
-  const labels = ["Goal","Readiness","Volume","Notes","Brief"];
+  const labels = ["Goal","Readiness","Volume","Notes","Brief","Role","Location","Experience","Field","Countries","Qualification","Applicant","Purpose","Sector","Country","Service","Offer","Client","Market","Channel","Ecosystem","Chains","Participation","Region"];
   labels.forEach((label, i) => {
     const start = text.search(new RegExp(`(?:^|\\.\\s*)${label}:\\s*`, "i"));
     if (start < 0) return;
@@ -137,33 +142,62 @@ function qualification(text) {
   const value = String(text || "").trim();
   return /\b(bsc|ba|beng|btech|msc|ma|phd|degree|diploma|certificate|secondary school|final year|undergraduate|graduate|hnd|ond|waec|neco)\b/i.test(value) ? value : "";
 }
+function sectorFrom(text) {
+  const value = String(text || "");
+  const sectors = [["Education", /\beducation|school|learning|youth coding\b/i], ["Health", /\bhealth|clinic|medical|hospital\b/i], ["Climate", /\bclimate|environment|solar|renewable\b/i], ["Agriculture", /\bagriculture|farm|food security\b/i], ["Technology", /\btechnology|software|digital|artificial intelligence|\bai\b/i], ["Fintech", /\bfintech|financial inclusion|payments?\b/i], ["Arts and culture", /\barts?|culture|film|music\b/i], ["Women and girls", /\bwomen|girls\b/i]];
+  return sectors.find(([, pattern]) => pattern.test(value))?.[0] || "";
+}
+function applicantFrom(text) {
+  const value = String(text || "");
+  if (/nonprofit|ngo|charity|foundation/i.test(value)) return "Nonprofit";
+  if (/community project|community organisation|community organization/i.test(value)) return "Community project";
+  if (/research team|university|institute|lab\b/i.test(value)) return "Research team";
+  if (/registered business|business|company|startup|enterprise/i.test(value)) return "Business";
+  return "";
+}
+function ecosystemFrom(text) {
+  const value = String(text || "");
+  if (/\bopen\b|multiple chains|all chains/i.test(value)) return "Open";
+  const chains = ["Base", "Solana", "Ethereum", "Arbitrum", "Optimism", "Polygon", "BNB Chain", "Avalanche", "Sui", "Aptos"].filter((chain) => new RegExp(`\\b${chain.replace(" ", "\\s+")}\\b`, "i").test(value));
+  return chains.length > 1 ? "Multiple chains" : chains[0] || "";
+}
 export function canonicalizeInputPack(slug, inputPack, details = "") {
   const raw = inputPack && typeof inputPack === "object" && !Array.isArray(inputPack) ? inputPack : {};
   const pack = { ...raw }; const legacy = legacyDetails(details);
   const set = (key, value) => { if (!String(pack[key] || "").trim() && String(value || "").trim()) pack[key] = String(value).trim(); };
   if (legacy.notes && legacy.notes.toLowerCase() !== "none") set("notes", legacy.notes);
   if (slug === "scholarship-operator") {
-    set("study_level", studyLevel(pack.study_goals) || studyLevel(legacy.goal) || studyLevel(legacy.brief));
+    set("study_level", studyLevel(pack.study_goals) || studyLevel(pack.level) || studyLevel(legacy.goal) || studyLevel(legacy.brief));
     const combined = String(pack.countries_fields || "");
-    set("destination_countries", firstCountry(combined) || firstCountry(legacy.notes) || firstCountry(legacy.brief));
+    set("destination_countries", pack.countries || pack.destinations || legacy.countries || firstCountry(combined) || firstCountry(legacy.notes) || firstCountry(legacy.brief));
     let field = combined.replace(/\b(open worldwide|worldwide|united kingdom|united states|canada|germany|france|netherlands|ireland|australia|new zealand|europe)\b/gi, " ").replace(/[;,/]+/g, " ").replace(/\s+/g, " ").trim();
-    if (/^(data science|computer science|public health|business|engineering|law|medicine|education|economics|finance|quantum|physics|mathematics|artificial intelligence|cybersecurity)/i.test(field) || (field && !firstCountry(combined))) set("intended_field", field);
-    set("current_qualification", qualification(pack.profile) || qualification(legacy.readiness) || qualification(legacy.notes));
+    const goalField = String(legacy.goal || pack.study_goals || "").match(/\b(?:masters?|phd|undergraduate(?: degree)?|degree)\s+in\s+([^.,;]+)/i)?.[1]?.trim() || "";
+    if (legacy.field) set("intended_field", legacy.field);
+    else if (goalField) set("intended_field", goalField);
+    else if (/^(data science|computer science|public health|business|engineering|law|medicine|education|economics|finance|quantum|physics|mathematics|artificial intelligence|cybersecurity)/i.test(field) || (field && !firstCountry(combined))) set("intended_field", field);
+    set("current_qualification", pack.qualification || legacy.qualification || qualification(pack.profile) || qualification(legacy.readiness) || qualification(legacy.notes));
     if (/documents ready|transcripts.*ready/i.test(legacy.readiness || "")) set("identity_documents_status", "Ready to upload when a specific application needs them");
   } else if (slug === "job-application-operator") {
-    set("target_role", pack.target_roles); set("target_location", pack.locations || (/remote/i.test(legacy.goal || "") ? "Remote worldwide" : /local/i.test(legacy.goal || "") ? "Local roles near me" : ""));
-    set("experience_context", pack.cv_or_profile && String(pack.cv_or_profile).length >= 12 ? pack.cv_or_profile : legacy.notes);
+    set("target_role", pack.target_roles || pack.role || legacy.role);
+    set("target_location", pack.locations || pack.location || legacy.location || (/remote/i.test(legacy.goal || "") ? "Remote worldwide" : /local/i.test(legacy.goal || "") ? "Local roles near me" : firstCountry(legacy.goal)));
+    set("experience_context", pack.experience || pack.experience_summary || legacy.experience || (pack.cv_or_profile && String(pack.cv_or_profile).length >= 12 ? pack.cv_or_profile : legacy.notes));
   } else if (slug === "grant-hunter-operator") {
-    set("funding_purpose", pack.funding_need || legacy.notes);
+    set("funding_purpose", pack.funding_need || pack.purpose || legacy.purpose || legacy.notes);
     const profile = String(pack.project_profile || legacy.goal || "");
-    set("applicant_type", /nonprofit|ngo|charity/i.test(profile) ? "Nonprofit" : /community/i.test(profile) ? "Community project" : /research/i.test(profile) ? "Research team" : /business|company|startup/i.test(profile) ? "Business" : "");
-    set("operating_country", firstCountry(profile) === "Open worldwide" ? "" : firstCountry(profile));
+    set("applicant_type", applicantFrom(pack.applicant || legacy.applicant || profile));
+    set("sector", pack.industry || legacy.sector || sectorFrom([profile, pack.funding_need, legacy.notes, legacy.brief].filter(Boolean).join(". ")));
+    set("operating_country", pack.country || legacy.country || (firstCountry(profile) === "Open worldwide" ? "" : firstCountry(profile)) || (firstCountry(legacy.notes) === "Open worldwide" ? "" : firstCountry(legacy.notes)));
   } else if (slug === "client-acquisition-operator") {
-    set("service_offered", pack.offer); set("target_market", pack.channel);
+    set("service_offered", pack.offer || pack.service || legacy.offer || legacy.service);
+    set("ideal_client", pack.idealClient || pack.client || pack.buyer || pack.audience || legacy.client);
+    const market = pack.market || pack.targetMarket || pack.client_market || legacy.market || firstCountry(pack.channel) || firstCountry(legacy.channel);
+    set("target_market", market === "Open worldwide" ? "Open worldwide" : market);
+    if (pack.channel) set("channel", pack.channel);
   } else if (slug === "airdrop-hunting-operator") {
-    set("ecosystem_preference", pack.chains);
-    set("participation_profile", [pack.risk_limits, pack.task_limits].filter(Boolean).join(". "));
-    const region = firstCountry(pack.risk_limits); if (region && region !== "Open worldwide") set("region_country", region);
+    set("ecosystem_preference", pack.chains || pack.ecosystems || pack.ecosystem || legacy.chains || legacy.ecosystem || ecosystemFrom([legacy.goal, legacy.brief, legacy.notes].filter(Boolean).join(". ")));
+    set("participation_profile", pack.participation || legacy.participation || [pack.risk_limits, pack.task_limits].filter(Boolean).join(". ") || legacy.readiness);
+    const region = pack.region || pack.country || legacy.region || legacy.country || firstCountry(pack.risk_limits) || firstCountry(legacy.notes);
+    if (region && region !== "Open worldwide") set("region_country", region);
   }
   return pack;
 }

@@ -101,7 +101,7 @@ and queue, prepare and proof keep working unclaimed.
   and reused as-is. Bachs keys are environment-bound and routed by prefix
   in `worker/bachs.js`: `sk_sandbox_...` keys call
   `sandbox-api.bachs.io`, `sk_live_...` keys call `api.bachs.io`, for both
-  outcome checkout and Desk invoice checkout. A sandbox key sent to the
+  execution checkout and Desk invoice checkout. A sandbox key sent to the
   live host returns HTTP 401 even though the secret is present. Health
   therefore reports `configured-unverified` plus the recognised
   environment, never valid or ready, until Bachs accepts a checkout. An

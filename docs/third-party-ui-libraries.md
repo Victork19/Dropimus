@@ -141,7 +141,7 @@ price/window/approval/proof rule panel, BoardUI footer stat band in each
 operator foot, Bencho segment language for the seven-day window, Grainient
 flat ray asset on the black Career record, and Transitions.dev free press
 motion. HorizonX Plasma Orb remains dashboard/login only and is not placed
-in the catalog. No Pro material and no supplied outcome images are used in
+in the catalog. No Pro material and no supplied execution images are used in
 the catalog.
 
 ## Honest UI Grainient background, Motion, Lucide (29 Dec 2026)

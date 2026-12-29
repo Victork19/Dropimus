@@ -267,7 +267,7 @@ async function bachsWebhook(request, env) {
   // and idempotent, so a Bachs retry after a 500 safely replays. The old
   // order (record, swallow insert errors) could silently lose a payment.
   try {
-    const outcomeResult = await executionsPaymentEvent(env, body, event)
+    const executionResult = await executionsPaymentEvent(env, body, event)
     const checkoutId = event.checkout_id || event.id || ''
     const payment = await env.DB.prepare('SELECT * FROM payments WHERE provider_reference = ? OR payment_reference = ?').bind(checkoutId, event.reference || '').first()
     if (payment) {
@@ -288,7 +288,7 @@ async function bachsWebhook(request, env) {
     // A success event we could not apply must not be silently accepted:
     // ask Bachs to retry so a paid order cannot strand as unpaid.
     const isSuccessEvent = (body.type === 'collection.succeeded' && ['SUCCEEDED','ACCEPTED','OVERPAID'].includes(event.status)) || (body.type === 'checkout.completed' && event.payment_status === 'paid')
-    if (isSuccessEvent && !payment && outcomeResult && !outcomeResult.applied) return new Response('Payment event not applied yet; please retry', { status: 503 })
+    if (isSuccessEvent && !payment && executionResult && !executionResult.applied) return new Response('Payment event not applied yet; please retry', { status: 503 })
   } catch {
     return new Response('Processing failed; please retry', { status: 500 })
   }
@@ -462,7 +462,7 @@ async function handleRequest(request, env) {
     // without the desk header never reach a handler.
     if (csrfBlocked(request, allowedOrigins)) return json({ error: 'Cross-site request blocked.' }, 403, cors)
     // Buyer browser posts: an Origin header, when present, must be ours.
-    if (request.method === 'POST' && ['/api/outcomes/checkout', '/api/outcomes/checkout/resume', '/api/outcomes/promo/validate', '/api/payments/checkout', '/api/auth/login'].includes(url.pathname)) {
+    if (request.method === 'POST' && ['/api/executions/checkout', '/api/executions/checkout/resume', '/api/executions/promo/validate', '/api/outcomes/checkout', '/api/outcomes/checkout/resume', '/api/outcomes/promo/validate', '/api/payments/checkout', '/api/auth/login'].includes(url.pathname)) {
       const requestOrigin = request.headers.get('Origin') || ''
       if (requestOrigin && !allowedOrigins.has(requestOrigin)) return json({ error: 'Cross-site request blocked.' }, 403, cors)
     }
@@ -521,7 +521,7 @@ async function handleRequest(request, env) {
     if (url.pathname === '/api/invoices' && request.method === 'POST') { const error = await adminOnly(request, env); return error || createInvoice(request, env) }
     if (url.pathname.match(/^\/api\/invoices\/[^/]+\/public-link$/) && request.method === 'POST') return publicLink(request, env, url.pathname.split('/')[3])
     if (url.pathname.match(/^\/api\/invoices\/[^/]+\/issue$/) && request.method === 'POST') { const error = await adminOnly(request, env); if (error) return error; const invoiceId = url.pathname.split('/')[3]; await env.DB.prepare("UPDATE invoices SET status = 'Issued', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Draft'").bind(invoiceId).run(); return json({ ok: true }, 200, cors) }
-    if (url.pathname === '/mcp' || url.pathname.startsWith('/api/outcomes/') || url.pathname.startsWith('/api/agents') || url.pathname.startsWith('/api/doctrine') || url.pathname === '/api/desk/metrics' || url.pathname.startsWith('/api/desk/operators') || url.pathname === '/api/approvals') return handleExecutions(request, env, url, cors, Boolean(await sessionFor(request, env)))
+    if (url.pathname === '/mcp' || url.pathname.startsWith('/api/executions/') || url.pathname.startsWith('/api/outcomes/') || url.pathname.startsWith('/api/agents') || url.pathname.startsWith('/api/doctrine') || url.pathname === '/api/desk/metrics' || url.pathname.startsWith('/api/desk/operators') || url.pathname === '/api/approvals') return handleExecutions(request, env, url, cors, Boolean(await sessionFor(request, env)))
     if (url.pathname.startsWith('/api/')) { const error = await adminOnly(request, env); return error || json({ error: 'API route not found' }, 404, cors) }
     if (!env.ASSETS) return new Response('Static Assets binding is missing for this Worker environment.', { status: 503, headers: { 'Cache-Control': 'no-store' } })
     const assetResponse = await env.ASSETS.fetch(request)

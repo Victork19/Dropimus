@@ -54,7 +54,7 @@
 .catalog-v4 .catalog-operator:nth-child(2) .catalog-index{background:#4055E8}
 .catalog-v4 .catalog-tag{margin:3px 0 9px;color:#4055E8;font-size:11px;font-weight:850;letter-spacing:.14em;text-transform:uppercase}
 .catalog-v4 .catalog-operator h2{margin:0!important;font-size:30px!important;line-height:1.06;letter-spacing:-.03em;overflow-wrap:anywhere}
-.catalog-v4 .catalog-operator-outcome{margin:13px 0 0;max-width:580px;color:#3D3D3D;font-size:16px;line-height:1.6;opacity:1}
+.catalog-v4 .catalog-operator-execution{margin:13px 0 0;max-width:580px;color:#3D3D3D;font-size:16px;line-height:1.6;opacity:1}
 
 /* Shared price and cap spec: hairline columns, never pills or boxes */
 .catalog-v4 .catalog-prices{
@@ -102,7 +102,7 @@
   .catalog-v4 .catalog-index{width:34px;height:34px;flex-basis:34px;border-radius:11px;font-size:11px}
   .catalog-v4 .catalog-tag{font-size:10px;margin:1px 0 6px}
   .catalog-v4 .catalog-operator h2{font-size:23px!important;line-height:1.12;letter-spacing:-.02em}
-  .catalog-v4 .catalog-operator-outcome{font-size:14.5px;line-height:1.55;margin-top:9px}
+  .catalog-v4 .catalog-operator-execution{font-size:14.5px;line-height:1.55;margin-top:9px}
   .catalog-v4 .catalog-prices{border-top:1px solid rgba(9,10,13,.14);padding-top:16px}
   .catalog-v4 .catalog-prices span{padding:0 10px}
   .catalog-v4 .catalog-prices span:first-child{padding-left:0}

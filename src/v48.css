@@ -18,7 +18,7 @@
 .catalog-v3 .catalog-index{color:#4055E8;font-size:13px;font-weight:900;letter-spacing:.12em;padding-top:7px}
 .catalog-v3 .catalog-tag{margin:0 0 7px;color:#525252;font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
 .catalog-v3 .catalog-operator h2{margin:0;font-size:32px;line-height:1.05;letter-spacing:-.025em}
-.catalog-v3 .catalog-operator-outcome{margin:12px 0 0;max-width:560px;color:#3D3D3D;font-size:16px;line-height:1.55;opacity:1}
+.catalog-v3 .catalog-operator-execution{margin:12px 0 0;max-width:560px;color:#3D3D3D;font-size:16px;line-height:1.55;opacity:1}
 .catalog-v3 .catalog-prices{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid #E3E3E3;border-radius:16px;overflow:hidden}
 .catalog-v3 .catalog-prices span{padding:14px 12px;text-align:center}
 .catalog-v3 .catalog-prices span+span{border-left:1px solid #E3E3E3}

@@ -12,7 +12,7 @@
 .catalog-app .catalog-operator:nth-child(2) .catalog-index{background:#4055E8}
 .catalog-app .catalog-tag{margin:2px 0 8px;color:#4055E8;font-size:11px;font-weight:850;letter-spacing:.14em;text-transform:uppercase}
 .catalog-app .catalog-operator h2{margin:0!important;font-size:29px!important;line-height:1.05;letter-spacing:-.03em;overflow-wrap:anywhere}
-.catalog-app .catalog-operator-outcome{margin:13px 0 0;max-width:580px;color:#3D3D3D;font-size:16px;line-height:1.6}
+.catalog-app .catalog-operator-execution{margin:13px 0 0;max-width:580px;color:#3D3D3D;font-size:16px;line-height:1.6}
 .catalog-app .catalog-prices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-self:start;border:0;border-radius:0;overflow:visible;gap:0}
 .catalog-app .catalog-prices span{padding:4px 14px;text-align:left;border-left:1px solid rgba(9,10,13,.14)}
 .catalog-app .catalog-prices span+span{border-left:1px solid rgba(9,10,13,.14)}
@@ -34,7 +34,7 @@
  .catalog-app .catalog-index{width:34px;height:34px;flex-basis:34px;border-radius:11px;font-size:11px}
  .catalog-app .catalog-tag{font-size:10px;margin-bottom:5px}
  .catalog-app .catalog-operator h2{font-size:23px!important;line-height:1.12;letter-spacing:-.02em}
- .catalog-app .catalog-operator-outcome{font-size:14.5px;line-height:1.55;margin-top:9px}
+ .catalog-app .catalog-operator-execution{font-size:14.5px;line-height:1.55;margin-top:9px}
  .catalog-app .catalog-prices{border-top:1px solid rgba(9,10,13,.14);padding-top:14px}
  .catalog-app .catalog-prices span{padding:0 10px}
  .catalog-app .catalog-prices small{font-size:10px}

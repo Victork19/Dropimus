@@ -29,3 +29,17 @@ test("legacy Goal maps into guided study level and vague profile does not invent
  for(const text of ["Selected pursuit","Brief and next step below","Answer next","jumpToBriefField","focusKey","Review or update","briefValues"]) assert.ok(ui.includes(text),text);
  assert.doesNotMatch(ui,/cmd-brief-card|cmd-facts-card/);
 });
+
+test("legacy answers map across all five executions without inventing missing answers",()=>{
+ const victor=validateInputPack("scholarship-operator",{},"Goal: Undergraduate. Readiness: Essays need work. Volume: Every eligible scholarship.");
+ assert.equal(victor.clean.study_level,"Undergraduate degree");
+ assert.deepEqual(victor.missing,["intended_field","destination_countries","current_qualification"]);
+ assert.equal(validateInputPack("scholarship-operator",{study_goals:"Masters in Quantum Cryptography",countries_fields:"Canada",profile:"BTech Information Technology"}).ok,true);
+ assert.equal(validateInputPack("job-application-operator",{target_roles:"Frontend Engineer",locations:"Remote worldwide",cv_or_profile:"Six years building React and Python products"}).ok,true);
+ const grant=validateInputPack("grant-hunter-operator",{project_profile:"Community project teaching youth coding in Nigeria",funding_need:"Equipment and training for youth coding programme"});
+ assert.equal(grant.ok,true); assert.equal(grant.clean.sector,"Education"); assert.equal(grant.clean.operating_country,"Nigeria");
+ assert.equal(validateInputPack("client-acquisition-operator",{offer:"Website redesign for clinics",buyer:"Private clinics",channel:"WhatsApp in Nigeria"}).ok,true);
+ const vagueClient=validateInputPack("client-acquisition-operator",{offer:"Website redesign for clinics",channel:"WhatsApp"});
+ assert.deepEqual(vagueClient.missing,["ideal_client","target_market"]);
+ assert.equal(validateInputPack("airdrop-hunting-operator",{chains:"Base and Solana",risk_limits:"Free tasks only, no spending, based in Nigeria",task_limits:"30 minutes a day"}).ok,true);
+});

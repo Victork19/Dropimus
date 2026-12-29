@@ -2,7 +2,7 @@
    Palette from subject: kingfisher. Ink ground 70, teal depth 20, breast orange 10.
    Depth is static layered gradients + photography. No WebGL, no continuous animation. */
 :root{--ink:#090A0D;--ink2:#131313;--chalk:#F6F6F6;--orange:#4055E8;--teal:#4055E8;--line:rgba(9,10,13,0.077);--muted:rgba(9,10,13,0.374)}
-body{background:var(--ink);color:var(--chalk);font-family:Geist,Inter,system-ui,sans-serif}
+body{background:var(--ink);color:var(--chalk);font-family:Geist,system-ui,sans-serif}
 .eyebrow,.hero-kicker,.scene-marker,.op-giant,.hero-giant,.kinetic-marquee,.studio-grain,.studio-cursor,.studio-preloader,.scroll-progress{display:none!important}
 /* App bar */
 .executions-nav,.route-nav{position:fixed;inset:0 0 auto 0;z-index:50;height:84px;padding:0 clamp(20px,5vw,72px);display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,rgba(9,10,13,0.88),rgba(9,10,13,0.55) 70%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
