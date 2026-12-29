@@ -2211,7 +2211,7 @@ function catalogDeleteGuard(current, references, confirmations = {}) {
   if (current.active) return { status: 409, error: "Live executions cannot be deleted. Hide this execution first, then delete the hidden entry. Nothing was changed.", references };
   if (confirmations.confirm_hidden !== true) return { status: 409, error: "Permanent deletion needs explicit hidden-entry confirmation. Nothing was changed.", references };
   if (MARKETED_SLUGS.includes(current.slug) && confirmations.explicit_final_five !== true)
-    return { status: 409, error: "This is one of the protected final five AI agents. It is hidden, but permanent deletion needs the extra final-five acknowledgement. Nothing was changed.", references };
+    return { status: 409, error: "This is one of the protected final five outcome categories. It is hidden, but permanent deletion needs the extra final-five acknowledgement. Nothing was changed.", references };
   if (references.orders > 0 && confirmations.acknowledge_order_history !== true)
     return { status: 409, error: `${references.orders} order(s) reference this catalog entry (${references.paidOrders} paid, ${references.openOrders} open). Deleting the catalog row will preserve every order and write a full catalog snapshot onto each order first, but that history warning must be explicitly acknowledged. Nothing was changed.`, references };
   return null;

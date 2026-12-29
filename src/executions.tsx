@@ -670,7 +670,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
     <section className="scene final-scene" id="start">
       <div className="final-copy scroll-reveal">
         <h2>Tell us where work gets stuck.</h2>
-        <p>Not sure which AI agent fits? Describe what you are pursuing and we will point you to the right AI agent.</p>
+        <p>Not sure which outcome fits? Describe what you are pursuing and we will point you to the right scope.</p>
         <a className="button button-dark" href="mailto:contact@dropimus.com">contact@dropimus.com</a>
       </div>
     </section>
@@ -1077,7 +1077,7 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
           <li>You pay {priceKnown ? dueDisplay : 'the amount above'} for {selectedScope?.name}. The {windowDays}-day clock starts after payment and complete accepted brief. {offer.lowSupplyPolicy}</li>
           {account ? <>
             <li>Payment returns to your signed-in dashboard at <strong>app.dropimus.com</strong>. No new password is needed.</li>
-            <li>This AI agent is added to <strong>{account.email}</strong> beside your existing pursuits.</li>
+            <li>This scope is added to <strong>{account.email}</strong> beside your existing pursuits.</li>
           </> : <>
             <li>After payment is verified, your order confirmation email is sent to <strong>{answers.email}</strong> with a create-password link.</li>
             <li>Create your password from that email, then log in at <strong>app.dropimus.com</strong> with the same email and password.</li>
@@ -1150,7 +1150,7 @@ function PaymentReturnPage({ onNavigate, inApp = false }: { onNavigate: (hash: s
     <p className="execution-kicker">{paid ? 'Payment confirmed' : 'Payment not completed'}</p>
     <h1>{waitingInputPack ? 'Payment verified' : paid ? 'Agent queued' : 'Finish payment'}</h1>
     <div className="payment-summary">
-      <div><span>AI agent</span><strong>{entry.offerName}</strong></div>
+      <div><span>Outcome</span><strong>{entry.offerName}</strong></div>
       <div><span>Order</span><strong>{entry.id}</strong></div>
       <div><span>Amount</span><strong>{entry.depositDisplay || entry.pilotDisplay}</strong></div>
       <div><span>Status</span><strong>{entry.statusLabel}</strong></div>
@@ -1272,7 +1272,7 @@ function downloadText(filename: string, lines: string[]) {
   URL.revokeObjectURL(url)
 }
 function proofPackLines(entry: any): string[] {
-  const lines = [`Dropimus evidence file`, `Order: ${entry.id}`, `AI agent: ${entry.offerName}`, `Status: ${entry.statusLabel}`, '']
+  const lines = [`Dropimus evidence file`, `Order: ${entry.id}`, `Outcome: ${entry.offerName}`, `Status: ${entry.statusLabel}`, '']
   for (const batch of entry.batches || []) lines.push(`Batch ${batch.seq}: ${batch.title} (${humanStatus(batch.status)})`, batch.summary || '', '')
   for (const proof of entry.proof || []) {
     const meta = evidenceMeta(proof)
@@ -1655,7 +1655,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           {page === 'approvals' && <StatusPill tone={pendingActionCount ? 'action' : 'neutral'}>{pendingActionCount ? `${pendingActionCount} waiting` : 'All clear'}</StatusPill>}
           {page === 'evidence' && <StatusPill>{evidenceCount} proof record{evidenceCount === 1 ? '' : 's'}</StatusPill>}
           {page === 'activity' && <StatusPill>{orders.length} pursuit{orders.length === 1 ? '' : 's'} tracked</StatusPill>}
-          {page === 'marketplace' && <StatusPill>5 AI agents</StatusPill>}
+          {page === 'marketplace' && <StatusPill>5 outcome categories</StatusPill>}
           {page === 'account' && <StatusPill tone="primary" href="#/dashboard/marketplace">Buy more</StatusPill>}
       </div>
     </div>

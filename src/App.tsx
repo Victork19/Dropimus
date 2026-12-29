@@ -39,7 +39,7 @@ function NotFoundPage() {
       <main className="route-main">
         <h1>That page<br /><em>is not here.</em></h1>
         <p className="route-intro">The link may be old or mistyped. The five executions live on the executions page.</p>
-        <p><a className="button button-dark" href="/executions/">See the five AI agents</a></p>
+        <p><a className="button button-dark" href="/executions/">See the five outcome categories</a></p>
       </main>
     </RouteShell>
   )
@@ -106,7 +106,7 @@ function ContactPage() {
       <main className="route-main">
         <p className="route-kicker">Contact Dropimus</p>
         <h1>Tell us what you are<br /><em>pursuing.</em></h1>
-        <p className="route-intro">Tell us what execution you need over the next period. We will point you to the right AI agent, or say plainly if none fits. Capacity is limited to five active scopes, so a clear brief matters. When capacity is full, the waitlist is honest: no payment and no guaranteed place.</p>
+        <p className="route-intro">Tell us what execution you need over the next period. We will point you to the right outcome and scope, or say plainly if none fits. Capacity is limited to five active scopes, so a clear brief matters. When capacity is full, the waitlist is honest: no payment and no guaranteed place.</p>
         <div className="contact-grid">
           <aside className="contact-card">
             <h2>Before you write</h2>
@@ -118,7 +118,7 @@ function ContactPage() {
           <form className="contact-form" action="mailto:contact@dropimus.com" method="post" encType="text/plain">
             <label>Full name<input name="full_name" required autoComplete="name" /></label>
             <label>Email<input type="email" name="email" required autoComplete="email" /></label>
-            <CustomSelect label="AI Agent" name="ai_agent" required value={agent} onChange={setAgent} options={['Job Search & Applications','Scholarship Pursuit','Funding & Grant Pursuit','Client Acquisition','Airdrop Eligibility & Monitoring','Not sure yet'].map((label) => ({ value: label, label }))} />
+            <CustomSelect label="Outcome category" name="outcome_category" required value={agent} onChange={setAgent} options={['Job Search & Applications','Scholarship Pursuit','Funding & Grant Pursuit','Client Acquisition','Airdrop Eligibility & Monitoring','Not sure yet'].map((label) => ({ value: label, label }))} />
             <CustomSelect label="Scope" name="scope" required value={windowChoice} onChange={setWindowChoice} options={['Discovery','Preparation','Managed execution or monitoring','Custom quote','Not sure yet'].map((label) => ({ value: label, label }))} />
             <label className="full-field">Where are you starting from?<input name="starting_point" placeholder="CV ready, documents ready, offer ready, public wallet ready" /></label>
             <label className="full-field">What should your AI agent work on?<textarea name="pursuit" rows={6} required placeholder="Execution needed, deadline, constraints and what success would look like. No result is guaranteed." /></label>
@@ -174,7 +174,7 @@ const TERMS_SECTIONS: [string, string[]][] = [
 
 const PRIVACY_SECTIONS: [string, string[]][] = [
   ['What we collect', [
-    'Intake and input-pack answers: your name, email, selected window, the execution you are buying, your starting point, pace and the AI-agent-specific pack you supply once. Scholarship work may use the profile and documents you supply once across multiple applications you approve. Grant work may use your project or business profile and budgets. Airdrop work uses a public wallet address only. Order records: AI agent, price, payment status and order id. Dashboard records: batches prepared, your approvals and rejections, evidence and files, action tracking.',
+    'Intake and input-pack answers: your name, email, selected scope, the execution you are buying, your starting point, pace and the scope-specific pack you supply once. Scholarship work may use the profile and documents you supply once across multiple applications you approve. Grant work may use your project or business profile and budgets. Airdrop work uses a public wallet address only. Order records: outcome category, scope, price, payment status and order id. Dashboard records: batches prepared, your approvals and rejections, evidence and files, action tracking.',
     'Account records: your email, a salted hash of your password (never the password itself), login sessions and login codes stored as hashes. Payment card details are never collected by Dropimus; Bachs handles checkout.',
     'Technical records: IP address for rate limiting and security, browser storage for your promo code and, in the same tab only, your order status token.',
   ]],
@@ -185,7 +185,7 @@ const PRIVACY_SECTIONS: [string, string[]][] = [
   ['Who processes it', [
     'Bachs processes payments. Brevo sends transactional email: order confirmation, create-password link, login codes and dashboard notifications. Cloudflare hosts the site, worker and database.',
     'Intake answers stay with Dropimus: the guided intake builds your AI agent brief directly and you confirm the summary before paying. No third-party service parses your intake. Do not put seed phrases, private keys, passwords or card details in intake answers. We never need them.',
-    'AI agents working your window see the brief and evidence they need for your order, under the approval gate. Nothing is shared with employers, funders, schools or prospects except what you approve in a batch.',
+    'AI agents working your scope see the brief and evidence they need for your order, under the approval gate. Nothing is shared with employers, funders, schools or prospects except what you approve in a batch.',
   ]],
   ['Cookies and storage', [
     'A secure, HttpOnly session cookie keeps you logged in to your dashboard and, for our team, the Desk. Your browser may store a promo code and your order status token for the tab session. No advertising or cross-site tracking cookies.',
@@ -209,7 +209,7 @@ function LegalPage({ type }: { type: 'privacy' | 'terms' }) {
         <h1>{privacy ? <>Privacy, by<br /><em>design.</em></> : <>Clear terms for<br /><em>clear work.</em></>}</h1>
         <p className="route-intro">{privacy
           ? 'What Dropimus collects when you hire an AI agent, why, who processes it, and the rights you keep. Last updated 28 December 2026.'
-          : 'The basis on which Dropimus runs AI agent windows: five executions, approval before anything sends, evidence in your dashboard, no guaranteed results. Last updated 28 December 2026.'}</p>
+          : 'The basis on which Dropimus runs scope-led execution: five outcome categories, approval before anything sends, evidence in your dashboard, no guaranteed results. Last updated 28 December 2026.'}</p>
         <div className="legal-copy">
           {sections.map(([heading, paragraphs]) => (
             <section key={heading}>
