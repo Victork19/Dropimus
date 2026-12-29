@@ -1527,8 +1527,8 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     {page === 'overview' && orders.length > 0 && <><div className="cmd-current-head"><h2>Current executions</h2><span>{orders.length} {orders.length === 1 ? 'pursuit' : 'pursuits'}</span></div>
     <div className="cmd-overview-filters" role="group" aria-label="Filter current executions">
       {([['all','All',orders.length],['action','Needs you',orders.filter((o) => o.status === 'awaiting_approval' || o.status === 'needs_info').length],['working','Working',orders.filter((o) => ['Successful','Free'].includes(o.paymentStatus) && briefComplete(o)).length],['brief','Brief needed',orders.filter((o) => !briefComplete(o)).length]] as const).map(([id,label,count]) => <button key={id} type="button" aria-pressed={overviewFilter === id} onClick={() => setOverviewFilter(id)}>{label}<b>{count}</b></button>)}
-      <input type="search" value={overviewQuery} onChange={(e) => setOverviewQuery(e.target.value)} placeholder="Search executions" aria-label="Search current executions" />
-      {[...new Set(orders.map((o) => o.offerName))].map((name) => <button key={name} type="button" aria-pressed={overviewType === name} onClick={() => setOverviewType(overviewType === name ? '' : name)}>{name}</button>)}
+      <details className="cmd-overview-search"><summary aria-label="Search current executions">⌕</summary><input type="search" value={overviewQuery} onChange={(e) => setOverviewQuery(e.target.value)} placeholder="Search executions" aria-label="Search current executions" /></details>
+      {<details className="cmd-overview-type"><summary>{overviewType || 'Type'} ▾</summary><div><button type="button" aria-pressed={!overviewType} onClick={() => setOverviewType('')}>All types</button>{[...new Set(orders.map((o) => o.offerName))].map((name) => <button key={name} type="button" aria-pressed={overviewType === name} onClick={() => setOverviewType(overviewType === name ? '' : name)}>{name}</button>)}</div></details>}
     </div></>}
     {page === 'marketplace' ? (marketplaceRoute.kind === 'status'
       ? <PaymentReturnPage onNavigate={onNavigate} inApp />

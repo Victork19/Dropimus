@@ -255,7 +255,19 @@ ul li::marker{color:#4055E8}
 .cmd-window-segs i.today{background:#D7E64B!important;color:#090A0D!important}
 .cmd-window-segs i.done{background:#090A0D!important;color:#FFFFFF!important}
 /* App bar glassmorphism only: ultramarine black gradient */
-.cmd-bar{background:linear-gradient(180deg,#141A3D,#090A0D)!important;backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);border-bottom:1px solid #4055E8!important}
+.cmd-bar{background:#090A0D!important;backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);border-bottom:1px solid #4055E8!important}
 .cmd-bottom-nav{background:rgba(9,10,13,.88)!important;backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3)}
 @media(prefers-reduced-motion:reduce){.cmd-bar,.cmd-bottom-nav{backdrop-filter:none;-webkit-backdrop-filter:none}}
 @supports not (backdrop-filter:blur(1px)){.cmd-bar{background:#090A0D!important}}
+/* Overview filters one compact row */
+.cmd-overview-filters{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;gap:4px!important;background:#FFFFFF;border:1px solid #E5E5E5;border-radius:12px;padding:5px;scrollbar-width:none}
+.cmd-overview-filters::-webkit-scrollbar{display:none}
+.cmd-overview-filters>button{flex:0 0 auto;min-height:36px!important;padding:0 12px!important;border:0!important;border-radius:8px!important;background:transparent!important;font-size:13px!important;white-space:nowrap}
+.cmd-overview-filters>button[aria-pressed="true"]{background:#090A0D!important;color:#FFFFFF!important}
+.cmd-overview-search,.cmd-overview-type{position:relative;flex:0 0 auto}
+.cmd-overview-search summary,.cmd-overview-type summary{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;color:#525252;list-style:none}
+.cmd-overview-search summary{font-size:18px}
+.cmd-overview-search input{position:absolute;right:0;top:42px;width:220px;z-index:30;box-shadow:0 16px 40px rgba(9,10,13,.18)}
+.cmd-overview-type div{position:absolute;right:0;top:42px;z-index:30;display:grid;gap:4px;background:#FFFFFF;border:1px solid #E5E5E5;border-radius:12px;padding:6px;box-shadow:0 16px 40px rgba(9,10,13,.18);min-width:210px}
+.cmd-overview-type div button{min-height:40px;padding:0 12px;border:0;border-radius:8px;background:transparent;text-align:left;font:inherit;font-size:13.5px;white-space:nowrap}
+.cmd-overview-type div button[aria-pressed="true"]{background:#D7E64B;color:#090A0D;font-weight:600}
