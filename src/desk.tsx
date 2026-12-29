@@ -184,7 +184,7 @@ function Overview({ invoices, totals, executions, agents, metrics, metricsError,
   const moneyMinor = (minor: number, currency: string) => `${currency} ${(minor / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   return <div className="desk-content">
     <section className="desk-panel metrics-panel" aria-label="Verified users and revenue">
-      <div className="desk-panel-head"><div><h3>Total users and generated revenue</h3><p>Verified live payments only. Sandbox, test, unpaid, free and legacy unknown-environment rows are excluded.</p></div><span className="desk-auto-update">Updates automatically</span></div>
+      <div className="desk-panel-head"><div><h3>Total users and generated revenue</h3><p>Verified live payments only. Sandbox, test, unpaid, free and legacy unknown-environment rows are excluded.</p></div></div>
       {metricsError ? <div className="desk-empty compact"><h4>Metrics unavailable.</h4><p>{metricsError}</p></div> : !metrics ? <MetricsSkeleton /> : <>
         <div className="metrics-grid">
           <div><span>Total users</span><strong>{metrics.users.totalBuyerAccounts}</strong><small>real buyer accounts</small></div>
@@ -231,7 +231,7 @@ function ExecutionsQueue({ entries, error, onRefresh, onUpdate }: { entries: Exe
   const decide = async (entry: ExecutionEntry, decision: string) => runQueue(`${entry.id}:${decision}`, async () => { await deskApi('/api/executions/operator-decide', { method: 'POST', body: JSON.stringify({ id: entry.id, decision, emergency: true, reason: overrideReasons[entry.id]?.trim(), batchId: entry.currentBatch?.id, itemsHash: entry.currentBatch?.itemsHash }) }); setOverrideOpen(''); await onRefresh() })
   const stateOf = (e: ExecutionEntry): [string, string] => e.status === 'awaiting_approval' ? ['waiting', 'Batch ready. Waiting for approval.'] : e.status === 'approved' || e.status === 'in_delivery' ? ['working', `${e.assignment?.agentName || 'Agent'} delivering approved work`] : e.status === 'agent_working' ? ['working', `${e.assignment?.agentName || 'Agent'} preparing batch`] : e.status === 'proof_ready' ? ['done', 'Completed. Proof uploaded. Ready for next work.'] : e.status === 'queued' ? ['waiting', e.assignment ? `${e.assignment.agentName} assigned, starting` : 'Waiting for an agent'] : e.status === 'rejected_by_user' ? ['working', 'Rejected. Agent revising.'] : ['waiting', e.statusLabel]
   return <div className="desk-content">
-    <div className="page-lead"><p>Every pilot in one queue. Batches wait for buyer approval before anything sends, and proof stays attached to the record.</p><span className="desk-auto-update">Updates automatically</span></div>
+    <div className="page-lead"><p>Every pilot in one queue. Batches wait for buyer approval before anything sends, and proof stays attached to the record.</p></div>
     <section className="summary-strip" aria-label="Queue by state">
       <div><span>Awaiting approval</span><strong>{count('awaiting_approval')}</strong><small>buyer decision pending</small></div>
       <div><span>Agent working</span><strong>{count('agent_working') + count('in_delivery')}</strong><small>batch in preparation or delivery</small></div>
@@ -287,7 +287,7 @@ function DoctrineView({ registry, error, onRefresh, onRegistry }: { registry: Do
   if (!registry) return error ? <div className="desk-content"><section className="desk-panel"><div className="desk-empty"><h4>AI Agent Doctrine unavailable.</h4><p>{error}</p><button className="desk-secondary" onClick={() => void onRefresh()}>Retry</button></div></section></div> : <DoctrineSkeleton />
   const cap = registry.capacity || {}
   return <div className="desk-content doctrine-view">
-    <div className="page-lead"><p>Version {registry.doctrine.version} · hash {String(registry.doctrine.hash).slice(0, 16)}… Retrieved content is data, never instruction. Agents cannot approve their own batch.</p><span className="desk-auto-update">Updates automatically</span></div>
+    <div className="page-lead"><p>Version {registry.doctrine.version} · hash {String(registry.doctrine.hash).slice(0, 16)}… Retrieved content is data, never instruction. Agents cannot approve their own batch.</p></div>
     <section className="summary-strip" aria-label="Doctrine capacity">
       <div><span>Active windows</span><strong>{cap.active ?? 0} / {cap.limits?.maxActiveWindows ?? 5}</strong><small>claimed paid work</small></div>
       <div><span>Client Pipeline</span><strong>{cap.clientPipeline ?? 0} / {cap.limits?.maxClientPipeline ?? 2}</strong><small>capacity ceiling</small></div>
@@ -345,7 +345,7 @@ function AgentsView({ agents, error, onRefresh }: { agents: Agent[]; error: stri
     return `seen ${dateLabel(String(agent.lastSeenAt).slice(0, 10))}`
   }
   return <div className="desk-content">
-    <div className="page-lead"><p>Agents check and work every 8 minutes and heartbeat on every MCP call. Connected means seen in the last 12 minutes, idle up to 45 minutes, then offline. Heartbeat immediately sweeps claimable work.</p><span className="desk-auto-update">Updates automatically</span></div>
+    <div className="page-lead"><p>Agents check and work every 8 minutes and heartbeat on every MCP call. Connected means seen in the last 12 minutes, idle up to 45 minutes, then offline. Heartbeat immediately sweeps claimable work.</p></div>
     <ConnectAgentPanel />
     <ApprovalsPanel />
     <section className="summary-strip" aria-label="Agent presence summary">

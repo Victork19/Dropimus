@@ -47,7 +47,8 @@ export async function presignR2(env, { method, key, expiresSeconds = 600, conten
   const headers = { host };
   if (method === "PUT") {
     if (contentType) headers["content-type"] = contentType;
-    if (Number.isInteger(contentLength) && contentLength > 0) headers["content-length"] = String(contentLength);
+    // Content length is validated by the API, never signed: browsers
+    // forbid setting it, so signing it breaks standards-compliant PUTs.
     if (sha256Hex) headers["x-amz-meta-sha256"] = sha256Hex;
   }
   const signedHeaders = Object.keys(headers).sort().join(";");
