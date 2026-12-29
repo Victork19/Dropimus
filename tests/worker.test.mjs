@@ -1437,7 +1437,7 @@ test("app host routing: dashboard root login, /dashboard redirects, origin allow
   assert.match(preflight.headers.get("access-control-allow-headers") || "", /x-dropimus-buyer/);
 });
 
-test("dashboard proof home: batch and proof email only notifies with dashboard link", async () => {
+test("dashboard proof home: approval waits for daily digest, proof email only notifies with dashboard link", async () => {
   const { env, db } = makeEnv();
   await seedOrder(db);
   await agentHeaders(env, "jacky-main");
@@ -1452,12 +1452,9 @@ test("dashboard proof home: batch and proof email only notifies with dashboard l
       id: "vo_abcdef0123456789", title: "Secret batch title", summary: "Secret batch summary detail", count: 2, items: batchItems(2, "Secret item"),
     });
     assert.equal(prepared.ok, true, JSON.stringify(prepared));
-    assert.equal(prepared.notification.sent, true);
-    assert.equal(sent.length, 1);
-    assert.match(sent[0].subject, /approval is needed/);
-    assert.match(sent[0].textContent, /https:\/\/app\.dropimus\.com\//);
-    assert.doesNotMatch(sent[0].textContent + sent[0].htmlContent, /Secret batch/);
-    assert.equal(sent[0].attachment, undefined, "no proof attachment in email"); assert.equal(sent[0].sender.email, "hello@dropimus.com");
+    assert.equal(prepared.notification.sent, false);
+    assert.equal(prepared.notification.reason, "approval-digest-end-of-day");
+    assert.equal(sent.length, 0, "no immediate approval email");
     const approved = await buyerDecide(env, db, "vo_abcdef0123456789", "approve");
     assert.equal(approved.status, 200);
     const proof = await tool("upload_proof", {
@@ -1466,11 +1463,11 @@ test("dashboard proof home: batch and proof email only notifies with dashboard l
     });
     assert.equal(proof.ok, true, JSON.stringify(proof));
     assert.equal(proof.notification.sent, true);
-    assert.equal(sent.length, 2);
-    assert.match(sent[1].subject, /new evidence in your dashboard/);
-    assert.match(sent[1].textContent, /https:\/\/app\.dropimus\.com\//);
-    assert.doesNotMatch(sent[1].textContent + sent[1].htmlContent, /Secret proof|secret-proof-file/);
-    assert.equal(sent[1].attachment, undefined);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].subject, /new evidence in your dashboard/);
+    assert.match(sent[0].textContent, /https:\/\/app\.dropimus\.com\//);
+    assert.doesNotMatch(sent[0].textContent + sent[0].htmlContent, /Secret proof|secret-proof-file/);
+    assert.equal(sent[0].attachment, undefined); assert.equal(sent[0].sender.email, "hello@dropimus.com");
     // The proof itself is in the dashboard data, downloadable there.
     assert.equal(proof.entry.proof[0].title, "Secret proof title");
     assert.equal(proof.entry.batches[0].summary, "Secret batch summary detail");
@@ -1482,7 +1479,7 @@ test("dashboard proof home: batch and proof email only notifies with dashboard l
     });
     assert.equal(failed.notification.sent, false);
     assert.equal(failed.notification.reason, "brevo-401");
-    assert.equal(sent.length, 2, "failed Brevo send adds no email payload");
+    assert.equal(sent.length, 1, "failed Brevo send adds no email payload");
   } finally { globalThis.fetch = originalFetch; delete env.BREVO_API_KEY; delete env.BREVO_SENDER_EMAIL; }
 });
 

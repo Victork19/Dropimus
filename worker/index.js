@@ -1,4 +1,4 @@
-import { handleExecutions, executionsPaymentEvent, checkRateLimit, readJsonBody, MCP_TOOL_NAMES } from './executions.js'
+import { handleExecutions, executionsPaymentEvent, checkRateLimit, readJsonBody, MCP_TOOL_NAMES, sendDailyApprovalReminders } from './executions.js'
 import { resolveBachsConfig, bachsHealth } from './bachs.js'
 import { ensureMetricsSchema } from './metrics.js'
 import { runWatchdog } from './orchestration.js'
@@ -394,7 +394,7 @@ export default {
   // Ops watchdog: record internal Desk alerts only. Victor removed email
   // alerts on 29 Dec 2026: lease noise must never reach his inbox.
   async scheduled(event, env, ctx) {
-    await runWatchdog(env).catch(() => [])
+    await runWatchdog(env).catch(() => []); await sendDailyApprovalReminders(env).catch(() => null)
   }
 }
 

@@ -1915,7 +1915,7 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
   const fresh = await getOrder(env, id);
   let notification = null;
   if (newBatch || proving) {
-    try { notification = await sendDashboardNotification(env, fresh, newBatch ? "approval" : "proof"); }
+    try { notification = newBatch ? { sent: false, reason: "approval-digest-end-of-day" } : await sendDashboardNotification(env, fresh, "proof"); }
     catch { notification = { sent: false, reason: "notification-failed" }; }
   }
   if (identity) await recordDecision(env, { orderId: id, slug: fresh.slug, agentId: identity.id,
@@ -2736,12 +2736,49 @@ const BREVO_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
 function emailConfigured(env) {
   return Boolean(String(env.BREVO_API_KEY || "").trim() && String(env.BREVO_SENDER_EMAIL || "").trim());
 }
-async function sendTransactionalEmail(env, { toEmail, toName, subject, text, html }) {
+
+const BREVO_DAILY_LIMIT = 300;
+const BREVO_MONTHLY_LIMIT = 9000;
+const BREVO_REMINDER_DAILY_CAP = 240;
+const BREVO_REMINDER_MONTHLY_CAP = 7200;
+async function ensureEmailQuotaSchema(env) {
+  if (!env?.DB) return false;
+  try {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS email_quota_counters (bucket TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS email_digest_log (id TEXT PRIMARY KEY, email TEXT NOT NULL, digest_date TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'claimed', detail TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(email, digest_date, kind))`).run();
+    return true;
+  } catch { return false; }
+}
+function lagosParts(now = new Date()) {
+  const lagos = new Date(now.getTime() + 60 * 60000);
+  return { date: lagos.toISOString().slice(0, 10), month: lagos.toISOString().slice(0, 7), hour: lagos.getUTCHours(), minute: lagos.getUTCMinutes() };
+}
+async function reserveEmailQuota(env, kind, now = new Date()) {
+  const ready = await ensureEmailQuotaSchema(env);
+  if (!ready) return kind !== "approval_reminder";
+  const { date, month } = lagosParts(now);
+  const dailyCap = kind === "approval_reminder" ? BREVO_REMINDER_DAILY_CAP : BREVO_DAILY_LIMIT - 10;
+  const monthlyCap = kind === "approval_reminder" ? BREVO_REMINDER_MONTHLY_CAP : BREVO_MONTHLY_LIMIT - 100;
+  const reserve = async (bucket, cap) => {
+    await env.DB.prepare("INSERT OR IGNORE INTO email_quota_counters (bucket, count) VALUES (?, 0)").bind(bucket).run();
+    const row = await env.DB.prepare("UPDATE email_quota_counters SET count = count + 1, updated_at = CURRENT_TIMESTAMP WHERE bucket = ? AND count < ? RETURNING count").bind(bucket, cap).first();
+    return Boolean(row);
+  };
+  const dayBucket = `brevo:day:${date}`, monthBucket = `brevo:month:${month}`;
+  if (!(await reserve(dayBucket, dailyCap))) return false;
+  if (!(await reserve(monthBucket, monthlyCap))) {
+    await env.DB.prepare("UPDATE email_quota_counters SET count = MAX(count - 1, 0) WHERE bucket = ?").bind(dayBucket).run().catch(() => {});
+    return false;
+  }
+  return true;
+}
+async function sendTransactionalEmail(env, { toEmail, toName, subject, text, html, kind = "transactional" }) {
   if (!emailConfigured(env)) return { sent: false, reason: "email-not-configured" };
   const senderEmail = String(env.BREVO_SENDER_EMAIL).trim();
   const recipientEmail = String(toEmail || "").trim();
   if (!senderEmail.includes("@") || !recipientEmail.includes("@"))
     return { sent: false, reason: "brevo-invalid-address" };
+  if (!(await reserveEmailQuota(env, kind))) return { sent: false, reason: "brevo-quota-guard" };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {
@@ -2805,6 +2842,39 @@ async function sendDashboardNotification(env, order, kind) {
   if (!order?.email) return { sent: false, reason: "no-email" };
   const mail = dashboardNotificationEmail(order, kind, dashboardUrl(env));
   return sendTransactionalEmail(env, { toEmail: order.email, toName: order.name, ...mail });
+}
+
+export async function sendDailyApprovalReminders(env, now = new Date()) {
+  const lagos = lagosParts(now);
+  if (lagos.hour !== 20 || lagos.minute >= 16) return { sent: 0, skipped: "outside-end-of-day-window" };
+  if (!emailConfigured(env) || !(await ensureEmailQuotaSchema(env))) return { sent: 0, skipped: "email-or-db-not-configured" };
+  const rows = await env.DB.prepare(`SELECT o.id, o.email, o.name, o.slug, o.offer_name, b.title AS batch_title
+    FROM outcome_orders o JOIN outcome_batches b ON b.order_id = o.id
+    WHERE o.status = 'awaiting_approval' AND b.status = 'awaiting_approval'
+      AND (b.approval_expires_at IS NULL OR b.approval_expires_at > ?)
+      AND o.email IS NOT NULL AND o.email <> ''
+    ORDER BY lower(o.email), o.created_at`).bind(now.toISOString()).all().catch(() => ({ results: [] }));
+  const byEmail = new Map();
+  for (const row of rows.results || []) {
+    const email = String(row.email).trim().toLowerCase();
+    if (!byEmail.has(email)) byEmail.set(email, []);
+    byEmail.get(email).push(row);
+  }
+  let sent = 0;
+  for (const [email, items] of byEmail) {
+    const claim = await env.DB.prepare(`INSERT OR IGNORE INTO email_digest_log (id, email, digest_date, kind, status)
+      VALUES (?, ?, ?, 'approval_reminder', 'claimed')`).bind("digest_" + randomHex(12), email, lagos.date).run().catch(() => null);
+    if (!claim?.meta?.changes) continue;
+    const lines = items.map((item) => `- ${canonicalOfferName(item.slug, item.offer_name)}: ${item.batch_title || "Prepared batch"} (${item.id})`);
+    const text = [`Hello ${items[0].name || "there"},`, "", `${items.length} approval${items.length === 1 ? " is" : "s are"} still waiting in your Dropimus dashboard. Nothing sends in your name until you decide.`, "", ...lines, "", "Review and decide:", dashboardUrl(env), "", "This is your only approval reminder today. Proof and files live in your dashboard, not in email.", "", "Dropimus"].join("\n");
+    const esc = (v) => String(v || "").replace(/[<>&"]/g, "");
+    const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#FFFFFF;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="color:#090A0D">Approval still waiting.</h1><p>Hello ${esc(items[0].name || "there")}, ${items.length} approval${items.length === 1 ? " is" : "s are"} still waiting. Nothing sends in your name until you decide.</p><ul>${items.map((item) => `<li><b>${esc(canonicalOfferName(item.slug, item.offer_name))}</b>: ${esc(item.batch_title || "Prepared batch")}</li>`).join("")}</ul><p><a href="${dashboardUrl(env)}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Review approvals</a></p><p style="color:rgba(9,10,13,0.667)">This is your only approval reminder today.</p></div></div>`;
+    const result = await sendTransactionalEmail(env, { toEmail: email, toName: items[0].name, subject: `Dropimus: ${items.length} approval${items.length === 1 ? "" : "s"} still waiting`, text, html, kind: "approval_reminder" });
+    await env.DB.prepare("UPDATE email_digest_log SET status = ?, detail = ? WHERE email = ? AND digest_date = ? AND kind = 'approval_reminder'")
+      .bind(result.sent ? "sent" : "not_sent", result.reason, email, lagos.date).run().catch(() => {});
+    if (result.sent) sent += 1;
+  }
+  return { sent, users: byEmail.size, digestDate: lagos.date };
 }
 async function issueSetupLink(env, order, origin) {
   await ensureBuyerTables(env);
