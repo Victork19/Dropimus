@@ -206,11 +206,32 @@ async function checkout(request, env, origin, cors) {
   const invoice = await getPublicInvoice(env, body?.token)
   if (!invoice || invoice.status === 'Draft' || invoice.status === 'Cancelled') return json({ error: 'Invoice is not payable' }, 400, cors)
   const amount = Number(invoice.total_minor) - Number(invoice.paid_minor); if (amount <= 0) return json({ error: 'Invoice is already paid' }, 400, cors)
+  await ensureMetricsSchema(env)
+  const pending = await env.DB.prepare(`SELECT * FROM payments WHERE invoice_id = ? AND status = 'Pending'
+    AND checkout_url IS NOT NULL AND checkout_url != '' AND amount_minor = ? AND currency = ?
+    AND (expires_at IS NULL OR datetime(expires_at) > datetime('now')) ORDER BY created_at DESC LIMIT 1`).bind(invoice.id, amount, invoice.currency).first().catch(() => null)
+  if (pending?.checkout_url) return json({ checkout_url: pending.checkout_url, checkout_id: pending.provider_reference, reusedPendingSession: true }, 200, cors)
   const reference = `drp_${id().replaceAll('-', '')}`
+  const paymentId = id()
+  const expiresAt = new Date(Date.now() + 30 * 60000).toISOString()
+  const reserved = await env.DB.prepare(`INSERT INTO payments
+      (id, invoice_id, payment_reference, provider_reference, provider, amount_minor, currency, status, provider_metadata_json, environment, checkout_url, expires_at)
+    SELECT ?, ?, ?, NULL, 'bachs', ?, ?, 'Pending', NULL, ?, NULL, ?
+    WHERE NOT EXISTS (SELECT 1 FROM payments WHERE invoice_id = ? AND status = 'Pending'
+      AND (expires_at IS NULL OR datetime(expires_at) > datetime('now')))`)
+    .bind(paymentId, invoice.id, reference, amount, invoice.currency, bachs.environment, expiresAt, invoice.id).run().catch(() => null)
+  if (!reserved?.meta?.changes) {
+    const existing = await env.DB.prepare(`SELECT * FROM payments WHERE invoice_id = ? AND status = 'Pending'
+      AND (expires_at IS NULL OR datetime(expires_at) > datetime('now')) ORDER BY created_at DESC LIMIT 1`).bind(invoice.id).first().catch(() => null)
+    if (existing?.checkout_url && Number(existing.amount_minor) === amount && existing.currency === invoice.currency) return json({ checkout_url: existing.checkout_url, checkout_id: existing.provider_reference, reusedPendingSession: true }, 200, cors)
+    return json({ error: 'Checkout is already open for this invoice. Finish that checkout or wait for it to expire. Nothing new was charged.', code: 'checkout-already-open' }, 409, cors)
+  }
+  const failPayment = async () => { await env.DB.prepare("UPDATE payments SET status = 'Failed', failed_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Pending'").bind(paymentId).run().catch(() => {}) }
   let response
   try {
     response = await fetch(bachs.checkoutSessionsUrl, { method: 'POST', headers: { Authorization: `Bearer ${bachs.apiKey}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10000), body: JSON.stringify({ pricing: { currency: invoice.currency, amount: moneyString(amount) }, customer: invoice.client_email ? { email: invoice.client_email, name: invoice.client_name } : undefined, reference, metadata: { invoice_id: invoice.id }, success_url: `${origin}/invoice/${encodeURIComponent(body.token)}?checkout_id={CHECKOUT_ID}`, cancel_url: `${origin}/invoice/${encodeURIComponent(body.token)}` }) })
   } catch (error) {
+    await failPayment()
     const timedOut = error && (error.name === 'TimeoutError' || error.name === 'AbortError')
     return json({ error: timedOut ? 'Bachs checkout timed out. Nothing was charged. Please try again.' : 'Bachs checkout could not be reached. Nothing was charged. Please try again.', code: timedOut ? 'bachs-timeout' : 'bachs-unreachable' }, 502, cors)
   }
@@ -224,9 +245,10 @@ async function checkout(request, env, origin, cors) {
       : response.status === 403
         ? ` Bachs refused this ${bachs.environment} key permission for checkout. Check the key and account permissions in Bachs.`
         : ' Please try again, or contact us if it keeps failing.'
+    await failPayment()
     return json({ error: `Bachs refused checkout (HTTP ${response.status}${providerCode ? ', ' + providerCode : ''})${safeMessage ? ': ' + safeMessage : ''}. Nothing was charged.${hint}`, code: `bachs-${response.status}`, provider_status: response.status }, 502, cors)
   }
-  await ensureMetricsSchema(env); await env.DB.prepare('INSERT INTO payments (id, invoice_id, payment_reference, provider_reference, provider, amount_minor, currency, status, provider_metadata_json, environment) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id(), invoice.id, reference, checkoutId || null, 'bachs', amount, invoice.currency, 'Pending', JSON.stringify(result), bachs.environment).run()
+  await env.DB.prepare('UPDATE payments SET provider_reference = ?, checkout_url = ?, provider_metadata_json = ? WHERE id = ?').bind(checkoutId || null, checkoutUrl, JSON.stringify(result), paymentId).run()
   return json({ checkout_url: checkoutUrl, checkout_id: checkoutId }, 200, cors)
 }
 async function validWebhook(request, raw, env) {
@@ -388,8 +410,25 @@ async function handleRequest(request, env) {
     // App host is a separate product surface, never the landing page:
     // marketing paths canonicalise to the app root (hash routes such as
     // #/setup?token=... are preserved by the browser across redirects).
-    if (url.hostname === 'app.dropimus.com' && ['/outcomes', '/outcomes/', '/privacy', '/terms', '/contact', '/desk', '/desk/'].includes(url.pathname)) {
+    if (url.hostname === 'app.dropimus.com' && (url.pathname === '/executions' || url.pathname.startsWith('/executions/'))) {
+      return Response.redirect(`https://dropimus.com${url.pathname}${url.search}`, 302)
+    }
+    if (url.hostname === 'app.dropimus.com' && ['/privacy', '/terms', '/contact', '/desk', '/desk/'].includes(url.pathname)) {
       return Response.redirect(`${url.origin}/`, 302)
+    }
+    // Canonical executions. Legacy outcomes URLs redirect with the full
+    // query string so attribution refs survive. Payment return keeps its
+    // exact /outcomes/status path and id/token query for compatibility.
+    if ((url.pathname === '/outcomes' || url.pathname === '/outcomes/') && request.method === 'GET') {
+      const origin = url.hostname.endsWith('dropimus.com') ? 'https://dropimus.com' : url.origin
+      return Response.redirect(`${origin}/executions${url.search}`, 308)
+    }
+    if (url.pathname.startsWith('/outcomes/') && url.pathname !== '/outcomes/status' && request.method === 'GET') {
+      const slug = url.pathname.slice('/outcomes/'.length).replace(/\/$/, '')
+      if (/^[a-z0-9][a-z0-9-]{2,63}$/.test(slug)) {
+        const origin = url.hostname.endsWith('dropimus.com') ? 'https://dropimus.com' : url.origin
+        return Response.redirect(`${origin}/executions/${slug}${url.search}`, 308)
+      }
     }
     if ((url.hostname === 'dropimus.com' || url.hostname === 'www.dropimus.com') && (url.pathname === '/setup' || url.pathname === '/setup/')) {
       return Response.redirect('https://app.dropimus.com/', 302)
@@ -460,8 +499,41 @@ async function handleRequest(request, env) {
     if (url.pathname === '/api/invoices' && request.method === 'POST') { const error = await adminOnly(request, env); return error || createInvoice(request, env) }
     if (url.pathname.match(/^\/api\/invoices\/[^/]+\/public-link$/) && request.method === 'POST') return publicLink(request, env, url.pathname.split('/')[3])
     if (url.pathname.match(/^\/api\/invoices\/[^/]+\/issue$/) && request.method === 'POST') { const error = await adminOnly(request, env); if (error) return error; const invoiceId = url.pathname.split('/')[3]; await env.DB.prepare("UPDATE invoices SET status = 'Issued', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Draft'").bind(invoiceId).run(); return json({ ok: true }, 200, cors) }
-    if (url.pathname === '/mcp' || url.pathname.startsWith('/api/outcomes/') || url.pathname.startsWith('/api/agents') || url.pathname.startsWith('/api/doctrine') || url.pathname === '/api/desk/metrics' || url.pathname === '/api/approvals') return handleOutcomes(request, env, url, cors, Boolean(await sessionFor(request, env)))
+    if (url.pathname === '/mcp' || url.pathname.startsWith('/api/outcomes/') || url.pathname.startsWith('/api/agents') || url.pathname.startsWith('/api/doctrine') || url.pathname === '/api/desk/metrics' || url.pathname.startsWith('/api/desk/operators') || url.pathname === '/api/approvals') return handleOutcomes(request, env, url, cors, Boolean(await sessionFor(request, env)))
     if (url.pathname.startsWith('/api/')) { const error = await adminOnly(request, env); return error || json({ error: 'API route not found' }, 404, cors) }
     if (!env.ASSETS) return new Response('Static Assets binding is missing for this Worker environment.', { status: 503, headers: { 'Cache-Control': 'no-store' } })
-    return env.ASSETS.fetch(request)
+    const assetResponse = await env.ASSETS.fetch(request)
+    const browsingRef = /^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$/.test(url.searchParams.get('ref') || '')
+      && (url.pathname === '/executions' || url.pathname.startsWith('/executions/'))
+      ? url.searchParams.get('ref') : null
+    const withAttributionCookie = (response) => {
+      if (!browsingRef) return response
+      const headers = new Headers(response.headers)
+      headers.append('Set-Cookie', `dropimus_attribution=${encodeURIComponent(browsingRef)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${90 * 24 * 3600}`)
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+    }
+    const executionSlug = url.pathname.match(/^\/executions\/([a-z0-9][a-z0-9-]{2,63})\/?$/)?.[1]
+    if (!executionSlug || request.method !== 'GET' || !(assetResponse.headers.get('content-type') || '').includes('text/html')) return withAttributionCookie(assetResponse)
+    const executionMeta = {
+      'job-application-operator': ['Career Applications AI Agent', 'Execution over a paid period: researched roles, screened matches and tailored applications prepared for your approval. No job or interview is guaranteed.'],
+      'scholarship-operator': ['Scholarship AI Agent', 'Execution over a paid period: eligible scholarships researched, screened and prepared for your approval. Awards are not guaranteed.'],
+      'grant-hunter-operator': ['Grant AI Agent', 'Execution over a paid period: eligible grants researched, screened and prepared for your approval. Awards are not guaranteed.'],
+      'client-acquisition-operator': ['Client Pipeline AI Agent', 'Execution over a paid period: prospects researched and outreach prepared for your approval. Clients and revenue are not guaranteed.'],
+      'airdrop-hunting-operator': ['Airdrop AI Agent', 'Execution over a paid period: public-wallet programmes monitored and tasks prepared for your approval. Rewards are not guaranteed.'],
+    }[executionSlug]
+    if (!executionMeta) return withAttributionCookie(assetResponse)
+    const [name, description] = executionMeta
+    const canonical = `https://dropimus.com/executions/${executionSlug}`
+    const title = `${name} execution · Dropimus`
+    let html = await assetResponse.text()
+    html = html
+      .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
+      .replace(/<meta name="description" content="[^"]*" \/>/, `<meta name="description" content="${description}" />`)
+      .replace(/<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="${canonical}" />`)
+      .replace(/<meta property="og:title" content="[^"]*" \/>/, `<meta property="og:title" content="${title}" /><meta property="og:url" content="${canonical}" />`)
+      .replace(/<meta property="og:description" content="[^"]*" \/>/, `<meta property="og:description" content="${description}" /><meta name="twitter:title" content="${title}" /><meta name="twitter:description" content="${description}" />`)
+    const headers = new Headers(assetResponse.headers)
+    headers.set('content-type', 'text/html; charset=utf-8')
+    headers.delete('content-length')
+    return withAttributionCookie(new Response(html, { status: assetResponse.status, headers }))
 }

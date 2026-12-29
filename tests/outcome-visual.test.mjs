@@ -43,7 +43,7 @@ test('catalog one hire action per AI agent, no supplied images, resource languag
   assert.equal((catalog.match(/catalog-hire/g) || []).length, 1)
   assert.doesNotMatch(catalog, /See details|op-supplied-visual|airdrop-wallet|career-application/)
   assert.match(catalog, /GridBackground/)
-  assert.match(catalog, /Five AI agents/)
+  assert.match(catalog, /Five executions/)
   assert.match(catalog, /approve every batch/)
   assert.doesNotMatch(outcomes, /masthead-cta|ledger-cta/)
   const v43 = readFileSync(new URL('../src/v48.css', import.meta.url), 'utf8')

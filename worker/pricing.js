@@ -54,6 +54,31 @@ export function windowFor(slug, days = 7) {
   const pricing = pricingFor(slug);
   return pricing?.windows.find((window) => window.days === Number(days)) || pricing?.windows[0] || null;
 }
+// Desk-edited catalog prices are authoritative. Caps stay canonical by
+// slug and window; only the money comes from the catalog row.
+export function windowsForOffer(offer) {
+  const pricing = pricingFor(offer?.slug);
+  if (!pricing) return [];
+  const ngn = [offer.pilotNgn, offer.subNgn?.[0], offer.subNgn?.[1]];
+  const usd = [offer.pilotUsd, offer.subUsd?.[0], offer.subUsd?.[1]];
+  return pricing.windows.map((window, index) => ({
+    ...window,
+    ngn: Number.isFinite(Number(ngn[index])) ? Number(ngn[index]) : window.ngn,
+    usd: Number.isFinite(Number(usd[index])) ? Number(usd[index]) : window.usd,
+  }));
+}
+export function windowForOffer(offer, days = 7) {
+  const windows = windowsForOffer(offer);
+  return windows.find((window) => window.days === Number(days)) || windows[0] || windowFor(offer?.slug, days);
+}
+export function containsSecretMaterial(value) {
+  const text = typeof value === "string" ? value : JSON.stringify(value ?? "");
+  return /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i.test(text)
+    || /(?:xprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{80,}/.test(text)
+    || /(?:private[_ -]?key|secret[_ -]?key)\s*[:=]\s*(?:0x)?[a-fA-F0-9]{64}/i.test(text)
+    || /(?:seed phrase|mnemonic|recovery phrase)\s*[:=]\s*(?:[a-z]{3,12}\s+){11}[a-z]{3,12}/i.test(text)
+    || /(?:^|[\s"'])(?:0x)?[a-fA-F0-9]{64}(?=$|[\s"'])/.test(text) && /(?:wallet|private|seed|mnemonic|key)/i.test(text);
+}
 const INPUT_ALIASES = {
   target_role: ["target_roles"], target_location: ["locations"], experience_context: ["cv_or_profile", "constraints"],
   study_level: ["study_goals"], intended_field: ["countries_fields", "study_goals"], destination_countries: ["countries_fields"], current_qualification: ["profile"],
@@ -67,9 +92,14 @@ export function validateInputPack(slug, inputPack) {
   const required = pricingFor(slug)?.inputPack || [];
   const pack = inputPack && typeof inputPack === "object" && !Array.isArray(inputPack) ? inputPack : {};
   const clean = {}; const missing = [];
+  const usedAliases = new Set();
   for (const key of required) {
     let value = String(pack[key] || "").trim();
-    if (!value) for (const alias of INPUT_ALIASES[key] || []) { value = String(pack[alias] || "").trim(); if (value) break; }
+    if (!value) for (const alias of INPUT_ALIASES[key] || []) {
+      if (usedAliases.has(alias)) continue;
+      value = String(pack[alias] || "").trim();
+      if (value) { usedAliases.add(alias); break; }
+    }
     value = value.slice(0, 2000); clean[key] = value;
     if (value.length < (INPUT_MINIMUMS[key] || 3)) missing.push(key);
   }
@@ -78,7 +108,7 @@ export function validateInputPack(slug, inputPack) {
     return { ok: false, missing, clean, error: "That does not look like a public wallet address. Never enter a seed phrase or private key." };
   }
   const serialized = JSON.stringify(clean);
-  if (/seed phrase|private key|mnemonic/i.test(serialized)) {
+  if (/seed phrase|private key|mnemonic/i.test(serialized) || containsSecretMaterial(serialized)) {
     return { ok: false, missing, clean, error: "Never put a seed phrase, private key or mnemonic in Dropimus. Public wallet address only." };
   }
   return { ok: missing.length === 0, missing, clean,

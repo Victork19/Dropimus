@@ -29,8 +29,11 @@ export function documentKey(orderId, kind, fileName) {
   if (!["evidence", "input"].includes(kind)) return null;
   return `orders/${orderId}/${kind}/${crypto.randomUUID()}-${safeDocumentName(fileName)}`;
 }
-export function validDocumentKey(orderId, key) {
-  return typeof key === "string" && key.startsWith(`orders/${orderId}/`) && !key.includes("..") && key.length < 500;
+export function validDocumentKey(orderId, key, kind = null) {
+  if (typeof key !== "string" || key.includes("..") || key.length >= 500) return false;
+  if (kind && !["evidence", "input"].includes(kind)) return false;
+  const prefix = kind ? `orders/${orderId}/${kind}/` : `orders/${orderId}/`;
+  return key.startsWith(prefix) && key.length > prefix.length;
 }
 export async function presignR2(env, { method, key, expiresSeconds = 600, contentType = "", contentLength = null, sha256Hex = "" }) {
   const cfg = storageConfig(env);
@@ -44,6 +47,7 @@ export async function presignR2(env, { method, key, expiresSeconds = 600, conten
   const headers = { host };
   if (method === "PUT") {
     if (contentType) headers["content-type"] = contentType;
+    if (Number.isInteger(contentLength) && contentLength > 0) headers["content-length"] = String(contentLength);
     if (sha256Hex) headers["x-amz-meta-sha256"] = sha256Hex;
   }
   const signedHeaders = Object.keys(headers).sort().join(";");
@@ -64,4 +68,26 @@ export async function presignR2(env, { method, key, expiresSeconds = 600, conten
   signingKey = await hmac(signingKey, "aws4_request");
   const signature = hex(await hmac(signingKey, stringToSign));
   return { ok: true, url: `${cfg.endpoint}${canonicalUri}?${params}&X-Amz-Signature=${signature}`, headers, expiresSeconds: Math.min(900, Math.max(60, expiresSeconds)) };
+}
+
+// Server-side existence and metadata check before a storage key can be
+// presented as proof. A guessed or never-uploaded key is not evidence.
+export async function verifyStoredObject(env, { key, fileSizeBytes = null, mimeType = null, contentSha256 = null }) {
+  const signed = await presignR2(env, { method: "GET", key, expiresSeconds: 60 });
+  if (!signed.ok) return { ok: false, error: signed.error, setupRequired: true };
+  let response;
+  try {
+    response = await fetch(signed.url, { method: "HEAD", signal: AbortSignal.timeout(8000) });
+  } catch {
+    return { ok: false, error: "Stored evidence could not be verified. Try again." };
+  }
+  if (!response.ok) return { ok: false, error: "Stored evidence file was not found. Upload the file first, then record proof." };
+  const actualSize = Number(response.headers.get("content-length") || 0);
+  if (!Number.isInteger(actualSize) || actualSize <= 0) return { ok: false, error: "Stored evidence file is empty." };
+  if (fileSizeBytes !== null && Number(fileSizeBytes) !== actualSize) return { ok: false, error: "Stored evidence size does not match file_size_bytes." };
+  const actualType = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (mimeType && actualType && actualType !== String(mimeType).toLowerCase()) return { ok: false, error: "Stored evidence type does not match mime_type." };
+  const actualSha = String(response.headers.get("x-amz-meta-sha256") || "").toLowerCase();
+  if (contentSha256 && actualSha && actualSha !== String(contentSha256).toLowerCase()) return { ok: false, error: "Stored evidence SHA-256 does not match content_sha256." };
+  return { ok: true, fileSizeBytes: actualSize, mimeType: actualType || mimeType, contentSha256: actualSha || contentSha256 };
 }

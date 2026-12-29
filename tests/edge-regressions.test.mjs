@@ -21,7 +21,7 @@ test("edge checkout/renewal/redirects: idempotent, draft restored, host aware, c
   assert.match(outcomes, /idempotencyKey/);
   assert.match(worker, /checkout_idempotency_hash/);
   assert.match(worker, /idempotentReplay: true/);
-  assert.match(outcomes, /renewing === `\$\{entry\.id\}:\$\{option\.days\}` && <BusySkeleton \/>/);
+  assert.match(outcomes, /renewing === key && <BusySkeleton \/>/); assert.match(outcomes, /const key = `\$\{entry\.id\}:\$\{option\.days\}`/);
   assert.doesNotMatch(outcomes, /renewing === entry\.id && <BusySkeleton/);
   assert.match(outcomes, /checkoutAction === 'pay' && <BusySkeleton \/>/);
   assert.match(outcomes, /checkoutAction === 'retry' && <BusySkeleton \/>/);
@@ -73,7 +73,7 @@ test("edge catalog delete/dispatch/claim/capacity/input pack guards remain wired
 });
 
 test("edge deep links/back/refresh: app public paths leave app, setup/status preserve query", () => {
-  assert.match(app, /\['\/terms', '\/privacy', '\/contact', '\/outcomes', '\/outcomes\/'\]/);
+  assert.match(app, /\['\/terms', '\/privacy', '\/contact'\][\s\S]*path === '\/executions'[\s\S]*path === '\/outcomes'/); assert.match(app, /dropimus\.com\$\{path === '\/outcomes'[\s\S]*window\.location\.search/);
   assert.match(app, /#\/setup\$\{window\.location\.search\}/);
   assert.match(outcomes, /marketplaceRoute\.kind === 'start'/);
   assert.match(outcomes, /sessionStorage\.setItem\(draftKey/);

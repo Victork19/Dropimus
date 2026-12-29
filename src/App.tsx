@@ -11,23 +11,24 @@ function App() {
   if (host === 'app.dropimus.com') {
     document.title = 'Dropimus Dashboard'
     if (path === '/outcomes/status') window.history.replaceState(null, '', `/#/dashboard/marketplace/status${window.location.search}`)
-    else if (['/terms', '/privacy', '/contact', '/outcomes', '/outcomes/'].includes(path)) window.location.replace(`https://dropimus.com${path}`)
+    else if (['/terms', '/privacy', '/contact'].includes(path) || path === '/executions' || path.startsWith('/executions/') || path === '/outcomes' || path.startsWith('/outcomes/')) window.location.replace(`https://dropimus.com${path === '/outcomes' || path === '/outcomes/' ? '/executions' : path.startsWith('/outcomes/') ? `/executions/${path.slice('/outcomes/'.length)}` : path}${window.location.search}`)
     else if (path === '/setup') window.history.replaceState(null, '', `/#/setup${window.location.search}`)
     return <OutcomesPage mode="dashboard" />
   }
   if (path === '/desk' || path.startsWith('/invoice/')) return <DeskRouter />
   if (path === '/privacy' || path === '/terms') return <LegalPage type={path.slice(1) as 'privacy' | 'terms'} />
   if (path === '/contact') return <ContactPage />
-  /* Landing does the landing job: story, demo, CTA. The catalog of
-     outcomes being sold lives on /outcomes/ (Victor, 27 Dec). */
+  /* Landing does the landing job. Executions live at canonical
+     /executions and /executions/<slug>. Legacy /outcomes redirects in
+     the Worker, preserving query attribution. */
   if (path === '/outcomes/status') {
     /* Bachs success/cancel landing: no hash fragment in provider URLs.
        Move id/token into the hash route the status page reads. */
     const q = window.location.search
-    window.history.replaceState(null, '', `/outcomes/#/status${q}`)
+    window.history.replaceState(null, '', `/executions/#/status${q}`)
     return <OutcomesPage />
   }
-  if (path === '/outcomes' || path === '/outcomes/') return <OutcomesPage />
+  if (path === '/executions' || path === '/executions/' || path.startsWith('/executions/') || path === '/outcomes' || path === '/outcomes/' || path.startsWith('/outcomes/')) return <OutcomesPage />
   if (path === '/' || path === '') return <OutcomesPage mode="landing" />
   return <NotFoundPage />
 }
@@ -37,8 +38,8 @@ function NotFoundPage() {
     <RouteShell>
       <main className="route-main">
         <h1>That page<br /><em>is not here.</em></h1>
-        <p className="route-intro">The link may be old or mistyped. The five AI agents live on the outcomes page.</p>
-        <p><a className="button button-dark" href="/outcomes/">See the five AI agents</a></p>
+        <p className="route-intro">The link may be old or mistyped. The five executions live on the executions page.</p>
+        <p><a className="button button-dark" href="/executions/">See the five AI agents</a></p>
       </main>
     </RouteShell>
   )
@@ -72,9 +73,9 @@ function RouteShell({ children }: { children: ReactNode }) {
   return (
     <div className="route-shell">
       <header className={`nav outcomes-nav route-masthead ${menuOpen ? 'nav-open' : ''} ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
-        <a className="brand" href="/" aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
+        <a className="brand" href="/" aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>EXECUTIONS</small></span></a>
         <nav className="masthead-inline" aria-label="Primary">
-          <a href="/outcomes/">AI Agents</a>
+          <a href="/executions/">Executions</a>
           <a href="/#how">How it works</a>
           <a href="https://app.dropimus.com/">Dashboard</a>
         </nav>
@@ -83,7 +84,7 @@ function RouteShell({ children }: { children: ReactNode }) {
         </div>
         <nav className="nav-links" id="route-masthead-menu" aria-label="Main navigation" aria-hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
           {item('/', '01', 'Home')}
-          {item('/outcomes/', '02', 'AI Agents')}
+          {item('/executions/', '02', 'Executions')}
           {item('/#how', '03', 'How it works')}
           {item('https://app.dropimus.com/', '04', 'Dashboard')}
           {item('/contact', '05', 'Contact')}
@@ -92,7 +93,7 @@ function RouteShell({ children }: { children: ReactNode }) {
         </nav>
       </header>
       {children}
-      <footer className="route-footer"><span>Dropimus · Buy the outcome. Approve the work.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:contact@dropimus.com">contact@dropimus.com</a></footer>
+      <footer className="route-footer"><span>Dropimus · Buy execution. Approve the work.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:contact@dropimus.com">contact@dropimus.com</a></footer>
     </div>
   )
 }
@@ -105,7 +106,7 @@ function ContactPage() {
       <main className="route-main">
         <p className="route-kicker">Contact Dropimus</p>
         <h1>Tell us what you are<br /><em>pursuing.</em></h1>
-        <p className="route-intro">Tell us the outcome you want worked. We will point you to the right AI agent, or say plainly if none fits. Capacity is limited to five active windows, so a clear input pack matters.</p>
+        <p className="route-intro">Tell us what execution you need over the next period. We will point you to the right AI agent, or say plainly if none fits. Capacity is limited to five active windows, so a clear input pack matters.</p>
         <div className="contact-grid">
           <aside className="contact-card">
             <h2>Before you write</h2>
@@ -120,7 +121,7 @@ function ContactPage() {
             <CustomSelect label="AI Agent" name="ai_agent" required value={agent} onChange={setAgent} options={['Career Applications AI Agent','Scholarship AI Agent','Grant AI Agent','Client Pipeline AI Agent','Airdrop AI Agent','Not sure yet'].map((label) => ({ value: label, label }))} />
             <CustomSelect label="Window" name="window" required value={windowChoice} onChange={setWindowChoice} options={['7 days','14 days','30 days','Not sure yet'].map((label) => ({ value: label, label }))} />
             <label className="full-field">Where are you starting from?<input name="starting_point" placeholder="CV ready, documents ready, offer ready, public wallet ready" /></label>
-            <label className="full-field">What should your AI agent work on?<textarea name="pursuit" rows={6} required placeholder="Outcome, deadline, constraints and what success would look like. No outcome is guaranteed." /></label>
+            <label className="full-field">What should your AI agent work on?<textarea name="pursuit" rows={6} required placeholder="Execution needed, deadline, constraints and what success would look like. No result is guaranteed." /></label>
             <button className="button button-dark" type="submit">Open email to send</button>
           </form>
         </div>
@@ -142,7 +143,7 @@ const TERMS_SECTIONS: [string, string[]][] = [
     'Your AI agent prepares work in batches. Nothing sends in your name, and no money decision is made for you, until you approve that batch in your dashboard at app.dropimus.com. If you do not approve, that batch does not go out.',
     'Evidence of work done, approvals, files and action tracking live in your dashboard. Email only notifies you that something needs your attention or that new evidence is ready. Proof itself is not sent by email.',
   ]],
-  ['No outcome is guaranteed', [
+  ['No result is guaranteed', [
     'We guarantee the work and the evidence, never the result. No AI agent can promise a job, interview, grant, scholarship, client, revenue, airdrop, token or reward. Anyone who promises you those is lying to you.',
     'Airdrop points are worth zero until a reward is actually paid to your wallet. Grant and scholarship decisions belong to the funder. Hiring decisions belong to the employer.',
   ]],
@@ -155,7 +156,7 @@ const TERMS_SECTIONS: [string, string[]][] = [
   ['Payments and refunds', [
     'Checkout is handled by Bachs. Dropimus does not see or store your card details. Payment counts only when Bachs verifies it to us.',
     'Full refund if we cannot start your window, if you were charged twice for the same order, or if a payment error took money for an order that never queued.',
-    'If you cancel before the first batch is prepared, we refund the window. Once batches are prepared and approved and work is done, the window is not refundable because the outcome disappointed you: the work was the product. If we fail to do the work or fail to show evidence, tell us and we will make it right or refund the unused part.',
+    'If you cancel before the first batch is prepared, we refund the window. Once batches are prepared and approved and work is done, the window is not refundable because the result disappointed you: the execution was the product. If we fail to do the work or fail to show evidence, tell us and we will make it right or refund the unused part.',
     'Refund requests: contact@dropimus.com with your order id. Approved refunds go back through Bachs to the original payment method. A chargeback pauses your window while it is resolved.',
   ]],
   ['Your dashboard account', [
@@ -173,7 +174,7 @@ const TERMS_SECTIONS: [string, string[]][] = [
 
 const PRIVACY_SECTIONS: [string, string[]][] = [
   ['What we collect', [
-    'Intake and input-pack answers: your name, email, selected window, the outcome you are pursuing, your starting point, pace and the AI-agent-specific pack you supply once. Scholarship work may use the profile and documents you supply once across multiple applications you approve. Grant work may use your project or business profile and budgets. Airdrop work uses a public wallet address only. Order records: AI agent, price, payment status and order id. Dashboard records: batches prepared, your approvals and rejections, evidence and files, action tracking.',
+    'Intake and input-pack answers: your name, email, selected window, the execution you are buying, your starting point, pace and the AI-agent-specific pack you supply once. Scholarship work may use the profile and documents you supply once across multiple applications you approve. Grant work may use your project or business profile and budgets. Airdrop work uses a public wallet address only. Order records: AI agent, price, payment status and order id. Dashboard records: batches prepared, your approvals and rejections, evidence and files, action tracking.',
     'Account records: your email, a salted hash of your password (never the password itself), login sessions and login codes stored as hashes. Payment card details are never collected by Dropimus; Bachs handles checkout.',
     'Technical records: IP address for rate limiting and security, browser storage for your promo code and, in the same tab only, your order status token.',
   ]],
@@ -208,7 +209,7 @@ function LegalPage({ type }: { type: 'privacy' | 'terms' }) {
         <h1>{privacy ? <>Privacy, by<br /><em>design.</em></> : <>Clear terms for<br /><em>clear work.</em></>}</h1>
         <p className="route-intro">{privacy
           ? 'What Dropimus collects when you hire an AI agent, why, who processes it, and the rights you keep. Last updated 28 December 2026.'
-          : 'The basis on which Dropimus runs AI agent windows: five outcomes, approval before anything sends, evidence in your dashboard, no guaranteed results. Last updated 28 December 2026.'}</p>
+          : 'The basis on which Dropimus runs AI agent windows: five executions, approval before anything sends, evidence in your dashboard, no guaranteed results. Last updated 28 December 2026.'}</p>
         <div className="legal-copy">
           {sections.map(([heading, paragraphs]) => (
             <section key={heading}>

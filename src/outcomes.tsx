@@ -15,13 +15,13 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
 type OfferWindow = { days: number; ngn: number; usd: number; display?: string; caps: Record<string, number> }
 type Offer = {
-  slug: string; rank: number; name: string; outcome: string; buyer: string; pain: string; scope: string
+  slug: string; rank: number; name: string; outcome: string; execution?: string; canonicalUrl?: string; shareUrl?: string; active?: boolean; availability?: { available: boolean; purchasable: boolean; reason: string; label: string }; buyer: string; pain: string; scope: string
   pilotDisplay: string; depositDisplay: string; subDisplay: string; subNote: string
   windows?: OfferWindow[]; capText?: string; inputPack?: string[]; capacity?: { activeWindows: number; clientPipeline: number; scholarshipGrant: number }
   included: string[]; notIncluded: string[]; proof: string[]; youSupply: string; alternative?: string; bundle: boolean
 }
 
-/* Victor 28 Dec 2026: exactly five marketed outcomes. Prices API-only. */
+/* Victor 29 Dec 2026: exactly five marketed executions. Slugs and API paths stay stable. Prices API-only. */
 const OFFERS: Offer[] = [
   {"slug": "job-application-operator", "rank": 1, "name": "Career Applications AI Agent", "outcome": "Give your CV, target roles, locations and constraints once. In 7 days your AI agent researches up to 100 roles, screens 60 and prepares up to 20 tailored applications for your approval. Approved applications are submitted and replies or interviews received in the window are tracked. No job or interview is guaranteed.", "buyer": "People pursuing matched roles without daily application fatigue", "pain": "Everyone applying manually stops. Forms eat hours, deadlines pass, momentum dies.", "scope": "7, 14 or 30 day operating window", "pilotDisplay": "₦5,000", "depositDisplay": "₦5,000", "subDisplay": "₦9,000 to ₦15,000", "subNote": "manual renewal only, unused time and cap do not roll over", "included": ["Input pack checked before work starts", "Up to 100 roles researched and 60 screened in 7 days", "Up to 20 tailored applications prepared for approval", "Approved applications submitted with dates", "Replies and interviews received in the window tracked"], "notIncluded": ["Inventing experience or credentials", "Applying outside your agreed target", "Guaranteeing interviews or offers"], "proof": ["Roles researched and screened", "Applications prepared and approved", "Applications submitted with dates", "Replies or interviews received in the window"], "youSupply": "CV or profile, target roles, accepted locations and constraints such as salary floor, work authorisation and claims that must never be made.", "bundle": false, "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦5,000, 14 days at ₦9,000, or 30 days at ₦15,000. Caps are ceilings, not quotas, and no outcome is guaranteed.", "windows": [{"days": 7, "ngn": 5000, "usd": 4, "display": "₦5,000", "caps": {"researched": 100, "screened": 60, "prepared": 20}}, {"days": 14, "ngn": 9000, "usd": 7.2, "display": "₦9,000", "caps": {"researched": 200, "screened": 120, "prepared": 40}}, {"days": 30, "ngn": 15000, "usd": 12, "display": "₦15,000", "caps": {"researched": 400, "screened": 240, "prepared": 80}}], "capText": "Up to 100 roles researched, 60 screened and 20 applications prepared in 7 days. Longer windows scale the same cumulative ceilings: 200/120/40 in 14 days and 400/240/80 in 30 days.", "inputPack": ["target_role", "target_location", "experience_context"], "capacity": {"activeWindows": 5, "clientPipeline": 2, "scholarshipGrant": 2}},
   {"slug": "scholarship-operator", "rank": 2, "name": "Scholarship AI Agent", "outcome": "Give your profile and documents once. In 7 days your AI agent researches multiple eligible scholarships, up to 15 personal-education scholarships, screens 5 for eligibility and prepares up to 3 applications for your approval. Approved applications are submitted before deadlines and responses received in the window are tracked. Awards are not guaranteed. Personal education funding only.", "buyer": "Students and applicants pursuing personal education funding", "pain": "Scholarships reward whoever finishes every application before every deadline. Most people stop.", "scope": "7, 14 or 30 day operating window", "pilotDisplay": "₦7,500", "depositDisplay": "₦7,500", "subDisplay": "₦13,500 to ₦22,500", "subNote": "manual renewal only, unused time and cap do not roll over", "included": ["Profile and documents supplied once", "Up to 15 scholarships researched and 5 screened in 7 days", "Up to 3 applications prepared for approval", "Essays coached and reviewed in your voice", "Approved applications submitted before deadlines"], "notIncluded": ["Project or business funding, which belongs to Grant AI Agent", "Ghostwriting your personal story or fabricating transcripts", "Applying where you are not eligible", "Guaranteeing an award"], "proof": ["Scholarships researched and screened", "Applications prepared and approved", "Applications submitted with dates", "Responses received in the window"], "youSupply": "Profile, transcripts and documents you can supply once, study goals, countries and fields you accept. Personal education funding only.", "bundle": false, "alternative": "Manual work eats the week and momentum dies. Dropimus works this pursuit for 7 days at ₦7,500, 14 days at ₦13,500, or 30 days at ₦22,500. Caps are ceilings, not quotas, and no outcome is guaranteed.", "windows": [{"days": 7, "ngn": 7500, "usd": 6, "display": "₦7,500", "caps": {"researched": 15, "screened": 5, "prepared": 3}}, {"days": 14, "ngn": 13500, "usd": 10.8, "display": "₦13,500", "caps": {"researched": 30, "screened": 10, "prepared": 6}}, {"days": 30, "ngn": 22500, "usd": 18, "display": "₦22,500", "caps": {"researched": 60, "screened": 20, "prepared": 12}}], "capText": "Up to 15 scholarships researched, 5 screened for eligibility and 3 applications prepared in 7 days. Longer windows scale the same cumulative ceilings: 30/10/6 in 14 days and 60/20/12 in 30 days.", "inputPack": ["study_level", "intended_field", "destination_countries", "current_qualification"], "capacity": {"activeWindows": 5, "clientPipeline": 2, "scholarshipGrant": 2}},
@@ -47,10 +47,10 @@ function normalizeOffer(offer: Offer): Offer {
   const notIncluded = offer.notIncluded?.length ? offer.notIncluded : [
     'Sending anything in your name without approval',
     'Inventing facts, documents or credentials',
-    'Guaranteeing an outcome nobody can guarantee',
+    'Guaranteeing a result nobody can guarantee',
   ]
   return { ...offer,
-    buyer: offer.buyer || 'Anyone who wants this outcome worked daily',
+    buyer: offer.buyer || 'Anyone who wants this execution worked daily',
     pain: offer.pain || offer.outcome,
     included, proof, notIncluded,
     youSupply: offer.youSupply || 'What you are pursuing, your profile or list, and the boundaries your AI agent must respect.',
@@ -59,6 +59,74 @@ function normalizeOffer(offer: Offer): Offer {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '')
 const api = (path: string) => API_BASE + path
+const cleanRef = (value: string | null | undefined) => {
+  const ref = String(value || '').trim().slice(0, 64)
+  return /^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$/.test(ref) ? ref : ''
+}
+const attributionRef = () => {
+  try {
+    const fromSearch = cleanRef(new URLSearchParams(window.location.search).get('ref'))
+    const fromHash = cleanRef(new URLSearchParams(window.location.hash.split('?')[1] || '').get('ref'))
+    const ref = fromSearch || fromHash || cleanRef(localStorage.getItem('drp_attribution_ref'))
+    if (ref) localStorage.setItem('drp_attribution_ref', ref)
+    return ref
+  } catch { return '' }
+}
+const shareRef = () => {
+  const existing = attributionRef()
+  if (existing) return existing
+  try {
+    const stored = cleanRef(localStorage.getItem('drp_share_ref'))
+    if (stored) return stored
+  } catch { /* storage unavailable */ }
+  const generated = `share-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`
+  try { localStorage.setItem('drp_share_ref', generated) } catch { /* storage unavailable */ }
+  return generated
+}
+const canonicalExecutionUrl = (offer: Offer, source?: string) => {
+  const host = window.location.hostname
+  const base = host === 'dropimus.com' || host.endsWith('.dropimus.com')
+    ? `https://dropimus.com/executions/${offer.slug}`
+    : `${window.location.origin}/executions/${offer.slug}`
+  const params = new URLSearchParams()
+  const ref = attributionRef()
+  if (ref) params.set('ref', ref)
+  if (source) params.set('source', source)
+  return params.toString() ? `${base}?${params.toString()}` : base
+}
+const recordExecutionEvent = (type: 'share' | 'view', offer: Offer, ref: string) => {
+  void fetch(api('/api/outcomes/executions/event'), {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ type, slug: offer.slug, ref, source: 'web' }),
+  }).catch(() => undefined)
+}
+function ShareExecution({ offer, compact = false }: { offer: Offer; compact?: boolean }) {
+  const [message, setMessage] = useState('')
+  const share = async () => {
+    const ref = shareRef()
+    const url = `${canonicalExecutionUrl(offer).split('?')[0]}?ref=${encodeURIComponent(ref)}`
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `${offer.name} execution`, text: 'Execution over a paid period, with approval and evidence.', url })
+        recordExecutionEvent('share', offer, ref)
+        setMessage('Shared.')
+        return
+      }
+      throw new Error('native-share-unavailable')
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      try {
+        await navigator.clipboard.writeText(url)
+        recordExecutionEvent('share', offer, ref)
+        setMessage('Link copied.')
+      } catch { setMessage(url) }
+    }
+  }
+  return <span className={`share-execution${compact ? ' share-execution--compact' : ''}`}>
+    <button type="button" className="button button-quiet" onClick={() => void share()}>Share execution</button>
+    {message && <small role="status">{message}</small>}
+  </span>
+}
 
 function useMotion(hash: string) {
   useEffect(() => {
@@ -208,9 +276,9 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
   )
   return <div className="outcomes-shell"><div className="scroll-progress" aria-hidden="true"><span /></div>
     <header className={`nav outcomes-nav ${menuOpen ? 'nav-open' : ''} ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
-      <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
+      <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>EXECUTIONS</small></span></a>
       <nav className="masthead-inline" aria-label="Primary">
-        <a href={`${site}/outcomes/`}>AI Agents</a>
+        <a href={`${site}/executions/`}>Executions</a>
         <a href={`${site}/#how`}>How it works</a>
         <a href={`${app}/`}>Dashboard</a>
       </nav>
@@ -219,7 +287,7 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
       </div>
       <nav className="nav-links" id="masthead-menu" aria-label="Main navigation" aria-hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
         {item(`${site}/`, '01', 'Home')}
-        {item(`${site}/outcomes/`, '02', 'AI Agents')}
+        {item(`${site}/executions/`, '02', 'Executions')}
         {item(`${site}/#how`, '03', 'How it works')}
         {item(`${app}/`, '04', 'Dashboard')}
         {item(`${site}/contact`, '05', 'Contact')}
@@ -232,12 +300,12 @@ function OutcomeShell({ children }: { children: React.ReactNode }) {
     <footer className="ledger-footer">
       <div className="ledger-grid">
         <div className="ledger-brand">
-          <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>OUTCOMES</small></span></a>
+          <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>EXECUTIONS</small></span></a>
           <p className="ledger-statement">Nothing moves<br />without your <em>approval.</em></p>
           <p className="ledger-sub">You buy execution. We show the work, in your dashboard, before anything sends in your name.</p>
         </div>
         <nav className="ledger-index" aria-label="Footer">
-          {[[`${site}/`, '01', 'Home'], [`${site}/outcomes/`, '02', 'AI Agents'], [`${site}/#how`, '03', 'How it works'], [`${app}/`, '04', 'Dashboard'], [`${site}/contact`, '05', 'Contact'], [`${site}/privacy`, '06', 'Privacy'], [`${site}/terms`, '07', 'Terms']].map(([href, num, label]) => (
+          {[[`${site}/`, '01', 'Home'], [`${site}/executions/`, '02', 'Executions'], [`${site}/#how`, '03', 'How it works'], [`${app}/`, '04', 'Dashboard'], [`${site}/contact`, '05', 'Contact'], [`${site}/privacy`, '06', 'Privacy'], [`${site}/terms`, '07', 'Terms']].map(([href, num, label]) => (
             <a key={label} href={href}><small>{num}</small><span>{label}</span></a>
           ))}
           <a href="mailto:contact@dropimus.com"><small>08</small><span>contact@dropimus.com</span></a>
@@ -330,15 +398,36 @@ function PaymentShell({ children }: { children: React.ReactNode }) {
   </div>
 }
 
-function path0(hash: string) { const p = hash.replace(/^#/, '').split('?')[0] || '/'; return p.startsWith('/outcome/') || p.startsWith('/start/') || p === '/status' || p === '/AI agent' || p.startsWith('/dashboard') || p === '/setup' ? p : 'home' }
+function path0(hash: string) { const p = hash.replace(/^#/, '').split('?')[0] || '/'; return p.startsWith('/execution/') || p.startsWith('/outcome/') || p.startsWith('/start/') || p === '/status' || p === '/AI agent' || p.startsWith('/dashboard') || p === '/setup' ? p : 'home' }
 
 export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog' | 'dashboard' } = {}) {
   const [hash, setHash] = useState(window.location.hash || (mode === 'dashboard' ? '#/dashboard' : '#/'))
   const [offers, setOffers] = useState(OFFERS.map(normalizeOffer))
   const [currencyNote, setCurrencyNote] = useState('One payment covers the full 7-day operating window. Renew only if the dashboard evidence earns it.')
-  useEffect(() => { try { const promo = new URLSearchParams(window.location.search).get('promo') || new URLSearchParams(window.location.hash.split('?')[1] || '').get('promo'); if (promo) localStorage.setItem('drp_promo', promo.trim().toUpperCase().slice(0, 32)) } catch { /* storage unavailable */ } }, [])
+  useEffect(() => { try { const promo = new URLSearchParams(window.location.search).get('promo') || new URLSearchParams(window.location.hash.split('?')[1] || '').get('promo'); if (promo) { localStorage.setItem('drp_promo', promo.trim().toUpperCase().slice(0, 32)); localStorage.setItem('drp_promo_saved_at', String(Date.now())) } } catch { /* storage unavailable */ } }, [])
   useEffect(() => { const onHash = () => setHash(window.location.hash || '#/'); window.addEventListener('hashchange', onHash); return () => window.removeEventListener('hashchange', onHash) }, [])
-  useEffect(() => { fetch(api('/api/outcomes/offers')).then((r) => r.ok ? r.json() : null).then((data) => { if (!data) return; setCurrencyNote(data.note); if (Array.isArray(data.offers) && data.offers.length) setOffers((current) => { const incoming = data.offers as Partial<Offer>[]; const merged = current.map((offer) => { const inc = incoming.find((item) => item.slug === offer.slug) || {}; const clean = Object.fromEntries(Object.entries(inc).filter(([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length))); return normalizeOffer({ ...offer, ...clean } as Offer) }); return merged }); }).catch(() => undefined) }, [])
+  const [offersLoaded, setOffersLoaded] = useState(false)
+  const [offersError, setOffersError] = useState('')
+  useEffect(() => {
+    attributionRef()
+    const executionSlug = window.location.pathname.match(/^\/executions\/([a-z0-9][a-z0-9-]{2,63})\/?$/)?.[1]
+    const load = executionSlug
+      ? fetch(api(`/api/outcomes/executions/${executionSlug}`)).then(async (r) => {
+          const data = await r.json().catch(() => ({}))
+          if (!data.offer) throw new Error(data.error || 'Execution unavailable.')
+          setCurrencyNote(data.note || currencyNote)
+          setOffers([normalizeOffer({ ...OFFERS.find((offer) => offer.slug === executionSlug), ...data.offer } as Offer)])
+          recordExecutionEvent('view', data.offer as Offer, attributionRef())
+        })
+      : fetch(api('/api/outcomes/offers')).then(async (r) => {
+          const data = await r.json().catch(() => ({}))
+          if (!r.ok || !Array.isArray(data.offers)) throw new Error('Live executions could not be loaded.')
+          setCurrencyNote(data.note)
+          setOffers(data.offers.map((offer: Offer) => normalizeOffer({ ...OFFERS.find((item) => item.slug === offer.slug), ...offer } as Offer)))
+        })
+    load.then(() => { setOffersLoaded(true); setOffersError('') })
+      .catch(() => { setOffersLoaded(true); setOffersError('Live availability could not be verified. Prices shown are the last published structure; checkout will refuse if capacity or catalog state changed.') })
+  }, [])
   const motionKey = path0(hash)
   useMotion(motionKey)
   /* Route scroll and focus (Victor bug, 28 Dec 2026): hash routes
@@ -348,7 +437,7 @@ export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog
   const firstRoute = useRef(true)
   useEffect(() => { try { window.history.scrollRestoration = 'manual' } catch { /* older browser */ } }, [])
   useEffect(() => {
-    const section = hash.match(/#(outcomes|how|contact|demo|story|start)$/)?.[1]
+    const section = hash.match(/#(executions|outcomes|how|contact|demo|story|start)$/)?.[1]
     if (section) {
       firstRoute.current = false
       const timer = window.setTimeout(() => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
@@ -407,7 +496,8 @@ export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog
   const path = mode === 'dashboard' && rawPath !== '/setup' && !rawPath.startsWith('/dashboard') ? '/dashboard/overview' : rawPath
   const dashboardPage = (['overview', 'pursuit', 'approvals', 'evidence', 'activity', 'marketplace', 'account'].includes(path.split('/')[2]) ? path.split('/')[2] : 'overview') as DashboardPageId
   const marketplaceRoute = path.startsWith('/dashboard/marketplace/start/') ? { kind: 'start' as const, slug: path.split('/')[4] } : path === '/dashboard/marketplace/status' ? { kind: 'status' as const } : { kind: 'catalog' as const }
-  const selected = offers.find((offer) => `/outcome/${offer.slug}` === path)
+  const executionSlug = window.location.pathname.match(/^\/executions\/([a-z0-9][a-z0-9-]{2,63})\/?$/)?.[1]
+  const selected = offers.find((offer) => offer.slug === executionSlug || `/execution/${offer.slug}` === path || `/outcome/${offer.slug}` === path)
   let content: React.ReactNode
   if (path.startsWith('/dashboard')) content = <DashboardPage page={dashboardPage} offers={offers} currencyNote={currencyNote} marketplaceRoute={marketplaceRoute} onNavigate={navigate} />
   else if (path === '/setup') content = <SetupPage onNavigate={navigate} />
@@ -415,7 +505,7 @@ export function OutcomesPage({ mode = 'catalog' }: { mode?: 'landing' | 'catalog
   else if (path === '/AI agent') content = <OperatorPage />
   else if (path.startsWith('/start/')) { const slug = path.split('/')[2]; const offer = offers.find((o) => o.slug === slug); content = offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={navigate} /> : <CatalogPage offers={offers} onNavigate={navigate} /> }
   else if (selected) content = <DetailPage offer={selected} currencyNote={currencyNote} onNavigate={navigate} />
-  else content = mode === 'landing' ? <LandingPage offers={offers} onNavigate={navigate} /> : <CatalogPage offers={offers} onNavigate={navigate} />
+  else content = executionSlug && offersLoaded && !selected ? <main className="outcome-page detail-page"><div className="outcome-page-inner"><a className="outcome-back" href="/executions/">← All executions</a><h1>Execution unavailable.</h1><p>This execution is archived or does not exist. Historical orders are preserved in the dashboard.</p></div></main> : mode === 'landing' && !window.location.pathname.startsWith('/executions') ? <LandingPage offers={offers} onNavigate={navigate} /> : <CatalogPage offers={offers} onNavigate={navigate} offersError={offersError} />
   const shell = isAppRoute ? <BuyerAppShell route={path === '/setup' ? 'setup' : 'dashboard'} page={dashboardPage}>{content}</BuyerAppShell> : path === '/status' ? <PaymentShell>{content}</PaymentShell> : <OutcomeShell>{content}</OutcomeShell>
   return <LazyMotion features={loadMotionFeatures} strict><MotionConfig reducedMotion="user">{shell}</MotionConfig></LazyMotion>
 }
@@ -459,13 +549,14 @@ function OperatorCard({ offer, focus, onNavigate, showSuppliedImage = false }: {
     <div className="op-row-copy">
       <span className="op-index">{focus.tag}</span>
       <h3>{focus.title}</h3>
-      <p>{offer.outcome}</p>
+      <p>{offer.execution || offer.outcome}</p>
       <ul>{offer.included.slice(0,3).map(i=><li key={i}>{i}</li>)}</ul>
       <div className="op-row-foot">
         <div className="op-price"><strong>{offer.pilotDisplay}</strong><span>{offer.scope}</span></div>
         <div className="op-row-actions">
-          <a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire this AI agent</a>
-          
+          <a className="button button-dark" href={canonicalExecutionUrl(offer)}>View execution</a>
+          <ShareExecution offer={offer} compact />
+
         </div>
       </div>
     </div>
@@ -487,10 +578,10 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       <GrainientBackground className="hero-section-grainient" />
       <div className="hero-flow-dissolve" aria-hidden="true" />
       <div className="outcome-hero-copy">
-        <h1><span className="hero-line-a">Choose an</span><span className="hero-line-b">OUTCOME.</span></h1>
-        <p className="outcome-lede"><span>An AI agent works towards your outcome.</span><span>You review the work. You approve what happens next.</span></p>
+        <h1><span className="hero-line-a">Choose an</span><span className="hero-line-b">EXECUTION.</span></h1>
+        <p className="outcome-lede"><span>An AI agent executes over your paid period.</span><span>You review the work. You approve what happens next.</span></p>
         <div className="outcome-actions">
-          <a className="button button-dark" href="/outcomes/">Explore outcomes</a>
+          <a className="button button-dark" href="/executions/">Explore executions</a>
           <a className="hero-text-link" href="#how">Discover how it works</a>
         </div>
       </div>
@@ -510,13 +601,13 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
 
     <div className="landing-flow">
       <GrainientBackground className="flow-grainient" variant="light" />
-    <section className="scene operators-scene" id="outcomes">
+    <section className="scene operators-scene" id="executions">
       <div className="scene-head scroll-reveal">
         <div><h2>AI agents, not<br />another app.</h2></div>
         <p>Five distinct pursuits. Scholarship is personal education funding. Grant is project or business funding. Each is worked daily, with your approval gate and evidence at every step.</p>
       </div>
       <OperatorGrid offers={offers} onNavigate={onNavigate} showSuppliedImages />
-      <p className="scene-more"><a className="outcome-text-link" href="/outcomes/">Compare all five AI agents</a></p>
+      <p className="scene-more"><a className="outcome-text-link" href="/executions/">Compare all five executions</a></p>
     </section>
 
     <section className="scene process-scene" id="how">
@@ -541,7 +632,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
         <div className="approval-copy scroll-reveal">
           <h2>Approval before anything is sent in your name.</h2>
           <p>Your AI agent prepares the batch. You review it. Nothing is submitted, sent or spent until you approve. That gate is the product, not a feature.</p>
-          <div className="outcome-actions"><a className="button button-dark" href="/outcomes/">Hire an AI agent</a><a className="outcome-text-link" href="https://app.dropimus.com/">Open your dashboard</a></div>
+          <div className="outcome-actions"><a className="button button-dark" href="/executions/">Hire an AI agent</a><a className="outcome-text-link" href="https://app.dropimus.com/">Open your dashboard</a></div>
         </div>
         <div className="approval-doc scroll-reveal" aria-label="Example approval batch structure">
           <div className="approval-doc-head"><span>Prepared batch</span><span>Awaiting you</span></div>
@@ -563,10 +654,10 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
         <p>Straight answers. If an AI agent does not fit your pursuit, we say so plainly.</p>
       </div>
       <div className="acc-stack">
-        <Accordion title="What exactly am I buying?" open><p>An operating window: a set period where your AI agent researches, prepares and executes toward your outcome. Not software access, not a course, not a list of links.</p></Accordion>
+        <Accordion title="What exactly am I buying?" open><p>An operating window: a set period where your AI agent researches, prepares and executes across your paid period. Not software access, not a course, not a list of links.</p></Accordion>
         <Accordion title="What happens after checkout?"><p>After payment is verified, we send your order confirmation email with a create-password link. Create your password, then log in at app.dropimus.com. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you.</p></Accordion>
         <Accordion title="Do I approve everything?"><p>Anything sent in your name or spending your money waits for your approval. Research and preparation happen without bothering you.</p></Accordion>
-        <Accordion title="What if it does not work?"><p>No outcome is guaranteed, and anyone promising one is lying. What is guaranteed is properly worked pursuit, your approval gate, and evidence you own. Renew only if the evidence earns it.</p></Accordion>
+        <Accordion title="What if it does not work?"><p>No result is guaranteed, and anyone promising one is lying. What you buy is properly worked execution, your approval gate, and evidence you own. Renew only if the evidence earns it.</p></Accordion>
       </div>
     </section>
 
@@ -615,35 +706,40 @@ const capLine = (caps?: Record<string, number>) => Object.entries(caps || {})
    outcomes page and dashboard Buy more render this same component with
    the same card anatomy in v60.css. Only the route, checkout return and
    account line differ by variant. */
-function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail }: { offers: Offer[]; onNavigate: (hash: string) => void; variant?: 'public' | 'app'; accountEmail?: string }) {
+function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, offersError = '' }: { offers: Offer[]; onNavigate: (hash: string) => void; variant?: 'public' | 'app'; accountEmail?: string; offersError?: string }) {
   const focusBySlug = Object.fromEntries(OPERATOR_FOCUS.map((focus) => [focus.slug, focus]))
   const five = OPERATOR_FOCUS.map((focus) => offers.find((offer) => offer.slug === focus.slug)).filter(Boolean) as Offer[]
   const Root = variant === 'app' ? 'section' : 'main'
   return <Root className={`catalog-page catalog-v3 catalog-v4${variant === 'app' ? ' catalog-app' : ' catalog-public'}`}>
-    {variant === 'app' && <p className="catalog-app-account">Added to {accountEmail || 'your signed-in account'}. Same approval gate, same dashboard proof, no new password.</p>}
+    {variant === 'app' && <p className="catalog-app-account">Added to {accountEmail || 'your signed-in account'}. Cards open the same canonical execution page; purchase returns to this account.</p>}
+    {offersError && <p className="catalog-note" role="alert">{offersError}</p>}
     {variant !== 'app' && <section className="catalog-intro">
       <GridBackground size={52} speed={0} direction="diagonal" fade={82} className="catalog-grid" />
       <div className="catalog-intro-copy">
-        <p className="catalog-kicker">Five AI agents</p>
-        <h1>Choose one pursuit.</h1>
-        <p>An AI agent works it daily. You approve every batch. Evidence stays in your dashboard.</p>
+        <p className="catalog-kicker">Five executions</p>
+        <h1>Choose one execution.</h1>
+        <p>People pay for execution over a period. An AI agent works it daily. You approve every batch. Evidence stays in your dashboard.</p>
       </div>
-      <p className="catalog-rule-line">7, 14 or 30 days <span>·</span> Manual renewal <span>·</span> No outcome guaranteed</p>
+      <p className="catalog-rule-line">7, 14 or 30 days <span>·</span> Manual renewal <span>·</span> No result guaranteed</p>
     </section>}
-    <section className="catalog-list" id="outcomes" aria-label="The five Dropimus AI agents">
+    <section className="catalog-list" id="executions" aria-label="The five Dropimus AI agents">
       {five.map((offer, i) => <article className="catalog-operator" key={offer.slug}>
         <div className="catalog-operator-main">
           <span className="catalog-index">{String(i + 1).padStart(2, '0')}</span>
           <div>
             <p className="catalog-tag">{focusBySlug[offer.slug]?.tag.split('· ')[1]}</p>
             <h2>{offer.name}</h2>
-            <p className="catalog-operator-outcome">{RELIEF[offer.slug]?.relief || offer.outcome}</p>
+            <p className="catalog-operator-outcome">{RELIEF[offer.slug]?.relief || offer.execution || offer.outcome}</p>
           </div>
         </div>
         <div className="catalog-prices" aria-label={`${offer.name} prices and windows`}>
           {offer.windows?.map((window) => <span key={window.days}><small>{window.days} days</small><b>{window.display}</b><em>{capLine(window.caps)}</em></span>)}
         </div>
-        <a className="button catalog-hire" href={variant === 'app' ? `#/dashboard/marketplace/start/${offer.slug}` : `#/start/${offer.slug}`} onClick={() => onNavigate(variant === 'app' ? `#/dashboard/marketplace/start/${offer.slug}` : `#/start/${offer.slug}`)}>Hire</a>
+        <div className="catalog-actions">
+          <a className="button catalog-hire" href={canonicalExecutionUrl(offer, variant === 'app' ? 'app_marketplace' : undefined)}>{offer.availability?.purchasable === false ? 'View availability' : 'View execution'}</a>
+          <ShareExecution offer={offer} compact />
+          {offer.availability && <small>{offer.availability.label}</small>}
+        </div>
       </article>)}
     </section>
     <p className="catalog-note">Caps are cumulative ceilings for the whole window, not quotas. If eligible supply is short, your AI agent reports it instead of sending weak work. Renewal is manual and unused time or cap does not roll over.</p>
@@ -653,13 +749,13 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail }: {
 function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currencyNote: string; onNavigate: (hash: string) => void }) {
   const r = RELIEF[offer.slug] || { pain: offer.pain, relief: offer.outcome }
   return <main className="outcome-page detail-page"><div className="outcome-page-inner">
-    <a className="outcome-back" href="/outcomes/">← All outcomes</a>
+    <a className="outcome-back" href="/executions/">← All executions</a>
     <div className="outcome-detail-head">
       <p className="detail-meta"><span>{offer.scope}</span><span>For {offer.buyer.toLowerCase()}</span></p>
       <h1>{offer.name.replace(' Pilot', '')}.</h1>
       <p className="flag-pain">{r.pain}</p>
       <p className="flag-relief">{r.relief}</p>
-      {r.relief !== offer.outcome && <p>{offer.outcome}</p>}
+      {r.relief !== (offer.execution || offer.outcome) && <p>{offer.execution || offer.outcome}</p>}
     </div>
     <section className="detail-evidence" aria-label="Evidence you keep">
       <h2>Evidence you keep</h2>
@@ -667,12 +763,18 @@ function DetailPage({ offer, currencyNote, onNavigate }: { offer: Offer; currenc
     </section>
     <div className="outcome-detail-grid">
       <div className="outcome-detail-copy"><OfferAccordions offer={offer} /></div>
-      <aside className="outcome-buybox"><span className="buybox-label">Operating windows</span><strong>From {offer.windows?.[0]?.display || offer.pilotDisplay}</strong><div className="buybox-windows">{offer.windows?.map((window) => <span key={window.days}><b>{window.days} days</b>{window.display}</span>)}</div><p>{offer.capText}</p>
+      <aside className="outcome-buybox"><span className="buybox-label">Execution windows</span><strong>From {offer.windows?.[0]?.display || offer.pilotDisplay}</strong><div className="buybox-windows">{offer.windows?.map((window) => <span key={window.days}><b>{window.days} days</b>{window.display}<em>{capLine(window.caps)}</em></span>)}</div><p>{offer.capText}</p>
+        <div><span>Availability</span><b>{offer.availability?.label || 'Check at checkout'}</b></div>
+        <div><span>What you get</span><b>{offer.included[0]}</b></div>
+        <div><span>What you supply</span><b>{offer.youSupply}</b></div>
         <div><span>Due today</span><b>Selected window price</b></div>
         <div><span>Scope</span><b>{offer.scope}</b></div>
         <div><span>After the window</span><b>Manual renewal, no rollover</b></div>
-        <a className="button button-dark" href={`#/start/${offer.slug}`} onClick={() => onNavigate(`#/start/${offer.slug}`)}>Hire this AI agent</a>
-        <p>{currencyNote} You approve every batch before anything sends in your name. Your list and proof stay yours.</p>
+        {offer.availability?.purchasable === false
+          ? <p role="status">{offer.availability.label}. Purchase is closed until capacity or catalog state changes.</p>
+          : <a className="button button-dark" href={new URLSearchParams(window.location.search).get('source') === 'app_marketplace' ? `https://app.dropimus.com/#/dashboard/marketplace/start/${offer.slug}${attributionRef() ? `?ref=${encodeURIComponent(attributionRef())}` : ''}` : `#/start/${offer.slug}${attributionRef() ? `?ref=${encodeURIComponent(attributionRef())}` : ''}`} onClick={(event) => { if (new URLSearchParams(window.location.search).get('source') !== 'app_marketplace') { event.preventDefault(); onNavigate(`#/start/${offer.slug}${attributionRef() ? `?ref=${encodeURIComponent(attributionRef())}` : ''}`) } }}>Buy this execution</a>}
+        <ShareExecution offer={offer} />
+        <p>{currencyNote} You approve every batch before anything sends in your name. No result, reward, client or revenue is guaranteed.</p>
         <p className="buybox-contact">Questions first? <a href="mailto:contact@dropimus.com">contact@dropimus.com</a></p>
       </aside>
     </div>
@@ -814,7 +916,7 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
     } catch (error) { setState({ type: 'error', message: error instanceof Error ? error.message : 'Checkout did not open.' }) } finally { setCheckoutAction('') }
   }
   const [promo, setPromo] = useState<any>(null)
-  const [promoCode, setPromoCode] = useState(() => { try { return (localStorage.getItem('drp_promo') || localStorage.getItem('vo_promo') || '').trim().toUpperCase().slice(0, 32) } catch { return '' } })
+  const [promoCode, setPromoCode] = useState(() => { try { const savedAt = Number(localStorage.getItem('drp_promo_saved_at') || 0); if (savedAt && Date.now() - savedAt > 7 * 86400000) { localStorage.removeItem('drp_promo'); localStorage.removeItem('vo_promo'); return '' } return (localStorage.getItem('drp_promo') || localStorage.getItem('vo_promo') || '').trim().toUpperCase().slice(0, 32) } catch { return '' } })
   const total = account ? 7 : 9
   const selectedWindow = offer.windows?.find((window) => window.days === windowDays) || offer.windows?.[0]
   const priceKnown = Boolean(selectedWindow?.display)
@@ -839,7 +941,7 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
     setState({ type: 'loading', message: '' })
     const details = `Goal: ${answers.goal}. Readiness: ${answers.readiness}. Volume: ${answers.volume}. Notes: ${answers.notes || 'none'}. Brief: ${brief?.summary || ''}`
     try {
-      const response = await fetch(api('/api/outcomes/checkout'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ slug: offer.slug, windowDays, inputPack, name: answers.name, email: account?.email || answers.email, business: `${answers.name} pursuit`, role: '', listSize: answers.volume, details, consent, promoCode: promoCode || undefined, source: account ? 'app_marketplace' : 'public', idempotencyKey }) })
+      const response = await fetch(api('/api/outcomes/checkout'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ slug: offer.slug, windowDays, inputPack, name: answers.name, email: account?.email || answers.email, business: `${answers.name} pursuit`, role: '', listSize: answers.volume, details, consent, promoCode: promoCode || undefined, source: account ? 'app_marketplace' : 'public', attributionRef: attributionRef() || undefined, attributionSource: attributionRef() ? 'share' : undefined, idempotencyKey }) })
       const data = await response.json(); if (!response.ok || !data.ok) throw new Error(data.error || 'Checkout could not be started.')
       sessionStorage.setItem('drp_payment_return', JSON.stringify({ id: data.id, token: data.statusToken }))
       if (data.checkout_url) { try { sessionStorage.removeItem(draftKey) } catch { /* storage unavailable */ } window.location.assign(data.checkout_url); return }
@@ -858,7 +960,7 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
   const choices = (items: [string, string][] | string[], key: string) => <div className="chat-choices">{items.map((item) => { const [label, help] = Array.isArray(item) ? item : [item, '']; return <button type="button" className="chat-choice" key={label} onClick={() => pick(key, label)}>{label}{help && <small>{help}</small>}</button> })}</div>
   const Root = account ? 'section' : 'main'
   return <Root className={`outcome-page${account ? ' outcome-page--app' : ''}`}><div className="outcome-page-inner">
-    <a className="outcome-back" href={account ? '#/dashboard/marketplace' : `#/outcome/${offer.slug}`} onClick={() => onNavigate(account ? '#/dashboard/marketplace' : `#/outcome/${offer.slug}`)}>{account ? 'Back to Buy more' : 'Back to the AI agent'}</a>
+    <a className="outcome-back" href={account ? '#/dashboard/marketplace' : `/executions/${offer.slug}`} onClick={() => onNavigate(account ? '#/dashboard/marketplace' : '#/')}>{account ? 'Back to Buy more' : 'Back to the AI agent'}</a>
     <div className="outcome-detail-head start-head"><h1>Hire the<br /><em>{offer.name}.</em></h1><p>From {offer.windows?.[0]?.display || offer.pilotDisplay}. Choose 7, 14 or 30 days, complete the input pack once, confirm, then pay.{account ? ` This order will be added to ${account.email}.` : ''}</p></div>
     <section className="chat-intake" aria-label="Conversational intake">
       <div className="chat-progress"><i style={{ width: `${Math.min(100, (((account && step === 8 ? 6 : step) + 1) / total) * 100)}%` }} /></div>
@@ -897,8 +999,8 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
           <li>AI agent activity, approvals, evidence and downloads live in that dashboard. Email only notifies you; proof is not sent by email.</li>
         </ol></div>
         <label className="outcome-consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /><span>I approve this brief. Nothing sends in my name, and no money decision is made, until I approve it in my dashboard.</span></label>
-        <p className="intake-note">By paying you agree to the <a href="https://dropimus.com/terms">terms</a> and <a href="https://dropimus.com/privacy">privacy policy</a>. No outcome is guaranteed; the work and evidence are.</p>
-        <details className="promo-details"><summary>Have a promo code?</summary><label>Promo code<input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Enter code" autoComplete="off" /></label>{promoCode && <p role="status">{promo?.ok ? `Promo applied. Due today ${promo.depositDisplay}.` : promo ? 'That code is not valid for this AI agent.' : <Sk className="sk-inline" />}</p>}</details>
+        <p className="intake-note">By paying you agree to the <a href="https://dropimus.com/terms">terms</a> and <a href="https://dropimus.com/privacy">privacy policy</a>. No result is guaranteed; you buy execution, approval and evidence.</p>
+        <details className="promo-details" open={Boolean(promoCode && promo && !promo.ok)}><summary>Have a promo code?</summary><label>Promo code<input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Enter code" autoComplete="off" /></label>{promoCode && <p role="status">{promo?.ok ? `Promo applied. Due today ${promo.depositDisplay}.` : promo ? 'That code is not valid for this execution.' : <Sk className="sk-inline" />}</p>}{promoCode && <button type="button" className="button button-quiet" onClick={() => { setPromoCode(''); setPromo(null); try { localStorage.removeItem('drp_promo'); localStorage.removeItem('vo_promo'); localStorage.removeItem('drp_promo_saved_at') } catch { /* storage unavailable */ } }}>Clear promo code</button>}</details>
         {state.type === 'loading' ? <div className="sk-card" aria-busy="true" aria-label="Checkout"><Sk className="sk-line sk-w-55" /><Sk className="sk-line sk-w-80" /></div> : state.message && <p className={`outcome-message ${state.type}`} role={state.type === 'error' ? 'alert' : 'status'}>{state.message}</p>}
         {checkoutRetry && state.type === 'error' && <div className="chat-nav"><button className="button button-dark" disabled={Boolean(checkoutAction)} onClick={retryCheckout}>{'Retry checkout'}{checkoutAction === 'retry' && <BusySkeleton />}</button><a className="button button-quiet" href={account ? `#/dashboard/marketplace/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}` : `#/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}`}>Finish payment</a></div>}
         <div className="chat-nav confirm-actions"><button className="button button-dark" disabled={!consent || !priceKnown || (Boolean(promoCode) && !promo?.ok) || Boolean(checkoutAction)} onClick={submit}>{priceKnown ? `Pay ${dueDisplay} for ${windowDays} days` : 'Pay for '+windowDays+' days'}{checkoutAction === 'pay' && <BusySkeleton />}</button><button className="button button-quiet" disabled={Boolean(checkoutAction)} onClick={() => { setConsent(false); setBrief(null); setStep(0) }}>Change my answers</button></div>
@@ -974,7 +1076,7 @@ function PaymentReturnPage({ onNavigate, inApp = false }: { onNavigate: (hash: s
         : setup.confirmationEmailSent
           ? <p className="outcome-lede">Your order confirmation email was sent to <strong>{setup.email}</strong> with a create-password link. Open that email, create your password, then log in at <strong>app.dropimus.com</strong> with the same email and password. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you; proof is not sent by email.</p>
           : <p className="outcome-lede">Check <strong>{setup.email}</strong> for your order confirmation email with a create-password link, then log in at <strong>app.dropimus.com</strong>. If it has not arrived, use an email login code there instead. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you.</p>}
-      <div className="outcome-actions">{inApp ? <><a className="button button-dark" href={waitingInputPack ? "#/dashboard/pursuit" : "#/dashboard/overview"}>{waitingInputPack ? "Complete input pack" : "Open Overview"}</a><a className="button button-quiet" href="#/dashboard/marketplace">Buy more outcomes</a></> : <a className="button button-dark" href={waitingInputPack ? "https://app.dropimus.com/#/dashboard/pursuit" : "https://app.dropimus.com/"}>{waitingInputPack ? "Log in and complete input pack" : "Log in to dashboard"}</a>}</div>
+      <div className="outcome-actions">{inApp ? <><a className="button button-dark" href={waitingInputPack ? "#/dashboard/pursuit" : "#/dashboard/overview"}>{waitingInputPack ? "Complete input pack" : "Open Overview"}</a><a className="button button-quiet" href="#/dashboard/marketplace">Buy more executions</a></> : <a className="button button-dark" href={waitingInputPack ? "https://app.dropimus.com/#/dashboard/pursuit" : "https://app.dropimus.com/"}>{waitingInputPack ? "Log in and complete input pack" : "Log in to dashboard"}</a>}</div>
     </> : <>
       <p className="outcome-lede">{inApp ? 'This order is saved in your account and unpaid. Nothing has been charged and work has not started. Pay now and payment returns to this dashboard.' : <>This order is saved and unpaid. Nothing has been charged and work has not started. After payment is verified, your order confirmation email will be sent to your checkout email with a create-password link. Create your password, then log in at <strong>app.dropimus.com</strong>. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you.</>}</p>
       {payError && <p className="form-error" role="alert">{payError}</p>}
@@ -1139,7 +1241,10 @@ function OperatorIndicator({ entry }: { entry: any }) {
 
 function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigate }: { page: DashboardPageId; offers: Offer[]; currencyNote: string; marketplaceRoute: { kind: 'catalog' | 'start' | 'status'; slug?: string }; onNavigate: (hash: string) => void }) {
   const [account, setAccount] = useState<any>(null); const [orders, setOrders] = useState<any[]>([]); const [loading, setLoading] = useState(true)
-  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loadError, setLoadError] = useState(''); const [deciding, setDeciding] = useState(''); const [renewing, setRenewing] = useState(''); const [authAction, setAuthAction] = useState<'password' | 'code-request' | 'code-verify' | ''>(''); const [packDrafts, setPackDrafts] = useState<Record<string, Record<string, string>>>({}); const [packAction, setPackAction] = useState(''); const [packError, setPackError] = useState(''); const [renewError, setRenewError] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState(''); const [selectedPursuitId, setSelectedPursuitId] = useState('')
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loadError, setLoadError] = useState(''); const [deciding, setDeciding] = useState('')
+  const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({})
+  const [needsInfoReplies, setNeedsInfoReplies] = useState<Record<string, string>>({})
+  const [renewalConfirm, setRenewalConfirm] = useState(''); const [renewing, setRenewing] = useState(''); const [authAction, setAuthAction] = useState<'password' | 'code-request' | 'code-verify' | ''>(''); const [packDrafts, setPackDrafts] = useState<Record<string, Record<string, string>>>({}); const [packAction, setPackAction] = useState(''); const [packError, setPackError] = useState(''); const [renewError, setRenewError] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState(''); const [selectedPursuitId, setSelectedPursuitId] = useState(''); const [currentPassword, setCurrentPassword] = useState(''); const [newPassword, setNewPassword] = useState(''); const [accountAction, setAccountAction] = useState(''); const [accountMessage, setAccountMessage] = useState('')
   const load = async (silent = false) => { if (!silent) setLoading(true); try { const response = await fetch(api('/api/outcomes/account/me'), { credentials: 'include' }); const data = await response.json().catch(() => ({})); if (response.ok && data.ok) { setAccount(data.account); setOrders(data.orders || []); setLoadError('') } else if (response.status === 401) { setAccount((current: any) => { if (current) setError('Your session expired. Log in again to continue.'); return null }); setOrders([]); setLoadError('') } else setLoadError('Your dashboard could not load. Check your connection and try again.') } catch { setLoadError('Your dashboard could not load. Check your connection and try again.') } finally { if (!silent) setLoading(false) } }
   useEffect(() => { void load() }, [])
   useEffect(() => { window.dispatchEvent(new CustomEvent('dropimus-auth', { detail: account ? true : loading ? null : false })) }, [account, loading])
@@ -1171,10 +1276,13 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     onProgress(100)
     return `Uploaded document: ${file.name} (private R2 key: ${data.storageKey})`
   }
+  const changePassword = async (event: FormEvent) => { event.preventDefault(); if (accountAction) return; setAccountAction('password'); setAccountMessage(''); try { const response = await fetch(api('/api/outcomes/account/password'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ currentPassword, newPassword }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.error || 'Password could not be changed.'); setCurrentPassword(''); setNewPassword(''); setAccountMessage('Password changed. Other sessions were signed out.') } catch (e) { setAccountMessage(e instanceof Error ? e.message : 'Password could not be changed.') } finally { setAccountAction('') } }
+  const revokeSessions = async () => { if (accountAction) return; setAccountAction('sessions'); setAccountMessage(''); try { const response = await fetch(api('/api/outcomes/account/sessions/revoke'), { method: 'POST', credentials: 'include', headers: { 'x-dropimus-buyer': '1' } }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.error || 'Sessions could not be revoked.'); setAccountMessage('All sessions revoked. Log in again.') ; setAccount(null); setOrders([]) } catch (e) { setAccountMessage(e instanceof Error ? e.message : 'Sessions could not be revoked.') } finally { setAccountAction('') } }
   const logout = async () => { await fetch(api('/api/outcomes/account/logout'), { method: 'POST', credentials: 'include', headers: { 'x-dropimus-buyer': '1' } }); setAccount(null); setOrders([]) }
   const downloadStored = async (proofId: string) => { const response = await fetch(api('/api/outcomes/account/document-download'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ proofId }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) { setError(data.error || 'Stored file could not be opened.'); return } window.open(data.downloadUrl, '_blank', 'noopener,noreferrer') }
   const resetScope = async (id: string) => { if (deciding) return; setDeciding(id + 'reset'); try { const response = await fetch(api('/api/outcomes/account/scope-reset'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, confirm: true }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) { setError(data.error || 'Scope could not be reset.'); return } setOrders(data.orders || []); setError('') } finally { setDeciding('') } }
-  const decide = async (id: string, decision: string) => { if (deciding) return; setDeciding(id + decision); try { const response = await fetch(api('/api/outcomes/account/decide'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, decision }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Could not record decision.'); return } setOrders(data.orders || []); setError('') } finally { setDeciding('') } }
+  const decide = async (entry: any, decision: string) => { if (deciding) return; const id = entry.id; const batch = entry.currentBatch || entry.preparedBatch; const reason = decision === 'reject' ? (rejectReasons[id] || '').trim() : ''; if (decision === 'reject' && reason.length < 3) { setError('Tell your AI agent what to change before rejecting this batch.'); return } setDeciding(id + decision); try { const response = await fetch(api('/api/outcomes/account/decide'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, decision, reason, batchId: batch?.id, itemsHash: batch?.itemsHash }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Could not record decision.'); return } setOrders(data.orders || []); setError('') } finally { setDeciding('') } }
+  const sendNeedsInfo = async (entry: any) => { const message = (needsInfoReplies[entry.id] || '').trim(); if (message.length < 3 || deciding) return; setDeciding(entry.id + 'message'); try { const response = await fetch(api('/api/outcomes/account/message'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id: entry.id, message }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Could not send your reply.'); return } setOrders(data.orders || []); setNeedsInfoReplies((current) => ({ ...current, [entry.id]: '' })); setError('') } finally { setDeciding('') } }
   if (loading && !account) return <DashboardSkeleton page={page} />
   if (loadError && !account) return <main className="outcome-page app-auth"><div className="outcome-page-inner"><div className="outcome-state error" role="alert">{loadError}<button className="button button-dark" onClick={() => void load()}>Try again</button></div></div></main>
   if (!account) return <main className="login-page">
@@ -1207,11 +1315,11 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     <button className="button button-dark" disabled={code.length !== 6 || Boolean(authAction)}>{'Login with code'}{authAction === 'code-verify' && <BusySkeleton />}</button><p>Code expires in 10 minutes and works once.</p></form>}
     </section>
   </main>
-  const primary = orders[0]
+  const primary = [...orders].sort((a, b) => (a.status === 'awaiting_approval' ? 0 : a.status === 'needs_info' ? 1 : a.paymentStatus === 'Unpaid' ? 3 : 2) - (b.status === 'awaiting_approval' ? 0 : b.status === 'needs_info' ? 1 : b.paymentStatus === 'Unpaid' ? 3 : 2))[0]
   const pendingCount = orders.reduce((n, entry) => n + Number(entry.records?.awaitingApproval || (entry.status === 'awaiting_approval' ? 1 : 0)), 0)
   const evidenceCount = orders.reduce((n, entry) => n + Number(entry.records?.evidence ?? entry.proof?.length ?? 0), 0)
   const batchCount = orders.reduce((n, entry) => n + Number(entry.records?.batches ?? entry.batches?.length ?? 0), 0)
-  const windowLabel = (entry: any) => entry.window?.state === 'active' ? `Day ${entry.window.day} of 7` : entry.window?.state === 'ended' ? 'Window ended' : 'Starts after payment'
+  const windowLabel = (entry: any) => entry.window?.state === 'active' ? `Day ${entry.window.day} of ${entry.window.days || 7}` : entry.window?.state === 'ended' ? 'Window ended' : 'Starts after payment'
   const moneyLabel = (entry: any) => entry.payment?.display || entry.depositDisplay || entry.pilotDisplay || 'Recorded at checkout'
   const pageCopy: Record<DashboardPageId, { kicker: string; title: string; sub: string }> = {
     overview: { kicker: 'Operating workspace', title: 'Overview', sub: pendingCount ? 'A decision is waiting. Everything else is in its own page.' : 'What needs you now, and nothing repeated from the other pages.' },
@@ -1219,7 +1327,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     approvals: { kicker: 'Your word first', title: 'Approvals', sub: pendingCount ? `${pendingCount} batch${pendingCount === 1 ? '' : 'es'} waiting for your decision. Nothing sends before you approve.` : 'No batch is waiting. Prepared work will appear here before anything sends.' },
     evidence: { kicker: 'Proof home', title: 'Evidence', sub: evidenceCount ? `${evidenceCount} evidence record${evidenceCount === 1 ? '' : 's'} in your dashboard, ready to inspect and download.` : 'Evidence lands here as work is done. Never by email.' },
     activity: { kicker: 'Recorded in order', title: 'Activity', sub: 'Orders, batches, decisions and evidence uploads, exactly as recorded.' },
-    marketplace: { kicker: 'Same five AI agents', title: 'Buy more outcomes', sub: 'Add another pursuit to this account. Checkout returns here, never to the landing page.' },
+    marketplace: { kicker: 'Same five AI agents', title: 'Buy more executions', sub: 'Add another pursuit to this account. Checkout returns here, never to the landing page.' },
     account: { kicker: 'Account and help', title: 'Account', sub: 'Payment details, operating window and help, kept off the working pages.' },
   }
   return <m.main key={page} className={`cmd-page cmd-page--${page}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
@@ -1246,7 +1354,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       : marketplaceRoute.kind === 'start'
         ? (() => { const offer = offers.find((item) => item.slug === marketplaceRoute.slug); return offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={onNavigate} account={{ email: account.email, name: orders[0]?.name || account.name || '' }} /> : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} /> })()
         : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} />)
-    : orders.length && page !== 'account' ? <>{page === 'pursuit' && orders.length > 1 && <nav className="cmd-pursuit-switcher" aria-label="Choose pursuit">{orders.map((item) => <button key={item.id} type="button" aria-pressed={(orders.find((o) => o.id === selectedPursuitId) || orders[0]).id === item.id} onClick={() => setSelectedPursuitId(item.id)}><span>{item.offerName}</span><small>{humanStatus(item.status)}</small></button>)}</nav>}{(page === 'pursuit' ? [orders.find((o) => o.id === selectedPursuitId) || orders[0]] : orders).map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
+    : orders.length && page !== 'account' ? <>{page === 'pursuit' && orders.length > 1 && <nav className="cmd-pursuit-switcher" aria-label="Choose pursuit">{orders.map((item) => <button key={item.id} type="button" aria-pressed={(orders.find((o) => o.id === selectedPursuitId) || orders[0]).id === item.id} onClick={() => setSelectedPursuitId(item.id)}><span>{item.offerName}</span><small>{humanStatus(item.status)}</small></button>)}</nav>}{(page === 'pursuit' ? [orders.find((o) => o.id === selectedPursuitId) || orders[0]] : page === 'overview' ? [...orders].sort((a, b) => ((({ awaiting_approval: 0, needs_info: 1, rejected_by_user: 2, awaiting_payment: 3, payment_failed: 4 } as Record<string, number>)[a.status] ?? 5) - (({ awaiting_approval: 0, needs_info: 1, rejected_by_user: 2, awaiting_payment: 3, payment_failed: 4 } as Record<string, number>)[b.status] ?? 5))) : orders).map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
       {page === 'pursuit' && <aside className={`cmd-dossier cmd-dossier--${page}`} aria-label="Pursuit record">
         <div className="cmd-identity">
           <p className="cmd-identity-eyebrow">Active AI agent</p>
@@ -1274,6 +1382,9 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
               <div><dt>State</dt><dd>Prepared, not sent</dd></div>
             </dl>
           </div>
+          {(entry.currentBatch?.items || entry.preparedBatch?.items)?.length ? <ol className="cmd-batch-items" aria-label="Exact batch items">{(entry.currentBatch?.items || entry.preparedBatch?.items).map((item: any, index: number) => <li key={item.id || index}><b>{item.title}</b><span>{item.destination}</span><p>{item.detail}</p></li>)}</ol> : <p role="alert">Exact batch items are missing from this record. Do not approve until the AI agent prepares a structured batch.</p>}
+          {(entry.currentBatch?.itemsHash || entry.preparedBatch?.itemsHash) && <p className="cmd-meta">Batch hash: <code>{entry.currentBatch?.itemsHash || entry.preparedBatch?.itemsHash}</code></p>}
+          <label className="cmd-reject-reason">If rejecting, what must change?<textarea value={rejectReasons[entry.id] || ''} onChange={(event) => setRejectReasons((current) => ({ ...current, [entry.id]: event.target.value }))} rows={3} placeholder="Exact change needed" /></label>
           <dl className="cmd-authority">
             <div><dt>Approving authorises</dt><dd>This batch only, exactly as prepared.</dd></div>
             <div><dt>Before approval</dt><dd>Nothing sends in your name.</dd></div>
@@ -1281,14 +1392,14 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           </dl>
           <div className="cmd-revision-policy" aria-label="Revision rounds remaining"><span>Revision rounds</span><div>{[1,2,3].map((round) => <i key={round} className={round <= (entry.revisionPolicy?.remaining ?? 3) ? 'available' : 'used'} />)}</div><b>{entry.revisionPolicy?.remaining ?? 3} of 3 remaining</b><small>After the third rejection, work pauses until you reset the scope.</small></div>
           <div className="cmd-decision-actions">
-            <m.button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'approve')} whileTap={{ scale: 0.98 }}><Check aria-hidden="true" />{'Approve this batch'}{deciding === entry.id + 'approve' && <BusySkeleton />}</m.button>
-            <m.button type="button" className="cmd-reject t-press" disabled={Boolean(deciding)} onClick={() => decide(entry.id, 'reject')} whileTap={{ scale: 0.98 }}><RotateCcw aria-hidden="true" />{'Reject and revise'}{deciding === entry.id + 'reject' && <BusySkeleton />}</m.button>
+            <m.button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => decide(entry, 'approve')} whileTap={{ scale: 0.98 }}><Check aria-hidden="true" />{'Approve this batch'}{deciding === entry.id + 'approve' && <BusySkeleton />}</m.button>
+            <m.button type="button" className="cmd-reject t-press" disabled={Boolean(deciding)} onClick={() => decide(entry, 'reject')} whileTap={{ scale: 0.98 }}><RotateCcw aria-hidden="true" />{'Reject and revise'}{deciding === entry.id + 'reject' && <BusySkeleton />}</m.button>
           </div>
         </section> : entry.status === 'needs_info' ? <section className="cmd-decision dark t-panel-slide" role="alert" aria-label="Information needed">
           <p className="cmd-decision-label">Needed from you</p>
           <h3>{entry.revisionPolicy?.exhausted ? 'Scope reset needed' : 'Your AI agent needs one thing'}</h3>
-          <p>{entry.revisionPolicy?.exhausted ? 'All 3 revision rounds are used, so work is paused. Reset the scope when you are ready for a fresh batch with 3 new revision rounds.' : (entry.operatorNote || 'Reply to your confirmation email with the missing detail.')}</p>
-          <p className="cmd-record-note">{entry.revisionPolicy?.exhausted ? '0 of 3 revision rounds remaining. Nothing sends while paused.' : 'Work already prepared stays saved. Nothing sends until the missing detail is resolved and you approve the batch.'}</p>{entry.revisionPolicy?.exhausted && <div className="cmd-decision-actions"><button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => void resetScope(entry.id)}>{'Reset scope and resume'}{deciding === entry.id + 'reset' && <BusySkeleton />}</button></div>}
+          <p>{entry.revisionPolicy?.exhausted ? 'All 3 revision rounds are used, so work is paused. Reset the scope when you are ready for a fresh batch with 3 new revision rounds.' : (entry.operatorNote || 'Send the missing detail here in your dashboard.')}</p>
+          <p className="cmd-record-note">{entry.revisionPolicy?.exhausted ? '0 of 3 revision rounds remaining. Nothing sends while paused.' : 'Work already prepared stays saved. Nothing sends until the missing detail is resolved and you approve the batch.'}</p>{!entry.revisionPolicy?.exhausted && <form className="cmd-needs-info-form" onSubmit={(event) => { event.preventDefault(); void sendNeedsInfo(entry) }}><label>Missing detail<textarea value={needsInfoReplies[entry.id] || ''} onChange={(event) => setNeedsInfoReplies((current) => ({ ...current, [entry.id]: event.target.value }))} rows={4} required /></label><button type="submit" className="cmd-approve" disabled={Boolean(deciding)}>Send to AI agent</button></form>}{entry.revisionPolicy?.exhausted && <div className="cmd-decision-actions"><button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => void resetScope(entry.id)}>{'Reset scope and resume'}{deciding === entry.id + 'reset' && <BusySkeleton />}</button></div>}
         </section> : <section className="cmd-decision dark t-panel-slide" aria-label="Next AI agent action">
           <p className="cmd-decision-label">Next AI agent action</p>
           <h3>{entry.status === 'proof_ready' ? 'Review the evidence record' : entry.operatorActivity?.doing || 'Working your window'}</h3>
@@ -1317,13 +1428,13 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
         </section>}
         {page === 'evidence' && <section className="cmd-ledger cmd-ledger--evidence" aria-label="Evidence records">
           <header><span>02</span><h3>Evidence and files</h3><b>{entry.proof?.length || 0}</b>
-            {entry.proof?.length ? <button type="button" className="cmd-download-all" onClick={() => downloadText(`dropimus-evidence-${entry.id}.txt`, proofPackLines(entry))}><Download aria-hidden="true" />Download all</button> : null}
+            {entry.proof?.length ? <button type="button" className="cmd-download-all" onClick={() => downloadText(`dropimus-evidence-${entry.id}.txt`, proofPackLines(entry))}><Download aria-hidden="true" />Download evidence record</button> : null}
           </header>
           {entry.proof?.length ? <div className="cmd-evidence-grid">{entry.proof.map((proof: any, i: number) => { const meta = evidenceMeta(proof); return <article className="cmd-evidence-doc t-row-flash" key={`${entry.id}-${i}-${proof.title}-${proof.uploadedAt}`}>
             <div className={`cmd-doc-preview${meta.isImage ? ' has-thumbnail' : ''}`}>
               {meta.isImage ? <img src={meta.thumbnailUrl} alt={`Evidence thumbnail: ${proof.title}`} loading="lazy" /> : <><span className="cmd-doc-icon"><CmdIcon name="doc" /></span><span className="cmd-doc-type">{meta.type}</span><span className="cmd-doc-number">Evidence {String(i + 1).padStart(2, '0')}</span></>}
             </div>
-            <div className="cmd-doc-body"><p className="cmd-doc-state">{proof.link ? 'Source attached' : 'Dashboard record'}</p><h4>{proof.title}</h4>{proof.detail && <p>{proof.detail}</p>}
+            <div className="cmd-doc-body"><p className="cmd-doc-state">{proof.hasStoredFile ? 'Stored file verified' : proof.link ? 'Source link, metadata unverified' : 'Dashboard record'}</p><h4>{proof.title}</h4>{proof.detail && <p>{proof.detail}</p>}
             {meta.fileName && <p className="cmd-doc-file">{meta.fileName}</p>}
             <dl className="cmd-doc-meta">
               <div><dt>Type</dt><dd>{meta.type}{meta.mimeType ? ` · ${meta.mimeType}` : ''}</dd></div>
@@ -1331,7 +1442,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
               <div><dt>Source receipt</dt><dd>{meta.source}</dd></div>
               {meta.capturedAt && <div><dt>Captured</dt><dd>{fmtDate(meta.capturedAt)}</dd></div>}
               <div><dt>Uploaded</dt><dd>{fmtDate(proof.uploadedAt) || 'Not recorded'}</dd></div>
-              {meta.sha256 && <div><dt>SHA-256</dt><dd className="cmd-mono">{meta.sha256.slice(0, 12)}…</dd></div>}
+              {meta.sha256 && <div><dt>SHA-256</dt><dd className="cmd-mono">{meta.sha256}</dd></div>}
             </dl>
             <span className="cmd-file-actions">{proof.hasStoredFile && <button type="button" onClick={() => void downloadStored(proof.id)}>Download stored file</button>}{proof.link && <a href={proof.link} target="_blank" rel="noreferrer">Open source</a>}<button type="button" onClick={() => downloadText(`dropimus-evidence-${entry.id}-${i + 1}.txt`, [`${proof.title}`, `Type: ${meta.type}${meta.mimeType ? ` (${meta.mimeType})` : ''}`, ...(meta.fileName ? [`File: ${meta.fileName}${meta.size ? ` · ${meta.size}` : ''}`] : []), `Source receipt: ${meta.source}`, ...(meta.capturedAt ? [`Source captured: ${meta.capturedAt}`] : []), ...(meta.sha256 ? [`SHA-256: ${meta.sha256}`] : []), `Uploaded: ${proof.uploadedAt}`, '', proof.detail || '', proof.link || ''])}>Download record</button></span></div>
           </article> })}</div> : <p className="cmd-empty">No evidence record yet. Proof lands here, downloadable, as work is done. Never by email.</p>}
@@ -1343,9 +1454,9 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       </div>
     </section> })}</> : page !== 'account' ? <div className="cmd-empty-state">
       <p className="cmd-kicker">No pursuit running</p>
-      <h2>{page === 'overview' ? 'Pick an outcome. An AI agent starts.' : `No ${page} yet.`}</h2>
+      <h2>{page === 'overview' ? 'Pick an execution. An AI agent starts.' : `No ${page} yet.`}</h2>
       <p>Confirm a brief, complete the input pack, pay for 7, 14 or 30 days, and every approval, evidence file and activity entry lives here.</p>
-      <a className="cmd-approve" href="#/dashboard/marketplace">Buy an outcome</a>
+      <a className="cmd-approve" href="#/dashboard/marketplace">Buy an execution</a>
       <div className="cmd-empty-records"><span>Approvals</span><span>Evidence</span><span>Activity</span></div>
     </div> : null}
     {page === 'account' && <section className="cmd-account" aria-label="Account and help">
@@ -1367,16 +1478,28 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
         </section>
         {entry.renewal?.eligible && <section className="cmd-renewal" aria-label="Renew operating window">
           <div><p>Next operating window</p><h3>Renew manually</h3><span>Your brief, input pack, batches and evidence history stay linked. The new window starts only after payment is verified. Unused time and cap do not roll over. Nothing auto-charges.</span></div>
-          <div className="cmd-renewal-options">{(entry.renewal.options || [{ days: 7, display: entry.renewal.display }]).map((option: any) => <button key={option.days} type="button" className="cmd-approve t-press" disabled={Boolean(renewing)} onClick={() => void renew(entry.id, option.days)}>{`${option.days} days · ${option.display}`}{renewing === `${entry.id}:${option.days}` && <BusySkeleton />}</button>)}</div>
+          <div className="cmd-renewal-options">{(entry.renewal.options || [{ days: 7, display: entry.renewal.display }]).map((option: any) => { const key = `${entry.id}:${option.days}`; return renewalConfirm === key
+            ? <span key={option.days} className="cmd-renewal-confirm"><b>{option.days} days · {option.display}</b><small>Starts after payment. Overlaps any current window. Caps reset for the new window; unused time and cap do not roll over. Manual renewal only.</small><button type="button" className="cmd-approve t-press" disabled={Boolean(renewing)} onClick={() => void renew(entry.id, option.days)}>{'Confirm and pay'}{renewing === key && <BusySkeleton />}</button><button type="button" className="button button-quiet" onClick={() => setRenewalConfirm('')}>Cancel</button></span>
+            : <button key={option.days} type="button" className="cmd-approve t-press" disabled={Boolean(renewing)} onClick={() => setRenewalConfirm(key)}>{`${option.days} days · ${option.display}`}</button> })}</div>
         </section>}
       </div>)}</div> : null}
       {renewError && <p role="alert" className="buyer-error">{renewError}</p>}
+      <section className="cmd-help" aria-label="Account security">
+        <h3>Account security</h3>
+        <form onSubmit={changePassword}>
+          <PasswordInput label="Current password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" />
+          <PasswordInput label="New password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" required />
+          <button type="submit" className="cmd-approve" disabled={Boolean(accountAction) || newPassword.length < 10}>{'Change password'}{accountAction === 'password' && <BusySkeleton />}</button>
+        </form>
+        <button type="button" className="button button-quiet" disabled={Boolean(accountAction)} onClick={() => void revokeSessions()}>{'Sign out all sessions'}{accountAction === 'sessions' && <BusySkeleton />}</button>
+        {accountMessage && <p role="status">{accountMessage}</p>}
+      </section>
       <div className="cmd-help">
         <h3>Help</h3>
         <p>Email only notifies you. Decisions, proof and activity stay in this dashboard.</p>
       </div>
       <div className="cmd-account-actions">
-        <a href="#/dashboard/marketplace">Buy more outcomes</a>
+        <a href="#/dashboard/marketplace">Buy more executions</a>
         <a href="https://dropimus.com/contact">Get help</a>
         <m.button type="button" onClick={logout} whileTap={{ scale: 0.98 }}><LogOut aria-hidden="true" />Log out</m.button>
       </div>
@@ -1388,5 +1511,5 @@ function OperatorPage() {
   const [key, setKey] = useState(''); const [entries, setEntries] = useState<any[]>([]); const [message, setMessage] = useState('')
   const load = async (event: FormEvent) => { event.preventDefault(); setMessage('__skeleton__'); try { const response = await fetch(api('/api/outcomes/operator/queue'), { headers: { Authorization: `Bearer ${key}` } }); const data = await response.json(); if (!response.ok || !data.ok) throw new Error(data.error || 'Could not load the queue.'); setEntries(data.entries); setMessage('') } catch (e) { setMessage(e instanceof Error ? e.message : 'Could not load the queue.') } }
   const update = async (id: string, payload: Record<string, unknown>) => { const response = await fetch(api('/api/outcomes/operator/update'), { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ id, ...payload }) }); const data = await response.json(); setMessage(response.ok && data.ok ? `Saved. Status: ${data.entry.statusLabel}` : data.error || 'Update failed.') }
-  return <main className="outcome-page"><div className="outcome-page-inner"><div className="outcome-detail-head"><h1>AI agent<br /><em>queue.</em></h1><p>Human fallback for the same approval-gated workflow used by MCP.</p></div><form className="operator-login" onSubmit={load}><PasswordInput label="AI agent credential" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" placeholder="drp_agent_…" /><button className="button button-dark">Load queue</button>{message === '__skeleton__' ? <QueueSkeleton /> : message && <p role="alert">{message}</p>}</form><div className="operator-list">{entries.map((entry) => <article className="operator-entry" key={entry.id}><div><h3>{entry.offerName} · {entry.business}</h3><p>{entry.name} · {entry.email}</p><details><summary>Buyer details</summary><p>{entry.details}</p></details></div><div className="operator-actions"><button className="button button-dark" onClick={() => update(entry.id, { status: 'agent_working', note: 'Your AI agent is working your list now.' })}>Mark working</button><button className="button button-quiet" onClick={() => update(entry.id, { status: 'awaiting_approval', preparedBatch: { title: 'Prepared batch', summary: 'Prepared for your approval.', count: null } })}>Prepare approval</button></div></article>)}</div></div></main>
+  return <main className="outcome-page"><div className="outcome-page-inner"><div className="outcome-detail-head"><h1>AI agent<br /><em>queue.</em></h1><p>Human fallback for the same approval-gated workflow used by MCP.</p></div><form className="operator-login" onSubmit={load}><PasswordInput label="AI agent credential" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" placeholder="drp_agent_…" /><button className="button button-dark">Load queue</button>{message === '__skeleton__' ? <QueueSkeleton /> : message && <p role="alert">{message}</p>}</form><div className="operator-list">{entries.map((entry) => <article className="operator-entry" key={entry.id}><div><h3>{entry.offerName} · {entry.business}</h3><p>{entry.name} · {entry.email}</p><details><summary>Buyer details</summary><p>{entry.details}</p></details></div><div className="operator-actions"><button className="button button-dark" onClick={() => update(entry.id, { status: 'agent_working', note: 'Your AI agent is working your list now.' })}>Mark working</button><span>Prepare exact batches through MCP with structured items.</span></div></article>)}</div></div></main>
 }

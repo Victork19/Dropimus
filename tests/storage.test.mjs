@@ -8,6 +8,6 @@ test("R2 private storage presigns exact key and refuses unconfigured/public endp
   assert.equal(validDocumentKey("drp_abcdef0123456789",key),true);
   assert.equal(validDocumentKey("drp_other000000000",key),false);
   const signed=await presignR2(env,{method:"PUT",key,contentType:"application/pdf",contentLength:123,sha256Hex:"a".repeat(64)});
-  assert.equal(signed.ok,true); assert.match(signed.url,/X-Amz-Signature=[a-f0-9]{64}/); assert.equal(signed.headers["content-type"],"application/pdf"); assert.equal(signed.headers["content-length"],undefined);
+  assert.equal(signed.ok,true); assert.match(signed.url,/X-Amz-Signature=[a-f0-9]{64}/); assert.equal(signed.headers["content-type"],"application/pdf"); assert.equal(signed.headers["content-length"],"123");
   assert.equal((await presignR2({...env,R2_ACCOUNT_ID:"not-an-account"},{method:"GET",key})).ok,false);
 });

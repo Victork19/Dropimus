@@ -116,9 +116,19 @@ async function buyerDecide(env, db, id, decision, email = "buyer@example.com") {
   return call(env, "/api/outcomes/account/decide", {
     method: "POST",
     headers: { "x-dropimus-buyer": "1", Cookie: await buyerCookie(env, db, email, id) },
-    body: { id, decision },
+    body: { id, decision, reason: decision === "reject" ? "Please revise these exact items." : "" },
   });
 }
+const batchItems = (count = 2, label = "Item") => Array.from({ length: count }, (_, index) => ({
+  id: `${label.toLowerCase().replaceAll(" ", "-")}-${index + 1}`,
+  title: `${label} ${index + 1}`,
+  destination: `https://example.org/${label.toLowerCase().replaceAll(" ", "-")}-${index + 1}`,
+  detail: `Exact prepared action ${index + 1} for buyer approval.`,
+}));
+const validProof = (title = "Submission receipt") => ({
+  title, detail: "Verified submission receipt recorded for the approved batch.",
+  link: `https://example.org/proof/${title.toLowerCase().replaceAll(" ", "-")}-${Math.random().toString(16).slice(2)}`,
+});
 const credentialCache = new WeakMap();
 async function issueCredential(env, agentId, role = "top", name = agentId) {
   if (!credentialCache.has(env)) credentialCache.set(env, new Map());
@@ -392,7 +402,7 @@ test("approval gate and batch history: no overlap, buyer decides, proof closes, 
 
   const prepare = (title) => mcp(env, "tools/call", {
     name: "prepare_batch",
-    arguments: { id: "vo_abcdef0123456789", title, summary: `${title} summary`, count: 10, agent_id: "batch-agent", agent_name: "Batch Agent" },
+    arguments: { id: "vo_abcdef0123456789", title, summary: `${title} summary with exact items`, count: 2, items: batchItems(2, title), agent_id: "batch-agent", agent_name: "Batch Agent" },
   });
 
   const first = await prepare("Batch one");
@@ -402,7 +412,7 @@ test("approval gate and batch history: no overlap, buyer decides, proof closes, 
 
   const overlap = await prepare("Batch two too soon");
   assert.equal(overlap.json.result.isError, true);
-  assert.match(toolResult(overlap).error, /not closed yet/);
+  assert.match(toolResult(overlap).error, /not closed yet|awaiting_approval to awaiting_approval/);
 
   const earlyProof = await mcp(env, "tools/call", {
     name: "upload_proof",
@@ -435,7 +445,7 @@ test("approval gate and batch history: no overlap, buyer decides, proof closes, 
 
   const proof = await mcp(env, "tools/call", {
     name: "upload_proof",
-    arguments: { id: "vo_abcdef0123456789", title: "Proof pack", detail: "Delivered", agent_id: "batch-agent" },
+    arguments: { id: "vo_abcdef0123456789", ...validProof("Proof pack"), agent_id: "batch-agent" },
   });
   assert.equal(toolResult(proof).ok, true);
   assert.equal(toolResult(proof).entry.status, "proof_ready");
@@ -557,7 +567,7 @@ test("multi-agent claiming: claim_next splits work, conflicts 409, non-owner blo
   assert.equal(toolResult(blockedPrepare).httpStatus, 409);
   assert.match(toolResult(blockedPrepare).error, /claimed by Agent A/);
   const prepared = await tool("prepare_batch", {
-    id: ids[0], title: "Batch one", summary: "Owner batch", count: 5, ...agentA,
+    id: ids[0], title: "Batch one", summary: "Owner batch with exact items", count: 2, items: batchItems(2, "Owner item"), ...agentA,
   });
   assert.equal(toolResult(prepared).ok, true);
   assert.equal(toolResult(prepared).entry.assignedAgentId, "agent-a");
@@ -572,7 +582,7 @@ test("multi-agent claiming: claim_next splits work, conflicts 409, non-owner blo
   assert.equal(blockedProof.json.result.isError, true);
   assert.equal(toolResult(blockedProof).httpStatus, 409);
   const proof = await tool("upload_proof", {
-    id: ids[0], title: "Proof pack", detail: "Delivered by owner", ...agentA,
+    id: ids[0], ...validProof("Owner proof pack"), ...agentA,
   });
   assert.equal(toolResult(proof).ok, true);
   assert.equal(toolResult(proof).entry.status, "proof_ready");
@@ -864,7 +874,7 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, another 
   r = await tool("catalog_create", { slug: "test-outcome", offer, approval_evidence: evidence,
     approval_token: await approve({ action: "catalog_create", slug: "test-outcome", offer }) });
   assert.equal(r.ok, false);
-  assert.match(r.error, /exactly five outcomes/);
+  assert.match(r.error, /exactly five (outcomes|executions)/);
   assert.equal(db.prepare("SELECT count(*) AS count FROM outcome_catalog WHERE slug = 'test-outcome'").get().count, 0);
   // Seed an archived historical row directly to exercise update/archive/delete.
   db.prepare(`INSERT INTO outcome_catalog
@@ -872,7 +882,7 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, another 
     VALUES ('test-outcome', 9, 'Test Outcome Pilot', 'A test outcome.', 10000, 5000, 7, 0)`).run();
   // Approval bound to a different payload refuses and changes nothing.
   r = await tool("catalog_update", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 10000,
-    patch: { pilotNgn: 99999 }, approval_evidence: evidence,
+    patch: { pilotNgn: 99999, depositNgn: 50000, subNgn: [150000, 250000], pilotUsd: 70, subUsd: [105, 175] }, approval_evidence: evidence,
     approval_token: await approve({ action: "catalog_update", slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 10000, patch: { pilotNgn: 12000 } }) });
   assert.equal(r.ok, false);
   assert.match(r.error, /does not match this exact payload/);
@@ -886,8 +896,8 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, another 
   assert.equal(db.prepare("SELECT pilot_ngn FROM outcome_catalog WHERE slug = 'test-outcome'").get().pilot_ngn, 10000);
   // Exact snapshot updates.
   r = await tool("catalog_update", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 10000,
-    patch: { pilotNgn: 12000, depositNgn: 6000 }, approval_evidence: evidence,
-    approval_token: await approve({ action: "catalog_update", slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 10000, patch: { pilotNgn: 12000, depositNgn: 6000 } }) });
+    patch: { pilotNgn: 12000, depositNgn: 6000, subNgn: [18000, 30000], pilotUsd: 8.4, subUsd: [12.6, 21] }, approval_evidence: evidence,
+    approval_token: await approve({ action: "catalog_update", slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 10000, patch: { pilotNgn: 12000, depositNgn: 6000, subNgn: [18000, 30000], pilotUsd: 8.4, subUsd: [12.6, 21] } }) });
   assert.equal(r.ok, true);
   assert.equal(r.offer.pilotNgn, 12000);
   // Archive hides it from the public offers endpoint.
@@ -1090,7 +1100,8 @@ test("adversarial: paying the first checkout session after resume still queues t
     });
     assert.equal(resumed.json.ok, true);
     const sessions = db.prepare("SELECT payment_reference, provider_reference FROM outcome_checkout_sessions WHERE order_id = ? ORDER BY created_at, rowid").all(created.json.id);
-    assert.equal(sessions.length, 2);
+    assert.equal(sessions.length, 1, "resume reuses the one pending checkout session");
+    assert.equal(resumed.json.checkout_url, created.json.checkout_url);
     const first = sessions[0];
     const raw = JSON.stringify({ id: "evt_first_session", type: "collection.succeeded",
       data: { checkout_id: first.provider_reference, reference: first.payment_reference, status: "SUCCEEDED", amount: "5000.00", currency: "NGN" } });
@@ -1148,7 +1159,7 @@ test("adversarial: deleted catalog never resurrects; desk save keeps alternative
   assert.equal(r.json.offers.length, 0, "archived catalog must stay empty, no hardcoded resurrection");
   r = await call(env, "/api/outcomes/catalog", { method: "POST", headers: { Cookie: cookie },
     body: { slug: "job-application-operator", name: "Desk Save Pilot", outcome: "Saved from desk.", pilotNgn: 10000, depositNgn: 5000,
-      pilotUsd: 7, alternative: "Hiring a contractor costs more.", bundle: true, active: true } });
+      subNgn: [18000, 30000], pilotUsd: 7, subUsd: [12.6, 21], alternative: "Hiring a contractor costs more.", bundle: true, active: true } });
   assert.equal(r.status, 200, r.text);
   const row = db.prepare("SELECT alternative, bundle, active FROM outcome_catalog WHERE slug = 'job-application-operator'").get();
   assert.equal(row.alternative, "Hiring a contractor costs more.");
@@ -1266,6 +1277,11 @@ test("five outcomes only: removed archived not deleted, old orders preserved, ai
 test("buyer dashboard: paid order setup link, password, login session, approvals, expiry", async () => {
   const { env, db } = makeEnv();
   await seedOrder(db, { status: "awaiting_approval" });
+  db.prepare(`INSERT INTO outcome_batches
+    (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch, items_json, items_hash)
+    VALUES ('batch_dashboard_1', 'vo_abcdef0123456789', 1, 'Applications batch', 'Exact applications ready', 1,
+      'awaiting_approval', CURRENT_TIMESTAMP, 0, ?, 'dashboard-hash')`)
+    .run(JSON.stringify(batchItems(1, "Dashboard application")));
   const buyer = { "x-dropimus-buyer": "1" };
   // Status page offers password creation after payment.
   let r = await call(env, "/api/outcomes/status?id=vo_abcdef0123456789&token=buyer-token");
@@ -1301,7 +1317,7 @@ test("buyer dashboard: paid order setup link, password, login session, approvals
   assert.equal(r.json.orders[0].window.day, 3);
   assert.equal(r.json.orders[0].window.state, "active");
   assert.equal(Date.parse(r.json.orders[0].window.endsAt) - Date.parse(r.json.orders[0].window.startsAt), 7 * 86400000);
-  assert.deepEqual(r.json.orders[0].records, { batches: 0, awaitingApproval: 0, approved: 0, evidence: 0 });
+  assert.deepEqual(r.json.orders[0].records, { batches: 1, awaitingApproval: 1, approved: 0, evidence: 0 });
   assert.equal(r.json.orders[0].operatorState.label, "Waiting for your approval");
   r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: { ...buyer, Cookie: cookie },
     body: { id: "vo_abcdef0123456789", decision: "approve" } });
@@ -1416,7 +1432,7 @@ test("dashboard proof home: batch and proof email only notifies with dashboard l
   const tool = async (name, args) => toolResult(await mcp(env, "tools/call", { name, arguments: { agent_id: "jacky-main", ...args } }));
   try {
     const prepared = await tool("prepare_batch", {
-      id: "vo_abcdef0123456789", title: "Secret batch title", summary: "Secret batch summary detail", count: 7,
+      id: "vo_abcdef0123456789", title: "Secret batch title", summary: "Secret batch summary detail", count: 2, items: batchItems(2, "Secret item"),
     });
     assert.equal(prepared.ok, true, JSON.stringify(prepared));
     assert.equal(prepared.notification.sent, true);
@@ -1429,7 +1445,7 @@ test("dashboard proof home: batch and proof email only notifies with dashboard l
     assert.equal(approved.status, 200);
     const proof = await tool("upload_proof", {
       id: "vo_abcdef0123456789", title: "Secret proof title",
-      detail: "Secret proof detail", link: "https://example.test/secret-proof-file",
+      detail: "Secret proof detail recorded for approved work.", link: "https://example.test/secret-proof-file",
     });
     assert.equal(proof.ok, true, JSON.stringify(proof));
     assert.equal(proof.notification.sent, true);
@@ -1445,7 +1461,7 @@ test("dashboard proof home: batch and proof email only notifies with dashboard l
     globalThis.fetch = async () => Response.json({ code: "unauthorized" }, { status: 401 });
     const failed = await tool("upload_proof", {
       id: "vo_abcdef0123456789", title: "Second secret proof",
-      detail: "Second secret detail", link: "https://example.test/second-secret",
+      detail: "Second secret detail recorded for approved work.", link: "https://example.test/second-secret",
     });
     assert.equal(failed.notification.sent, false);
     assert.equal(failed.notification.reason, "brevo-401");
@@ -1603,11 +1619,14 @@ test("Bachs key prefix routes sandbox and live hosts; unknown prefix never calls
 test("buyer app shell routes, drp ids, confirmation email state, legacy compatibility", async () => {
   const { env, db } = makeEnv();
   // App host never serves marketing; marketing setup goes to app host.
-  for (const path of ["/outcomes", "/privacy", "/terms", "/contact", "/desk"]) {
+  for (const path of ["/privacy", "/terms", "/contact", "/desk"]) {
     const res = await worker.fetch(new Request(`https://app.dropimus.com${path}`), env);
     assert.equal(res.status, 302, path);
     assert.equal(res.headers.get("location"), "https://app.dropimus.com/");
   }
+  const legacy = await worker.fetch(new Request("https://app.dropimus.com/outcomes?ref=operator-ref"), env);
+  assert.equal(legacy.status, 308);
+  assert.equal(legacy.headers.get("location"), "https://dropimus.com/executions?ref=operator-ref");
   const setupRedirect = await worker.fetch(new Request("https://dropimus.com/setup"), env);
   assert.equal(setupRedirect.headers.get("location"), "https://app.dropimus.com/");
 
@@ -1688,7 +1707,7 @@ test("evidence metadata: valid receipt stored, invalid metadata refused", async 
   const { env, db } = makeEnv();
   await seedOrder(db, { slug: "job-application-operator", offer_name: "Job Application Operator" });
   const tool = async (name, args) => toolResult(await mcp(env, "tools/call", { name, arguments: { agent_id: "evidence-agent", ...args } }));
-  assert.equal((await tool("prepare_batch", { id: "vo_abcdef0123456789", title: "Applications", summary: "Prepared", count: 2 })).ok, true);
+  assert.equal((await tool("prepare_batch", { id: "vo_abcdef0123456789", title: "Applications", summary: "Prepared exact applications", count: 2, items: batchItems(2, "Application") })).ok, true);
   assert.equal((await buyerDecide(env, db, "vo_abcdef0123456789", "approve")).status, 200);
   const invalid = await tool("upload_proof", {
     id: "vo_abcdef0123456789", title: "Bad receipt", detail: "No",
@@ -1699,7 +1718,7 @@ test("evidence metadata: valid receipt stored, invalid metadata refused", async 
   assert.equal(db.prepare("SELECT count(*) AS count FROM outcome_proof").get().count, 0);
   const sha = "a".repeat(64);
   const valid = await tool("upload_proof", {
-    id: "vo_abcdef0123456789", title: "Submission receipt", detail: "Submitted",
+    id: "vo_abcdef0123456789", title: "Submission receipt", detail: "Submitted application receipt recorded from the employer portal.",
     link: "https://example.com/receipt.pdf", file_name: "receipt.pdf",
     mime_type: "application/pdf", file_size_bytes: 2048,
     thumbnail_url: "https://example.com/receipt.png", source_label: "Employer portal",
@@ -2012,12 +2031,12 @@ test("approval policy: three buyer rejections pause, scope reset resumes, Desk o
   const cookie = await buyerCookie(env, db);
   const buyer = { "x-dropimus-buyer": "1", Cookie: cookie };
   db.prepare("INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch) VALUES ('b1','vo_abcdef0123456789',1,'Batch 1','One',1,'awaiting_approval',CURRENT_TIMESTAMP,0)").run();
-  let r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: buyer, body: { id: "vo_abcdef0123456789", decision: "reject" } });
+  let r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: buyer, body: { id: "vo_abcdef0123456789", decision: "reject", reason: "Revise the exact batch items." } });
   assert.equal(r.json.orders[0].revisionPolicy.remaining, 2);
   for (const seq of [2, 3]) {
     db.prepare("UPDATE outcome_orders SET status='awaiting_approval' WHERE id='vo_abcdef0123456789'").run();
     db.prepare("INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch) VALUES (?, 'vo_abcdef0123456789', ?, ?, 'Revision', 1, 'awaiting_approval', CURRENT_TIMESTAMP, 0)").run(`b${seq}`, seq, `Batch ${seq}`);
-    r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: buyer, body: { id: "vo_abcdef0123456789", decision: "reject" } });
+    r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: buyer, body: { id: "vo_abcdef0123456789", decision: "reject", reason: "Revise the exact batch items." } });
   }
   assert.equal(r.json.orders[0].status, "needs_info");
   assert.equal(r.json.orders[0].revisionPolicy.remaining, 0);

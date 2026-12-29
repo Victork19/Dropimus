@@ -32,9 +32,104 @@ export async function ensureMetricsSchema(env) {
   await addColumn(env, "outcome_orders", "checkout_idempotency_hash", "TEXT");
   try { await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_outcome_orders_checkout_idempotency ON outcome_orders(checkout_idempotency_hash) WHERE checkout_idempotency_hash IS NOT NULL").run(); } catch { /* legacy duplicate guard */ }
   try { await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_outcome_orders_pending_renewal ON outcome_orders(parent_order_id, account_id) WHERE parent_order_id IS NOT NULL AND account_id IS NOT NULL AND payment_status NOT IN ('Successful', 'Free')").run(); } catch { /* legacy duplicates reconciled in Desk */ }
+  await addColumn(env, "outcome_orders", "checkout_payload_hash", "TEXT");
   await addColumn(env, "outcome_checkout_sessions", "environment", "TEXT");
+  await addColumn(env, "outcome_checkout_sessions", "checkout_url", "TEXT");
+  await addColumn(env, "outcome_checkout_sessions", "expires_at", "TEXT");
+  await addColumn(env, "payments", "checkout_url", "TEXT");
+  await addColumn(env, "payments", "expires_at", "TEXT");
   await addColumn(env, "payments", "environment", "TEXT");
   await addColumn(env, "payments", "refunded_minor", "INTEGER NOT NULL DEFAULT 0");
+  await addColumn(env, "outcome_orders", "attribution_ref", "TEXT");
+  await addColumn(env, "outcome_orders", "attribution_source", "TEXT");
+  await addColumn(env, "outcome_orders", "input_pack_version", "INTEGER NOT NULL DEFAULT 1");
+  try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS execution_events (
+    id TEXT PRIMARY KEY, event_type TEXT NOT NULL, slug TEXT NOT NULL, attribution_ref TEXT,
+    order_id TEXT, currency TEXT, amount_minor INTEGER, environment TEXT,
+    is_test INTEGER NOT NULL DEFAULT 0, metadata_json TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run(); } catch { /* migration 0028 creates it */ }
+  try { await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_execution_events_slug_ref_type ON execution_events(slug, attribution_ref, event_type, created_at)").run(); } catch {}
+  try { await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_execution_events_order_type ON execution_events(order_id, event_type) WHERE order_id IS NOT NULL AND event_type IN ('checkout_start','purchase')").run(); } catch {}
+  try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS buyer_document_uploads (
+    id TEXT PRIMARY KEY, order_id TEXT NOT NULL, account_id TEXT, storage_key TEXT NOT NULL,
+    file_name TEXT, mime_type TEXT, file_size_bytes INTEGER NOT NULL DEFAULT 0,
+    content_sha256 TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run(); } catch {}
+  try { await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_buyer_document_uploads_order ON buyer_document_uploads(order_id, created_at)").run(); } catch {}
+  try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS buyer_messages (
+    id TEXT PRIMARY KEY, order_id TEXT NOT NULL, account_id TEXT, message TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run(); } catch {}
+  await ensureOperatorSchema(env);
+}
+export async function ensureOperatorSchema(env) {
+  if (!env.DB) return;
+  for (const [name, definition] of [
+    ["attribution_operator_id", "TEXT"], ["executing_operator_id", "TEXT"],
+    ["acquired_by_operator_id", "TEXT"], ["assigned_to_operator_id", "TEXT"],
+    ["completed_by_operator_id", "TEXT"], ["assignment_fallback_reason", "TEXT"],
+    ["allocation_basis", "TEXT"],
+    ["compensation_kind", "TEXT"], ["compensation_operator_id", "TEXT"],
+    ["executing_rate_bps", "INTEGER"], ["referral_rate_bps", "INTEGER"],
+    ["compensation_rate_bps", "INTEGER"], ["compensation_snapshot_at", "TEXT"],
+    ["completed_at", "TEXT"],
+  ]) await addColumn(env, "outcome_orders", name, definition);
+  const stmts = [
+    `CREATE TABLE IF NOT EXISTS operators (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT, attribution_ref TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'active', executing_rate_bps INTEGER NOT NULL DEFAULT 7000,
+      referral_rate_bps INTEGER NOT NULL DEFAULT 1500,
+      agreement_status TEXT NOT NULL DEFAULT 'none', agreement_note TEXT,
+      approved_capabilities_json TEXT NOT NULL DEFAULT '[]',
+      availability_status TEXT NOT NULL DEFAULT 'available',
+      capacity_windows INTEGER NOT NULL DEFAULT 5,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE IF NOT EXISTS operator_agents (
+      agent_id TEXT PRIMARY KEY, operator_id TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+    "CREATE INDEX IF NOT EXISTS idx_operator_agents_operator ON operator_agents(operator_id)",
+    `CREATE TABLE IF NOT EXISTS execution_ledger (
+      id TEXT PRIMARY KEY, order_id TEXT NOT NULL UNIQUE, operator_id TEXT, kind TEXT NOT NULL,
+      currency TEXT NOT NULL, gross_minor INTEGER NOT NULL DEFAULT 0, refund_minor INTEGER NOT NULL DEFAULT 0,
+      net_minor INTEGER NOT NULL DEFAULT 0, rate_bps INTEGER NOT NULL DEFAULT 0,
+      operator_share_minor INTEGER NOT NULL DEFAULT 0, dropimus_share_minor INTEGER NOT NULL DEFAULT 0,
+      paid_minor INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'accrued',
+      acquired_by_operator_id TEXT, assigned_to_operator_id TEXT, completed_by_operator_id TEXT,
+      allocation_basis TEXT NOT NULL DEFAULT 'gross_before_costs_fees_refunds_deductions',
+      completed_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+    "CREATE INDEX IF NOT EXISTS idx_execution_ledger_operator ON execution_ledger(operator_id, currency, status)",
+    `CREATE TABLE IF NOT EXISTS operator_settlements (
+      id TEXT PRIMARY KEY, operator_id TEXT NOT NULL, currency TEXT NOT NULL,
+      amount_minor INTEGER NOT NULL, method TEXT, reference TEXT, note TEXT,
+      created_by TEXT NOT NULL DEFAULT 'victor-desk', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_operator_settlement_reference ON operator_settlements(operator_id, currency, reference) WHERE reference IS NOT NULL AND reference != ''",
+    `CREATE TABLE IF NOT EXISTS operator_settlement_allocations (
+      id TEXT PRIMARY KEY, settlement_id TEXT NOT NULL, ledger_id TEXT NOT NULL,
+      amount_minor INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+  ];
+  for (const sql of stmts) { try { await env.DB.prepare(sql).run(); } catch { /* migration 0028 creates it */ } }
+  for (const [table, name, definition] of [
+    ["operators", "approved_capabilities_json", "TEXT NOT NULL DEFAULT '[]'"],
+    ["operators", "availability_status", "TEXT NOT NULL DEFAULT 'available'"],
+    ["operators", "capacity_windows", "INTEGER NOT NULL DEFAULT 5"],
+    ["execution_ledger", "acquired_by_operator_id", "TEXT"],
+    ["execution_ledger", "assigned_to_operator_id", "TEXT"],
+    ["execution_ledger", "completed_by_operator_id", "TEXT"],
+    ["execution_ledger", "allocation_basis", "TEXT NOT NULL DEFAULT 'gross_before_costs_fees_refunds_deductions'"],
+  ]) await addColumn(env, table, name, definition);
+}
+export const cleanAttributionRef = (value) => {
+  const ref = String(value || "").trim().slice(0, 64);
+  return /^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$/.test(ref) ? ref : null;
+};
+export async function recordExecutionEvent(env, { type, slug, ref = null, orderId = null, currency = null, amountMinor = null, environment = null, isTest = false, metadata = null }) {
+  if (!env.DB || !["share", "view", "checkout_start", "purchase"].includes(type) || !slug) return false;
+  await ensureMetricsSchema(env).catch(() => {});
+  const id = "exe_" + [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const result = await env.DB.prepare(`INSERT OR IGNORE INTO execution_events
+    (id, event_type, slug, attribution_ref, order_id, currency, amount_minor, environment, is_test, metadata_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, type, slug, cleanAttributionRef(ref), orderId, currency, amountMinor, environment, isTest ? 1 : 0, metadata ? JSON.stringify(metadata).slice(0, 1000) : null)
+    .run().catch(() => null);
+  return Boolean(result?.meta?.changes);
 }
 const moneyBucket = (map, currency) => {
   const key = String(currency || "NGN").toUpperCase();
@@ -100,6 +195,37 @@ export async function deskMetrics(env, now = new Date()) {
   }
   const byCurrency = [...revenue.values()].sort((a, b) => a.currency.localeCompare(b.currency));
   for (const bucket of byCurrency) bucket.netMinor = bucket.grossMinor - bucket.refundsMinor;
+  let executionEvents = [];
+  try { executionEvents = ((await env.DB.prepare("SELECT * FROM execution_events WHERE COALESCE(is_test,0)=0 ORDER BY created_at ASC").all()).results || []); } catch { executionEvents = []; }
+  const executionMap = new Map();
+  const executionBucket = (slug, ref) => {
+    const key = `${slug || "unknown"}|${ref || "direct"}`;
+    if (!executionMap.has(key)) executionMap.set(key, { slug: slug || "unknown", ref: ref || "direct", shares: 0, views: 0, checkoutStarts: 0, purchases: 0, viewConversion: null, checkoutConversion: null, revenueByCurrency: [] });
+    return executionMap.get(key);
+  };
+  for (const event of executionEvents) {
+    const bucket = executionBucket(event.slug, event.attribution_ref);
+    if (event.event_type === "share") bucket.shares += 1;
+    if (event.event_type === "view") bucket.views += 1;
+  }
+  for (const order of orders) {
+    if (isTestEmail(order.email) || Number(order.is_test || 0)) continue;
+    const bucket = executionBucket(order.slug, order.attribution_ref);
+    if (order.payment_status !== "Free" && (order.payment_reference || order.provider_reference || ["Successful", "Refunded"].includes(order.payment_status))) bucket.checkoutStarts += 1;
+    if (["Successful", "Refunded"].includes(order.payment_status) && order.paid_at && order.payment_environment === "live") {
+      bucket.purchases += 1;
+      const currency = String(order.checkout_currency || "NGN").toUpperCase();
+      let money = bucket.revenueByCurrency.find((row) => row.currency === currency);
+      if (!money) { money = { currency, grossMinor: 0, refundsMinor: 0, netMinor: 0 }; bucket.revenueByCurrency.push(money); }
+      money.grossMinor += Number(order.deposit_minor || 0);
+      money.refundsMinor += Number(order.refunded_minor || (order.payment_status === "Refunded" ? order.deposit_minor : 0));
+      money.netMinor = money.grossMinor - money.refundsMinor;
+    }
+  }
+  const executions = [...executionMap.values()].map((bucket) => ({ ...bucket,
+    viewConversion: bucket.views ? bucket.purchases / bucket.views : null,
+    checkoutConversion: bucket.checkoutStarts ? bucket.purchases / bucket.checkoutStarts : null,
+  })).sort((a, b) => b.purchases - a.purchases || b.views - a.views || a.slug.localeCompare(b.slug));
   return {
     ok: true,
     generatedAt: now.toISOString(),
@@ -119,6 +245,12 @@ export async function deskMetrics(env, now = new Date()) {
       capacity: { activeWindows: 5, clientPipeline: 2, scholarshipGrant: 2 },
     },
     revenue: { byCurrency },
+    executions: { rows: executions, totals: {
+      shares: executions.reduce((n, r) => n + r.shares, 0),
+      views: executions.reduce((n, r) => n + r.views, 0),
+      checkoutStarts: executions.reduce((n, r) => n + r.checkoutStarts, 0),
+      purchases: executions.reduce((n, r) => n + r.purchases, 0),
+    }, note: "Internal attribution analytics only. Sharing creates no public commission promise. Any operator compensation is internal, agreement-gated and shown in the execution ledger. Revenue counts verified live payments only, net of recorded refunds, by currency." },
     excluded,
     definitions: {
       gross: "Live successful AI agent orders plus live successful invoice payments, before refunds, by currency. Currencies are never blended.",

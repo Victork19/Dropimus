@@ -61,6 +61,8 @@ export async function ensureDoctrine(env) {
         `CREATE TABLE IF NOT EXISTS doctrine_decision_events (id TEXT PRIMARY KEY, claim_id TEXT, order_id TEXT, operator_slug TEXT, agent_id TEXT, gate TEXT NOT NULL, result TEXT NOT NULL, reason TEXT, evidence_json TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
         `CREATE TABLE IF NOT EXISTS doctrine_injection_flags (id TEXT PRIMARY KEY, claim_id TEXT, order_id TEXT, operator_slug TEXT, agent_id TEXT, source TEXT NOT NULL, kinds_json TEXT NOT NULL, excerpt_hash TEXT NOT NULL, action TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
         `CREATE TABLE IF NOT EXISTS doctrine_operator_controls (slug TEXT PRIMARY KEY, paused INTEGER NOT NULL DEFAULT 0, reason TEXT, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+        `CREATE TABLE IF NOT EXISTS capacity_reservations (order_id TEXT PRIMARY KEY, slug TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+        `CREATE INDEX IF NOT EXISTS idx_capacity_reservations_expiry ON capacity_reservations(expires_at)`,
       ];
       for (const sql of stmts) await env.DB.prepare(sql).run();
       await env.DB.prepare("INSERT OR IGNORE INTO doctrine_versions (version, hash, status) VALUES (?, ?, 'active')").bind(DOCTRINE_VERSION, DOCTRINE_HASH).run();
@@ -113,21 +115,62 @@ export async function activeClaim(env, orderId, agentId) {
   await ensureDoctrine(env);
   return env.DB.prepare("SELECT * FROM doctrine_claims WHERE order_id = ? AND agent_id = ? AND state IN ('loaded','acknowledged') ORDER BY loaded_at DESC LIMIT 1").bind(orderId, agentId).first();
 }
+const ACTIVE_ORDER_SQL = `payment_status IN ('Successful','Free')
+    AND status IN ('queued','agent_working','awaiting_approval','approved','in_delivery','needs_info','rejected_by_user','proof_ready')
+    AND (paid_at IS NULL OR datetime(replace(paid_at,'T',' '), '+' || CASE WHEN window_days IN (7,14,30) THEN window_days ELSE 7 END || ' days') > datetime('now'))`;
 export async function capacityState(env, excludeOrderId = null) {
   await ensureDoctrine(env);
-  const rows = await env.DB.prepare(`SELECT id, slug, paid_at, window_days FROM outcome_orders
-    WHERE payment_status IN ('Successful','Free')
-    AND status IN ('queued','agent_working','awaiting_approval','approved','in_delivery','needs_info','rejected_by_user','proof_ready')`).all().catch(() => ({ results: [] }));
+  const rows = await env.DB.prepare(`SELECT id, slug FROM outcome_orders WHERE ${ACTIVE_ORDER_SQL}`).all().catch(() => ({ results: [] }));
+  const reservations = await env.DB.prepare(`SELECT r.order_id AS id, r.slug FROM capacity_reservations r
+    LEFT JOIN outcome_orders o ON o.id = r.order_id
+    WHERE datetime(r.expires_at) > datetime('now') AND (o.id IS NULL OR o.payment_status NOT IN ('Successful','Free'))`).all().catch(() => ({ results: [] }));
   const bySlug = {};
-  for (const r of rows.results || []) { if (excludeOrderId && r.id === excludeOrderId) continue;
-    const paidAt = Date.parse(r.paid_at || "");
-    const days = [7,14,30].includes(Number(r.window_days)) ? Number(r.window_days) : 7;
-    if (!Number.isFinite(paidAt) || Date.now() < paidAt + days * 86400000) bySlug[r.slug] = (bySlug[r.slug] || 0) + 1;
+  for (const r of [...(rows.results || []), ...(reservations.results || [])]) {
+    if (excludeOrderId && r.id === excludeOrderId) continue;
+    bySlug[r.slug] = (bySlug[r.slug] || 0) + 1;
   }
   const active = Object.values(bySlug).reduce((a, b) => a + b, 0);
-  return { active, bySlug, limits: CAPACITY,
+  return { active, bySlug, limits: CAPACITY, reservations: (reservations.results || []).filter((r) => r.id !== excludeOrderId).length,
     clientPipeline: bySlug["client-acquisition-operator"] || 0,
     scholarshipPlusGrant: (bySlug["scholarship-operator"] || 0) + (bySlug["grant-hunter-operator"] || 0) };
+}
+// Atomic capacity reservation for an unpaid checkout. The conditional
+// INSERT is the authority: parallel checkouts cannot all observe the
+// same free slot and oversell the five-window cap. Reservations expire
+// after 30 minutes; payment converts the slot to a paid active window.
+export async function reserveCapacity(env, orderId, slug, minutes = 30) {
+  await ensureDoctrine(env);
+  const expires = new Date(Date.now() + minutes * 60000).toISOString();
+  const existing = await env.DB.prepare("SELECT order_id, slug, expires_at FROM capacity_reservations WHERE order_id = ?").bind(orderId).first().catch(() => null);
+  if (existing && existing.slug === slug && Date.parse(existing.expires_at) > Date.now()) {
+    await env.DB.prepare("UPDATE capacity_reservations SET expires_at = ?, updated_at = CURRENT_TIMESTAMP WHERE order_id = ?").bind(expires, orderId).run();
+    return { ok: true, expiresAt: expires, renewed: true };
+  }
+  if (existing) await env.DB.prepare("DELETE FROM capacity_reservations WHERE order_id = ?").bind(orderId).run();
+  const activeCount = `(SELECT COUNT(*) FROM outcome_orders WHERE ${ACTIVE_ORDER_SQL})`;
+  const reservationCount = `(SELECT COUNT(*) FROM capacity_reservations r LEFT JOIN outcome_orders o ON o.id = r.order_id
+    WHERE datetime(r.expires_at) > datetime('now') AND (o.id IS NULL OR o.payment_status NOT IN ('Successful','Free')))`;
+  const activeSlug = `(SELECT COUNT(*) FROM outcome_orders WHERE slug = ? AND ${ACTIVE_ORDER_SQL})`;
+  const reservationSlug = `(SELECT COUNT(*) FROM capacity_reservations r LEFT JOIN outcome_orders o ON o.id = r.order_id
+    WHERE r.slug = ? AND datetime(r.expires_at) > datetime('now') AND (o.id IS NULL OR o.payment_status NOT IN ('Successful','Free')))`;
+  const activeFunding = `(SELECT COUNT(*) FROM outcome_orders WHERE slug IN ('scholarship-operator','grant-hunter-operator') AND ${ACTIVE_ORDER_SQL})`;
+  const reservationFunding = `(SELECT COUNT(*) FROM capacity_reservations r LEFT JOIN outcome_orders o ON o.id = r.order_id
+    WHERE r.slug IN ('scholarship-operator','grant-hunter-operator') AND datetime(r.expires_at) > datetime('now') AND (o.id IS NULL OR o.payment_status NOT IN ('Successful','Free')))`;
+  const inserted = await env.DB.prepare(`INSERT INTO capacity_reservations (order_id, slug, expires_at)
+    SELECT ?, ?, ?
+    WHERE ${activeCount} + ${reservationCount} < ?
+      AND (? != 'client-acquisition-operator' OR ${activeSlug} + ${reservationSlug} < ?)
+      AND (? NOT IN ('scholarship-operator','grant-hunter-operator') OR ${activeFunding} + ${reservationFunding} < ?)`)
+    .bind(orderId, slug, expires, CAPACITY.maxActiveWindows,
+      slug, slug, slug, CAPACITY.maxClientPipeline,
+      slug, CAPACITY.maxScholarshipPlusGrant).run();
+  return Number(inserted?.meta?.changes || 0) === 1
+    ? { ok: true, expiresAt: expires, renewed: false }
+    : { ok: false, capacityFull: true };
+}
+export async function releaseCapacity(env, orderId) {
+  await ensureDoctrine(env).catch(() => {});
+  await env.DB.prepare("DELETE FROM capacity_reservations WHERE order_id = ?").bind(orderId).run().catch(() => {});
 }
 export async function claimGate(env, order, identity) {
   await ensureDoctrine(env);
@@ -144,7 +187,8 @@ export async function claimGate(env, order, identity) {
     const days = [7,14,30].includes(Number(r.window_days)) ? Number(r.window_days) : 7;
     return !Number.isFinite(paidAt) || Date.now() < paidAt + days * 86400000;
   });
-  const rank = activeRows.findIndex((r) => r.id === order.id);
+  const reservations = await env.DB.prepare(`SELECT COUNT(*) AS count FROM capacity_reservations r LEFT JOIN outcome_orders o ON o.id = r.order_id WHERE datetime(r.expires_at) > datetime('now') AND r.order_id != ? AND (o.id IS NULL OR o.payment_status NOT IN ('Successful','Free'))`).bind(order.id).first().catch(() => ({ count: 0 }));
+  const rank = activeRows.findIndex((r) => r.id === order.id) + Number(reservations?.count || 0);
   if (rank >= CAPACITY.maxActiveWindows) return "Doctrine capacity reached: maximum 5 active windows. Claim refused.";
   if (order.slug === "client-acquisition-operator"
     && activeRows.filter((r) => r.slug === order.slug).findIndex((r) => r.id === order.id) >= CAPACITY.maxClientPipeline)

@@ -8,9 +8,9 @@ const css = read('src/v59.css')
 const main = read('src/main.tsx')
 
 test('hero copy is Victor exact refinement copy', () => {
-  assert.match(outcomes, /An AI agent works towards your outcome\./)
+  assert.match(outcomes, /An AI agent executes over your paid period\./)
   assert.match(outcomes, /You review the work\. You approve what happens next\./)
-  assert.match(outcomes, /href="\/outcomes\/">Explore outcomes<\/a>/)
+  assert.match(outcomes, /href="\/executions\/">Explore executions<\/a>/)
   assert.match(outcomes, /className="hero-text-link" href="#how">Discover how it works<\/a>/)
   const hero = outcomes.slice(outcomes.indexOf('<section className="outcome-hero">'), outcomes.indexOf('</section>', outcomes.indexOf('<section className="outcome-hero">')))
   assert.doesNotMatch(hero, /works your pursuit daily|Nothing moves without your approval|Hire an AI agent/)

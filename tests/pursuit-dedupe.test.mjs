@@ -51,7 +51,7 @@ test("approvals policy UI and AI agent naming", async () => {
   const outcomes = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/v56.css", import.meta.url), "utf8");
-  assert.match(app + outcomes, /AI Agents/);
+  assert.match(app + outcomes, /Five AI agents|AI agent executes/);
   assert.match(outcomes, /Hire an AI agent/);
   assert.match(outcomes, /Career Applications AI Agent/);
   assert.doesNotMatch(app + outcomes, />Operators<|Hire an operator|Hire this operator|Five operators|Operator working|Operator status|Your operator|your operator|An operator works/);

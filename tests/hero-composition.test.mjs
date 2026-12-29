@@ -20,8 +20,8 @@ test('hero composition: one centre axis, no pin, no white gap', () => {
 
 test('hero composition preserves copy, background and card', () => {
   assert.match(outcomes, /<GrainientBackground className="hero-section-grainient" \/>/)
-  assert.match(outcomes, /An AI agent works towards your outcome\./)
-  assert.match(outcomes, /Explore outcomes/)
+  assert.match(outcomes, /An AI agent executes over your paid period\./)
+  assert.match(outcomes, /Explore executions/)
   assert.match(outcomes, /Work prepared\.<br \/>You approve\./)
   assert.doesNotMatch(css, /#D7E64B/, 'no new citron surface')
 })
