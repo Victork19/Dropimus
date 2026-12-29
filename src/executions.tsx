@@ -1546,7 +1546,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       </aside>}
       <div className="cmd-stream">
         {page === 'overview' && <section className="cmd-overview-pursuit" aria-label={`${entry.offerName} pursuit`}>
-          <div className="cmd-overview-pursuit-head"><OperatorIndicator entry={entry} /><div><p>{entry.id === selectedPursuitId ? 'Selected pursuit' : 'Pursuit'}</p><h3>{entry.offerName}</h3><span>Started {fmtDate(entry.createdAt)} · {windowLabel(entry)} · {String(entry.id).slice(-6)}</span></div></div>
+          <div className="cmd-overview-pursuit-head"><div><p>{entry.id === selectedPursuitId ? 'Selected pursuit' : 'Pursuit'}</p><h3>{entry.offerName}</h3><span>Started {fmtDate(entry.createdAt)} · {windowLabel(entry)} · {String(entry.id).slice(-6)}</span></div></div>
           {pursuitStates(entry)}
           <p className="cmd-overview-explain">{!briefComplete(entry) ? `This pursuit cannot start until you answer ${fieldLabel(missingFields(entry)[0] || 'brief')}.` : isCurrentApproval(entry) ? 'Your AI agent prepared work and is waiting for your approval. Nothing sends without you.' : entry.status === 'needs_info' ? 'Your AI agent needs one detail from you before work continues.' : entry.status === 'proof_ready' ? 'Evidence is ready for this pursuit.' : ['Successful', 'Free'].includes(entry.paymentStatus) ? 'Brief complete. Your AI agent is working or queued on this pursuit.' : 'Brief complete. Payment must be verified before work starts.'}</p>
           {!briefComplete(entry) && missingBrief(entry)}
