@@ -1,0 +1,71 @@
+/* Hero refinement, Victor 29 Dec 2026: art-directed grade and rhythm.
+   The Honest UI Grainient asset and Victor exact shader settings are
+   preserved. Grading happens above the shader only: one ultramarine
+   colour-blend layer removes the muddy olive cast and the large
+   ambient citron mass, then a black scrim restores #090A0D dominance,
+   text contrast and a deliberate fall into the next section. Citron
+   survives only as the small headline marker and record numerals. */
+.hero-section-grainient canvas{filter:contrast(1.07) brightness(.86)}
+.hero-section-grainient::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:#4055E8;mix-blend-mode:color;opacity:.56;
+}
+.outcome-hero::before{
+  background:
+    linear-gradient(90deg,rgba(9,10,13,.82) 0%,rgba(9,10,13,.58) 38%,rgba(9,10,13,.16) 68%,rgba(9,10,13,.42) 100%),
+    linear-gradient(180deg,rgba(9,10,13,.46) 0%,transparent 30%,rgba(9,10,13,.38) 74%,rgba(9,10,13,.94) 100%)!important;
+}
+
+/* Composition: copy anchored low-left, record held higher right,
+   shader breathes in the negative space above. No new motifs. */
+.outcome-hero{
+  gap:clamp(48px,6vw,88px);
+  padding:clamp(64px,8vh,96px) clamp(24px,5vw,72px) clamp(88px,11vh,128px);
+}
+.outcome-hero-copy{align-self:end;max-width:720px;padding-bottom:6px}
+.outcome-hero .hero-record{align-self:center;margin-top:-24px}
+.outcome-hero-copy h1{font-size:clamp(60px,7.6vw,116px);line-height:.94;letter-spacing:-.038em}
+.hero-line-a{font-weight:500;letter-spacing:-.032em}
+.hero-line-b{font-weight:750;letter-spacing:-.018em;margin-top:.045em}
+.hero-line-b::after{bottom:-.17em;width:56px;height:6px}
+.outcome-hero .outcome-lede{
+  margin-top:48px;gap:7px;max-width:31em;
+  font-size:clamp(18px,1.55vw,21px);line-height:1.52;font-weight:500;
+}
+.outcome-hero .outcome-lede span:last-child{color:#E6E6E6}
+.outcome-hero .outcome-actions{margin-top:40px;gap:18px 30px}
+.outcome-hero .hero-text-link{font-size:16px}
+
+/* Operating window breathes: more air above the title, calmer rows. */
+.outcome-hero .hero-record{padding-top:40px}
+.hero-record-copy{padding:0 30px 26px}
+.hero-record-copy p{margin-bottom:14px}
+.hero-record-rows{padding:0 30px 6px}
+.hero-record-rows li{padding:19px 0;gap:16px}
+.hero-record-note{padding:20px 30px 32px;line-height:1.6}
+
+/* Transition: hero falls to black, next section opens with more air. */
+.operators-scene{padding-top:clamp(104px,10vw,148px)!important}
+
+@media(max-width:760px){
+  .hero-section-grainient::after{opacity:.58}
+  .outcome-hero::before{
+    background:
+      linear-gradient(180deg,rgba(9,10,13,.58) 0%,rgba(9,10,13,.34) 34%,rgba(9,10,13,.52) 72%,rgba(9,10,13,.96) 100%),
+      linear-gradient(90deg,rgba(9,10,13,.66) 0%,rgba(9,10,13,.24) 70%,rgba(9,10,13,.48) 100%)!important;
+  }
+  .outcome-hero{padding:62px 24px 92px;gap:76px}
+  .outcome-hero-copy{align-self:start;padding-bottom:0}
+  /* Headline about 7 percent smaller than the prior 54px/15.5vw/66px. */
+  .outcome-hero-copy h1{font-size:clamp(50px,14.4vw,61px);line-height:.97;letter-spacing:-.036em}
+  .hero-line-b{margin-top:.05em}
+  .hero-line-b::after{bottom:-.2em;width:44px;height:5px}
+  .outcome-hero .outcome-lede{margin-top:38px;gap:8px;font-size:17px;line-height:1.58;max-width:24em}
+  .outcome-hero .outcome-actions{margin-top:36px;gap:22px 26px}
+  .outcome-hero .hero-record{align-self:stretch;margin-top:0;padding-top:38px}
+  .hero-record-copy{padding:0 26px 24px}
+  .hero-record-rows{padding:0 26px 4px}
+  .hero-record-rows li{padding:20px 0}
+  .hero-record-note{padding:20px 26px 32px}
+  .operators-scene{padding-top:104px!important}
+}

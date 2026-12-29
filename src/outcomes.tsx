@@ -425,10 +425,10 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       <GrainientBackground className="hero-section-grainient" />
       <div className="outcome-hero-copy">
         <h1><span className="hero-line-a">Choose an</span><span className="hero-line-b">OUTCOME.</span></h1>
-        <p className="outcome-lede"><span>An AI agent works your pursuit daily.</span><span>Nothing moves without your approval.</span></p>
+        <p className="outcome-lede"><span>An AI agent works towards your outcome.</span><span>You review the work. You approve what happens next.</span></p>
         <div className="outcome-actions">
-          <a className="button button-dark" href="/outcomes/">Hire an AI agent</a>
-          <a className="hero-text-link" href="#how">How it works</a>
+          <a className="button button-dark" href="/outcomes/">Explore outcomes</a>
+          <a className="hero-text-link" href="#how">Discover how it works</a>
         </div>
       </div>
       <m.aside className="hero-record" aria-label="How an operating window runs" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
