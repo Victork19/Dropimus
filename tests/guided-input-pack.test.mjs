@@ -13,3 +13,8 @@ test("guided UI one decision review edit multi-file progress retry preserves tex
  assert.doesNotMatch(ui,/No file chosen/); assert.match(ui,/name\.toLowerCase\(\) !== 'host'/);
 });
 test("exact R2 variable names documented",()=>{for(const name of ["R2_ACCOUNT_ID","R2_BUCKET","R2_ACCESS_KEY_ID","R2_SECRET_ACCESS_KEY"]) assert.ok(doc.includes(name),name)});
+
+test("pursuit save feedback and unpaid upload gate are explicit",()=>{
+ for(const text of ["Saving your brief","Brief saved. Work can start.","Brief saved. Payment is not verified yet.","Brief not saved","Finish payment","Document upload opens after payment is verified. Finish the answers now","cmd-save-card","dropimus-toast","AbortSignal.timeout(20000)"]) assert.ok(ui.includes(text),text);
+ assert.match(ui,/onUpload=\{\['Successful', 'Free'\]\.includes\(entry\.paymentStatus\)/);
+});

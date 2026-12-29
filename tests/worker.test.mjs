@@ -2025,6 +2025,34 @@ test("edge: capacity full blocks checkout before payment; input pack owner-only 
   assert.equal(r.status, 401);
 });
 
+test("unpaid pursuit brief saves with payment next state; upload gated; owner can resume checkout", async () => {
+  const { env, db } = makeEnv();
+  await seedOrder(db, { status: "awaiting_payment", payment_status: "Pending" });
+  db.prepare("UPDATE outcome_orders SET input_pack_status = 'missing', input_pack_json = NULL, paid_at = NULL WHERE id = 'vo_abcdef0123456789'").run();
+  const cookie = await buyerCookie(env, db);
+  const buyer = { "x-dropimus-buyer": "1", Cookie: cookie, Origin: "https://app.dropimus.com" };
+  let r = await call(env, "/api/outcomes/account/input-pack", { method: "POST", headers: buyer, body: { id: "vo_abcdef0123456789", inputPack: INPUT_PACKS["job-application-operator"] } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.saved.inputPackStatus, "complete");
+  assert.equal(r.json.saved.paymentStatus, "Pending");
+  assert.equal(r.json.saved.workCanStart, false);
+  assert.equal(r.json.saved.nextState, "payment_required");
+  r = await call(env, "/api/outcomes/account/document-upload", { method: "POST", headers: buyer, body: { id: "vo_abcdef0123456789", fileName: "Victor_Uko_CV.pdf", mimeType: "application/pdf", fileSizeBytes: 1234, contentSha256: "a".repeat(64) } });
+  assert.equal(r.status, 409);
+  assert.equal(r.json.paymentStatus, "Pending");
+  assert.match(r.json.error, /not verified yet/);
+  r = await call(env, "/api/outcomes/checkout/resume", { method: "POST", headers: { Cookie: cookie }, body: { id: "vo_abcdef0123456789" } });
+  assert.equal(r.status, 404, "owner resume without CSRF header refused");
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ checkout_url: "https://pay.example.test/owner-resume", checkout_id: "chk_owner_resume" });
+  try {
+    r = await call(env, "/api/outcomes/checkout/resume", { method: "POST", headers: buyer, body: { id: "vo_abcdef0123456789", source: "app_dashboard" } });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.json.checkout_url, "https://pay.example.test/owner-resume");
+    assert.equal(r.json.returnTo, "app");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("approval policy: three buyer rejections pause, scope reset resumes, Desk override emergency only", async () => {
   const { env, db } = makeEnv();
   await seedOrder(db, { status: "awaiting_approval" });

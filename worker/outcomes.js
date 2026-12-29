@@ -2810,8 +2810,22 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       if (parsedResume.error) return json({ ok: false, error: "Order not found. Check your payment link." }, 404, cors);
       const body = parsedResume.body;
       const row = await getOrder(env, body.id);
-      if (!row || !timingSafeEqual(await sha256Hex(String(body.token || "")), row.token_hash)) {
-        return json({ ok: false, error: "Order not found. Check your payment link." }, 404, cors);
+      let statusToken = String(body.token || "");
+      const tokenOk = Boolean(row && timingSafeEqual(await sha256Hex(statusToken), row.token_hash));
+      if (!tokenOk) {
+        // Signed-in owner can resume from dashboard without the original
+        // payment-link token. CSRF header is required because this path
+        // relies on the buyer session cookie.
+        const owner = request.headers.get("x-dropimus-buyer") === "1" ? await buyerFromRequest(request, env).catch(() => null) : null;
+        if (owner) await linkOrdersToAccount(env, owner).catch(() => {});
+        const fresh = owner && row ? await getOrder(env, row.id) : null;
+        if (!fresh || fresh.account_id !== owner.id) {
+          return json({ ok: false, error: "Order not found. Check your payment link." }, 404, cors);
+        }
+        Object.assign(row, fresh);
+        statusToken = randomToken(32);
+        await env.DB.prepare("UPDATE outcome_orders SET token_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+          .bind(await sha256Hex(statusToken), row.id).run();
       }
       if (["Successful", "Free"].includes(row.payment_status)) return json({ ok: false, error: "Payment already verified. Your AI agent is in the queue." }, 409, cors);
       // A released or expired promo reservation must not keep honouring
@@ -2830,7 +2844,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
       const returnTo = row.account_id || (buyerAccount && String(row.email || "").toLowerCase() === String(buyerAccount.email || "").toLowerCase()) ? "app" : "public";
       const reservation = await reserveCapacity(env, row.id, row.slug);
       if (!reservation.ok) return json({ ok: false, error: "AI agent capacity is full right now. No payment was taken.", capacityFull: true }, 409, cors);
-      const checkout = await createCheckout(env, row, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), String(body.token), returnTo);
+      const checkout = await createCheckout(env, row, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), statusToken, returnTo);
       if (!checkout.checkout_url) { await releaseCapacity(env, row.id); return json({ ok: false, error: checkout.error, checkout_code: checkout.code || null }, checkout.status || 502, cors); }
       return json({ ok: true, checkout_url: checkout.checkout_url, returnTo }, 200, cors);
     }
@@ -3023,7 +3037,7 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
         await linkOrdersToAccount(env, account);
         const row = await getOrder(env, parsed.body.id);
         if (!row || row.account_id !== account.id) return json({ ok: false, error: "Order not found." }, 404, cors);
-        if (!["Successful", "Free"].includes(row.payment_status)) return json({ ok: false, error: "Document upload opens after payment is verified." }, 409, cors);
+        if (!["Successful", "Free"].includes(row.payment_status)) return json({ ok: false, paymentStatus: row.payment_status, error: row.payment_status === "Pending" ? "Document upload opens after payment is verified. Checkout was started, but payment for this pursuit is not verified yet." : "Document upload opens after payment is verified. This pursuit is not paid yet." }, 409, cors);
         if (!(await checkRateLimit(env, "buyer-document-upload", account.id, 30, 3600))) return rateLimited(cors);
         const meta = cleanEvidenceMeta(parsed.body);
         if (meta.error || !meta.fileName || !meta.mimeType || !meta.fileSizeBytes || !meta.contentSha256) return json({ ok: false, error: meta.error || "File name, type, size and SHA-256 are required." }, 400, cors);
@@ -3132,7 +3146,11 @@ export async function handleOutcomes(request, env, url, cors, controlRoomAdmin =
           status = CASE WHEN status = 'needs_info' THEN 'queued' ELSE status END, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
           .bind(JSON.stringify(inputPack.clean), row.id).run();
         await autoAssign(env, row.id);
-        return json({ ok: true, orders: await accountOrders(env, account) }, 200, cors);
+        const savedRow = await getOrder(env, row.id);
+        const paid = ["Successful", "Free"].includes(savedRow?.payment_status);
+        return json({ ok: true,
+          saved: { id: row.id, inputPackStatus: savedRow?.input_pack_status || "complete", paymentStatus: savedRow?.payment_status || row.payment_status, status: savedRow?.status || row.status, workCanStart: paid, nextState: paid ? "work_can_start" : "payment_required" },
+          orders: await accountOrders(env, account) }, 200, cors);
       }
       if (path === "/api/outcomes/account/renew" && request.method === "POST") {
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
