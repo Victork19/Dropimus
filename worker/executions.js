@@ -3532,6 +3532,13 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         const binding = approvalBinding(parsed.body);
         const current = await currentApprovalBatch(env, account, binding);
         if (current.error) return json({ ok: false, error: current.error }, current.status, cors);
+        const latestCode = await env.DB.prepare(`SELECT created_at FROM buyer_approval_reauth
+          WHERE account_id = ? AND order_id = ? AND batch_id = ? AND method = 'email_code'
+          ORDER BY created_at DESC LIMIT 1`).bind(account.id, binding.orderId, binding.batchId).first().catch(() => null);
+        const latestCodeMs = latestCode?.created_at ? Date.parse(`${String(latestCode.created_at).replace(" ", "T")}${String(latestCode.created_at).includes("T") ? "" : "Z"}`) : 0;
+        const retryAfterSeconds = latestCodeMs ? Math.max(0, 60 - Math.floor((Date.now() - latestCodeMs) / 1000)) : 0;
+        if (retryAfterSeconds > 0) return json({ ok: false, error: `Wait ${retryAfterSeconds} seconds before requesting another approval code.`, retryAfterSeconds }, 429, { ...cors, "Retry-After": String(retryAfterSeconds) });
+        if (!(await checkRateLimit(env, "approval-reauth-request-60s", `${account.id}|${binding.orderId}|${binding.batchId}`, 1, 60))) return json({ ok: false, error: "Wait 60 seconds before requesting another approval code.", retryAfterSeconds: 60 }, 429, { ...cors, "Retry-After": "60" });
         if (!(await checkRateLimit(env, "approval-reauth-request", account.id, 5, 900))) return rateLimited(cors);
         const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
         await env.DB.prepare(`UPDATE buyer_approval_reauth SET used_at = CURRENT_TIMESTAMP
@@ -3545,7 +3552,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
             await codeHash(env, `${account.email}:approval:${binding.batchId}`, code),
             new Date(Date.now() + 10 * 60 * 1000).toISOString()).run();
         const sent = await sendApprovalCodeEmail(env, account.email, code);
-        return json({ ok: true, emailConfigured: emailConfigured(env), sent: sent.sent,
+        return json({ ok: true, emailConfigured: emailConfigured(env), sent: sent.sent, retryAfterSeconds: 60,
           message: sent.sent ? "Approval code sent. It expires in 10 minutes." : "Email sending is not configured yet. Confirm with your password instead." }, 200, cors);
       }
       if (path === "/api/outcomes/account/approval-reauth/verify" && request.method === "POST") {

@@ -2129,7 +2129,9 @@ test("approval reauth: password or fresh email code bound to exact batch, single
   // Fresh email code path: request creates a bound code row; wrong code
   // refused, right code verifies once and approves.
   r = await call(env, "/api/executions/account/approval-reauth/request", { method: "POST", headers: buyer, body: { id: binding.id, batchId: "reauth-b2", itemsHash: "hash-reauth-2" } });
-  assert.equal(r.status, 200, r.text);
+  assert.equal(r.status, 200, r.text); assert.equal(r.json.retryAfterSeconds, 60);
+  r = await call(env, "/api/executions/account/approval-reauth/request", { method: "POST", headers: buyer, body: { id: binding.id, batchId: "reauth-b2", itemsHash: "hash-reauth-2" } });
+  assert.equal(r.status, 429, r.text); assert.ok(r.json.retryAfterSeconds > 0 && r.json.retryAfterSeconds <= 60);
   const account = db.prepare("SELECT id FROM buyer_accounts WHERE email='buyer@example.com'").get();
   db.prepare("UPDATE buyer_approval_reauth SET code_hash = ? WHERE account_id = ? AND batch_id = 'reauth-b2' AND verified_at IS NULL")
     .run(await hmacHex("buyer@example.com:approval:reauth-b2:123456", "test-session-secret"), account.id);

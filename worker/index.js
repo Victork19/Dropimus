@@ -391,22 +391,11 @@ export default {
   async fetch(request, env) {
     return withSecurityHeaders(await handleRequest(request, env))
   },
-  // Ops watchdog (layer 3): detect and alert Victor, never mutate work.
+  // Ops watchdog: record internal Desk alerts only. Victor removed email
+  // alerts on 29 Dec 2026: lease noise must never reach his inbox.
   async scheduled(event, env, ctx) {
-    const alerts = await runWatchdog(env).catch(() => [])
-    if (!alerts.length || !env.ADMIN_EMAIL || !env.BREVO_API_KEY || !env.BREVO_SENDER_EMAIL) return
-    const lines = alerts.map((a) => `- ${a.kind} ${a.entityId}: ${a.detail}`).join('\n')
-    ctx.waitUntil(fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: { 'api-key': env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({
-        sender: { name: 'Dropimus Ops', email: env.BREVO_SENDER_EMAIL },
-        to: [{ email: env.ADMIN_EMAIL }],
-        subject: `Dropimus ops alert: ${alerts.length} issue${alerts.length === 1 ? '' : 's'} need attention`,
-        textContent: `Dropimus watchdog found:\n\n${lines}\n\nOpen desk.dropimus.com. Alerts deduplicate per day.`,
-      }),
-    }).catch(() => {}))
-  },
+    await runWatchdog(env).catch(() => [])
+  }
 }
 
 async function handleRequest(request, env) {
