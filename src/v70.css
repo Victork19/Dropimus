@@ -147,3 +147,13 @@
 .cmd-operator-orb{background:radial-gradient(circle at 50% 45%,#D7E64B 0 18%,#4055E8 42%,#090A0D 78%)!important}
 .cmd-head{padding:22px!important}
 .cmd-head h1{margin:6px 0!important}
+/* Approval badge absolute, reserved space, no layout shift */
+.cmd-links a,.cmd-bottom-nav a{position:relative}
+.cmd-nav-count{position:absolute;top:2px;right:2px;margin:0;pointer-events:none}
+.cmd-bottom-nav .cmd-nav-count{top:4px;right:calc(50% - 26px)}
+/* Compact page title row, no oversized header rectangle */
+.cmd-head{background:transparent!important;border:0!important;box-shadow:none!important;padding:18px 2px 14px!important;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.cmd-head h1{font-size:clamp(26px,3vw,34px)!important;color:#090A0D!important}
+.cmd-kicker{color:#4055E8!important}
+.cmd-sub{color:#525252!important;font-size:14px!important;margin-top:4px!important}
+.cmd-head-actions{display:flex;align-items:center;gap:12px}
