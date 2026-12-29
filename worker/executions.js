@@ -608,6 +608,23 @@ const claimUnavailable = () => ({
   payload: { ok: false, httpStatus: 503, error: "Work claiming is not available until migration 0009 runs. Queue, prepare_batch and upload_proof still work unclaimed." },
 });
 
+
+let allocationSchemaReady = false;
+async function ensureAllocationSchema(env) {
+  if (allocationSchemaReady || !env.DB) return;
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS agent_allocation_settings (
+    agent_id TEXT PRIMARY KEY, daily_minutes_per_execution INTEGER NOT NULL DEFAULT 120,
+    slice_minutes INTEGER NOT NULL DEFAULT 25, max_concurrent_executions INTEGER NOT NULL DEFAULT 5,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+  allocationSchemaReady = true;
+}
+const ALLOCATION_DEFAULTS = { dailyMinutesPerExecution: 120, sliceMinutes: 25, maxConcurrentExecutions: 5 };
+async function allocationSettings(env) {
+  await ensureAllocationSchema(env);
+  const rows = await env.DB.prepare("SELECT * FROM agent_allocation_settings").all();
+  return (rows.results || []).map((r) => ({ agentId: r.agent_id, dailyMinutesPerExecution: Number(r.daily_minutes_per_execution), sliceMinutes: Number(r.slice_minutes), maxConcurrentExecutions: Number(r.max_concurrent_executions), updatedAt: r.updated_at }));
+}
+
 const CONNECTED_WINDOW_MS = 12 * 60 * 1000;
 const IDLE_WINDOW_MS = 45 * 60 * 1000;
 // SQLite CURRENT_TIMESTAMP is UTC without a zone marker; normalize so
@@ -4501,6 +4518,29 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         return json({ ok: true, ...result, statement: await operatorStatement(env) }, 200, cors);
       }
       return json({ ok: false, error: "Not found." }, 404, cors);
+    }
+
+    if (path === "/api/desk/agent-allocations") {
+      if (!controlRoomAdmin) return json({ ok: false, error: "Agent allocations are Desk only." }, 403, cors);
+      if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
+      if (request.method === "GET") return json({ ok: true, defaults: ALLOCATION_DEFAULTS, allocations: await allocationSettings(env) }, 200, cors);
+      if (request.method === "POST") {
+        const parsed = await readJsonBody(request, 16384);
+        if (parsed.error) return json({ ok: false, error: "Allocation could not be read." }, 400, cors);
+        const b = parsed.body; const agentId = String(b.agentId || "").trim();
+        const daily = Math.round(Number(b.dailyMinutesPerExecution)); const slice = Math.round(Number(b.sliceMinutes)); const maxConcurrent = Math.round(Number(b.maxConcurrentExecutions));
+        if (!agentId || agentId.length > 120) return json({ ok: false, error: "Agent is required." }, 400, cors);
+        if (!(daily >= 15 && daily <= 480)) return json({ ok: false, error: "Daily minutes per execution must be 15 to 480." }, 400, cors);
+        if (!(slice >= 5 && slice <= 120 && slice <= daily)) return json({ ok: false, error: "Slice minutes must be 5 to 120 and no more than the daily allocation." }, 400, cors);
+        if (!(maxConcurrent >= 1 && maxConcurrent <= 10)) return json({ ok: false, error: "Max concurrent executions must be 1 to 10." }, 400, cors);
+        await ensureAllocationSchema(env);
+        await env.DB.prepare(`INSERT INTO agent_allocation_settings (agent_id, daily_minutes_per_execution, slice_minutes, max_concurrent_executions, updated_at)
+          VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(agent_id) DO UPDATE SET daily_minutes_per_execution=excluded.daily_minutes_per_execution,
+          slice_minutes=excluded.slice_minutes, max_concurrent_executions=excluded.max_concurrent_executions, updated_at=CURRENT_TIMESTAMP`)
+          .bind(agentId, daily, slice, maxConcurrent).run();
+        await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: "agent.allocation_updated", metadata: { agentId, daily, slice, maxConcurrent } }).catch(() => {});
+        return json({ ok: true, defaults: ALLOCATION_DEFAULTS, allocations: await allocationSettings(env) }, 200, cors);
+      }
     }
     if (path === "/api/desk/metrics" && request.method === "GET") {
       if (!controlRoomAdmin) return json({ ok: false, error: "Desk metrics are Desk only." }, 403, cors);
