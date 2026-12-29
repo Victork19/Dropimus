@@ -930,7 +930,26 @@ export function orderStates(row) {
         : { state: "queued", started: false, label: "Queued" };
   return { payment, brief, work };
 }
-function shapeOrder(row, proof, full, batches) {
+async function inputDocumentsFor(env, row) {
+  if (!env?.DB || !row?.id) return [];
+  await ensureMetricsSchema(env).catch(() => {});
+  const found = await env.DB.prepare(`SELECT d.id, d.order_id, d.account_id, d.storage_key, d.file_name, d.mime_type,
+      d.file_size_bytes, d.content_sha256, d.status, d.confirmed_at, d.created_at
+    FROM buyer_document_uploads d LEFT JOIN outcome_orders o ON o.id = d.order_id
+    WHERE d.order_id = ? OR (? IS NOT NULL AND d.account_id = ?) OR lower(COALESCE(o.email, '')) = lower(?)
+    ORDER BY d.created_at ASC LIMIT 50`)
+    .bind(row.id, row.account_id || null, row.account_id || null, row.email || "").all().catch(() => ({ results: [] }));
+  const seen = new Set(); const docs = [];
+  for (const d of found.results || []) {
+    if (!d.storage_key || seen.has(d.storage_key)) continue;
+    seen.add(d.storage_key);
+    docs.push({ id: d.id, orderId: d.order_id, linkedOrderId: d.order_id, sameOrder: d.order_id === row.id,
+      storageKey: d.storage_key, fileName: d.file_name, mimeType: d.mime_type, fileSizeBytes: Number(d.file_size_bytes || 0),
+      contentSha256: d.content_sha256, status: d.status || "uploaded_unconfirmed", confirmedAt: d.confirmed_at || null, createdAt: d.created_at });
+  }
+  return docs;
+}
+function shapeOrder(row, proof, full, batches, inputDocuments = []) {
   if (!row) return null;
   const out = {
     id: row.id, slug: row.slug, offerName: orderDisplayName(row), scopeId: row.scope_id || orderScopeSnapshot(row)?.scopeId || null, scopeName: row.scope_name || orderScopeSnapshot(row)?.scopeName || null, scopeSnapshot: orderScopeSnapshot(row), accessMode: row.access_mode || orderScopeSnapshot(row)?.accessMode || null, briefCompleteAt: parseOrderDate(row.brief_complete_at), executionStartedAt: parseOrderDate(row.execution_started_at), dueAt: parseOrderDate(row.due_at), lowSupply: { state: row.low_supply_state || "not_reported", remedy: row.low_supply_remedy || null, policy: orderScopeSnapshot(row)?.lowSupplyPolicy || LOW_SUPPLY_POLICY }, name: row.name, email: row.email,
@@ -947,7 +966,7 @@ function shapeOrder(row, proof, full, batches) {
     states: orderStates(row),
     paymentStatus: row.payment_status,
     preparedBatch: row.prepared_batch_json ? JSON.parse(row.prepared_batch_json) : null,
-    operatorNote: row.operator_note || "", proof: proof || [],
+    operatorNote: row.operator_note || "", proof: proof || [], inputDocuments,
     createdAt: row.created_at, updatedAt: row.updated_at, paidAt: row.paid_at,
     payment: {
       status: row.payment_status,
@@ -1015,7 +1034,7 @@ function shapeOrder(row, proof, full, batches) {
 }
 
 async function shapedEntry(env, row) {
-  return shapeOrder(row, await proofFor(env, row.id), true, await batchesFor(env, row.id));
+  return shapeOrder(row, await proofFor(env, row.id), true, await batchesFor(env, row.id), await inputDocumentsFor(env, row));
 }
 
 
@@ -2341,7 +2360,7 @@ const MCP_TOOLS = [
   { name: "claim_order", description: "Claim one specific paid order by id. Idempotent for the agent already holding it; 409 with the current assignment when another agent holds it.", inputSchema: { type: "object", properties: { id: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id"] } },
   { name: "release_order", description: "Release a claimed order back to the unclaimed pool. Only the claiming agent can release; releasing an unclaimed order is a no-op.", inputSchema: { type: "object", properties: { id: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id"] } },
   { name: "prepare_batch", description: "Prepare the next exact work batch for buyer approval in their app.dropimus.com dashboard. items is required: every item needs id, kind, title, exact destination/recipient/target and exact detail/draft/action. Count is derived from items and cumulative prepared-work caps are enforced. Empty batches are refused. Email only notifies with a dashboard link. Pass the same agent_id used to claim.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, summary: { type: "string" }, count: { type: "number" }, items: { type: "array", minItems: 1, maxItems: 100, items: { type: "object", properties: { id: { type: "string" }, kind: { type: "string" }, title: { type: "string" }, destination: { type: "string" }, detail: { type: "string" } }, required: ["title", "destination", "detail"] } }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "summary", "items"] } },
-  { name: "request_input_document_download", description: "Get a 10 minute presigned GET URL for one buyer input document on an order claimed by this AI agent. Pass the exact private R2 key recorded in the input pack documents field. Never share the URL.", inputSchema: { type: "object", properties: { id: { type: "string" }, storage_key: { type: "string" } }, required: ["id", "storage_key"] } },
+  { name: "request_input_document_download", description: "Get a 10 minute presigned GET URL for one buyer input document on an order claimed by this AI agent. Pass the exact private R2 key from entry.inputDocuments on the claimed order. Documents uploaded to another order on the same buyer account are linked there automatically. Never share the URL.", inputSchema: { type: "object", properties: { id: { type: "string" }, storage_key: { type: "string" } }, required: ["id", "storage_key"] } },
   { name: "upload_proof", description: "Upload validated proof to the buyer dashboard at app.dropimus.com. Specific title and at least 20 characters of detail plus one verifiable artifact are required: an https source link or a stored evidence file verified in R2 by key, size, type and SHA-256. Empty or placeholder proof is refused and cannot close a batch. Email only notifies with a dashboard link, never the proof itself.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, detail: { type: "string" }, link: { type: "string" }, file_name: { type: "string" }, mime_type: { type: "string" }, file_size_bytes: { type: "number" }, thumbnail_url: { type: "string" }, source_label: { type: "string" }, source_captured_at: { type: "string" }, content_sha256: { type: "string" }, storage_key: { type: "string" }, item_ids: { type: "array", items: { type: "string" } }, submission_id: { type: "string" }, status: { type: "string", enum: ["in_delivery", "proof_ready"] }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "detail"] } },
   { name: "request_document_upload", description: "Get a 10 minute presigned PUT URL for one private evidence file in Cloudflare R2. Upload exact bytes with returned headers, then upload_proof with storage_key, file_name, mime_type, file_size_bytes and content_sha256. The bucket is private; never make public links.", inputSchema: { type: "object", properties: { id: { type: "string" }, file_name: { type: "string" }, mime_type: { type: "string" }, file_size_bytes: { type: "number" }, content_sha256: { type: "string" } }, required: ["id", "file_name", "mime_type", "file_size_bytes", "content_sha256"] } },
   { name: "set_status", description: "Move an order to agent_working or needs_info, with a note the buyer can see.", inputSchema: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["agent_working", "needs_info"] }, note: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "status"] } },
@@ -2616,7 +2635,8 @@ async function mcpCallTool(env, name, args, identity) {
     const downloadClaim = await activeClaim(env, row.id, identity.id).catch(() => null);
     if (!downloadClaim || downloadClaim.state !== "acknowledged") return mcpResult({ ok: false, error: "Acknowledge Doctrine Bundle before downloading buyer documents." }, true);
     const key = String(args.storage_key || "");
-    if (!validDocumentKey(row.id, key, "input")) return mcpResult({ ok: false, error: "storage_key is not an input document for this order." }, true);
+    const linked = (await inputDocumentsFor(env, row)).some((doc) => doc.storageKey === key);
+    if (!linked && !validDocumentKey(row.id, key, "input")) return mcpResult({ ok: false, error: "storage_key is not an input document linked to this buyer account. Check entry.inputDocuments on the claimed order." }, true);
     const signed = await presignR2(env, { method: "GET", key, expiresSeconds: 600 });
     if (!signed.ok) return mcpResult({ ok: false, error: signed.error, setupRequired: true }, true);
     await heartbeat(env, identity, "tools/call:request_input_document_download", { orderId: row.id });
@@ -3065,7 +3085,7 @@ async function accountOrders(env, account) {
   const offers = await catalogOffers(env).catch(() => []);
   const orders = [];
   for (const row of rows.results || []) {
-    const shaped = shapeOrder(row, await proofFor(env, row.id), false, await batchesFor(env, row.id));
+    const shaped = shapeOrder(row, await proofFor(env, row.id), false, await batchesFor(env, row.id), await inputDocumentsFor(env, row));
     shaped.operatorState = await operatorStateFor(env, row);
     shaped.workLedger = await workLedgerFor(env, row.id).catch(() => ({ items: [], counts: {}, funnel: {} }));
     await ensureOrchestrationSchema(env).catch(() => {});
@@ -3834,11 +3854,31 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         const key = documentKey(row.id, "input", meta.fileName);
         const signed = await presignR2(env, { method: "PUT", key, contentType: meta.mimeType, contentLength: meta.fileSizeBytes, sha256Hex: meta.contentSha256 });
         if (!signed.ok) return json({ ok: false, error: signed.error, setupRequired: true }, 503, cors);
+        const documentId = "doc_" + randomHex(12);
         await env.DB.prepare(`INSERT INTO buyer_document_uploads
-          (id, order_id, account_id, storage_key, file_name, mime_type, file_size_bytes, content_sha256)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-          .bind("doc_" + randomHex(12), row.id, account.id, key, meta.fileName, meta.mimeType, meta.fileSizeBytes, meta.contentSha256).run().catch(() => {});
-        return json({ ok: true, storageKey: key, uploadUrl: signed.url, headers: signed.headers, expiresSeconds: signed.expiresSeconds, private: true }, 200, cors);
+          (id, order_id, account_id, storage_key, file_name, mime_type, file_size_bytes, content_sha256, status)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'awaiting_put')`)
+          .bind(documentId, row.id, account.id, key, meta.fileName, meta.mimeType, meta.fileSizeBytes, meta.contentSha256).run();
+        return json({ ok: true, documentId, storageKey: key, uploadUrl: signed.url, headers: signed.headers, expiresSeconds: signed.expiresSeconds, private: true, next: "PUT the file, then confirm so the claiming agent can retrieve it from entry.inputDocuments." }, 200, cors);
+      }
+      if (path === "/api/outcomes/account/document-upload/confirm" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        const account = await buyerFromRequest(request, env);
+        if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
+        const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: false, error: "Could not read document confirmation." }, 400, cors);
+        await linkOrdersToAccount(env, account); await ensureMetricsSchema(env).catch(() => {});
+        const doc = await env.DB.prepare(`SELECT d.* FROM buyer_document_uploads d JOIN outcome_orders o ON o.id = d.order_id
+          WHERE d.id = ? AND d.storage_key = ? AND (d.account_id = ? OR o.account_id = ? OR lower(o.email) = lower(?))`)
+          .bind(String(parsed.body.documentId || ""), String(parsed.body.storageKey || ""), account.id, account.id, account.email || "").first().catch(() => null);
+        if (!doc) return json({ ok: false, error: "Uploaded document record not found for this account." }, 404, cors);
+        const verified = await verifyStoredObject(env, { key: doc.storage_key, fileSizeBytes: doc.file_size_bytes, mimeType: doc.mime_type, contentSha256: doc.content_sha256 });
+        if (!verified.ok) return json({ ok: false, error: verified.error || "Stored document could not be verified in private storage. Retry the upload.", setupRequired: Boolean(verified.setupRequired) }, 409, cors);
+        const confirmedAt = new Date().toISOString();
+        await env.DB.prepare("UPDATE buyer_document_uploads SET status = 'confirmed', confirmed_at = ?, account_id = COALESCE(account_id, ?) WHERE id = ?")
+          .bind(confirmedAt, account.id, doc.id).run();
+        const row = await getOrder(env, doc.order_id);
+        return json({ ok: true, documentId: doc.id, storageKey: doc.storage_key, status: "confirmed", confirmedAt,
+          inputDocuments: row ? await inputDocumentsFor(env, row) : [] }, 200, cors);
       }
       if (path === "/api/outcomes/account/document-download" && request.method === "POST") {
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);

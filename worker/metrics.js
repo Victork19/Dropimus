@@ -87,6 +87,11 @@ async function ensureMetricsSchemaInner(env) {
     file_name TEXT, mime_type TEXT, file_size_bytes INTEGER NOT NULL DEFAULT 0,
     content_sha256 TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run(); } catch {}
   try { await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_buyer_document_uploads_order ON buyer_document_uploads(order_id, created_at)").run(); } catch {}
+  for (const [col, def] of [["status", "TEXT NOT NULL DEFAULT 'uploaded_unconfirmed'"], ["confirmed_at", "TEXT"]]) {
+    try { await env.DB.prepare(`ALTER TABLE buyer_document_uploads ADD COLUMN ${col} ${def}`).run(); } catch {}
+  }
+  try { await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_buyer_document_uploads_account ON buyer_document_uploads(account_id, created_at)").run(); } catch {}
+  try { await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_buyer_document_uploads_storage_key ON buyer_document_uploads(storage_key)").run(); } catch {}
   try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS buyer_messages (
     id TEXT PRIMARY KEY, order_id TEXT NOT NULL, account_id TEXT, message TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run(); } catch {}

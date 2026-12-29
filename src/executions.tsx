@@ -1383,6 +1383,7 @@ function NeedsInfoForm({ entry, busy, onSend, onUpload }: { entry: any; busy: bo
   return <div className="needs-info-flow">
     {why && <p className="needs-info-why-line">{why}</p>}
     <p className="needs-info-progress">{answered} of {fields.length} answered · Saved on this device</p>
+    {Array.isArray(entry.inputDocuments) && entry.inputDocuments.length > 0 && <p className="needs-info-upload-note" role="status">Already attached for your AI agent: {entry.inputDocuments.map((doc: any) => doc.fileName || 'document').join(', ')}. No re-upload needed. Upload only to replace it.</p>}
     <ol className="needs-info-fields">
       {fields.map((field, i) => <li key={i} className={answers[i]?.trim() ? 'done' : ''}>
         <span className="needs-info-num" aria-hidden="true">{i + 1}</span>
@@ -1524,6 +1525,9 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       xhr.onerror = () => reject(new Error('Upload was blocked or connection dropped. Retry, your typed answer is saved in this form.'))
       xhr.send(file)
     })
+    const confirmResponse = await fetch(api('/api/executions/account/document-upload/confirm'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ documentId: data.documentId, storageKey: data.storageKey }) })
+    const confirmData = await confirmResponse.json().catch(() => ({}))
+    if (!confirmResponse.ok || !confirmData.ok) throw new Error(confirmData.error || 'Upload reached storage but could not be confirmed for your AI agent. Retry.')
     onProgress(100)
     return `Uploaded document: ${file.name} (private R2 key: ${data.storageKey})`
   }
@@ -1655,7 +1659,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           {page === 'approvals' && <StatusPill tone={pendingActionCount ? 'action' : 'neutral'}>{pendingActionCount ? `${pendingActionCount} waiting` : 'All clear'}</StatusPill>}
           {page === 'evidence' && <StatusPill>{evidenceCount} proof record{evidenceCount === 1 ? '' : 's'}</StatusPill>}
           {page === 'activity' && <StatusPill>{orders.length} pursuit{orders.length === 1 ? '' : 's'} tracked</StatusPill>}
-          {page === 'marketplace' && <StatusPill>5 outcome categories</StatusPill>}
+          {page === 'marketplace' && <StatusPill>5 pursuits available</StatusPill>}
           {page === 'account' && <StatusPill tone="primary" href="#/dashboard/marketplace">Buy more</StatusPill>}
       </div>
     </div>
