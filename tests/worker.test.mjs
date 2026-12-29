@@ -1832,7 +1832,7 @@ test("scope taxonomy: exact five, stable slugs, pilot prices, scholarship distin
   const status = await call(env, "/api/outcomes/status?id=vo_abcdef0123456789&token=buyer-token");
   assert.equal(status.json.entry.offerName, "Scholarship Pursuit");
   const queue = await call(env, "/api/outcomes/operator/queue", { headers: { Cookie: await adminCookie(env) } });
-  assert.equal(queue.json.entries.find((e) => e.id === "vo_abcdef0123456789").offerName, "Scholarship Application Operator");
+  assert.equal(queue.json.entries.find((e) => e.id === "vo_abcdef0123456789").offerName, "Scholarship Pursuit");
   const executions = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const workerSource = readFileSync(new URL("../worker/executions.js", import.meta.url), "utf8");
