@@ -1,0 +1,29 @@
+/* Victor, 29 Dec 2026: mobile horizontal process scroll jumpy, blur
+   stuttering. Root causes: v63 backdrop-filter blur survived onto the
+   opaque full-viewport stage panels (invisible effect, full repaint
+   over the moving Grainient), plus v69 filter blur, rotateY and
+   preserve-3d on mobile. Kill the dead backdrop blur everywhere on
+   the stage, and on mobile keep only GPU transform/opacity depth:
+   no filter, no perspective, static ghost/ring layers. Desktop
+   film-frame blur and rotateY stay exactly as shipped in v69. */
+.landing-flow .process-scene .outcome-step{
+  backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important;
+}
+@media(max-width:760px){
+  .landing-flow .process-scene .process-rail{perspective:none}
+  .landing-flow .process-scene .outcome-steps{will-change:transform}
+  .landing-flow .process-scene .outcome-step{
+    filter:none!important;
+    transform-style:flat;
+    will-change:transform,opacity;
+    backface-visibility:hidden;
+    -webkit-backface-visibility:hidden;
+  }
+  /* Ghost numeral and rings become static painted layers on mobile:
+     parallax vars are no longer written, transforms stay fixed so
+     the compositor never repaints them during scrub. */
+  .landing-flow .process-scene .outcome-step::after{transform:none}
+  .landing-flow .process-scene .outcome-step::before{transform:translateY(-50%)}
+  .landing-flow .process-scene .outcome-step>div{will-change:transform}
+}

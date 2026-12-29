@@ -65,7 +65,10 @@ function useMotion(hash: string) {
     document.querySelectorAll('.scroll-reveal,.outcome-step').forEach(el=>el.classList.add('is-in'))
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     gsap.registerPlugin(ScrollTrigger)
-    gsap.ticker.lagSmoothing(0)
+    /* Mobile URL bar show/hide must not refresh pins mid-scroll: that
+       refresh was a visible jump in the process stage (Victor, 29 Dec). */
+    ScrollTrigger.config({ ignoreMobileResize: true })
+    gsap.ticker.lagSmoothing(500, 33)
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
       tl.from('.outcomes-nav', { y: -28, opacity: 0, duration: .8 })
@@ -83,11 +86,26 @@ function useMotion(hash: string) {
              the stacked fallback above. */
           const panels = gsap.utils.toArray<HTMLElement>('.process-scene .outcome-step')
           const counter = process.querySelector<HTMLElement>('.process-count b')
+          /* Mobile smoothness (Victor, 29 Dec 2026): full-viewport blur
+             plus seven CSS vars per panel per frame repainted the whole
+             stage and made the scroll jumpy. On mobile paint only GPU
+             compositor properties, transform and opacity, set directly
+             with no custom-property invalidation, no blur, no rotateY,
+             gentler depth. Desktop keeps the full film-frame treatment. */
+          const mobileStage = window.matchMedia('(max-width: 760px)').matches
+          const copies = panels.map(panel => panel.querySelector<HTMLElement>(':scope > div'))
           const paint = (progress: number) => {
             const pos = progress * (panels.length - 1)
             panels.forEach((panel, i) => {
               const offset = i - pos
               const depth = Math.min(Math.abs(offset), 1)
+              if (mobileStage) {
+                panel.style.transform = `translate3d(0,0,0) scale(${1 - depth * 0.05})`
+                panel.style.opacity = String(1 - depth * 0.45)
+                const copy = copies[i]
+                if (copy) copy.style.transform = `translate3d(${offset * -28}px,0,0)`
+                return
+              }
               panel.style.setProperty('--panel-scale', String(1 - depth * 0.14))
               panel.style.setProperty('--panel-opacity', String(1 - depth * 0.55))
               panel.style.setProperty('--panel-rotate', `${offset * -11}deg`)
@@ -99,6 +117,7 @@ function useMotion(hash: string) {
             if (counter) counter.textContent = String(Math.round(pos) + 1).padStart(2, '0')
           }
           paint(0)
+          const scrub = mobileStage ? 0.45 : 0.6
           gsap.to(steps, {
             xPercent: -66.6667,
             ease: 'none',
@@ -106,16 +125,20 @@ function useMotion(hash: string) {
               trigger: process,
               start: 'top top',
               end: () => `+=${window.innerHeight * 1.9}`,
-              scrub: 0.6,
+              scrub,
               pin: true,
               anticipatePin: 1,
               invalidateOnRefresh: true,
-              snap: { snapTo: 1 / (panels.length - 1), duration: { min: 0.25, max: 0.7 }, ease: 'power2.inOut', directional: false, inertia: false },
+              /* Mobile snap waits for momentum to die (delay) and lands
+                 faster, so it never fights the finger. */
+              snap: mobileStage
+                ? { snapTo: 1 / (panels.length - 1), duration: { min: 0.18, max: 0.45 }, delay: 0.12, ease: 'power2.out', directional: false, inertia: false }
+                : { snapTo: 1 / (panels.length - 1), duration: { min: 0.25, max: 0.7 }, ease: 'power2.inOut', directional: false, inertia: false },
               onUpdate: (self) => paint(self.progress),
             },
           })
           gsap.fromTo('.process-progress span', { scaleX: 0 }, { scaleX: 1, ease: 'none',
-            scrollTrigger: { trigger: process, start: 'top top', end: () => `+=${window.innerHeight * 1.9}`, scrub: 0.6 } })
+            scrollTrigger: { trigger: process, start: 'top top', end: () => `+=${window.innerHeight * 1.9}`, scrub } })
         }
       }
       gsap.to('.scroll-progress span', { scaleX: 1, ease: 'none',

@@ -18,7 +18,7 @@ test('hero grainient visibly moves, citron and ultramarine flow',()=>{
 })
 
 test('process horizontal cinematic: snap, depth, ghost, counter',()=>{
-  assert.match(outcomes,/snap: \{ snapTo: 1 \/ \(panels\.length - 1\)/)
+  assert.match(outcomes,/snapTo: 1 \/ \(panels\.length - 1\)/)
   assert.match(outcomes,/--panel-scale/)
   assert.match(outcomes,/--ghost-x/)
   assert.match(outcomes,/process-count/)
