@@ -89,8 +89,8 @@
   .landing-flow .faq-scene .acc{padding-inline:2px}
 }
 
-.buyer-app .outcome-page,.buyer-app .buyer-app-main{background:transparent!important}
-.buyer-app .outcome-state,.buyer-app .buyer-auth,.buyer-app .dash-skeleton span{
+.buyer-app .execution-page,.buyer-app .buyer-app-main{background:transparent!important}
+.buyer-app .execution-state,.buyer-app .buyer-auth,.buyer-app .dash-skeleton span{
   background:rgba(255,255,255,.80)!important;backdrop-filter:blur(16px) saturate(1.08);
   box-shadow:0 24px 70px rgba(64,85,232,.14)!important;
 }

@@ -32,7 +32,7 @@
    Designed press motion and visible focus remain. Body and evidence
    text stay selectable below. */
 button,a,[role="button"],[role="tab"],summary,label,
-.cmd-bar,.cmd-links,.cmd-bottom-nav,.masthead,.route-nav,.outcomes-nav,
+.cmd-bar,.cmd-links,.cmd-bottom-nav,.masthead,.route-nav,.executions-nav,
 .button,.cmd-approve,.cmd-reject,.op-row-actions,.login-tabs,
 .cmd-summary,.cmd-overview-next,.op-supplied-visual .op-record-lines{
   -webkit-tap-highlight-color:transparent!important;

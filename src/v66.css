@@ -91,7 +91,7 @@ button{position:relative}
   box-shadow:0 18px 44px rgba(9,10,13,.10)!important;
 }
 .buyer-app .cmd-row:hover{box-shadow:none!important;background:rgba(255,255,255,.55)!important}
-.confirm-next,.outcome-message,.promo-message,.auth-success,.catalog-delete-warning,.doctrine-flag{
+.confirm-next,.execution-message,.promo-message,.auth-success,.catalog-delete-warning,.doctrine-flag{
   border-left:1px solid rgba(9,10,13,.14)!important;
 }
 .buyer-app-nav button{border-left:0!important}

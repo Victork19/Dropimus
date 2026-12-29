@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const outcomes = readFileSync(new URL('../src/outcomes.tsx', import.meta.url), 'utf8')
+const executions = readFileSync(new URL('../src/executions.tsx', import.meta.url), 'utf8')
 const desk = readFileSync(new URL('../src/desk.tsx', import.meta.url), 'utf8')
 const skeleton = readFileSync(new URL('../src/skeleton.tsx', import.meta.url), 'utf8')
 const v66 = readFileSync(new URL('../src/v66.css', import.meta.url), 'utf8')
@@ -16,23 +16,23 @@ test('skeleton loading only, no spinner or loading text', () => {
     'Loading Operator Doctrine', 'Loading invoice', 'Loading saved settings',
     'dropimus-spinner', 'dash-skeleton',
   ]) {
-    assert.ok(!outcomes.includes(banned), `outcomes still has ${banned}`)
+    assert.ok(!executions.includes(banned), `executions still has ${banned}`)
     assert.ok(!desk.includes(banned), `desk still has ${banned}`)
   }
   assert.ok(!/'[A-Za-z ]+…'/.test(desk), 'desk busy ellipsis label remains')
-  assert.ok(!/'[A-Za-z ]+…'/.test(outcomes), 'outcomes busy ellipsis label remains')
+  assert.ok(!/'[A-Za-z ]+…'/.test(executions), 'executions busy ellipsis label remains')
   for (const name of ['DashboardSkeleton', 'PaymentSkeleton', 'DeskSkeleton', 'MetricsSkeleton', 'DoctrineSkeleton', 'InvoiceSkeleton', 'SettingsSkeleton', 'QueueSkeleton', 'BusySkeleton', 'ToastSkeleton']) {
     assert.ok(skeleton.includes(`function ${name}`), `missing ${name}`)
   }
-  assert.ok(outcomes.includes('<DashboardSkeleton page={page} />'))
-  assert.ok(outcomes.includes('<PaymentSkeleton />'))
+  assert.ok(executions.includes('<DashboardSkeleton page={page} />'))
+  assert.ok(executions.includes('<PaymentSkeleton />'))
   assert.ok(desk.includes('<DeskSkeleton />'))
   assert.ok(main.includes("import './v66.css'"))
 })
 
 test('approvals redesign, revision meter and clear state', () => {
-  assert.ok(outcomes.includes('cmd-approvals-clear'))
-  assert.ok(outcomes.includes('cmd-decision-agent'))
+  assert.ok(executions.includes('cmd-approvals-clear'))
+  assert.ok(executions.includes('cmd-decision-agent'))
   assert.ok(v66.includes('.cmd-page--approvals .cmd-revision-policy i.available'))
   assert.ok(v66.includes('.cmd-page--approvals .cmd-decision-actions'))
   assert.ok(v66.includes('background:rgba(255,255,255,.88)!important'))
@@ -73,9 +73,9 @@ test('skeleton maps exact UI structure per page', () => {
   for (const page of ['overview', 'pursuit', 'approvals', 'evidence', 'activity', 'marketplace', 'account']) {
     assert.ok(skeleton.includes(`page === '${page}'`), `skeleton missing page ${page}`)
   }
-  assert.ok(!outcomes.includes('sk-nav-item'), 'app bar must not use a skeleton')
-  assert.ok(!outcomes.includes('sk-bottom-item'), 'bottom nav must not use a skeleton')
-  assert.ok(!outcomes.includes('navSkeleton'), 'shell nav must not have a loading state')
+  assert.ok(!executions.includes('sk-nav-item'), 'app bar must not use a skeleton')
+  assert.ok(!executions.includes('sk-bottom-item'), 'bottom nav must not use a skeleton')
+  assert.ok(!executions.includes('navSkeleton'), 'shell nav must not have a loading state')
 })
 
 test('citron accents restored, approvals black ultramarine citron', () => {

@@ -6,14 +6,14 @@
    the stage, and on mobile keep only GPU transform/opacity depth:
    no filter, no perspective, static ghost/ring layers. Desktop
    film-frame blur and rotateY stay exactly as shipped in v69. */
-.landing-flow .process-scene .outcome-step{
+.landing-flow .process-scene .execution-step{
   backdrop-filter:none!important;
   -webkit-backdrop-filter:none!important;
 }
 @media(max-width:760px){
   .landing-flow .process-scene .process-rail{perspective:none}
-  .landing-flow .process-scene .outcome-steps{will-change:transform}
-  .landing-flow .process-scene .outcome-step{
+  .landing-flow .process-scene .execution-steps{will-change:transform}
+  .landing-flow .process-scene .execution-step{
     filter:none!important;
     transform-style:flat;
     will-change:transform,opacity;
@@ -23,7 +23,7 @@
   /* Ghost numeral and rings become static painted layers on mobile:
      parallax vars are no longer written, transforms stay fixed so
      the compositor never repaints them during scrub. */
-  .landing-flow .process-scene .outcome-step::after{transform:none}
-  .landing-flow .process-scene .outcome-step::before{transform:translateY(-50%)}
-  .landing-flow .process-scene .outcome-step>div{will-change:transform}
+  .landing-flow .process-scene .execution-step::after{transform:none}
+  .landing-flow .process-scene .execution-step::before{transform:translateY(-50%)}
+  .landing-flow .process-scene .execution-step>div{will-change:transform}
 }

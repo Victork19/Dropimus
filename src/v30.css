@@ -30,7 +30,7 @@ body{background:var(--white);color:var(--black)}
 /* Structure: black and white carry the product, ultramarine carries
    identity and action. Light scenes stay white with ultramarine depth,
    never citron fields. */
-.operators-scene,.approval-scene,.outcome-catalog,.outcome-page,.route-shell,.catalog-page .outcome-how{
+.operators-scene,.approval-scene,.execution-catalog,.execution-page,.route-shell,.catalog-page .execution-how{
   background:
     radial-gradient(1100px 620px at 88% -8%,rgba(9,10,13,0.3),transparent 62%),
     radial-gradient(900px 560px at -12% 108%,rgba(9,10,13,0.2),transparent 64%),
@@ -40,7 +40,7 @@ body{background:var(--white);color:var(--black)}
   background-size:auto,auto,auto,16px 16px,auto;
   color:var(--black);
 }
-.process-scene,.outcome-how,.faq-scene,.outcome-guardrail{
+.process-scene,.execution-how,.faq-scene,.execution-guardrail{
   background:
     radial-gradient(1000px 560px at 12% -10%,rgba(9,10,13,0.42),transparent 62%),
     radial-gradient(rgba(255,255,255,0.13) 1.1px,transparent 1.7px),
@@ -56,17 +56,17 @@ body{background:var(--white);color:var(--black)}
   background-size:auto,18px 18px,auto;
   color:var(--white);
 }
-.outcome-hero,.catalog-hero{background:var(--black);color:var(--white)}
-.outcome-hero:before,.catalog-hero:before{
+.execution-hero,.catalog-hero{background:var(--black);color:var(--white)}
+.execution-hero:before,.catalog-hero:before{
   background:radial-gradient(900px 620px at 18% 42%,rgba(9,10,13,0.24),transparent 62%),
   linear-gradient(90deg,rgba(9,10,13,0.78),rgba(9,10,13,0.3) 56%,rgba(9,10,13,0.1)),
   linear-gradient(0deg,rgba(9,10,13,0.92),transparent 46%);
 }
 .hero-line-a{color:var(--white)}
 .hero-line-b{color:var(--white)}
-.outcome-lede{color:#F9F9F9}
-.outcome-lede span:last-child{color:var(--ultra-pale)}
-.catalog-hero h1 em,.outcome-hero-copy h1 em{color:var(--ultra-soft)}
+.execution-lede{color:#F9F9F9}
+.execution-lede span:last-child{color:var(--ultra-pale)}
+.catalog-hero h1 em,.execution-hero-copy h1 em{color:var(--ultra-soft)}
 .catalog-hero:before{
   background:radial-gradient(900px 620px at 18% 42%,rgba(9,10,13,0.2),transparent 62%),
   linear-gradient(90deg,rgba(9,10,13,0.86),rgba(9,10,13,0.48) 58%,rgba(9,10,13,0.14)),
@@ -90,32 +90,32 @@ body{background:var(--white);color:var(--black)}
 }
 .button-dark{background:var(--black);color:var(--white);border-color:var(--black)}
 .button-dark:hover,.button-dark:focus-visible{background:var(--ultra);border-color:var(--ultra);box-shadow:inset 0 -3px 0 var(--citron)}
-.outcome-actions .button,.final-copy .button{background:var(--ultra);color:var(--white);border-color:var(--ultra)}
-.outcome-actions .button:hover,.outcome-actions .button:focus-visible,
+.execution-actions .button,.final-copy .button{background:var(--ultra);color:var(--white);border-color:var(--ultra)}
+.execution-actions .button:hover,.execution-actions .button:focus-visible,
 .final-copy .button:hover,.final-copy .button:focus-visible{background:var(--black);border-color:var(--black);box-shadow:inset 0 -3px 0 var(--citron)}
 .button-quiet,.desk-secondary{background:var(--white);color:var(--black);border:1px solid #EAEAEA}
 .button-quiet:hover,.button-quiet:focus-visible,.desk-secondary:hover,.desk-secondary:focus-visible{
   background:var(--ultra-wash);color:var(--ultra-deep);border-color:var(--ultra);
 }
 a{color:inherit}
-.outcome-text-link,.dashboard-file-actions a,.promo-details summary,.detail-meta span,.confirm-kicker{color:var(--ultra-deep)}
+.execution-text-link,.dashboard-file-actions a,.promo-details summary,.detail-meta span,.confirm-kicker{color:var(--ultra-deep)}
 
 /* Dither Gate refinement: white threshold, black structure,
    ultramarine field. Citron is only the signal notch and the open
    divider, two tiny active marks. */
-.outcomes-nav,.route-nav{
+.executions-nav,.route-nav{
   color:var(--black);
   background:
     radial-gradient(520px 150px at calc(100% - 92px) 54%,rgba(9,10,13,0.34),transparent 68%),
     radial-gradient(420px 120px at 8% 118%,rgba(9,10,13,0.14),transparent 70%),
     linear-gradient(180deg,#FFFFFF 0%,#FBFBFB 52%,#F5F5F5 100%);
 }
-.outcomes-nav::before,.route-nav::before{
+.executions-nav::before,.route-nav::before{
   background-image:
     radial-gradient(rgba(9,10,13,0.24) 1px,transparent 1.45px),
     radial-gradient(rgba(9,10,13,0.56) 1.1px,transparent 1.65px);
 }
-.outcomes-nav::after,.route-nav::after{
+.executions-nav::after,.route-nav::after{
   background:linear-gradient(90deg,
     transparent 0 var(--gate-pad),
     #4055E8 var(--gate-pad) calc(var(--gate-pad) + 112px),
@@ -125,19 +125,19 @@ a{color:inherit}
     #4055E8 calc(100% - var(--gate-pad) - var(--gate-panel)) calc(100% - var(--gate-pad)),
     transparent calc(100% - var(--gate-pad)) 100%);
 }
-.outcomes-nav.nav-scrolled,.route-nav.nav-scrolled{
+.executions-nav.nav-scrolled,.route-nav.nav-scrolled{
   background:
     radial-gradient(460px 132px at calc(100% - 92px) 54%,rgba(9,10,13,0.15),transparent 68%),
     linear-gradient(180deg,#FFFFFF 0%,#FFFFFF 72%,#FBFBFB 100%);
 }
-.outcomes-nav.nav-scrolled::before,.route-nav.nav-scrolled::before{
+.executions-nav.nav-scrolled::before,.route-nav.nav-scrolled::before{
   opacity:.34;
   background-size:10px 10px,13px 13px;
   transform:scaleY(.68);
 }
-.outcomes-nav .brand,.route-nav .brand,.outcomes-nav .brand:visited,.route-nav .brand:visited{color:var(--black)}
-.outcomes-nav .brand:hover,.route-nav .brand:hover{color:var(--ultra-deep)}
-.outcomes-nav .brand-word small,.route-nav .brand-word small{color:var(--ultra-strong)}
+.executions-nav .brand,.route-nav .brand,.executions-nav .brand:visited,.route-nav .brand:visited{color:var(--black)}
+.executions-nav .brand:hover,.route-nav .brand:hover{color:var(--ultra-deep)}
+.executions-nav .brand-word small,.route-nav .brand-word small{color:var(--ultra-strong)}
 .masthead-cta{color:var(--black);border-bottom-color:var(--ultra)}
 .masthead-cta:visited{color:var(--black)}
 .masthead-cta:hover{color:var(--ultra-deep);border-bottom-color:var(--ultra-deep)}
@@ -160,7 +160,7 @@ a{color:inherit}
 .nav-menu-btn:active{background:var(--ultra);border-color:var(--ultra);color:var(--white)}
 .nav-open .nav-menu-btn{background:var(--black);color:var(--white);border-color:var(--black)}
 .nav-open .nav-menu-btn .menu-divider{background:var(--citron)}
-.outcomes-nav .nav-links{
+.executions-nav .nav-links{
   background:
     radial-gradient(760px 300px at 92% -18%,rgba(9,10,13,0.5),transparent 66%),
     radial-gradient(rgba(255,255,255,0.11) 1px,transparent 1.4px),
@@ -168,31 +168,31 @@ a{color:inherit}
   background-size:auto,18px 18px,auto;
   color:var(--white);
 }
-.outcomes-nav .nav-links a,.outcomes-nav .nav-links .nav-logout{color:var(--white);border-left-color:rgba(255,255,255,0.14)}
-.outcomes-nav .nav-links a small,.outcomes-nav .nav-links .nav-logout small{color:var(--ultra-soft)}
-.outcomes-nav .nav-links a:hover small,.outcomes-nav .nav-links a:focus-visible small,
-.outcomes-nav .nav-links .nav-logout:hover small,.outcomes-nav .nav-links .nav-logout:focus-visible small{color:var(--citron)}
-.outcomes-nav .nav-links a:hover,.outcomes-nav .nav-links a:focus-visible,
-.outcomes-nav .nav-links .nav-logout:hover,.outcomes-nav .nav-links .nav-logout:focus-visible{
+.executions-nav .nav-links a,.executions-nav .nav-links .nav-logout{color:var(--white);border-left-color:rgba(255,255,255,0.14)}
+.executions-nav .nav-links a small,.executions-nav .nav-links .nav-logout small{color:var(--ultra-soft)}
+.executions-nav .nav-links a:hover small,.executions-nav .nav-links a:focus-visible small,
+.executions-nav .nav-links .nav-logout:hover small,.executions-nav .nav-links .nav-logout:focus-visible small{color:var(--citron)}
+.executions-nav .nav-links a:hover,.executions-nav .nav-links a:focus-visible,
+.executions-nav .nav-links .nav-logout:hover,.executions-nav .nav-links .nav-logout:focus-visible{
   background:linear-gradient(180deg,rgba(9,10,13,0.42),rgba(9,10,13,0.18));color:var(--white);
 }
-.outcomes-nav .nav-links .nav-cta{background:var(--ultra);color:var(--white)!important}
-.outcomes-nav .nav-links .nav-cta:hover,.outcomes-nav .nav-links .nav-cta:focus-visible{background:var(--white);color:var(--black)!important}
+.executions-nav .nav-links .nav-cta{background:var(--ultra);color:var(--white)!important}
+.executions-nav .nav-links .nav-cta:hover,.executions-nav .nav-links .nav-cta:focus-visible{background:var(--white);color:var(--black)!important}
 .scroll-progress span{background:var(--ultra);box-shadow:3px 0 0 var(--citron)}
 
 /* Cards and evidence: white or black structure, ultramarine identity.
    Citron only as a short hover indicator on the active card. */
-.outcome-tile,.approval-doc,.outcome-state,.chat-intake,.dashboard-order,.buyer-auth,.outcome-buybox,.outcome-intake,.status-callout{
+.execution-tile,.approval-doc,.execution-state,.chat-intake,.dashboard-order,.buyer-auth,.execution-buybox,.execution-intake,.status-callout{
   background:linear-gradient(165deg,#FFFFFF 0%,#FBFBFB 100%);
   color:var(--black);
   border-color:#EAEAEA;
 }
-.outcome-tile:hover,.outcome-tile:focus-within{
+.execution-tile:hover,.execution-tile:focus-within{
   background:linear-gradient(165deg,#FFFFFF,#F6F6F6);
   box-shadow:inset 0 3px 0 var(--ultra),inset 34px 3px 0 -31px var(--citron);
 }
-.outcome-tile .tile-no{color:var(--ultra-deep)}
-.outcome-tile .outcome-text-link{color:var(--black);text-decoration-color:var(--ultra)}
+.execution-tile .tile-no{color:var(--ultra-deep)}
+.execution-tile .execution-text-link{color:var(--black);text-decoration-color:var(--ultra)}
 .op-evidence,.detail-evidence{
   background:#090A0D;
   color:var(--white);
@@ -285,7 +285,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
 
 .desk-main{background:linear-gradient(180deg,#FFFFFF,#FBFBFB)}
 .desk-header{background:var(--white);border-bottom-color:var(--line)}
-.desk-panel,.catalog-list,.agent-card,.outcome-card,.stat-card,.invoice-table-wrap,.settings-card,.invoice-paper{
+.desk-panel,.catalog-list,.agent-card,.execution-card,.stat-card,.invoice-table-wrap,.settings-card,.invoice-paper{
   background:var(--white);border-color:var(--line);color:var(--black);
 }
 .desk-welcome{background-color:var(--black);color:var(--white)}
@@ -309,7 +309,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
 .work-state.working .work-indicator i{background:var(--citron)}
 
 @media(max-width:860px){
-  .outcomes-nav::after,.route-nav::after{
+  .executions-nav::after,.route-nav::after{
     background:linear-gradient(90deg,
       transparent 0 var(--gate-pad),
       #4055E8 var(--gate-pad) calc(var(--gate-pad) + 76px),
@@ -330,7 +330,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
    without touching the black, white and ultramarine identity:
    masthead notch, hero marker, numbered section chip, primary CTA
    detail, one artwork bar, footer colophon square, dashboard bar. */
-.outcomes-nav::after,.route-nav::after{height:3px}
+.executions-nav::after,.route-nav::after{height:3px}
 .hero-line-b{position:relative;width:fit-content}
 .hero-line-b::after{
   content:"";position:absolute;left:2px;bottom:-.14em;
@@ -342,7 +342,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
   background:var(--citron);color:var(--black);
   font:700 11px var(--mono);letter-spacing:.12em;
 }
-.outcome-hero .outcome-actions .button{
+.execution-hero .execution-actions .button{
   background-color:var(--ultra);
   background-image:linear-gradient(var(--citron),var(--citron));
   background-size:46px 5px;background-position:0 100%;background-repeat:no-repeat;
@@ -374,7 +374,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
    cell, masked toward the cluster, so ultramarine, black and white
    stay dominant and copy zones stay clean. One brief flash every
    nine seconds, never a wash. Reduced motion holds them still. */
-.outcomes-nav::before,.route-nav::before{
+.executions-nav::before,.route-nav::before{
   background-image:
     radial-gradient(rgba(9,10,13,0.24) 1px,transparent 1.45px),
     radial-gradient(rgba(9,10,13,0.56) 1.1px,transparent 1.65px),
@@ -383,11 +383,11 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
   background-position:0 0,7px 8px,calc(100% - 196px) 11px;
   animation:citron-dither-flash 9s steps(1,end) infinite;
 }
-.outcomes-nav.nav-scrolled::before,.route-nav.nav-scrolled::before{
+.executions-nav.nav-scrolled::before,.route-nav.nav-scrolled::before{
   background-size:10px 10px,13px 13px,53px 53px;
   animation:none;
 }
-.outcomes-nav.nav-open::before{animation:gate-dither-sweep .58s cubic-bezier(.22,1,.36,1) 1}
+.executions-nav.nav-open::before{animation:gate-dither-sweep .58s cubic-bezier(.22,1,.36,1) 1}
 @keyframes gate-dither-sweep{
   0%{background-position:0 0,7px 8px,calc(100% - 196px) 11px;opacity:.92}
   45%{opacity:1}
@@ -398,7 +398,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
   92%,94%{opacity:1}
   95%,100%{opacity:.92}
 }
-.outcome-hero::after,.catalog-hero::after{
+.execution-hero::after,.catalog-hero::after{
   opacity:1;mix-blend-mode:normal;
   background-image:
     radial-gradient(#D7E64B 1.4px,transparent 2px),
@@ -415,8 +415,8 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
   95%,100%{opacity:.62}
 }
 @media(prefers-reduced-motion:reduce){
-  .outcomes-nav::before,.route-nav::before,.outcome-hero::after,.catalog-hero::after{animation:none!important}
-  .outcome-hero::after,.catalog-hero::after{opacity:.62}
+  .executions-nav::before,.route-nav::before,.execution-hero::after,.catalog-hero::after{animation:none!important}
+  .execution-hero::after,.catalog-hero::after{opacity:.62}
 }
 /* Programmatic route focus: heading receives focus on navigation
    without a mouse-style ring. Keyboard focus-visible still rings. */

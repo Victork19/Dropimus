@@ -98,15 +98,15 @@ test('strict flat blue: no blue alpha, tint, shade or colour mixing in UI source
 })
 
 test('strict flat blue: hero Grainient and asset exact, orb prior look excepted', async () => {
-  const outcomes = await readFile(path.join(root, 'src/outcomes.tsx'), 'utf8')
+  const executions = await readFile(path.join(root, 'src/executions.tsx'), 'utf8')
   const engine = await readFile(path.join(root, 'src/vendor/horizonx/plasma-orb.engine.js'), 'utf8')
-  const worker = await readFile(path.join(root, 'worker/outcomes.js'), 'utf8')
+  const worker = await readFile(path.join(root, 'worker/executions.js'), 'utf8')
   const v38 = await readFile(path.join(root, 'src/v38.css'), 'utf8')
   const main = await readFile(path.join(root, 'src/main.tsx'), 'utf8')
   const rays = await readFile(path.join(root, 'public/vendor/grainient-bluerays-01.svg'), 'utf8')
 
-  assert.doesNotMatch(outcomes, /SilkCanvas|silk-canvas/)
-  assert.match(outcomes, /<section className="outcome-hero">\s*<GrainientBackground className="hero-section-grainient" \/>/)
+  assert.doesNotMatch(executions, /SilkCanvas|silk-canvas/)
+  assert.match(executions, /<section className="execution-hero">\s*<GrainientBackground className="hero-section-grainient" \/>/)
   assert.match(engine, /copied unchanged from the HorizonX editor/)
   assert.match(engine, /texture\(uBloom, vUv\)\.rgb \* uBloomK/)
   const v40 = await readFile(path.join(root, 'src/v40.css'), 'utf8')

@@ -1,5 +1,5 @@
 # Dropimus v12 background resources manifest
-Date checked: 28 Dec 2026. Kingfisher, orange, teal, cyan dropped. Monochrome old TV static system, multiple library-derived effects combined. No source copied where licence or account gate blocks it; original implementation in src/outcomes.tsx and src/studio.css. One source actually retrieved: Magic UI Noise Texture registry JSON, adapted with MIT notice in code comment.
+Date checked: 28 Dec 2026. Kingfisher, orange, teal, cyan dropped. Monochrome old TV static system, multiple library-derived effects combined. No source copied where licence or account gate blocks it; original implementation in src/executions.tsx and src/studio.css. One source actually retrieved: Magic UI Noise Texture registry JSON, adapted with MIT notice in code comment.
 
 ## Exact effects used
 1. React Bits CRT Warp, curved CRT scanlines phosphor mask afterglow power-on. https://www.reactbits.dev/backgrounds/crt-warp Install: npx shadcn@latest add @react-bits/CRTWarp-TS-TW Licence MIT + Commons Clause, use in own product, do not sell or redistribute components. https://github.com/DavidHDev/react-bits/blob/main/LICENSE.md Derived: shader scanlines, vignette, hum bar, flicker, cursor interference.
@@ -15,4 +15,4 @@ Date checked: 28 Dec 2026. Kingfisher, orange, teal, cyan dropped. Monochrome ol
 11. Aceternity background category index. https://ui.aceternity.com/categories/background
 
 ## Saved proof
-This manifest in repo docs/background-resources-v12.md and workspace copy. Screenshots in workspace vantorco/dropimus-redesign-v12-shots. Implementation files src/outcomes.tsx, src/studio.css.
+This manifest in repo docs/background-resources-v12.md and workspace copy. Screenshots in workspace vantorco/dropimus-redesign-v12-shots. Implementation files src/executions.tsx, src/studio.css.

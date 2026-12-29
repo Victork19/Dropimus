@@ -54,17 +54,17 @@
 .landing-flow .scene-head h2,
 .landing-flow .approval-copy h2,
 .landing-flow .final-copy h2,
-.landing-flow .outcome-step h3,
+.landing-flow .execution-step h3,
 .landing-flow .acc summary{color:#090A0D!important}
 .landing-flow .scene-head p,
 .landing-flow .approval-copy p,
 .landing-flow .final-copy p,
-.landing-flow .outcome-step p,
+.landing-flow .execution-step p,
 .landing-flow .acc-body,
 .landing-flow .acc-body p{color:#262626!important}
-.landing-flow .scene-more .outcome-text-link,
-.landing-flow .approval-scene .outcome-text-link{color:#090A0D!important}
-.landing-flow .outcome-step{
+.landing-flow .scene-more .execution-text-link,
+.landing-flow .approval-scene .execution-text-link{color:#090A0D!important}
+.landing-flow .execution-step{
   background:rgba(255,255,255,.72)!important;
   border:1px solid rgba(255,255,255,.82)!important;
   box-shadow:0 24px 70px rgba(64,85,232,.14);
@@ -80,5 +80,5 @@
 .landing-flow .final-copy{margin-top:0}
 @media(max-width:760px){
   .landing-flow>.flow-grainient{opacity:.62}
-  .landing-flow .outcome-step{backdrop-filter:blur(10px)}
+  .landing-flow .execution-step{backdrop-filter:blur(10px)}
 }

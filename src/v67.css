@@ -285,8 +285,8 @@
 .landing-flow .process-scene .process-progress{display:block;height:2px;margin:38px 0 0;background:rgba(9,10,13,.14);overflow:hidden}
 .landing-flow .process-scene .process-progress span{display:block;width:100%;height:100%;background:#4055E8;transform:scaleX(0);transform-origin:left}
 .landing-flow .process-scene .process-rail{width:100vw;margin:0 calc(50% - 50vw);overflow:hidden}
-.landing-flow .process-scene .outcome-steps{display:flex;width:300vw;gap:0;margin:0;padding:0}
-.landing-flow .process-scene .outcome-step{
+.landing-flow .process-scene .execution-steps{display:flex;width:300vw;gap:0;margin:0;padding:0}
+.landing-flow .process-scene .execution-step{
   display:grid;
   grid-template-columns:104px minmax(0,1fr);
   column-gap:34px;
@@ -300,8 +300,8 @@
   background:transparent!important;
   box-shadow:none!important;
 }
-.landing-flow .process-scene .outcome-step::before{content:none}
-.landing-flow .process-scene .outcome-step .stage-number{
+.landing-flow .process-scene .execution-step::before{content:none}
+.landing-flow .process-scene .execution-step .stage-number{
   position:relative;
   display:block;
   padding:3px 0 0 18px;
@@ -311,7 +311,7 @@
   font:600 13px var(--mono);
   letter-spacing:.08em;
 }
-.landing-flow .process-scene .outcome-step .stage-number::before{
+.landing-flow .process-scene .execution-step .stage-number::before{
   content:"";
   position:absolute;
   left:0;
@@ -322,24 +322,24 @@
   background:#D7E64B;
   box-shadow:0 0 0 4px #F0F0F0,0 0 0 5px rgba(9,10,13,.18);
 }
-.landing-flow .process-scene .outcome-step h3{margin:0;max-width:620px;font-size:clamp(28px,3.2vw,44px);line-height:1;letter-spacing:-.055em}
-.landing-flow .process-scene .outcome-step p{max-width:560px;margin:13px 0 0;font-size:16px;line-height:1.55}
+.landing-flow .process-scene .execution-step h3{margin:0;max-width:620px;font-size:clamp(28px,3.2vw,44px);line-height:1;letter-spacing:-.055em}
+.landing-flow .process-scene .execution-step p{max-width:560px;margin:13px 0 0;font-size:16px;line-height:1.55}
 @media(max-width:620px){
   .landing-flow .process-scene{min-height:0;padding-bottom:80px}
   .landing-flow .process-scene .process-progress{margin-top:44px}
   .landing-flow .process-scene .process-rail{width:auto;margin:0;overflow:visible}
-  .landing-flow .process-scene .outcome-steps{display:grid;width:auto;margin-top:0}
-  .landing-flow .process-scene .outcome-step{grid-template-columns:60px minmax(0,1fr);column-gap:16px;min-height:0;padding:38px 0 42px;border-bottom:1px solid rgba(9,10,13,.18)}
-  .landing-flow .process-scene .outcome-step .stage-number{padding-left:14px;font-size:11px}
-  .landing-flow .process-scene .outcome-step .stage-number::before{width:6px;height:6px}
-  .landing-flow .process-scene .outcome-step h3{font-size:30px}
-  .landing-flow .process-scene .outcome-step p{font-size:15px}
+  .landing-flow .process-scene .execution-steps{display:grid;width:auto;margin-top:0}
+  .landing-flow .process-scene .execution-step{grid-template-columns:60px minmax(0,1fr);column-gap:16px;min-height:0;padding:38px 0 42px;border-bottom:1px solid rgba(9,10,13,.18)}
+  .landing-flow .process-scene .execution-step .stage-number{padding-left:14px;font-size:11px}
+  .landing-flow .process-scene .execution-step .stage-number::before{width:6px;height:6px}
+  .landing-flow .process-scene .execution-step h3{font-size:30px}
+  .landing-flow .process-scene .execution-step p{font-size:15px}
 }
 @media(prefers-reduced-motion:reduce){
   .landing-flow .process-scene{min-height:0;padding-bottom:clamp(80px,11vw,140px)}
   .landing-flow .process-scene .process-rail{width:auto;margin:0;overflow:visible}
-  .landing-flow .process-scene .outcome-steps{display:grid;width:auto;margin-top:44px}
-  .landing-flow .process-scene .outcome-step{grid-template-columns:104px minmax(0,1fr);min-height:0;padding:34px 0 38px;border-bottom:1px solid rgba(9,10,13,.18)}
+  .landing-flow .process-scene .execution-steps{display:grid;width:auto;margin-top:44px}
+  .landing-flow .process-scene .execution-step{grid-template-columns:104px minmax(0,1fr);min-height:0;padding:34px 0 38px;border-bottom:1px solid rgba(9,10,13,.18)}
 }
 
 /* Approvals composition: black decision surface, ultramarine preview,

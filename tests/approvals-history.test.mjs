@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { approvalCounts, approvalRecords, filterApprovalRecords, isCurrentApproval } from '../src/approval-records.js'
 
 const now = Date.parse('2026-12-29T16:00:00Z')
@@ -51,20 +51,20 @@ test('approvals archive: filter, search and pursuit keep every record findable',
 })
 
 test('approvals page wiring: pending first, history collapsed, no per-pursuit batch dump', () => {
-  const outcomes = readFileSync(new URL('../src/outcomes.tsx', import.meta.url), 'utf8')
+  const executions = readFileSync(new URL('../src/executions.tsx', import.meta.url), 'utf8')
   const css = readFileSync(new URL('../src/v77.css', import.meta.url), 'utf8')
-  assert.match(outcomes, /approvalFilter, setApprovalFilter\] = useState<ApprovalFilter>\('pending'\)/)
-  assert.match(outcomes, /aria-expanded=\{approvalHistoryVisible\}/)
-  assert.match(outcomes, /Search approvals/)
-  assert.match(outcomes, /All pursuits/)
-  assert.match(outcomes, /Approval history/)
-  assert.doesNotMatch(outcomes, /page === 'approvals' && <section className="cmd-ledger cmd-ledger--batches"/)
+  assert.match(executions, /approvalFilter, setApprovalFilter\] = useState<ApprovalFilter>\('pending'\)/)
+  assert.match(executions, /aria-expanded=\{approvalHistoryVisible\}/)
+  assert.match(executions, /Search approvals/)
+  assert.match(executions, /All pursuits/)
+  assert.match(executions, /Approval history/)
+  assert.doesNotMatch(executions, /page === 'approvals' && <section className="cmd-ledger cmd-ledger--batches"/)
   assert.match(css, /cmd-approvals-toolbar/)
   assert.match(css, /@media\(max-width:640px\)/)
 })
 
 test("short state copy and Geist typography", () => {
-  const src = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/v77.css", import.meta.url), "utf8");
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   assert.match(src, /Complete brief to start\./);
@@ -75,4 +75,6 @@ test("short state copy and Geist typography", () => {
   assert.match(css, /--mono:"Geist Mono"/);
   assert.match(html, /family=Geist:wght@100\.\.900/);
   assert.doesNotMatch(html, /fontshare|Clash|General Sans|IBM\+Plex/);
+  const allCss = readdirSync(new URL('../src/', import.meta.url)).filter((name) => name.endsWith('.css')).map((name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')).join('\n');
+  assert.doesNotMatch(allCss, /Clash Display|General Sans|IBM Plex Mono|Instrument Sans|Instrument Serif|Manrope|Satoshi|Outfit|Fraunces/);
 });

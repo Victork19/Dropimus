@@ -228,9 +228,9 @@ test("auth status and public health leak no admin email or config detail", async
   assert.equal(health.json.database, undefined);
   assert.equal(health.json.bachs, undefined);
 
-  const outcomesHealth = await call(env, "/api/outcomes/health");
-  assert.equal(outcomesHealth.json.ok, true);
-  assert.equal(outcomesHealth.json.mcpTools, undefined);
+  const executionsHealth = await call(env, "/api/outcomes/health");
+  assert.equal(executionsHealth.json.ok, true);
+  assert.equal(executionsHealth.json.mcpTools, undefined);
   const operatorHealth = await call(env, "/api/outcomes/health", { headers: await agentHeaders(env) });
   assert.ok(operatorHealth.json.mcpTools.includes("agents_list"));
 });
@@ -399,7 +399,7 @@ test("approval gate and batch history: no overlap, buyer decides, proof closes, 
 
   const list = await mcp(env, "tools/list", {});
   const names = list.json.result.tools.map((tool) => tool.name);
-  for (const expected of ["list_outcomes", "queue_list", "queue_get", "claim_next", "claim_order", "release_order", "prepare_batch", "upload_proof", "set_status", "agent_heartbeat", "agents_list"]) {
+  for (const expected of ["list_executions", "queue_list", "queue_get", "claim_next", "claim_order", "release_order", "prepare_batch", "upload_proof", "set_status", "agent_heartbeat", "agents_list"]) {
     assert.ok(names.includes(expected), `missing MCP tool ${expected}`);
   }
   assert.ok(names.length >= 10, `expected 10+ MCP tools, got ${names.length}`);
@@ -864,8 +864,8 @@ async function promoGuardrails(env, db) {
 test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, another outcome refused, update archive delete audit-logged", async () => {
   const { env, db } = makeEnv();
   const tool = async (name, args) => toolResult(await mcp(env, "tools/call", { name, arguments: { agent_id: "jacky-main", ...args } }));
-  const evidence = "Victor 27 Dec voice: based on my approvals Jacky should delete current outcomes and add new ones through MCP.";
-  const offer = { name: "Test Outcome Pilot", outcome: "A test outcome.", pilotNgn: 10000, depositNgn: 5000, pilotUsd: 7, rank: 9 };
+  const evidence = "Victor 27 Dec voice: based on my approvals Jacky should delete current executions and add new ones through MCP.";
+  const offer = { name: "Test Execution Pilot", outcome: "A test outcome.", pilotNgn: 10000, depositNgn: 5000, pilotUsd: 7, rank: 9 };
   const approve = (payload) => issueApproval(env, "catalog", payload, "jacky-main");
   // Seeded catalog lists with the provider-cost comparison.
   let r = await tool("catalog_list", {});
@@ -878,16 +878,16 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, another 
   r = await tool("catalog_create", { slug: "test-outcome", offer, approval_evidence: evidence,
     approval_token: await approve({ action: "catalog_create", slug: "test-outcome", offer }) });
   assert.equal(r.ok, false);
-  assert.match(r.error, /exactly five (outcomes|executions)/);
+  assert.match(r.error, /exactly five (executions|executions)/);
   assert.equal(db.prepare("SELECT count(*) AS count FROM outcome_catalog WHERE slug = 'test-outcome'").get().count, 0);
   // Seed an archived historical row directly to exercise update/archive/delete.
   db.prepare(`INSERT INTO outcome_catalog
     (slug, rank, name, outcome, pilot_ngn, deposit_ngn, pilot_usd, active)
-    VALUES ('test-outcome', 9, 'Test Outcome Pilot', 'A test outcome.', 10000, 5000, 7, 0)`).run();
+    VALUES ('test-outcome', 9, 'Test Execution Pilot', 'A test outcome.', 10000, 5000, 7, 0)`).run();
   // Approval bound to a different payload refuses and changes nothing.
-  r = await tool("catalog_update", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 10000,
+  r = await tool("catalog_update", { slug: "test-outcome", expected_name: "Test Execution Pilot", expected_pilot_ngn: 10000,
     patch: { pilotNgn: 99999, depositNgn: 50000, subNgn: [150000, 250000], pilotUsd: 70, subUsd: [105, 175] }, approval_evidence: evidence,
-    approval_token: await approve({ action: "catalog_update", slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 10000, patch: { pilotNgn: 12000 } }) });
+    approval_token: await approve({ action: "catalog_update", slug: "test-outcome", expected_name: "Test Execution Pilot", expected_pilot_ngn: 10000, patch: { pilotNgn: 12000 } }) });
   assert.equal(r.ok, false);
   assert.match(r.error, /does not match this exact payload/);
   assert.equal(db.prepare("SELECT pilot_ngn FROM outcome_catalog WHERE slug = 'test-outcome'").get().pilot_ngn, 10000);
@@ -899,15 +899,15 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, another 
   assert.match(r.error, /does not match/);
   assert.equal(db.prepare("SELECT pilot_ngn FROM outcome_catalog WHERE slug = 'test-outcome'").get().pilot_ngn, 10000);
   // Exact snapshot updates.
-  r = await tool("catalog_update", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 10000,
+  r = await tool("catalog_update", { slug: "test-outcome", expected_name: "Test Execution Pilot", expected_pilot_ngn: 10000,
     patch: { pilotNgn: 12000, depositNgn: 6000, subNgn: [18000, 30000], pilotUsd: 8.4, subUsd: [12.6, 21] }, approval_evidence: evidence,
-    approval_token: await approve({ action: "catalog_update", slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 10000, patch: { pilotNgn: 12000, depositNgn: 6000, subNgn: [18000, 30000], pilotUsd: 8.4, subUsd: [12.6, 21] } }) });
+    approval_token: await approve({ action: "catalog_update", slug: "test-outcome", expected_name: "Test Execution Pilot", expected_pilot_ngn: 10000, patch: { pilotNgn: 12000, depositNgn: 6000, subNgn: [18000, 30000], pilotUsd: 8.4, subUsd: [12.6, 21] } }) });
   assert.equal(r.ok, true);
   assert.equal(r.offer.pilotNgn, 12000);
   // Archive hides it from the public offers endpoint.
-  r = await tool("catalog_archive", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000,
+  r = await tool("catalog_archive", { slug: "test-outcome", expected_name: "Test Execution Pilot", expected_pilot_ngn: 12000,
     approval_evidence: evidence,
-    approval_token: await approve({ action: "catalog_archive", slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000 }) });
+    approval_token: await approve({ action: "catalog_archive", slug: "test-outcome", expected_name: "Test Execution Pilot", expected_pilot_ngn: 12000 }) });
   assert.equal(r.ok, true);
   const pub = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.equal(pub.json.offers.some((o) => o.slug === "test-outcome"), false);
@@ -915,26 +915,26 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, another 
   // Delete warns and refuses until hidden-entry and order-history
   // acknowledgements are explicit. Then it preserves order + snapshot.
   await seedOrder(db, { id: "vo_catalogorder00001", slug: "test-outcome" });
-  r = await tool("catalog_delete", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000,
+  r = await tool("catalog_delete", { slug: "test-outcome", expected_name: "Test Execution Pilot", expected_pilot_ngn: 12000,
     approval_evidence: evidence,
-    approval_token: await approve({ action: "catalog_delete", slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000 }) });
+    approval_token: await approve({ action: "catalog_delete", slug: "test-outcome", expected_name: "Test Execution Pilot", expected_pilot_ngn: 12000 }) });
   assert.equal(r.ok, false);
   assert.match(r.error, /explicit hidden-entry confirmation/);
-  r = await tool("catalog_delete", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000, confirm_hidden: true,
+  r = await tool("catalog_delete", { slug: "test-outcome", expected_name: "Test Execution Pilot", expected_pilot_ngn: 12000, confirm_hidden: true,
     approval_evidence: evidence,
-    approval_token: await approve({ action: "catalog_delete", slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000, confirm_hidden: true }) });
+    approval_token: await approve({ action: "catalog_delete", slug: "test-outcome", expected_name: "Test Execution Pilot", expected_pilot_ngn: 12000, confirm_hidden: true }) });
   assert.equal(r.ok, false);
   assert.match(r.error, /1 order\(s\) reference/);
   assert.match(r.error, /full catalog snapshot/);
-  r = await tool("catalog_delete", { slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000, confirm_hidden: true, acknowledge_order_history: true,
+  r = await tool("catalog_delete", { slug: "test-outcome", expected_name: "Test Execution Pilot", expected_pilot_ngn: 12000, confirm_hidden: true, acknowledge_order_history: true,
     approval_evidence: evidence,
-    approval_token: await approve({ action: "catalog_delete", slug: "test-outcome", expected_name: "Test Outcome Pilot", expected_pilot_ngn: 12000, confirm_hidden: true, acknowledge_order_history: true }) });
+    approval_token: await approve({ action: "catalog_delete", slug: "test-outcome", expected_name: "Test Execution Pilot", expected_pilot_ngn: 12000, confirm_hidden: true, acknowledge_order_history: true }) });
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.action, "deleted");
   assert.equal(r.preservedOrderCount, 1);
   const preserved = db.prepare("SELECT slug, offer_name, catalog_snapshot_json FROM outcome_orders WHERE id = 'vo_catalogorder00001'").get();
   assert.equal(preserved.slug, "test-outcome");
-  assert.match(preserved.catalog_snapshot_json, /Test Outcome Pilot/);
+  assert.match(preserved.catalog_snapshot_json, /Test Execution Pilot/);
   const audit = db.prepare("SELECT action, agent_id FROM catalog_audit ORDER BY created_at, rowid").all();
   assert.deepEqual(audit.map((a) => a.action), ["update", "archive", "delete"]);
   assert.equal(audit.every((a) => a.agent_id === "jacky-main"), true);
@@ -966,7 +966,7 @@ test("desk catalog delete: live protected, hidden referenced entry snapshot-pres
   r = await del({ slug: career.slug, confirm_slug: career.slug, expected_name: career.name, expected_pilot_ngn: career.pilotNgn,
     confirm_hidden: true, acknowledge_order_history: true, explicit_final_five: true });
   assert.equal(r.status, 409);
-  assert.match(r.json.error, /Live outcomes cannot be deleted/);
+  assert.match(r.json.error, /Live executions cannot be deleted/);
 
   r = await del({ slug: "visa-operator", confirm_slug: "visa", expected_name: visa.name, expected_pilot_ngn: visa.pilotNgn,
     confirm_hidden: true, acknowledge_order_history: true });
@@ -1256,7 +1256,7 @@ test("desk host routing: root login, /desk redirects, login path preserved", asy
   assert.equal(foreign.status, 403);
 });
 
-test("five outcomes only: removed archived not deleted, old orders preserved, airdrop honest", async () => {
+test("five executions only: removed archived not deleted, old orders preserved, airdrop honest", async () => {
   const { env, db } = makeEnv();
   // Simulate pre-reduction production: a removed outcome row + its order.
   let r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
@@ -1824,21 +1824,21 @@ test("revised taxonomy: exact five, stable slugs/prices, scholarship distinct, o
   assert.equal(status.json.entry.offerName, "Scholarship AI Agent");
   const queue = await call(env, "/api/outcomes/operator/queue", { headers: { Cookie: await adminCookie(env) } });
   assert.equal(queue.json.entries.find((e) => e.id === "vo_abcdef0123456789").offerName, "Scholarship AI Agent");
-  const outcomes = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  const executions = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
-  const workerSource = readFileSync(new URL("../worker/outcomes.js", import.meta.url), "utf8");
+  const workerSource = readFileSync(new URL("../worker/executions.js", import.meta.url), "utf8");
   for (const oldName of ["Job Application Operator", "Grant Hunter", "Client Acquisition Operator", "Visa Application Operator", "Scholarship Application Operator", "Airdrop Hunting Operator", "Airdrop Claims Operator", "Airdrop Rewards Operator", "Career Applications Operator", "Scholarship Operator", "Grant Operator", "Client Pipeline Operator", "Airdrop Operator", "Visa Case Operator"]) {
-    assert.ok(!outcomes.includes(oldName), `${oldName} absent from frontend`);
+    assert.ok(!executions.includes(oldName), `${oldName} absent from frontend`);
     assert.ok(!app.includes(oldName), `${oldName} absent from legal copy`);
     assert.ok(!workerSource.includes(oldName), `${oldName} absent from worker`);
   }
-  assert.match(outcomes, /slug: 'job-application-operator'[^\n]*image: '\/img\/career-application\.svg'/);
-  assert.match(outcomes, /slug: 'grant-hunter-operator'[^\n]*image: '\/img\/grant-proposal\.svg'/);
-  assert.match(outcomes, /slug: 'scholarship-operator'[^\n]*image: '\/img\/scholarship-checklist\.svg'/);
-  assert.match(outcomes, /slug: 'client-acquisition-operator'[^\n]*image: '\/img\/client-pipeline\.svg'/);
-  assert.match(outcomes, /slug: 'airdrop-hunting-operator'[^\n]*image: '\/img\/airdrop-wallet-v2\.svg'/);
-  assert.ok(!/slug: 'scholarship-operator'[^\n]*grant-proposal/.test(outcomes), "scholarship never uses grant image");
-  assert.equal((outcomes.match(/showSuppliedImages \/>/g) || []).length, 1, "supplied images only in landing outcome descriptions");
+  assert.match(executions, /slug: 'job-application-operator'[^\n]*image: '\/img\/career-application\.svg'/);
+  assert.match(executions, /slug: 'grant-hunter-operator'[^\n]*image: '\/img\/grant-proposal\.svg'/);
+  assert.match(executions, /slug: 'scholarship-operator'[^\n]*image: '\/img\/scholarship-checklist\.svg'/);
+  assert.match(executions, /slug: 'client-acquisition-operator'[^\n]*image: '\/img\/client-pipeline\.svg'/);
+  assert.match(executions, /slug: 'airdrop-hunting-operator'[^\n]*image: '\/img\/airdrop-wallet-v2\.svg'/);
+  assert.ok(!/slug: 'scholarship-operator'[^\n]*grant-proposal/.test(executions), "scholarship never uses grant image");
+  assert.equal((executions.match(/showSuppliedImages \/>/g) || []).length, 1, "supplied images only in landing outcome descriptions");
   assert.match(workerSource, /Never collapse Scholarship and Grant/);
   assert.ok(!r.json.offers.some((o) => o.slug === "visa-operator"), "Visa not marketed");
   const visaCheckout = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" },
@@ -1847,7 +1847,7 @@ test("revised taxonomy: exact five, stable slugs/prices, scholarship distinct, o
 });
 
 test("visual debt source: record visuals, pursuit page, labelled sample structure", () => {
-  const source = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/v35.css", import.meta.url), "utf8");
   assert.ok(!source.includes("img: '/img/jobs.svg'"));
   assert.ok(!source.includes("fallback: '/op-jobs.jpg'"));
@@ -1876,20 +1876,20 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
   assert.match(css, /grid-template-columns:repeat\(6,1fr\)/);
   assert.ok(!/pulse|pulsing/i.test(css));
   const v36 = readFileSync(new URL("../src/v36.css", import.meta.url), "utf8");
-  assert.match(v36, /\.outcome-hero-copy h1:focus-visible\{\s*border:0!important;outline:none!important/);
-  assert.match(v36, /@media\(max-width:760px\)\{\s*\.outcome-hero\{padding:76px 24px 80px;gap:60px\}/);
+  assert.match(v36, /\.execution-hero-copy h1:focus-visible\{\s*border:0!important;outline:none!important/);
+  assert.match(v36, /@media\(max-width:760px\)\{\s*\.execution-hero\{padding:76px 24px 80px;gap:60px\}/);
 });
 
 test("scroll top and no animated status dots at the root", () => {
   const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
-  const outcomes = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  const executions = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
   assert.match(main, /scrollRestoration = 'manual'/);
   assert.match(main, /app\.dropimus\.com/);
-  assert.match(outcomes, /\[loading, account\?\.\email\]/);
+  assert.match(executions, /\[loading, account\?\.\email\]/);
   assert.ok(!desk.includes('desk-live"><i'));
-  assert.ok(!outcomes.includes('cmd-doc-state"><i'));
-  assert.ok(!outcomes.includes('cmd-decision-label"><i'));
+  assert.ok(!executions.includes('cmd-doc-state"><i'));
+  assert.ok(!executions.includes('cmd-decision-label"><i'));
   const css = readdirSync(new URL("../src/", import.meta.url))
     .filter((name) => name.endsWith(".css"))
     .map((name) => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8"))
@@ -1922,7 +1922,7 @@ test("desk auth: stale legacy cookie cannot shadow valid session; login clears l
 });
 
 test("dashboard dedupe: pursuit facts live on Pursuit, spacing layer present", () => {
-  const source = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/v36.css", import.meta.url), "utf8");
   assert.match(source, /title: 'Overview'/);
   assert.ok(!source.includes("page === 'overview' || page === 'pursuit') && <aside"));
@@ -2194,7 +2194,7 @@ test("brief truth: save response keeps completed pursuit complete beside incompl
   assert.equal(r.json.saved.states.brief.complete, true);
   assert.equal(r.json.orders.find((o) => o.id === "vo_abcdef0123456789").states.brief.complete, true);
   assert.equal(r.json.orders.find((o) => o.id === "vo_0123456789abcdef").states.brief.complete, false);
-  const src = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   assert.match(src, /setSelectedPursuitId\(entry\.id\)/, "saved pursuit stays pinned");
   assert.match(src, /Complete brief to start\./, "short state heading"); assert.match(src, /entry\.offerName} · \{fmtDate\(entry\.createdAt\)/, "duplicate pursuit named, never blended");
   assert.match(src, /initialReview/, "completed brief opens at review");
@@ -2222,7 +2222,7 @@ test("claim_next: assigned pool returns claimed false, unclaimed behind assigned
 });
 
 test("dashboard hooks: no hook after early returns (blank screen scar)", () => {
-  const src = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const dashStart = src.indexOf("function DashboardPage");
   const dash = src.slice(dashStart, src.indexOf("\nfunction OperatorPage", dashStart));
   const firstReturn = dash.indexOf("if (loading && !account) return");

@@ -36,11 +36,11 @@ input,textarea,select,.custom-select{max-width:100%;min-width:0}
 .buyer-app .cmd-bottom-nav a span{white-space:normal;text-align:center;overflow-wrap:anywhere}
 
 /* Landing, catalog, intake, legal, contact. */
-.outcomes-shell .op-row-copy,.outcomes-shell .op-evidence,.outcomes-shell .hero-record,
+.executions-shell .op-row-copy,.executions-shell .op-evidence,.executions-shell .hero-record,
 .route-shell .route-main,.route-shell .contact-card{min-width:0}
-.outcomes-shell .op-ev-row>span{min-width:0}
-.outcomes-shell .confirm-summary dl>div{grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr)}
-.outcomes-shell .promo-field label{min-width:0}
+.executions-shell .op-ev-row>span{min-width:0}
+.executions-shell .confirm-summary dl>div{grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr)}
+.executions-shell .promo-field label{min-width:0}
 .catalog-v3 .catalog-operator>*{min-width:0}
 .catalog-v3 .catalog-prices span{min-width:0;padding-inline:8px}
 .catalog-v3 .catalog-prices b{white-space:normal;overflow-wrap:anywhere}
@@ -62,6 +62,6 @@ input,textarea,select,.custom-select{max-width:100%;min-width:0}
 @media(max-width:520px){
   .buyer-app .cmd-summary{grid-template-columns:minmax(0,1fr)!important}
   .catalog-v3 .catalog-prices{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .outcomes-shell .confirm-summary dl>div{grid-template-columns:minmax(0,1fr);gap:4px}
+  .executions-shell .confirm-summary dl>div{grid-template-columns:minmax(0,1fr);gap:4px}
   .route-footer{flex-wrap:wrap;row-gap:10px}
 }

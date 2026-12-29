@@ -1,4 +1,4 @@
-/* Unified catalog, Victor 29 Dec 2026: the public outcomes page and
+/* Unified catalog, Victor 29 Dec 2026: the public executions page and
    dashboard Buy more are one design system. Every card rule below is
    scoped to .catalog-v4 only, never to a single variant, so the two
    surfaces cannot drift apart again. Variant rules touch only the

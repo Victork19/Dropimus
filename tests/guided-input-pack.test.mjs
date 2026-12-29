@@ -1,6 +1,6 @@
 import test from "node:test"; import assert from "node:assert/strict"; import { readFileSync } from "node:fs";
 import { validateInputPack, canonicalizeInputPack } from "../worker/pricing.js";
-const ui=readFileSync(new URL("../src/outcomes.tsx",import.meta.url),"utf8");
+const ui=readFileSync(new URL("../src/executions.tsx",import.meta.url),"utf8");
 const doc=readFileSync(new URL("../docs/private-document-storage.md",import.meta.url),"utf8");
 test("guided minimum-now packs unlock research without documents",()=>{
  assert.equal(validateInputPack("scholarship-operator",{study_level:"Masters degree",intended_field:"Data science",destination_countries:"Open worldwide",current_qualification:"BSc Computer Science"}).ok,true);
@@ -26,6 +26,6 @@ test("legacy Goal maps into guided study level and vague profile does not invent
  assert.deepEqual(checked.missing,["intended_field","destination_countries","current_qualification"]);
  assert.equal(canonicalizeInputPack("scholarship-operator",{profile:"Victor profile",countries_fields:"Data science, Canada"},details).intended_field,"Data science");
  assert.equal(canonicalizeInputPack("scholarship-operator",{profile:"Victor profile"},details).current_qualification,undefined);
- for(const text of ["Selected pursuit","This is the pursuit you are viewing","Answer next","jumpToBriefField","focusKey","Review or update","briefValues"]) assert.ok(ui.includes(text),text);
+ for(const text of ["Selected pursuit","Brief and next step below","Answer next","jumpToBriefField","focusKey","Review or update","briefValues"]) assert.ok(ui.includes(text),text);
  assert.doesNotMatch(ui,/cmd-brief-card|cmd-facts-card/);
 });

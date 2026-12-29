@@ -2,25 +2,25 @@
    Steve Jobs pass: remove what confuses, make the one thing unmistakable.
    Fixes: blacked-out logo (black D was sitting on a black tile),
    operator images not showing on mobile (mix-blend luminosity + lazy +
-   opacity-0 reveal), bland type (Fraunces editorial italic accents),
+   opacity-0 reveal), bland type (Geist editorial italic accents),
    no motion system (GSAP + ScrollTrigger parallax storytelling in
-   outcomes.tsx useMotion). Dither + ultramarine + obsidian/porcelain kept. */
-:root{--display:"Fraunces",Georgia,serif}
+   executions.tsx useMotion). Dither + ultramarine + obsidian/porcelain kept. */
+:root{--display:"Geist",Georgia,serif}
 
 /* Typography: editorial character, dramatic scale contrast */
 em{font-family:var(--display);font-style:italic;font-weight:560;letter-spacing:-.02em}
 h1 em,h2 em{font-size:1.04em}
 .stage-number{font-family:var(--display);font-style:italic;font-weight:500}
 .op-word{font-family:var(--sans);font-weight:750}
-.outcome-lede,.scene-head p{font-size:19px;line-height:1.55;letter-spacing:-.01em}
+.execution-lede,.scene-head p{font-size:19px;line-height:1.55;letter-spacing:-.01em}
 .brand{font-weight:720;letter-spacing:-.045em}
 
 /* App bar: exact D, visible, no tile, no filter tricks */
 .brand{gap:11px}
-.brand .mark,.route-nav .mark,.contact-top .mark,.outcomes-footer .mark{
+.brand .mark,.route-nav .mark,.contact-top .mark,.executions-footer .mark{
   width:46px;height:auto;aspect-ratio:480/331;object-fit:contain;
   background:transparent!important;padding:0!important;filter:none!important;border-radius:0}
-.outcomes-footer .brand{color:var(--paper)}
+.executions-footer .brand{color:var(--paper)}
 .contact-top .mark{width:52px}
 .nav-links a{position:relative;transition:background .25s,color .25s}
 .nav-links a:not(.nav-cta):after{content:"";position:absolute;left:14px;right:14px;bottom:6px;
@@ -32,15 +32,15 @@ h1 em,h2 em{font-size:1.04em}
 .button:active{transform:translateY(0) scale(.98)}
 
 /* Hero: cropped giant word, parallax layer, less bland */
-.outcome-hero{overflow:hidden}
+.execution-hero{overflow:hidden}
 .hero-giant{position:absolute;left:-1vw;bottom:-.16em;z-index:0;pointer-events:none;
   font-size:clamp(120px,17vw,280px);font-weight:780;letter-spacing:-.05em;line-height:.8;
   color:transparent;-webkit-text-stroke:1.5px rgba(255,255,255,0.2);white-space:nowrap}
-.outcome-hero-copy,.hero-stage{position:relative;z-index:2}
+.execution-hero-copy,.hero-stage{position:relative;z-index:2}
 .channel-tag{z-index:2}
 
 /* Reveal state owned by GSAP from(); content visible if JS fails */
-.scroll-reveal,.outcome-step{opacity:1;transform:none}
+.scroll-reveal,.execution-step{opacity:1;transform:none}
 
 /* Operator artwork: images must show on mobile and desktop alike */
 .op-photo{background:var(--ink);min-height:280px}
@@ -57,7 +57,7 @@ h1 em,h2 em{font-size:1.04em}
   .hero-giant{font-size:34vw;bottom:-.1em}
   .op-photo{aspect-ratio:4/3.1;min-height:240px}
   .op-photo img{object-position:center}
-  .outcome-hero-copy h1{font-size:clamp(60px,17.5vw,88px)}
+  .execution-hero-copy h1{font-size:clamp(60px,17.5vw,88px)}
   .gate{margin-bottom:56px}
 }
 @media(prefers-reduced-motion:reduce){

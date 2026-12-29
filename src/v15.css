@@ -1,13 +1,13 @@
 /* Dropimus v15 hero work (Victor: hero needs work, no eyebrow,
    images ultramarine hue not black/dark, scroll-driven animation).
    Steve Jobs pass: one message, one action, Dither does the talking.
-   Eyebrow channel-tag removed in outcomes.tsx (hero + catalog). */
+   Eyebrow channel-tag removed in executions.tsx (hero + catalog). */
 
 /* Hero composition: quieter, larger, more air */
-.outcome-hero{align-items:center;padding-top:clamp(48px,7vh,96px)!important;padding-bottom:clamp(72px,10vh,120px)}
-.outcome-hero-copy h1{font-size:clamp(76px,10.5vw,164px);line-height:.86}
-.outcome-lede{font-size:20px;max-width:26em;margin-top:28px}
-.outcome-actions{margin-top:36px}
+.execution-hero{align-items:center;padding-top:clamp(48px,7vh,96px)!important;padding-bottom:clamp(72px,10vh,120px)}
+.execution-hero-copy h1{font-size:clamp(76px,10.5vw,164px);line-height:.86}
+.execution-lede{font-size:20px;max-width:26em;margin-top:28px}
+.execution-actions{margin-top:36px}
 .cta-terms{margin-top:18px;color:#EAEAEA}
 .hero-tabs{margin-top:44px;opacity:.92}
 .gate{box-shadow:28px 28px 0 #4055E8,0 60px 120px rgba(9,10,13,0.55)}
@@ -34,8 +34,8 @@
 .op-word{color:#FFFFFF}
 
 @media(max-width:860px){
-  .outcome-hero-copy h1{font-size:clamp(64px,18vw,96px)}
-  .outcome-lede{font-size:18px}
+  .execution-hero-copy h1{font-size:clamp(64px,18vw,96px)}
+  .execution-lede{font-size:18px}
   .hero-tabs{margin-top:32px}
   .gate{box-shadow:12px 12px 0 var(--ultra)}
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 test("catalog is five clean rows with one hire each", () => {
-  const src = readFileSync(new URL("../src/outcomes.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const catalog = src.slice(src.indexOf("function CatalogPage"), src.indexOf("function DetailPage"));
   assert.match(catalog, /catalog-v3/);
   assert.match(catalog, /OPERATOR_FOCUS\.map/);
@@ -13,7 +13,7 @@ test("catalog is five clean rows with one hire each", () => {
 });
 
 test("claim_next empty and contention are ok claimed false", () => {
-  const worker = readFileSync(new URL("../worker/outcomes.js", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../worker/executions.js", import.meta.url), "utf8");
   const claimNext = worker.slice(worker.indexOf("async function claimNext"), worker.indexOf("// Release an order"));
   assert.match(claimNext, /attempted\.push\(candidate\.id\)/);
   assert.match(claimNext, /id NOT IN/);
@@ -33,7 +33,7 @@ test("responsive containment: evidence summary wraps inside card", () => {
 });
 
 test("heartbeat sweeps fair share and presence window is resilient", () => {
-  const worker = readFileSync(new URL("../worker/outcomes.js", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../worker/executions.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/v50.css", import.meta.url), "utf8");
   assert.match(worker, /CONNECTED_WINDOW_MS = 12/);
   assert.match(worker, /async function sweepWork/);
@@ -47,7 +47,7 @@ test("heartbeat sweeps fair share and presence window is resilient", () => {
 
 test("desk catalog delete is hidden-only with typed confirmation and history warning", () => {
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
-  const worker = readFileSync(new URL("../worker/outcomes.js", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../worker/executions.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/v51.css", import.meta.url), "utf8");
   const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
   assert.match(desk, /Delete hidden catalog entry\?/);
@@ -55,7 +55,7 @@ test("desk catalog delete is hidden-only with typed confirmation and history war
   assert.match(desk, /protected final five AI agents/);
   assert.match(desk, /method: 'DELETE'/);
   assert.match(desk, /disabled=\{offer\.active \|\| saving \|\| deleting\}/);
-  assert.match(worker, /Live outcomes cannot be deleted/);
+  assert.match(worker, /Live executions cannot be deleted/);
   assert.match(worker, /catalog_snapshot_json = COALESCE/);
   assert.match(worker, /explicit_final_five/);
   assert.match(css, /catalog-delete-modal/);

@@ -20,6 +20,6 @@ test('React Bits scale restraint outside hero and process stage',()=>{
   assert.match(css,/\.cmd-head h1,[\s\S]*font-size:clamp\(30px,3\.2vw,40px\)!important/)
   assert.match(css,/\.scene-head h2,[\s\S]*font-size:clamp\(34px,4vw,52px\)!important/)
   assert.match(css,/\.catalog-operator h3\{font-size:clamp\(21px,2\.2vw,26px\)!important/)
-  assert.doesNotMatch(css,/outcome-hero-copy h1/)
+  assert.doesNotMatch(css,/execution-hero-copy h1/)
   assert.match(v69,/font-size:clamp\(58px,7\.6vw,118px\)/)
 })

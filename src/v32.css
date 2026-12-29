@@ -2,7 +2,7 @@
    Art direction: no sidebar, no card soup. Black command bar, pursuit
    dossier rail, one ultramarine decision block, hairline ledgers.
    Black #090A0D, white, ultramarine #4055E8 dominate; citron is a
-   single live marker. Clash for statements, General Sans interface. */
+   single live marker. Clash for statements, Geist interface. */
 
 .buyer-app{display:block;background:#FFFFFF;color:#090A0D;font-family:var(--sans)}
 .cmd-bar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:28px;padding:14px clamp(18px,4vw,48px);background:#090A0D;color:#FFFFFF}
@@ -97,8 +97,8 @@
 /* Auth inside command shell: one column, statement type, no card. */
 .buyer-app .app-auth{max-width:1280px;margin:0 auto;padding:clamp(36px,6vw,80px) clamp(18px,4vw,48px) 96px;box-sizing:border-box}
 .buyer-app .app-auth-inner{max-width:520px!important;margin:0}
-.buyer-app .outcome-detail-head h1{font-family:var(--display);font-size:clamp(44px,6vw,68px);font-weight:600;line-height:.95;letter-spacing:-.04em}
-.buyer-app .outcome-detail-head h1 em{color:#4055E8;font-style:normal}
+.buyer-app .execution-detail-head h1{font-family:var(--display);font-size:clamp(44px,6vw,68px);font-weight:600;line-height:.95;letter-spacing:-.04em}
+.buyer-app .execution-detail-head h1 em{color:#4055E8;font-style:normal}
 .buyer-app .buyer-auth,.buyer-app .auth-form{border:0;border-top:3px solid #090A0D;border-radius:0;padding:28px 0 0;background:transparent}
 .buyer-app .login-tabs{display:flex;gap:0;margin-top:28px;border:1.5px solid #090A0D}
 .buyer-app .login-tabs button{flex:1;padding:13px;border:0;background:#FFFFFF;font:700 14px var(--sans);cursor:pointer}
@@ -220,8 +220,8 @@
 .cmd-timeline p{color:#696969}
 .cmd-empty-state p{color:#222222}
 .cmd-empty-state .cmd-approve{background:#4055E8;color:#FFFFFF;box-shadow:0 18px 40px rgba(9,10,13,0.36)}
-.buyer-app .outcome-detail-head p,.buyer-app .app-auth p{color:#222222}
-.buyer-app .outcome-detail-head h1 em{color:#4055E8}
+.buyer-app .execution-detail-head p,.buyer-app .app-auth p{color:#222222}
+.buyer-app .execution-detail-head h1 em{color:#4055E8}
 .buyer-app .buyer-auth,.buyer-app .auth-form{border-top:3px solid #090A0D}
 .buyer-app .login-tabs{border:1.5px solid #090A0D;background:#FFFFFF;box-shadow:0 14px 32px rgba(9,10,13,0.16)}
 .buyer-app .login-tabs button{background:linear-gradient(180deg,#FFFFFF,#F9F9F9);color:#090A0D}

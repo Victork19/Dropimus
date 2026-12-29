@@ -20,4 +20,4 @@
 .promo-details input{width:100%;box-sizing:border-box;padding:14px;border:1px solid #878787;background:#FFFFFF;color:#090A0D;font:inherit;text-transform:uppercase}
 .confirm-actions{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:22px}
 @media(max-width:640px){.confirm-summary dl>div{grid-template-columns:1fr;gap:5px}.confirm-actions .button{width:100%;justify-content:center}}
-.chat-intake .outcome-consent{margin-top:18px}
+.chat-intake .execution-consent{margin-top:18px}

@@ -100,7 +100,7 @@ test("operator earnings matrix uses gross before refunds and acquired/completed 
 test("attribution persists server-side through browsing, checkout and account creation", async () => {
   const { env, db } = makeEnv();
   seedOperator(db, "op_his", "his-ref");
-  const browse = await worker.fetch(new Request("https://dropimus.com/executions/job-application-operator?ref=his-ref"), env);
+  const browse = await worker.fetch(new Request("https://dropimus.com/outcomes/job-application-operator?ref=his-ref"), env);
   assert.match(browse.headers.get("set-cookie") || "", /dropimus_attribution=his-ref/);
   assert.match(browse.headers.get("set-cookie") || "", /HttpOnly/);
   const event = await call(env, "/api/outcomes/executions/event", { method: "POST",
@@ -164,11 +164,11 @@ test("capability, availability and capacity gate associated agents and fallback 
   assert.equal(order.assignment_fallback_reason, "capability_not_approved");
 });
 
-test("legacy outcomes redirect preserves attribution and status path stays exact", async () => {
+test("legacy executions redirect preserves attribution and status path stays exact", async () => {
   const { env } = makeEnv();
   const legacy = await worker.fetch(new Request("https://dropimus.com/outcomes/job-application-operator?ref=his-ref"), env);
   assert.equal(legacy.status, 308);
   assert.equal(legacy.headers.get("location"), "https://dropimus.com/executions/job-application-operator?ref=his-ref");
   const status = await worker.fetch(new Request("https://dropimus.com/outcomes/status?id=drp_x&token=y"), env);
-  assert.notEqual(status.headers.get("location"), "https://dropimus.com/executions/status?id=drp_x&token=y");
+  assert.notEqual(status.headers.get("location"), "https://dropimus.com/outcomes/status?id=drp_x&token=y");
 });

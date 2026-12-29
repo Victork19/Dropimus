@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 const read=(p)=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8')
 const grainient=read('src/grainient-background.tsx')
-const outcomes=read('src/outcomes.tsx')
+const executions=read('src/executions.tsx')
 const css=read('src/v68.css')
 const main=read('src/main.tsx')
 
@@ -18,11 +18,11 @@ test('hero grainient visibly moves, citron and ultramarine flow',()=>{
 })
 
 test('process horizontal cinematic: snap, depth, ghost, counter',()=>{
-  assert.match(outcomes,/snapTo: 1 \/ \(panels\.length - 1\)/)
-  assert.match(outcomes,/--panel-scale/)
-  assert.match(outcomes,/--ghost-x/)
-  assert.match(outcomes,/process-count/)
-  assert.match(outcomes,/data-ghost="01"/)
+  assert.match(executions,/snapTo: 1 \/ \(panels\.length - 1\)/)
+  assert.match(executions,/--panel-scale/)
+  assert.match(executions,/--ghost-x/)
+  assert.match(executions,/process-count/)
+  assert.match(executions,/data-ghost="01"/)
   assert.match(css,/content:attr\(data-ghost\)/)
   assert.match(css,/-webkit-text-stroke/)
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)/)

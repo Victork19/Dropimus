@@ -1,4 +1,4 @@
-import { handleOutcomes, outcomesPaymentEvent, checkRateLimit, readJsonBody, MCP_TOOL_NAMES } from './outcomes.js'
+import { handleExecutions, executionsPaymentEvent, checkRateLimit, readJsonBody, MCP_TOOL_NAMES } from './executions.js'
 import { resolveBachsConfig, bachsHealth } from './bachs.js'
 import { ensureMetricsSchema } from './metrics.js'
 import { runWatchdog } from './orchestration.js'
@@ -267,7 +267,7 @@ async function bachsWebhook(request, env) {
   // and idempotent, so a Bachs retry after a 500 safely replays. The old
   // order (record, swallow insert errors) could silently lose a payment.
   try {
-    const outcomeResult = await outcomesPaymentEvent(env, body, event)
+    const outcomeResult = await executionsPaymentEvent(env, body, event)
     const checkoutId = event.checkout_id || event.id || ''
     const payment = await env.DB.prepare('SELECT * FROM payments WHERE provider_reference = ? OR payment_reference = ?').bind(checkoutId, event.reference || '').first()
     if (payment) {
@@ -443,13 +443,13 @@ async function handleRequest(request, env) {
     // exact /outcomes/status path and id/token query for compatibility.
     if ((url.pathname === '/outcomes' || url.pathname === '/outcomes/') && request.method === 'GET') {
       const origin = url.hostname.endsWith('dropimus.com') ? 'https://dropimus.com' : url.origin
-      return Response.redirect(`${origin}/executions${url.search}`, 308)
+      const ref = url.searchParams.get('ref'); const headers = { Location: `${origin}/executions${url.search}` }; if (/^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$/.test(ref || '')) headers['Set-Cookie'] = `dropimus_attribution=${encodeURIComponent(ref)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${90 * 24 * 3600}`; return new Response(null, { status: 308, headers })
     }
     if (url.pathname.startsWith('/outcomes/') && url.pathname !== '/outcomes/status' && request.method === 'GET') {
       const slug = url.pathname.slice('/outcomes/'.length).replace(/\/$/, '')
       if (/^[a-z0-9][a-z0-9-]{2,63}$/.test(slug)) {
         const origin = url.hostname.endsWith('dropimus.com') ? 'https://dropimus.com' : url.origin
-        return Response.redirect(`${origin}/executions/${slug}${url.search}`, 308)
+        const ref = url.searchParams.get('ref'); const headers = { Location: `${origin}/executions/${slug}${url.search}` }; if (/^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$/.test(ref || '')) headers['Set-Cookie'] = `dropimus_attribution=${encodeURIComponent(ref)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${90 * 24 * 3600}`; return new Response(null, { status: 308, headers })
       }
     }
     if ((url.hostname === 'dropimus.com' || url.hostname === 'www.dropimus.com') && (url.pathname === '/setup' || url.pathname === '/setup/')) {
@@ -521,7 +521,7 @@ async function handleRequest(request, env) {
     if (url.pathname === '/api/invoices' && request.method === 'POST') { const error = await adminOnly(request, env); return error || createInvoice(request, env) }
     if (url.pathname.match(/^\/api\/invoices\/[^/]+\/public-link$/) && request.method === 'POST') return publicLink(request, env, url.pathname.split('/')[3])
     if (url.pathname.match(/^\/api\/invoices\/[^/]+\/issue$/) && request.method === 'POST') { const error = await adminOnly(request, env); if (error) return error; const invoiceId = url.pathname.split('/')[3]; await env.DB.prepare("UPDATE invoices SET status = 'Issued', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Draft'").bind(invoiceId).run(); return json({ ok: true }, 200, cors) }
-    if (url.pathname === '/mcp' || url.pathname.startsWith('/api/outcomes/') || url.pathname.startsWith('/api/agents') || url.pathname.startsWith('/api/doctrine') || url.pathname === '/api/desk/metrics' || url.pathname.startsWith('/api/desk/operators') || url.pathname === '/api/approvals') return handleOutcomes(request, env, url, cors, Boolean(await sessionFor(request, env)))
+    if (url.pathname === '/mcp' || url.pathname.startsWith('/api/outcomes/') || url.pathname.startsWith('/api/agents') || url.pathname.startsWith('/api/doctrine') || url.pathname === '/api/desk/metrics' || url.pathname.startsWith('/api/desk/operators') || url.pathname === '/api/approvals') return handleExecutions(request, env, url, cors, Boolean(await sessionFor(request, env)))
     if (url.pathname.startsWith('/api/')) { const error = await adminOnly(request, env); return error || json({ error: 'API route not found' }, 404, cors) }
     if (!env.ASSETS) return new Response('Static Assets binding is missing for this Worker environment.', { status: 503, headers: { 'Cache-Control': 'no-store' } })
     const assetResponse = await env.ASSETS.fetch(request)

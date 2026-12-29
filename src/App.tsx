@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { DeskRouter } from './desk'
-import { OutcomesPage } from './outcomes'
+import { ExecutionsPage } from './executions'
 import { Mark } from './logo'
 import { CustomSelect } from './custom-select'
 
@@ -11,25 +11,25 @@ function App() {
   if (host === 'app.dropimus.com') {
     document.title = 'Dropimus Dashboard'
     if (path === '/outcomes/status') window.history.replaceState(null, '', `/#/dashboard/marketplace/status${window.location.search}`)
-    else if (['/terms', '/privacy', '/contact'].includes(path) || path === '/executions' || path.startsWith('/executions/') || path === '/outcomes' || path.startsWith('/outcomes/')) window.location.replace(`https://dropimus.com${path === '/outcomes' || path === '/outcomes/' ? '/executions' : path.startsWith('/outcomes/') ? `/executions/${path.slice('/outcomes/'.length)}` : path}${window.location.search}`)
+    else if (['/terms', '/privacy', '/contact'].includes(path) || path === '/executions' || path.startsWith('/executions/') || path === '/executions' || path.startsWith('/outcomes/')) window.location.replace(`https://dropimus.com${path === '/executions' || path === '/outcomes/' ? '/executions' : path.startsWith('/outcomes/') ? `/executions/${path.slice('/outcomes/'.length)}` : path}${window.location.search}`)
     else if (path === '/setup') window.history.replaceState(null, '', `/#/setup${window.location.search}`)
-    return <OutcomesPage mode="dashboard" />
+    return <ExecutionsPage mode="dashboard" />
   }
   if (path === '/desk' || path.startsWith('/invoice/')) return <DeskRouter />
   if (path === '/privacy' || path === '/terms') return <LegalPage type={path.slice(1) as 'privacy' | 'terms'} />
   if (path === '/contact') return <ContactPage />
   /* Landing does the landing job. Executions live at canonical
-     /executions and /executions/<slug>. Legacy /outcomes redirects in
+     /executions and /executions/<slug>. Legacy /executions redirects in
      the Worker, preserving query attribution. */
   if (path === '/outcomes/status') {
     /* Bachs success/cancel landing: no hash fragment in provider URLs.
        Move id/token into the hash route the status page reads. */
     const q = window.location.search
     window.history.replaceState(null, '', `/executions/#/status${q}`)
-    return <OutcomesPage />
+    return <ExecutionsPage />
   }
-  if (path === '/executions' || path === '/executions/' || path.startsWith('/executions/') || path === '/outcomes' || path === '/outcomes/' || path.startsWith('/outcomes/')) return <OutcomesPage />
-  if (path === '/' || path === '') return <OutcomesPage mode="landing" />
+  if (path === '/executions' || path === '/executions/' || path.startsWith('/executions/') || path === '/executions' || path === '/outcomes/' || path.startsWith('/outcomes/')) return <ExecutionsPage />
+  if (path === '/' || path === '') return <ExecutionsPage mode="landing" />
   return <NotFoundPage />
 }
 
@@ -72,7 +72,7 @@ function RouteShell({ children }: { children: ReactNode }) {
   )
   return (
     <div className="route-shell">
-      <header className={`nav outcomes-nav route-masthead ${menuOpen ? 'nav-open' : ''} ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
+      <header className={`nav executions-nav route-masthead ${menuOpen ? 'nav-open' : ''} ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
         <a className="brand" href="/" aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>EXECUTIONS</small></span></a>
         <nav className="masthead-inline" aria-label="Primary">
           <a href="/executions/">Executions</a>

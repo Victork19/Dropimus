@@ -12,13 +12,13 @@
 ::selection{background:#4055E8;color:#FFFFFF}
 :focus-visible{outline:3px solid #4055E8;outline-offset:3px}
 input:focus,textarea:focus,select:focus{border-color:#4055E8;outline:3px solid rgba(9,10,13,.28)}
-main h1:focus,main h1:focus-visible,.outcome-hero-copy h1:focus,.outcome-hero-copy h1:focus-visible{border:0!important;outline:none!important;box-shadow:none!important}
+main h1:focus,main h1:focus-visible,.execution-hero-copy h1:focus,.execution-hero-copy h1:focus-visible{border:0!important;outline:none!important;box-shadow:none!important}
 /* Status is never colour alone: labels and icons carry meaning. */
-.auth-error,.outcome-state.error,.desk-error,.form-error{
+.auth-error,.execution-state.error,.desk-error,.form-error{
   background:#FAFAFA;
   border:1px solid #4055E8;border-left:6px solid #090A0D;color:#090A0D;
 }
-.auth-success,.outcome-state.success{
+.auth-success,.execution-state.success{
   background:#F7F7F7;
   border:1px solid #090A0D;border-left:6px solid #D7E64B;color:#090A0D;
 }

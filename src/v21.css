@@ -1,25 +1,25 @@
 /* v21 Victor fixes: card text visible every state, stronger depth after
    hero, conversational intake. Explicit colours, no inherited white. */
-.outcome-tile{background:linear-gradient(165deg,#FFFFFF 0%,#FBFBFB 100%);color:#090A0D;border:1px solid #EAEAEA}
-.outcome-tile h3,.outcome-tile .tile-pain,.outcome-tile .tile-price strong{color:#090A0D}
-.outcome-tile .tile-relief{color:#3D3D3D}
-.outcome-tile .tile-scope,.outcome-tile .tile-price span{color:#525252}
-.outcome-tile .tile-no{color:#4055E8;font-weight:700}
-.outcome-tile:hover,.outcome-tile:focus-within{background:linear-gradient(165deg,#FFFFFF,#F6F6F6);color:#090A0D}
-.outcome-tile .outcome-text-link{color:#090A0D;text-decoration:underline;text-decoration-color:#4055E8;text-underline-offset:4px}
+.execution-tile{background:linear-gradient(165deg,#FFFFFF 0%,#FBFBFB 100%);color:#090A0D;border:1px solid #EAEAEA}
+.execution-tile h3,.execution-tile .tile-pain,.execution-tile .tile-price strong{color:#090A0D}
+.execution-tile .tile-relief{color:#3D3D3D}
+.execution-tile .tile-scope,.execution-tile .tile-price span{color:#525252}
+.execution-tile .tile-no{color:#4055E8;font-weight:700}
+.execution-tile:hover,.execution-tile:focus-within{background:linear-gradient(165deg,#FFFFFF,#F6F6F6);color:#090A0D}
+.execution-tile .execution-text-link{color:#090A0D;text-decoration:underline;text-decoration-color:#4055E8;text-underline-offset:4px}
 .op-evidence{background:#090A0D;color:#FFFFFF}
 .op-evidence .op-ev-head,.op-evidence .op-ev-foot{color:#F2F2F2}
 .op-evidence .op-ev-row{color:#FFFFFF}
 .op-evidence .op-ev-no{color:#E5E5E5}
 .op-evidence .op-ev-state{color:#F2F2F2}
 .op-row-copy{color:#090A0D}.op-row-copy h3{color:#090A0D}.op-row-copy p{color:#3D3D3D}.op-row-copy li{color:#1C1C1C}
-.outcome-buybox,.outcome-intake,.status-callout,.approval-doc,.dashboard-order{color:#090A0D}
-.outcome-buybox p,.outcome-intake p,.status-callout p{color:#3D3D3D}
+.execution-buybox,.execution-intake,.status-callout,.approval-doc,.dashboard-order{color:#090A0D}
+.execution-buybox p,.execution-intake p,.status-callout p{color:#3D3D3D}
 .detail-evidence{background:#090A0D;color:#FFFFFF}
 .detail-evidence h2,.detail-evidence strong{color:#FFFFFF}
 /* Stronger material after hero: layered ultramarine light, dither dots,
    vignette, alternating depth. No flat white sections. */
-.operators-scene,.approval-scene,.outcome-catalog,.outcome-page,.route-shell,.catalog-page .outcome-how{
+.operators-scene,.approval-scene,.execution-catalog,.execution-page,.route-shell,.catalog-page .execution-how{
   background:
     radial-gradient(1100px 620px at 88% -8%,rgba(9,10,13,0.42),transparent 62%),
     radial-gradient(900px 560px at -12% 108%,rgba(9,10,13,0.3),transparent 64%),
@@ -27,16 +27,16 @@
     radial-gradient(rgba(9,10,13,0.13) 1.1px,transparent 1.7px),
     linear-gradient(180deg,#F9F9F9 0%,#F2F2F2 34%,#FFFFFF 68%,#F6F6F6 100%);
   background-size:auto,auto,auto,16px 16px,auto}
-.process-scene,.outcome-how{
+.process-scene,.execution-how{
   background:
     radial-gradient(1000px 560px at 12% -10%,rgba(9,10,13,0.38),transparent 62%),
     radial-gradient(rgba(255,255,255,0.14) 1.1px,transparent 1.7px),
     #090A0D;
   background-size:auto,16px 16px,auto;color:#FFFFFF}
-.process-scene h2,.process-scene h3,.outcome-how h2,.outcome-how h3{color:#FFFFFF}
-.process-scene p,.outcome-how p{color:#F6F6F6}
-.process-scene .outcome-step,.outcome-how .outcome-step{background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.28);color:#FFFFFF;padding:26px}
-.process-scene .outcome-step p,.outcome-how .outcome-step p{color:#F6F6F6}
+.process-scene h2,.process-scene h3,.execution-how h2,.execution-how h3{color:#FFFFFF}
+.process-scene p,.execution-how p{color:#F6F6F6}
+.process-scene .execution-step,.execution-how .execution-step{background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.28);color:#FFFFFF;padding:26px}
+.process-scene .execution-step p,.execution-how .execution-step p{color:#F6F6F6}
 .scene-head h2,.also-head h2{color:#090A0D}.scene-head p,.also-head p{color:#151515}
 /* Conversational intake */
 .chat-intake{max-width:760px;background:linear-gradient(165deg,#FFFFFF,#FBFBFB);color:#090A0D;padding:34px;box-shadow:18px 18px 0 #4055E8;border:1px solid #EAEAEA}

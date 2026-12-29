@@ -298,8 +298,8 @@ export function DashboardSkeleton({ page }: { page: string }) {
 }
 
 export function PaymentSkeleton() {
-  return <section className="outcome-page payment-return" aria-busy="true" aria-label="Payment">
-    <div className="outcome-page-inner payment-return-inner sk-payment">
+  return <section className="execution-page payment-return" aria-busy="true" aria-label="Payment">
+    <div className="execution-page-inner payment-return-inner sk-payment">
       <Sk className="sk-line sk-w-18" />
       <Sk className="sk-title sk-title--wide" />
       <div className="sk-grid-4"><Sk className="sk-cell sk-cell--tall" /><Sk className="sk-cell sk-cell--tall" /><Sk className="sk-cell sk-cell--tall" /><Sk className="sk-cell sk-cell--tall" /></div>

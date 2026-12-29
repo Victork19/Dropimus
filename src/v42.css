@@ -1,5 +1,5 @@
 /* Victor live mobile correction, 28 Dec 2026: Airdrop parachute still
-   clipped at the top. GSAP parallax transform is removed in outcomes.tsx;
+   clipped at the top. GSAP parallax transform is removed in executions.tsx;
    this layer also forbids transforms and gives Airdrop explicit mobile
    top clearance with a smaller contained image. */
 .op-supplied-visual img{

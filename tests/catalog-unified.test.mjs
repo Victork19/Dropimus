@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const outcomes = readFileSync(new URL('../src/outcomes.tsx', import.meta.url), 'utf8')
+const executions = readFileSync(new URL('../src/executions.tsx', import.meta.url), 'utf8')
 const v60 = readFileSync(new URL('../src/v60.css', import.meta.url), 'utf8')
 const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
-const catalog = outcomes.slice(outcomes.indexOf('function CatalogPage'), outcomes.indexOf('function DetailPage'))
+const catalog = executions.slice(executions.indexOf('function CatalogPage'), executions.indexOf('function DetailPage'))
 
 test('unified catalog: one component, one card system for public and Buy more', () => {
   assert.match(catalog, /catalog-v4/)
@@ -22,13 +22,13 @@ test('unified catalog: one component, one card system for public and Buy more', 
 
 test('unified catalog: exact five AI agents, prices, windows and caps', () => {
   for (const name of ['Career Applications AI Agent', 'Scholarship AI Agent', 'Grant AI Agent', 'Client Pipeline AI Agent', 'Airdrop AI Agent']) {
-    assert.match(outcomes, new RegExp(name))
+    assert.match(executions, new RegExp(name))
   }
   for (const price of ['₦5,000', '₦9,000', '₦15,000', '₦7,500', '₦13,500', '₦22,500', '₦10,000', '₦18,000', '₦30,000', '₦6,500', '₦12,000', '₦20,000']) {
-    assert.ok(outcomes.includes(price), `price ${price}`)
+    assert.ok(executions.includes(price), `price ${price}`)
   }
   assert.match(catalog, /capLine\(window\.caps\)/, 'caps render per window')
-  assert.match(outcomes, /monitoringBatches: 'monitoring batches'/)
+  assert.match(executions, /monitoringBatches: 'monitoring batches'/)
   assert.match(catalog, /cumulative ceilings/)
   assert.equal((catalog.match(/catalog-hire/g) || []).length, 1, 'one Hire action in the shared component')
   assert.match(v60, /font-size:23px!important/, 'mobile title matches Buy more par on both surfaces')

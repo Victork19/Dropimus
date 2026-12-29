@@ -1,7 +1,7 @@
 /* Tonal progression, Victor 29 Dec 2026: one shader only (hero
    Grainient). Below it, static CSS tones carry the story: deep
    black with an ultramarine field, charcoal, then light neutral
-   and white outcomes sections. No abrupt white seam, dashboard
+   and white executions sections. No abrupt white seam, dashboard
    stays light. Citron remains micro-accent only. */
 .operators-scene{
   background:
@@ -11,7 +11,7 @@
 }
 .operators-scene .scene-head h2{color:#FFFFFF!important}
 .operators-scene .scene-head p{color:#D9D9D9!important}
-.operators-scene .scene-more .outcome-text-link{color:#FFFFFF}
+.operators-scene .scene-more .execution-text-link{color:#FFFFFF}
 .process-scene{
   background:linear-gradient(180deg,#161616 0%,#1E1E1E 55%,#262626 100%)!important;
 }
@@ -21,7 +21,7 @@
 }
 .approval-scene .approval-copy h2{color:#FFFFFF!important}
 .approval-scene .approval-copy p{color:#E6E6E6!important}
-.approval-scene .outcome-text-link{color:#FFFFFF}
+.approval-scene .execution-text-link{color:#FFFFFF}
 .faq-scene{background:linear-gradient(180deg,#F2F2F2 0%,#FFFFFF 240px)!important}
 .final-scene{background:linear-gradient(180deg,#FFFFFF 0,#090A0D 180px)!important}
 .final-scene .final-copy{margin-top:64px}

@@ -135,7 +135,7 @@ SOFTWARE.
 
 ## Catalog use, 28 Dec 2026
 
-The outcomes catalog reuses the already copied permitted material above:
+The executions catalog reuses the already copied permitted material above:
 AffectUI GridBackground in the intro, Arc UI MetricCard anatomy in the
 price/window/approval/proof rule panel, BoardUI footer stat band in each
 operator foot, Bencho segment language for the seven-day window, Grainient

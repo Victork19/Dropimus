@@ -1,22 +1,22 @@
 /* v25 dashboard navigation (Victor, 28 Dec 2026): masthead menu must
    navigate cross-domain from app.dropimus.com. Nine destinations plus
    logout, desktop grid and mobile single column, 44px targets. */
-.outcomes-nav .nav-links{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
-.outcomes-nav .nav-links a{gap:18px;padding:24px clamp(16px,2.4vw,36px) 26px;
+.executions-nav .nav-links{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.executions-nav .nav-links a{gap:18px;padding:24px clamp(16px,2.4vw,36px) 26px;
   font-size:clamp(19px,1.7vw,26px);min-height:44px;box-sizing:border-box}
-.outcomes-nav .nav-links .nav-logout{display:flex;flex-direction:column;gap:18px;
+.executions-nav .nav-links .nav-logout{display:flex;flex-direction:column;gap:18px;
   padding:24px clamp(16px,2.4vw,36px) 26px;color:#090A0D;background:transparent;
   border:0;border-left:1px solid rgba(9,10,13,0.12);border-radius:0;cursor:pointer;
   font-family:var(--display);font-size:clamp(19px,1.7vw,26px);font-weight:600;
   letter-spacing:-.02em;text-align:left;min-height:44px;box-sizing:border-box}
-.outcomes-nav .nav-links .nav-logout small{font-family:var(--mono);font-size:10px;
+.executions-nav .nav-links .nav-logout small{font-family:var(--mono);font-size:10px;
   font-weight:500;letter-spacing:.28em;color:#4055E8}
-.outcomes-nav .nav-links .nav-logout:hover,
-.outcomes-nav .nav-links .nav-logout:focus-visible{background:#090A0D;color:#FFFFFF}
-.outcomes-nav .nav-links .nav-logout:focus-visible{outline:2px solid #4055E8;outline-offset:-2px}
+.executions-nav .nav-links .nav-logout:hover,
+.executions-nav .nav-links .nav-logout:focus-visible{background:#090A0D;color:#FFFFFF}
+.executions-nav .nav-links .nav-logout:focus-visible{outline:2px solid #4055E8;outline-offset:-2px}
 @media(max-width:860px){
-  .outcomes-nav .nav-links{grid-template-columns:1fr;max-height:calc(100svh - 76px);overflow-y:auto}
-  .outcomes-nav .nav-links a,.outcomes-nav .nav-links .nav-logout{
+  .executions-nav .nav-links{grid-template-columns:1fr;max-height:calc(100svh - 76px);overflow-y:auto}
+  .executions-nav .nav-links a,.executions-nav .nav-links .nav-logout{
     flex-direction:row;align-items:baseline;gap:18px;padding:18px 20px;
     border-left:0;border-top:1px solid rgba(9,10,13,0.12);font-size:24px;width:100%}
 }

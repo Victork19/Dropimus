@@ -1,15 +1,15 @@
 /* Dropimus v19: Desk matches the entire app identity (Victor, 28 Dec 2026).
    Obsidian #090A0D, porcelain #FFFFFF, ultramarine #4055E8.
-   Clash Display headings, General Sans interface, IBM Plex Mono metadata.
+   Geist headings, Geist interface, Geist Mono metadata.
    Acid/paper desk palette retired. Dither material as dot field on
    obsidian surfaces only, quiet around work. */
 .desk-shell,.desk-login,.desk-loading,.desk-error-screen,.public-shell{
   --ink:#090A0D;--paper:#FFFFFF;--paper-raised:#FFFFFF;--acid:#4055E8;
   --ultra:#4055E8;--muted:#5E5E5E;--faint:#858585;--line:#F2F2F2;
   --line-soft:#E0E0E0;--danger:#4055E8;
-  --display:"Clash Display","General Sans",system-ui,sans-serif;
-  --work:"General Sans",system-ui,sans-serif;
-  --mono:"IBM Plex Mono",ui-monospace,monospace;
+  --display:"Geist","Geist",system-ui,sans-serif;
+  --work:"Geist",system-ui,sans-serif;
+  --mono:"Geist Mono",ui-monospace,monospace;
   font-family:var(--work);color:var(--ink);background:var(--paper);
 }
 .desk-shell h1,.desk-shell h2,.desk-shell h3,.desk-login h1,
@@ -45,7 +45,7 @@
 .desk-header h1{font-size:32px}
 .desk-live{color:var(--muted);font-family:var(--mono);font-size:11px}
 
-.desk-panel,.catalog-list,.agent-card,.outcome-card,.stat-card,
+.desk-panel,.catalog-list,.agent-card,.execution-card,.stat-card,
 .invoice-table-wrap,.settings-card{background:#FFFFFF;border:1px solid var(--line);border-radius:2px;box-shadow:none}
 .desk-welcome{background:#090A0D;color:#FFFFFF;border-radius:2px;
   background-image:radial-gradient(rgba(255,255,255,0.16) 1px,transparent 1.4px),
@@ -110,15 +110,15 @@
    Brand left with exact D presence, custom MENU typographic control with
    unequal two lines transforming to close, controlled reveal extension,
    fine boundary. Authority, intelligence, independence, engineered. */
-.outcomes-nav,.route-nav{position:sticky;top:0;z-index:90;height:92px;margin:0;
+.executions-nav,.route-nav{position:sticky;top:0;z-index:90;height:92px;margin:0;
   padding:0 clamp(20px,4vw,56px);display:flex;align-items:center;gap:32px;
   background:#FFFFFF;color:#090A0D;border:0;border-bottom:1px solid rgba(9,10,13,0.18);
   border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;opacity:1}
-.outcomes-nav .brand,.route-nav .brand{display:flex;align-items:center;gap:14px;
+.executions-nav .brand,.route-nav .brand{display:flex;align-items:center;gap:14px;
   color:#090A0D;font-family:var(--display);font-size:27px;font-weight:600;
   letter-spacing:-.02em;line-height:1;text-decoration:none;opacity:1}
-.outcomes-nav .brand:visited,.route-nav .brand:visited{color:#090A0D}
-.outcomes-nav .brand .mark,.route-nav .brand .mark{width:auto;height:48px;
+.executions-nav .brand:visited,.route-nav .brand:visited{color:#090A0D}
+.executions-nav .brand .mark,.route-nav .brand .mark{width:auto;height:48px;
   object-fit:contain;background:transparent;border:0;border-radius:0;
   box-shadow:none;padding:0;filter:none}
 .brand-word{display:flex;flex-direction:column;gap:3px}
@@ -146,48 +146,48 @@
 .nav-open .menu-lines i:first-child{width:26px;transform:translateY(6px) rotate(24deg)}
 .nav-open .menu-lines i:last-child{width:26px;transform:translateY(-6px) rotate(-24deg)}
 /* Controlled reveal: extension of the masthead, not a floating card. */
-.outcomes-nav .nav-links{position:absolute;top:100%;left:0;right:0;margin:0;
+.executions-nav .nav-links{position:absolute;top:100%;left:0;right:0;margin:0;
   display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding:0;
   background:#FFFFFF;color:#090A0D;border-bottom:1px solid rgba(9,10,13,0.18);
   border-radius:0;box-shadow:none;opacity:0;visibility:hidden;
   transform:translateY(-10px);clip-path:inset(0 0 100% 0);
   transition:opacity .34s cubic-bezier(.22,1,.36,1),transform .34s cubic-bezier(.22,1,.36,1),
     clip-path .42s cubic-bezier(.22,1,.36,1),visibility 0s linear .42s}
-.outcomes-nav.nav-open .nav-links{opacity:1;visibility:visible;transform:none;
+.executions-nav.nav-open .nav-links{opacity:1;visibility:visible;transform:none;
   clip-path:inset(0 0 0 0);transition-delay:0s}
-.outcomes-nav .nav-links a{display:flex;flex-direction:column;gap:34px;
+.executions-nav .nav-links a{display:flex;flex-direction:column;gap:34px;
   padding:30px clamp(20px,3vw,44px) 34px;color:#090A0D;background:transparent;
   border-left:1px solid rgba(9,10,13,0.12);border-radius:0;text-decoration:none;
   font-family:var(--display);font-size:clamp(24px,2.4vw,34px);font-weight:600;
   letter-spacing:-.02em;opacity:1}
-.outcomes-nav .nav-links a:first-child{border-left:0}
-.outcomes-nav .nav-links a small{font-family:var(--mono);font-size:10px;
+.executions-nav .nav-links a:first-child{border-left:0}
+.executions-nav .nav-links a small{font-family:var(--mono);font-size:10px;
   font-weight:500;letter-spacing:.28em;color:#4055E8}
-.outcomes-nav .nav-links a:visited{color:#090A0D}
-.outcomes-nav .nav-links a:hover,.outcomes-nav .nav-links a:focus-visible{
+.executions-nav .nav-links a:visited{color:#090A0D}
+.executions-nav .nav-links a:hover,.executions-nav .nav-links a:focus-visible{
   background:#090A0D;color:#FFFFFF}
-.outcomes-nav .nav-links a:focus-visible{outline:2px solid #4055E8;outline-offset:-2px}
-.outcomes-nav .nav-links a:active{background:#4055E8;color:#FFFFFF}
-.outcomes-nav .nav-links .nav-cta{background:#4055E8;color:#FFFFFF!important}
-.outcomes-nav .nav-links .nav-cta small{color:#F2F2F2}
-.outcomes-nav .nav-links .nav-cta:hover,
-.outcomes-nav .nav-links .nav-cta:focus-visible{background:#090A0D;color:#FFFFFF!important}
+.executions-nav .nav-links a:focus-visible{outline:2px solid #4055E8;outline-offset:-2px}
+.executions-nav .nav-links a:active{background:#4055E8;color:#FFFFFF}
+.executions-nav .nav-links .nav-cta{background:#4055E8;color:#FFFFFF!important}
+.executions-nav .nav-links .nav-cta small{color:#F2F2F2}
+.executions-nav .nav-links .nav-cta:hover,
+.executions-nav .nav-links .nav-cta:focus-visible{background:#090A0D;color:#FFFFFF!important}
 .route-nav .text-link{margin-left:auto;color:#090A0D;font-weight:600;opacity:1}
 .route-nav .text-link:hover,.route-nav .text-link:focus-visible{color:#4055E8}
 @media(max-width:860px){
-  .outcomes-nav,.route-nav{height:76px;padding:0 20px;gap:18px}
-  .outcomes-nav .brand,.route-nav .brand{font-size:23px;gap:11px}
-  .outcomes-nav .brand .mark,.route-nav .brand .mark{height:40px}
+  .executions-nav,.route-nav{height:76px;padding:0 20px;gap:18px}
+  .executions-nav .brand,.route-nav .brand{font-size:23px;gap:11px}
+  .executions-nav .brand .mark,.route-nav .brand .mark{height:40px}
   .brand-word small{font-size:8px;letter-spacing:.26em}
   .masthead-actions{gap:18px}.masthead-cta{display:none}
   .nav-menu-btn{padding-left:18px;gap:11px}
-  .outcomes-nav .nav-links{grid-template-columns:1fr}
-  .outcomes-nav .nav-links a{flex-direction:row;align-items:baseline;gap:18px;
+  .executions-nav .nav-links{grid-template-columns:1fr}
+  .executions-nav .nav-links a{flex-direction:row;align-items:baseline;gap:18px;
     padding:20px;border-left:0;border-top:1px solid rgba(9,10,13,0.12);font-size:26px}
-  .outcomes-nav .nav-links a:first-child{border-top:0}
+  .executions-nav .nav-links a:first-child{border-top:0}
 }
 @media(prefers-reduced-motion:reduce){
-  .outcomes-nav .nav-links,.menu-lines i{transition:none!important}
+  .executions-nav .nav-links,.menu-lines i{transition:none!important}
 }
 /* Exact D in Desk: light on obsidian sidebar, dark on porcelain login. */
 .desk-brand .mark{width:auto;height:42px;object-fit:contain;background:transparent;
@@ -199,14 +199,14 @@
    obsidian stays obsidian, ultramarine is the only colour light source.
    No generic purple-blue gradient, no hue shift. Text colours unchanged,
    so contrast holds: light tints stay light, dark fields stay dark. */
-.operators-scene,.approval-scene,.outcome-catalog,.outcome-page,.route-shell{
+.operators-scene,.approval-scene,.execution-catalog,.execution-page,.route-shell{
   background:
     radial-gradient(900px 520px at 88% -8%,rgba(9,10,13,0.13),transparent 62%),
     radial-gradient(760px 560px at -12% 108%,rgba(9,10,13,0.08),transparent 64%),
     radial-gradient(rgba(9,10,13,0.05) 1px,transparent 1.4px),
     linear-gradient(180deg,#FFFFFF 0%,#F8F8F8 52%,#FFFFFF 100%);
   background-size:auto,auto,18px 18px,auto;color:#090A0D}
-.process-scene,.faq-scene,.outcome-how,.outcome-guardrail{
+.process-scene,.faq-scene,.execution-how,.execution-guardrail{
   background:
     radial-gradient(980px 560px at 92% -12%,rgba(9,10,13,0.34),transparent 62%),
     radial-gradient(820px 600px at -14% 112%,rgba(255,255,255,0.09),transparent 64%),
@@ -219,12 +219,12 @@
     radial-gradient(rgba(255,255,255,0.12) 1px,transparent 1.4px),
     #4055E8;
   background-size:auto,18px 18px,auto;color:#FFFFFF}
-.outcome-tile,.op-evidence,.approval-doc,.outcome-buybox,.outcome-intake,
+.execution-tile,.op-evidence,.approval-doc,.execution-buybox,.execution-intake,
 .status-callout{
   background:linear-gradient(165deg,#FFFFFF 0%,#FBFBFB 100%)}
 .detail-evidence{background:#090A0D;color:#FFFFFF}
 .op-row-copy,.acc{background:transparent}
-.outcomes-footer{
+.executions-footer{
   background:
     radial-gradient(720px 420px at 8% -20%,rgba(9,10,13,0.3),transparent 62%),
     linear-gradient(180deg,#0F0F0F,#090A0D);color:#FFFFFF}
@@ -238,7 +238,7 @@
 
 .desk-brand{text-decoration:none}.desk-brand small{color:#5E5E5E}
 .desk-sidebar .desk-brand small{color:#B5B5B5}
-.operators-scene,.approval-scene,.outcome-catalog,.outcome-page,.route-shell{
+.operators-scene,.approval-scene,.execution-catalog,.execution-page,.route-shell{
   background:
     radial-gradient(900px 520px at 88% -8%,rgba(9,10,13,0.2),transparent 62%),
     radial-gradient(760px 560px at -12% 108%,rgba(9,10,13,0.13),transparent 64%),

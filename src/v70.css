@@ -1,78 +1,126 @@
-/* Victor, 29 Dec 2026: overview Buy more did not look clickable, and
-   many things/text are too huge. Reference: React Bits website scale
-   restraint. Their UI chrome is small and quiet (body ~15px, labels
-   12-13px, card titles ~18-22px, section heads ~36-48px) and only the
-   hero/showcase moments go cinematic. Apply that scale here: hero and
-   the How-it-works stage keep their cinema, everything else steps down.
-   Root cause on Buy more: .cmd-head-buy had no styles at all, a plain
-   text link beside a real button. It is now the primary action. */
-.buyer-app .cmd-head-buy{
-  display:inline-flex;align-items:center;gap:10px;
-  min-height:48px;padding:0 24px;border-radius:14px;
-  background:#4055E8;color:#FFFFFF!important;
-  border:1.5px solid #4055E8;
-  font:700 15px var(--sans);letter-spacing:-.01em;text-decoration:none;
-  cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;
-  box-shadow:0 14px 30px rgba(9,10,13,.30),inset 0 1px 0 rgba(255,255,255,.35);
-  transition:transform .16s ease,background .16s ease,color .16s ease,box-shadow .16s ease;
+/* v70: execution detail revamp, citron accents, no sharp diagonal decoration
+   (Victor, 29 Dec 2026). Order: title, value, price/window/CTA, get,
+   supply, proof, process, boundaries, FAQ. Soft surfaces, hairlines. */
+.execution-detail{background:#FAFAFA;color:#090A0D;padding:34px 20px 72px}
+.execution-inner{max-width:880px;margin:0 auto}
+.execution-back{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:500;color:#4055E8;text-decoration:none}
+.execution-back:hover{text-decoration:underline;text-underline-offset:4px}
+.execution-head{padding:26px 0 30px;border-bottom:1px solid #E5E5E5}
+.execution-eyebrow{display:inline-flex;align-items:center;gap:8px;margin:0 0 14px;padding:5px 12px;border-radius:999px;background:#D7E64B;color:#090A0D;font-size:12.5px;font-weight:600}
+.execution-head h1{margin:0;font-size:clamp(34px,6vw,52px);line-height:1.04;letter-spacing:-.03em;font-weight:600}
+.execution-value{margin:18px 0 0;max-width:680px;font-size:19px;line-height:1.5;font-weight:500}
+.execution-for{margin:10px 0 0;max-width:680px;font-size:15px;line-height:1.6;color:#525252}
+.execution-price{margin-top:28px;background:#FFFFFF;border:1px solid #E5E5E5;border-radius:16px;padding:24px}
+.execution-price-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.execution-price-head span{display:block;font-size:13px;color:#737373}
+.execution-price-head strong{display:block;margin-top:2px;font-size:36px;line-height:1.1;letter-spacing:-.02em;font-weight:600}
+.execution-price-head p{margin:0;font-size:14px;color:#525252}
+.execution-windows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:22px}
+.execution-windows>div{border:1px solid #E5E5E5;border-radius:12px;padding:16px;background:#FFFFFF}
+.execution-windows>div:first-child{border-color:#090A0D;box-shadow:inset 0 0 0 1px #090A0D}
+.execution-windows b{display:block;font-size:14px;font-weight:500;color:#525252}
+.execution-windows strong{display:block;margin:4px 0 8px;font-size:22px;letter-spacing:-.01em;font-weight:600}
+.execution-windows span{display:block;font-size:13px;line-height:1.5;color:#737373}
+.execution-cap-note{margin:16px 0 0;font-size:13px;line-height:1.6;color:#737373}
+.execution-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:22px}
+.execution-actions .execution-buy{flex:1 1 240px;justify-content:center;background:#D7E64B;color:#090A0D}
+.execution-actions .execution-buy:hover{background:#D7E64B}
+.execution-closed{margin:0;font-size:15px;color:#525252}
+.execution-trust{margin:16px 0 0;font-size:13px;line-height:1.6;color:#737373}
+.execution-section{padding:34px 0 6px}
+.execution-section h2{margin:0 0 16px;font-size:24px;line-height:1.2;letter-spacing:-.02em;font-weight:600}
+.execution-section>p{margin:12px 0 0;max-width:680px;font-size:15px;line-height:1.65;color:#525252}
+.execution-list{list-style:none;margin:0;padding:0;border-top:1px solid #E5E5E5}
+.execution-list li{position:relative;padding:14px 0 14px 30px;border-bottom:1px solid #E5E5E5;font-size:15px;line-height:1.55}
+.execution-list li::before{content:"✓";position:absolute;left:2px;top:14px;color:#4055E8;font-weight:600}
+.execution-list.negative li::before{content:"×";color:#737373}
+.execution-supply{font-size:17px!important;line-height:1.6!important;color:#090A0D!important;font-weight:500}
+.execution-proof{border-top:1px solid #E5E5E5}
+.execution-proof>div{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:baseline;padding:15px 0;border-bottom:1px solid #E5E5E5}
+.execution-proof span{font-family:var(--mono);font-size:13px;color:#4055E8}
+.execution-proof strong{font-size:16px;line-height:1.45;font-weight:500}
+.execution-process{list-style:none;counter-reset:step;margin:0;padding:0;border-top:1px solid #E5E5E5}
+.execution-process li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;padding:16px 0;border-bottom:1px solid #E5E5E5}
+.execution-process li::before{counter-increment:step;content:counter(step,decimal-leading-zero);font-family:var(--mono);font-size:13px;color:#4055E8;padding-top:2px}
+.execution-process b{display:block;font-size:16px;font-weight:600}
+.execution-process span{display:block;margin-top:3px;font-size:14px;line-height:1.6;color:#525252}
+.execution-faq .acc summary{min-height:56px;padding:16px 2px;font-size:16px;font-weight:500}
+.execution-faq .acc-body{padding:0 2px 18px;font-size:15px;line-height:1.65;color:#525252}
+.execution-faq .acc summary i{width:32px;height:32px;flex:none}
+.execution-final{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-top:40px;background:#090A0D;color:#FFFFFF;border-radius:16px;padding:28px}
+.execution-final span{display:block;font-size:13px;color:#D7E64B;font-weight:600}
+.execution-final h2{margin:6px 0 0;font-size:26px;line-height:1.2;letter-spacing:-.02em;font-weight:600}
+.execution-final .execution-buy{background:#D7E64B;color:#090A0D}
+.execution-final .execution-buy:hover{background:#FFFFFF}
+.execution-final .execution-closed{color:rgba(255,255,255,.75)}
+.execution-contact{margin:20px 0 0;font-size:14px;color:#525252}
+.execution-contact a{color:#4055E8}
+@media(max-width:640px){
+  .execution-detail{padding:22px 16px 56px}
+  .execution-head{padding:18px 0 24px}
+  .execution-value{font-size:17px}
+  .execution-price{padding:20px}
+  .execution-windows{grid-template-columns:1fr}
+  .execution-windows>div{display:grid;grid-template-columns:76px 1fr;column-gap:14px;align-items:baseline;padding:14px 16px}
+  .execution-windows strong{margin:0}
+  .execution-windows span{grid-column:2}
+  .execution-actions .execution-buy{flex-basis:100%}
+  .execution-final{padding:24px 20px}
+  .execution-final .execution-buy{width:100%;justify-content:center}
 }
-.buyer-app .cmd-head-buy::after{content:"→";font-weight:800;transition:transform .16s ease}
-.buyer-app .cmd-head-buy:hover{
-  background:#090A0D;border-color:#090A0D;color:#D7E64B!important;
-  transform:translateY(-1px);
-  box-shadow:0 18px 36px rgba(9,10,13,.34),inset 0 1px 0 rgba(255,255,255,.22);
-}
-.buyer-app .cmd-head-buy:hover::after{transform:translateX(3px)}
-.buyer-app .cmd-head-buy:active{transform:translateY(0) scale(.97);box-shadow:0 8px 18px rgba(9,10,13,.3)}
-.buyer-app .cmd-head-buy:focus-visible{outline:3px solid #D7E64B;outline-offset:3px}
-
-/* Dashboard scale: quiet chrome, one clear head size */
-.buyer-app .cmd-head h1,
-.buyer-app .cmd-page--marketplace .cmd-head h1{
-  font-size:clamp(30px,3.2vw,40px)!important;line-height:1.02;letter-spacing:-.035em;
-}
-.buyer-app .cmd-sub{font-size:15px;line-height:1.55;max-width:52ch}
-.buyer-app .cmd-kicker{font-size:11px;letter-spacing:.16em}
-.buyer-app .arc-metric-card>b{font-size:clamp(30px,3vw,38px)!important;line-height:1}
-.buyer-app .arc-metric-card p{font-size:13.5px}
-.buyer-app .cmd-identity h2{font-size:clamp(24px,2.6vw,32px)!important;line-height:1.08}
-.buyer-app .cmd-order h3,.buyer-app .cmd-account h2,.buyer-app .cmd-doc-body h4{
-  font-size:clamp(18px,1.8vw,22px)!important;line-height:1.2;
-}
-.buyer-app .cmd-page p{font-size:15px}
-.buyer-app .cmd-head-actions button{min-height:48px;font-size:14.5px}
-.buyer-app .login-identity h1{font-size:clamp(38px,4.6vw,58px)!important}
-.buyer-app .login-panel-head h2{font-size:clamp(26px,3vw,34px)!important}
-
-/* Landing scale below the hero: section heads and card titles step
-   down to React Bits restraint. Hero h1 and process stage untouched. */
-.landing-flow .scene-head h2,
-.landing-flow .approval-copy h2,
-.landing-flow .final-copy h2{
-  font-size:clamp(34px,4vw,52px)!important;line-height:1.02;letter-spacing:-.04em;
-}
-.landing-flow .scene-head p,.landing-flow .approval-copy p,.landing-flow .final-copy p{
-  font-size:16px;line-height:1.6;
-}
-.landing-flow .process-scene .scene-head h2{font-size:clamp(26px,2.6vw,40px)!important}
-.catalog-public .catalog-intro h1,.catalog-app .catalog-intro h1{
-  font-size:clamp(34px,4.2vw,50px)!important;line-height:1.02;
-}
-.catalog-v4 .catalog-operator h3{font-size:clamp(21px,2.2vw,26px)!important;line-height:1.12}
-.landing-flow .acc summary{font-size:clamp(17px,1.7vw,20px)!important}
-.landing-flow .operator-grid h3,.landing-flow .op-row h3{
-  font-size:clamp(20px,2.1vw,25px)!important;line-height:1.14;
-}
-@media(max-width:760px){
-  .buyer-app .cmd-head h1,.buyer-app .cmd-page--marketplace .cmd-head h1{font-size:31px!important}
-  .buyer-app .cmd-head-actions{width:100%}
-  .buyer-app .cmd-head-buy{flex:1;justify-content:center}
-  .buyer-app .arc-metric-card>b{font-size:32px!important}
-  .landing-flow .scene-head h2,.landing-flow .approval-copy h2,.landing-flow .final-copy h2{font-size:33px!important}
-  .landing-flow .process-scene .scene-head h2{font-size:27px!important}
-  .catalog-public .catalog-intro h1,.catalog-app .catalog-intro h1{font-size:34px!important}
-}
-@media(prefers-reduced-motion:reduce){
-  .buyer-app .cmd-head-buy,.buyer-app .cmd-head-buy::after{transition:none}
-  .buyer-app .cmd-head-buy:hover{transform:none}
-}
+/* Sharp diagonal decoration removed: identity gradient, glare sweeps,
+   diagonal sheens. Soft solid surfaces remain. Hero shader untouched. */
+.cmd-identity{background:#090A0D!important}
+.cmd-identity::after{display:none!important}
+.execution-buybox::after,.catalog-operator::after,.execution-tile::after{display:none!important}
+.confirm-operator{background:#090A0D!important}
+.execution-how{background:#090A0D!important}
+/* Orb restored, metric icons, current executions heading */
+.cmd-metrics dt{display:flex;align-items:center;gap:7px}
+.cmd-metrics .cmd-icon{width:16px;height:16px;color:#4055E8}
+.cmd-current-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:30px 0 4px}
+.cmd-current-head h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.cmd-current-head span{font-size:13px;color:#737373}
+.cmd-overview-pursuit-head{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+.cmd-overview-pursuit-head .cmd-operator{flex:1 1 280px}
+.cmd-dossier .cmd-operator{margin-top:14px}
+/* React Bits scale restraint + Buy more affordance */
+.cmd-head h1,.cmd-page h1,.cmd-current-head h2{font-size:clamp(30px,3.2vw,40px)!important}
+.scene-head h2,.execution-section h2{font-size:clamp(34px,4vw,52px)!important}
+.catalog-operator h3{font-size:clamp(21px,2.2vw,26px)!important}
+.cmd-head-buy{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border-radius:10px;background:#4055E8;color:#FFFFFF;font-size:15px;font-weight:500;text-decoration:none;cursor:pointer;transition:background .15s ease,transform .1s ease}
+.cmd-head-buy:hover{background:#4055E8}
+.cmd-head-buy:active{transform:scale(.97)}
+.cmd-head-buy:focus-visible{outline:2px solid #090A0D;outline-offset:2px}
+/* Auto-update state, approval count, clean pursuit surface */
+.cmd-auto-update,.desk-auto-update{font-size:12.5px;color:#737373;white-space:nowrap}
+.cmd-nav-count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#D7E64B;color:#090A0D;font-size:12px;font-weight:700}
+.cmd-dossier{background:#FFFFFF!important;border:1px solid #E5E5E5;border-radius:16px;padding:22px;box-shadow:none!important}
+.cmd-identity{background:#FFFFFF!important;color:#090A0D!important;border:0!important;border-radius:0;padding:0!important;box-shadow:none!important}
+.cmd-identity::before,.cmd-identity::after{display:none!important}
+.cmd-identity-eyebrow{color:#4055E8!important;font-size:12.5px;font-weight:600}
+.cmd-identity h2{color:#090A0D!important;font-size:26px;letter-spacing:-.02em}
+.cmd-identity-note{color:#525252!important;font-size:14px}
+.cmd-identity-meta{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px}
+.cmd-identity-meta span{border:0!important;background:none!important;color:#737373!important;padding:0!important;font-size:13px;border-radius:0!important}
+.cmd-dossier .cmd-operator{border-top:1px solid #E5E5E5;padding-top:16px}
+.cmd-pursuit-switcher{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;scrollbar-width:none}
+.cmd-pursuit-switcher::-webkit-scrollbar{display:none}
+.cmd-pursuit-switcher button{flex:0 0 auto;max-width:240px;text-align:left;padding:10px 14px;border:1px solid #E5E5E5;border-radius:12px;background:#FFFFFF;color:#090A0D;font-size:13.5px}
+.cmd-pursuit-switcher button[aria-pressed="true"]{background:#090A0D;color:#FFFFFF;border-color:#090A0D}
+.cmd-pursuit-switcher button small{display:block;margin-top:2px;color:#737373;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmd-pursuit-switcher button[aria-pressed="true"] small{color:#D7E64B}
+.cmd-switch-label{align-self:center;font-size:12.5px;color:#737373;white-space:nowrap}
+/* Needs-info structured flow + app bar skeleton */
+.cmd-nav-skeleton{display:inline-block;width:92px;height:40px;border-radius:10px;background:rgba(255,255,255,.08)}
+.needs-info-why{margin:14px 0 0;font-size:14px;color:#525252}
+.needs-info-why summary{cursor:pointer;font-weight:500;color:#4055E8;min-height:44px;display:flex;align-items:center}
+.needs-info-why p{margin:0 0 8px;line-height:1.6}
+.needs-info-progress{margin:10px 0 12px;font-size:13px;color:#737373}
+.needs-info-card{border:1px solid #E5E5E5;border-radius:14px;padding:20px;background:#FFFFFF}
+.needs-info-card h4{margin:0 0 14px;font-size:17px;line-height:1.45;font-weight:600}
+.needs-info-card textarea{width:100%;box-sizing:border-box;border:1px solid #E5E5E5;border-radius:10px;padding:12px 14px;font:inherit;font-size:15px;resize:vertical}
+.needs-info-card textarea:focus{outline:2px solid #4055E8;outline-offset:1px}
+.needs-info-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.needs-info-actions .cmd-approve{flex:1 1 200px;justify-content:center}
+.execution-actions .execution-buy,.execution-final .execution-buy{background:#D7E64B!important;color:#090A0D!important}

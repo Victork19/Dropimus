@@ -57,7 +57,7 @@ button,input,textarea,select{font-family:var(--sans);letter-spacing:-.01em}
   .cmd-approval-search{padding:0 6px 0 12px}
   .cmd-approval-search>span{font-size:9px}
   .cmd-approval-search input{min-height:44px;font-size:14px}
-  .outcome-hero-copy h1,.catalog-hero h1{font-size:clamp(48px,13.1vw,58px);letter-spacing:-.045em}
+  .execution-hero-copy h1,.catalog-hero h1{font-size:clamp(48px,13.1vw,58px);letter-spacing:-.045em}
   .cmd-approval-history{border-radius:20px}
   .cmd-approval-history-toggle{grid-template-columns:1fr auto;padding:16px}
   .cmd-approval-history-toggle em{grid-column:2}

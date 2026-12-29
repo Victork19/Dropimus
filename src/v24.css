@@ -1,16 +1,16 @@
 /* v24 final visual audit (Victor, 28 Dec 2026): margins, spacing,
-   contrast, alignment across landing, outcomes, detail, intake, confirm,
+   contrast, alignment across landing, executions, detail, intake, confirm,
    dashboard, desk, contact and legal. Explicit surfaces every state. */
 
 /* Page shell: full-bleed material, one inner measure. Kills black side
    bars on desktop detail/intake/dashboard/status/operator. */
-.outcome-page{max-width:none;width:100%;margin:0;box-sizing:border-box;
+.execution-page{max-width:none;width:100%;margin:0;box-sizing:border-box;
   padding:clamp(44px,6vw,84px) clamp(20px,5vw,72px) clamp(72px,9vw,120px)}
-.outcome-page-inner{max-width:1240px;margin:0 auto;padding:0;background:none;min-height:0}
+.execution-page-inner{max-width:1240px;margin:0 auto;padding:0;background:none;min-height:0}
 .route-shell{min-height:100svh}
 .route-main{max-width:1240px;margin:0 auto;box-sizing:border-box;
   padding:clamp(44px,6vw,84px) clamp(20px,5vw,72px) clamp(72px,9vw,120px);background:none;min-height:0}
-.outcome-detail-head{margin-top:clamp(28px,4vw,52px)}
+.execution-detail-head{margin-top:clamp(28px,4vw,52px)}
 .detail-meta{line-height:1.5;overflow-wrap:anywhere}
 
 /* Approval demo card: was white heading/labels on white card. */
@@ -23,10 +23,10 @@
 .approval-doc-lines b{color:#FFFFFF}
 
 /* Empty/status states: sharp, readable, aligned actions. */
-.outcome-state{background:linear-gradient(165deg,#FFFFFF,#FBFBFB);color:#151515;
+.execution-state{background:linear-gradient(165deg,#FFFFFF,#FBFBFB);color:#151515;
   border:1px solid #EAEAEA;border-radius:3px;padding:28px;gap:20px;flex-wrap:wrap}
-.outcome-state.error{color:#262626}
-.outcome-state .button{margin-left:auto}
+.execution-state.error{color:#262626}
+.execution-state .button{margin-left:auto}
 .status-callout,.dashboard-order,.buyer-auth,.chat-intake{border-radius:3px}
 .status-pill{background:#4055E8;color:#FFFFFF}
 .proof-row span{color:#525252}
@@ -36,21 +36,21 @@
 .status-top>span:last-child{overflow-wrap:anywhere}
 
 /* Touch targets and link alignment. */
-.outcome-back,.outcome-text-link,.text-link,.scene-more a,.outcomes-footer a,
+.execution-back,.execution-text-link,.text-link,.scene-more a,.executions-footer a,
 .route-nav .text-link,.dashboard-file-actions a,.dashboard-file-actions button,
 .proof-row a{display:inline-flex;align-items:center;min-height:44px}
-.outcomes-footer{gap:8px 32px;padding-top:22px;padding-bottom:22px}
-.outcomes-footer a{color:#F6F6F6}
-.outcomes-footer a:hover,.outcomes-footer a:focus-visible{color:#FFFFFF}
-.tile-actions,.op-row-actions,.outcome-actions{align-items:center}
+.executions-footer{gap:8px 32px;padding-top:22px;padding-bottom:22px}
+.executions-footer a{color:#F6F6F6}
+.executions-footer a:hover,.executions-footer a:focus-visible{color:#FFFFFF}
+.tile-actions,.op-row-actions,.execution-actions{align-items:center}
 .brand{min-height:44px}
 button,a,input,textarea,select,summary{box-sizing:border-box}
 input,textarea,select{max-width:100%}
 img,canvas,video{max-width:100%}
 
 /* Headings and copy measure. */
-.outcome-detail-head h1,.start-head h1{overflow-wrap:break-word}
-.outcome-detail-head>p:last-child{color:#151515;line-height:1.6}
+.execution-detail-head h1,.start-head h1{overflow-wrap:break-word}
+.execution-detail-head>p:last-child{color:#151515;line-height:1.6}
 .detail-meta span{color:#4055E8}
 .chat-intake{width:100%;box-sizing:border-box}
 .confirm-summary dd,.confirm-brief{overflow-wrap:anywhere}
@@ -68,17 +68,17 @@ img,canvas,video{max-width:100%}
 .public-shell .invoice-paper{box-sizing:border-box;overflow-wrap:anywhere}
 
 @media(max-width:640px){
-  .outcome-page,.route-main{padding:36px 20px 76px}
-  .outcome-detail-head{margin-top:26px}
+  .execution-page,.route-main{padding:36px 20px 76px}
+  .execution-detail-head{margin-top:26px}
   .detail-meta{font-size:12px;letter-spacing:.08em}
   .approval-doc{padding:24px 20px}
   .approval-doc-lines div{gap:14px;padding:14px 16px}
-  .outcome-state{padding:22px}
-  .outcome-state .button{margin-left:0;width:100%;justify-content:center}
+  .execution-state{padding:22px}
+  .execution-state .button{margin-left:0;width:100%;justify-content:center}
   .dashboard-order,.buyer-auth{padding:22px}
-  .outcomes-footer{display:flex;flex-wrap:wrap;padding:20px;gap:4px 24px}
-  .outcomes-footer .brand{flex-basis:100%}
-  .outcomes-footer>span{flex-basis:100%;line-height:1.5}
+  .executions-footer{display:flex;flex-wrap:wrap;padding:20px;gap:4px 24px}
+  .executions-footer .brand{flex-basis:100%}
+  .executions-footer>span{flex-basis:100%;line-height:1.5}
   .chat-nav .button,.confirm-actions .button{width:100%;justify-content:center}
   .login-tabs button{flex:1}
   .desk-login{padding:18px}
@@ -86,7 +86,7 @@ img,canvas,video{max-width:100%}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important}
 }
-.legal-copy a,.contact-form a,.outcome-detail a[href^="mailto:"]{display:inline-flex;align-items:center;min-height:44px}
+.legal-copy a,.contact-form a,.execution-detail a[href^="mailto:"]{display:inline-flex;align-items:center;min-height:44px}
 .dashboard-order h2{margin:18px 0 10px;line-height:1.05}
 .status-main h2{margin:18px 0 10px;line-height:1.05}
 .status-callout h3{margin:0 0 14px;line-height:1.12}

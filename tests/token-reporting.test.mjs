@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
-const worker = read('worker/outcomes.js')
+const worker = read('worker/executions.js')
 const desk = read('src/desk.tsx')
 
 test('token spend is cumulative reported only, unknown explicit, never estimated', () => {

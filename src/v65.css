@@ -4,7 +4,7 @@
    text. This layer restores positioning, locks horizontal overflow,
    forces dark ink on every light glass surface, and softens the
    landing hero dissolve further. Dashboard background is the light
-   Grainient only, the old grid is removed in outcomes.tsx. */
+   Grainient only, the old grid is removed in executions.tsx. */
 
 /* Shell: block flow, never wider than the viewport */
 .buyer-app{
@@ -66,7 +66,7 @@
 .buyer-app .cmd-empty-state,
 .buyer-app .cmd-overview-next,
 .buyer-app .catalog-v4 .catalog-operator,
-.buyer-app .outcome-state,
+.buyer-app .execution-state,
 .buyer-app .buyer-auth{
   color:#090A0D!important;
 }

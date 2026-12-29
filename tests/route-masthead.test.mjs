@@ -7,7 +7,7 @@ const css = readFileSync(new URL('../src/v45.css', import.meta.url), 'utf8')
 const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
 
 test('legal and contact routes use landing MENU access panel, not legacy route nav', () => {
-  assert.match(app, /nav outcomes-nav route-masthead/)
+  assert.match(app, /nav executions-nav route-masthead/)
   assert.match(app, /masthead-inline/)
   assert.match(app, /nav-menu-btn/)
   assert.match(app, /menu-divider/)

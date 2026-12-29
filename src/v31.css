@@ -4,14 +4,14 @@
    Ledger footer, no marketing sections or marketing type scale.
    Black, white and ultramarine dominate; citron is one marker. */
 
-.buyer-app{display:flex;min-height:100vh;background:#FBFBFB;color:#090A0D;font-family:var(--sans,'General Sans',Arial,sans-serif)}
+.buyer-app{display:flex;min-height:100vh;background:#FBFBFB;color:#090A0D;font-family:var(--sans,'Geist',Arial,sans-serif)}
 .buyer-app-sidebar{position:sticky;top:0;height:100vh;width:248px;flex:none;display:flex;flex-direction:column;background:#090A0D;color:#FFFFFF;padding:26px 20px 22px;box-sizing:border-box}
 .buyer-app-brand{display:flex;align-items:center;gap:11px;color:#FFFFFF;text-decoration:none;font-weight:700;letter-spacing:.02em;line-height:1.05}
 .buyer-app-brand small{display:block;margin-top:3px;font-size:9px;font-weight:600;letter-spacing:.28em;color:#E0E0E0}
 .buyer-app-brand.dark{color:#090A0D}
 .buyer-app-brand.dark small{color:#4055E8}
 .buyer-app-nav{display:grid;gap:4px;margin-top:52px}
-.buyer-app-nav button{display:flex;align-items:center;gap:12px;width:100%;padding:12px 12px;border:0;border-left:3px solid transparent;background:transparent;color:#CFCFCF;font:600 13px var(--sans,'General Sans',Arial,sans-serif);text-align:left;cursor:pointer}
+.buyer-app-nav button{display:flex;align-items:center;gap:12px;width:100%;padding:12px 12px;border:0;border-left:3px solid transparent;background:transparent;color:#CFCFCF;font:600 13px var(--sans,'Geist',Arial,sans-serif);text-align:left;cursor:pointer}
 .buyer-app-nav button span{font-size:10px;letter-spacing:.14em;color:#8A8A8A}
 .buyer-app-nav button:hover{color:#FFFFFF;background:#111111}
 .buyer-app-nav button.active{color:#FFFFFF;background:#131313;border-left-color:#D7E64B}
@@ -25,18 +25,18 @@
 .buyer-app-topbar-note{color:#696969;font-size:13px;text-align:right}
 
 /* Product surface: kill marketing padding and display type. */
-.buyer-app .outcome-page{max-width:none;width:100%;margin:0;padding:clamp(24px,4vw,48px) clamp(20px,4vw,52px) 72px;background:transparent;box-sizing:border-box}
-.buyer-app .outcome-page-inner{max-width:1080px;margin:0 auto}
+.buyer-app .execution-page{max-width:none;width:100%;margin:0;padding:clamp(24px,4vw,48px) clamp(20px,4vw,52px) 72px;background:transparent;box-sizing:border-box}
+.buyer-app .execution-page-inner{max-width:1080px;margin:0 auto}
 .buyer-app h1{font-size:clamp(30px,4vw,44px);line-height:1.02;letter-spacing:-.03em;color:#090A0D}
 .buyer-app h2{color:#090A0D}
-.buyer-app .outcome-lede{max-width:640px;margin:16px 0 28px;color:#222222;font-size:16px;line-height:1.6}
-.buyer-app .outcome-kicker{color:#4055E8}
+.buyer-app .execution-lede{max-width:640px;margin:16px 0 28px;color:#222222;font-size:16px;line-height:1.6}
+.buyer-app .execution-kicker{color:#4055E8}
 .buyer-app .dashboard-order{background:#FFFFFF;border:1px solid #F3F3F3;box-shadow:none;padding:clamp(20px,3vw,32px);border-radius:4px}
 .buyer-app .dashboard-order h2{font-size:clamp(22px,2.6vw,30px)}
 .buyer-app .dash-head{margin-bottom:24px}
 .buyer-app .buyer-auth{box-shadow:none;border:1px solid #F3F3F3;border-radius:4px;background:#FFFFFF}
-.buyer-app .outcome-detail-head h1{margin:0}
-.buyer-app .outcome-detail-head p{color:#222222}
+.buyer-app .execution-detail-head h1{margin:0}
+.buyer-app .execution-detail-head p{color:#222222}
 
 /* Auth panels (setup + login) inside the app shell. */
 .app-auth-inner{max-width:560px!important}
@@ -50,13 +50,13 @@
 .form-error{color:#4055E8;font-weight:600}
 
 /* Payment return: compact transaction receipt, no landing footer. */
-.payment-shell{min-height:100vh;background:#FBFBFB;color:#090A0D;font-family:var(--sans,'General Sans',Arial,sans-serif)}
+.payment-shell{min-height:100vh;background:#FBFBFB;color:#090A0D;font-family:var(--sans,'Geist',Arial,sans-serif)}
 .payment-shell-bar{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px clamp(20px,5vw,64px);background:#FFFFFF;border-bottom:1px solid #F3F3F3}
 .payment-shell-bar>a:last-child{color:#4055E8;font-weight:700;text-decoration:none;font-size:14px}
 .payment-return{max-width:none;width:100%;margin:0;padding:clamp(32px,6vw,72px) clamp(20px,5vw,64px);background:transparent;box-sizing:border-box}
 .payment-return-inner{max-width:760px;margin:0 auto}
 .payment-return h1{font-size:clamp(32px,5vw,52px);line-height:1.02;letter-spacing:-.03em;color:#090A0D}
-.payment-return .outcome-lede{max-width:680px;margin:18px 0 28px;color:#222222;font-size:17px;line-height:1.65}
+.payment-return .execution-lede{max-width:680px;margin:18px 0 28px;color:#222222;font-size:17px;line-height:1.65}
 .payment-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:#F3F3F3;border:1px solid #F3F3F3;margin:28px 0}
 .payment-summary>div{background:#FFFFFF;padding:18px 20px;min-width:0}
 .payment-summary span{display:block;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#8A8A8A}
@@ -76,12 +76,12 @@
   .buyer-app-side-foot{display:flex;gap:18px;margin-top:10px;padding-top:12px}
   .buyer-app-topbar{padding:14px 18px}
   .buyer-app-topbar-note{display:none}
-  .buyer-app .outcome-page{padding:24px 18px 56px}
+  .buyer-app .execution-page{padding:24px 18px 56px}
   .payment-summary{grid-template-columns:1fr}
   .auth-form{padding:22px 18px}
 }
 
-.buyer-app .outcome-lede,.payment-return .outcome-lede{display:block}
+.buyer-app .execution-lede,.payment-return .execution-lede{display:block}
 .buyer-app .dash-next .button-dark{background:#4055E8;color:#FFFFFF;border-color:#4055E8}
 .buyer-app .dash-next .button-quiet{background:#FFFFFF;color:#090A0D}
 .buyer-app .dashboard-actions{display:flex;flex-wrap:wrap;gap:10px}
