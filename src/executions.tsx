@@ -1471,15 +1471,15 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   ]
   const approvalsToolbar = page === 'approvals' && orders.length > 0 ? <section className="cmd-approvals-toolbar" aria-label="Filter approvals">
     <div className="cmd-approval-filters" role="group" aria-label="Approval status">
-      {approvalFilters.map((filter) => <button key={filter.id} type="button" aria-pressed={approvalFilter === filter.id} onClick={() => { setApprovalFilter(filter.id); if (filter.id !== 'pending') setApprovalHistoryOpen(true) }}>{filter.label}<b>{filter.count}</b></button>)}
+      {approvalFilters.map((filter) => <button key={filter.id} type="button" aria-pressed={approvalFilter === filter.id} onClick={() => { setApprovalFilter(filter.id); if (filter.id !== 'pending') setApprovalHistoryOpen(true); requestAnimationFrame(() => document.getElementById('cmd-approval-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) }}>{filter.label}<b>{filter.count}</b></button>)}
     </div>
-    <label className="cmd-approval-search"><span>Search approvals</span><input type="search" value={approvalQuery} onChange={(event) => setApprovalQuery(event.target.value)} placeholder="Title, pursuit or item" />{approvalQuery && <button type="button" onClick={() => setApprovalQuery('')} aria-label="Clear approval search">Clear</button>}</label>
+    <details className="cmd-approval-more"><summary>Search and pursuit filter</summary><label className="cmd-approval-search"><span>Search approvals</span><input type="search" value={approvalQuery} onChange={(event) => setApprovalQuery(event.target.value)} placeholder="Title, pursuit or item" />{approvalQuery && <button type="button" onClick={() => setApprovalQuery('')} aria-label="Clear approval search">Clear</button>}</label>
     <div className="cmd-approval-pursuits" role="group" aria-label="Filter by pursuit">
       <button type="button" aria-pressed={!approvalPursuitId} onClick={() => setApprovalPursuitId('')}>All pursuits</button>
       {approvalPursuits.map((entry) => <button key={entry.id} type="button" aria-pressed={approvalPursuitId === entry.id} onClick={() => setApprovalPursuitId(approvalPursuitId === entry.id ? '' : entry.id)}>{entry.offerName}<small>{fmtDate(entry.createdAt)}</small></button>)}
-    </div>
+    </div></details>
   </section> : null
-  const approvalsHistory = page === 'approvals' && orders.length > 0 ? <section className="cmd-approval-history" aria-label="Approval history">
+  const approvalsHistory = page === 'approvals' && orders.length > 0 ? <section className="cmd-approval-history" id="cmd-approval-results" aria-label="Approval history">
     <button type="button" className="cmd-approval-history-toggle" aria-expanded={approvalHistoryVisible} onClick={() => {
       if (approvalHistoryVisible) { setApprovalHistoryOpen(false); setApprovalFilter('pending'); setApprovalQuery('') }
       else setApprovalHistoryOpen(true)

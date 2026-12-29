@@ -124,3 +124,26 @@
 .needs-info-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .needs-info-actions .cmd-approve{flex:1 1 200px;justify-content:center}
 .execution-actions .execution-buy,.execution-final .execution-buy{background:#D7E64B!important;color:#090A0D!important}
+/* Compact approval segmented control */
+.cmd-approvals-toolbar{position:sticky;top:64px;z-index:20;background:#FFFFFF;border:1px solid #E5E5E5;border-radius:14px;padding:12px;margin-bottom:16px}
+.cmd-approval-filters{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;background:#F5F5F5;border-radius:10px;padding:4px}
+.cmd-approval-filters::-webkit-scrollbar{display:none}
+.cmd-approval-filters button{flex:1 0 auto;display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 14px;border:0;border-radius:8px;background:transparent;color:#525252;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}
+.cmd-approval-filters button b{color:inherit;font-weight:600;font-size:13px}
+.cmd-approval-filters button[aria-pressed="true"]{background:#090A0D;color:#FFFFFF}
+.cmd-approval-filters button[aria-pressed="true"] b{color:#D7E64B}
+.cmd-approval-more{margin-top:10px}
+.cmd-approval-more summary{min-height:40px;display:flex;align-items:center;font-size:14px;font-weight:500;color:#4055E8;cursor:pointer}
+.cmd-approval-search{display:block;margin-top:8px}
+.cmd-approval-pursuits{display:flex;gap:8px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:none}
+.cmd-approval-pursuits::-webkit-scrollbar{display:none}
+.cmd-approval-pursuits button{flex:0 0 auto;min-height:40px;padding:0 14px;border:1px solid #E5E5E5;border-radius:999px;background:#FFFFFF;color:#090A0D;font-size:13.5px;white-space:nowrap}
+.cmd-approval-pursuits button[aria-pressed="true"]{background:#090A0D;color:#FFFFFF;border-color:#090A0D}
+.cmd-approval-pursuits button small{color:inherit;opacity:.65;margin-left:7px}
+#cmd-approval-results{scroll-margin-top:150px}
+.cmd-approval-filters{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important}
+.cmd-approval-filters button{min-height:40px!important;padding:0 14px!important;font-size:14px!important;border-radius:8px!important;flex:1 0 auto!important}
+.cmd-head-buy{background:#4055E8!important;color:#FFFFFF!important}
+.cmd-operator-orb{background:radial-gradient(circle at 50% 45%,#D7E64B 0 18%,#4055E8 42%,#090A0D 78%)!important}
+.cmd-head{padding:22px!important}
+.cmd-head h1{margin:6px 0!important}
