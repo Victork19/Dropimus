@@ -21,7 +21,7 @@ test("edge checkout/renewal/redirects: idempotent, draft restored, host aware, c
   assert.match(executions, /idempotencyKey/);
   assert.match(worker, /checkout_idempotency_hash/);
   assert.match(worker, /idempotentReplay: true/);
-  assert.match(executions, /renewing === key && <BusySkeleton \/>/); assert.match(executions, /const key = `\$\{entry\.id\}:\$\{option\.days\}`/);
+  assert.match(executions, /renewing === key && <BusySkeleton \/>/); assert.match(executions, /const key = `\$\{entry\.id\}:\$\{option\.scopeId\}`/);
   assert.doesNotMatch(executions, /renewing === entry\.id && <BusySkeleton/);
   assert.match(executions, /checkoutAction === 'pay' && <BusySkeleton \/>/);
   assert.match(executions, /checkoutAction === 'retry' && <BusySkeleton \/>/);

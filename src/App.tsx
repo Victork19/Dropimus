@@ -100,26 +100,26 @@ function RouteShell({ children }: { children: ReactNode }) {
 
 function ContactPage() {
   const [agent, setAgent] = useState('')
-  const [windowChoice, setWindowChoice] = useState('7 days')
+  const [windowChoice, setWindowChoice] = useState('Discovery')
   return (
     <RouteShell>
       <main className="route-main">
         <p className="route-kicker">Contact Dropimus</p>
         <h1>Tell us what you are<br /><em>pursuing.</em></h1>
-        <p className="route-intro">Tell us what execution you need over the next period. We will point you to the right AI agent, or say plainly if none fits. Capacity is limited to five active windows, so a clear input pack matters.</p>
+        <p className="route-intro">Tell us what execution you need over the next period. We will point you to the right AI agent, or say plainly if none fits. Capacity is limited to five active scopes, so a clear brief matters. When capacity is full, the waitlist is honest: no payment and no guaranteed place.</p>
         <div className="contact-grid">
           <aside className="contact-card">
             <h2>Before you write</h2>
-            <p><strong>Five AI agents:</strong> Career Applications, Scholarship, Grant, Client Pipeline and Airdrop.</p>
-            <p><strong>Windows:</strong> 7, 14 or 30 days. Caps are cumulative ceilings, not quotas. Renewal is manual and unused time or cap does not roll over.</p>
+            <p><strong>Five outcome categories:</strong> Job Search & Applications, Scholarship Pursuit, Funding & Grant Pursuit, Client Acquisition and Airdrop Eligibility & Monitoring.</p>
+            <p><strong>Scopes:</strong> discovery, preparation, managed execution and monitoring are separate. Execution window and caps sit underneath. Caps are ceilings, not quotas.</p>
             <p><strong>Approval:</strong> nothing sends in your name until you approve the exact batch in your dashboard.</p>
             <p><strong>Never send:</strong> seed phrases, private keys, passwords, one-time codes or card details.</p>
           </aside>
           <form className="contact-form" action="mailto:contact@dropimus.com" method="post" encType="text/plain">
             <label>Full name<input name="full_name" required autoComplete="name" /></label>
             <label>Email<input type="email" name="email" required autoComplete="email" /></label>
-            <CustomSelect label="AI Agent" name="ai_agent" required value={agent} onChange={setAgent} options={['Career Applications AI Agent','Scholarship AI Agent','Grant AI Agent','Client Pipeline AI Agent','Airdrop AI Agent','Not sure yet'].map((label) => ({ value: label, label }))} />
-            <CustomSelect label="Window" name="window" required value={windowChoice} onChange={setWindowChoice} options={['7 days','14 days','30 days','Not sure yet'].map((label) => ({ value: label, label }))} />
+            <CustomSelect label="AI Agent" name="ai_agent" required value={agent} onChange={setAgent} options={['Job Search & Applications','Scholarship Pursuit','Funding & Grant Pursuit','Client Acquisition','Airdrop Eligibility & Monitoring','Not sure yet'].map((label) => ({ value: label, label }))} />
+            <CustomSelect label="Scope" name="scope" required value={windowChoice} onChange={setWindowChoice} options={['Discovery','Preparation','Managed execution or monitoring','Custom quote','Not sure yet'].map((label) => ({ value: label, label }))} />
             <label className="full-field">Where are you starting from?<input name="starting_point" placeholder="CV ready, documents ready, offer ready, public wallet ready" /></label>
             <label className="full-field">What should your AI agent work on?<textarea name="pursuit" rows={6} required placeholder="Execution needed, deadline, constraints and what success would look like. No result is guaranteed." /></label>
             <button className="button button-dark" type="submit">Open email to send</button>
@@ -133,13 +133,13 @@ function ContactPage() {
 
 const TERMS_SECTIONS: [string, string[]][] = [
   ['What Dropimus sells', [
-    'Dropimus sells AI agent execution over a paid operating window, not software access and not a guaranteed result. The five AI agents are Career Applications AI Agent, Scholarship AI Agent, Grant AI Agent, Client Pipeline AI Agent and Airdrop AI Agent.',
-    'Scholarship AI Agent is personal education funding: you supply your profile and documents once, and multiple eligible scholarships can be prepared, approved, submitted and tracked. Grant AI Agent is project, business or nonprofit funding, not personal study funding.',
-    'Choose 7, 14 or 30 days. Seven-day prices are Career Applications NGN 5,000, Airdrop NGN 6,500, Scholarship NGN 7,500, Grant NGN 10,000 and Client Pipeline NGN 6,500. Fourteen-day prices are NGN 9,000, NGN 12,000, NGN 13,500, NGN 18,000 and NGN 12,000 in the same order. Thirty-day prices are NGN 15,000, NGN 20,000, NGN 22,500, NGN 30,000 and NGN 20,000. Other countries see a USD anchor at checkout. Renewal is manual. We never auto-charge you, and unused time or cap does not roll over.',
+    'Dropimus sells scope-led execution by AI agents, not software access and not a guaranteed result. The five outcome categories are Job Search & Applications, Scholarship Pursuit, Funding & Grant Pursuit, Client Acquisition and Airdrop Eligibility & Monitoring. Discovery, preparation, managed execution and monitoring are separate scopes; the execution window and caps sit underneath.',
+    'Scholarship Pursuit is personal education funding. Funding & Grant Pursuit is project, business or nonprofit funding, not personal study funding. Prepared work is not submitted work; access mode decides who submits.',
+    'Pilot discovery prices are Job Search Shortlist NGN 5,000, Scholarship Discovery NGN 5,000 and Client Prospect Discovery NGN 7,500. Preparation is a separate upsell. Grant Discovery is NGN 15,000; grant preparation is quoted at NGN 30,000 to NGN 50,000 for one straightforward application and custom for complex proposals. Airdrop monitoring is NGN 6,500, NGN 10,000 or NGN 18,000 by window. From-prices charge the base scope now; complexity is confirmed before work starts and any balance is quoted and agreed before work, never charged silently. Renewal applies only to renewable scopes, is manual, and unused time or cap does not roll over.',
   ]],
   ['How the work runs', [
-    'You answer the intake, complete the input pack, choose 7, 14 or 30 days, confirm the summary, and pay. Work cannot start until the input pack is complete. Your window starts when payment is verified by our payment provider, not when you click pay. Capacity is capped at five active windows, two Client Pipeline windows and two combined Scholarship and Grant windows.',
-    'Caps are cumulative ceilings, not quotas. Career: 100 researched, 60 screened, 20 prepared in 7 days, scaling to 200/120/40 in 14 days and 400/240/80 in 30 days. Scholarship: 15 researched, 5 screened, 3 prepared, scaling to 30/10/6 and 60/20/12. Grant: 10 researched, 3 screened, 2 prepared, scaling to 20/6/4 and 40/12/8. Client Pipeline: 25 researched, 10 reviewed, 10 initial outreach and 10 follow-ups, scaling to 50/20/20/20 and 100/40/40/40. Airdrop: one public wallet, 10 programmes and 21 monitoring batches in 7 days, 42 batches in 14 days, and 20 programmes with 90 batches in 30 days. If eligible supply, documents or timely approval are missing, the AI agent reports the shortage instead of filling the cap with junk.',
+    'You choose the outcome and scope, complete the brief, confirm the summary and pay. The execution clock starts only after payment is confirmed, required intake is complete, required documents are supplied, authorisation is confirmed and Dropimus accepts the brief as executable. Capacity is capped at five active scopes, two Client Acquisition scopes and two combined Scholarship and Grant scopes. When capacity is full, checkout closes and the waitlist takes no payment and guarantees no place.',
+    'Caps are maximum ceilings, not guaranteed quantities. Job Search Shortlist: up to 30 researched, 10 screened and 5 recommended. Scholarship Discovery: up to 15 researched, 5 screened and 3 prioritised. Client Prospect Discovery: 25 researched and up to 10 qualified. Grant Discovery: up to 10 researched and 3 screened. Preparation, managed outreach and monitoring caps are shown on the exact scope before checkout. If eligible supply is below the cap, Dropimus reports what was found and why other options did not qualify, offers extended search at no extra charge where more time is likely to help, and offers an appropriate partial refund or another clearly agreed remedy if the contracted work cannot reasonably be delivered.',
     'Your AI agent prepares work in batches. Nothing sends in your name, and no money decision is made for you, until you approve that batch in your dashboard at app.dropimus.com. If you do not approve, that batch does not go out.',
     'Evidence of work done, approvals, files and action tracking live in your dashboard. Email only notifies you that something needs your attention or that new evidence is ready. Proof itself is not sent by email.',
   ]],
@@ -149,8 +149,8 @@ const TERMS_SECTIONS: [string, string[]][] = [
   ]],
   ['Your responsibilities', [
     'Give true information and real documents. We will not invent experience, credentials, transcripts, traction, documents or history, and we will stop work that asks us to.',
-    'For Airdrop AI Agent, give a public wallet address only. Never give Dropimus, or anyone, your seed phrase or private key. We will never ask for them. No Sybil farming, no breaking programme rules, and nothing is signed or spent without your approval. Gas and any programme costs are yours and need your approval first.',
-    'For Client Pipeline AI Agent, one offer, one ideal client and one channel are worked per window. Outreach goes only to people with a real reason to hear from you, in batches you approve. No spam blasts, no bought lists.',
+    'For Airdrop Eligibility & Monitoring, give a public wallet address only. Never give Dropimus, or anyone, your seed phrase or private key. We will never ask for them. No Sybil farming, no breaking programme rules, and nothing is signed or spent without your approval. Gas and any programme costs are yours and need your approval first.',
+    'For Client Acquisition, one offer, one ideal client and one authorised channel are worked per scope. Outreach goes only to people with a real reason to hear from you, in batches you approve. No spam blasts, no bought lists.',
     'External fees are never included: application fees, exam fees, gas and similar costs are paid by you, only with your approval.',
   ]],
   ['Payments and refunds', [

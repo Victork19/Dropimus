@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import worker from "../worker/index.js";
-import { OPERATOR_PRICING, validateInputPack } from "../worker/pricing.js";
+import { CATALOG_STRATEGY, OPERATOR_PRICING, validateInputPack } from "../worker/pricing.js";
 
 const migrations = readdirSync(new URL("../migrations/", import.meta.url)).filter((n) => n.endsWith(".sql")).sort();
 function makeEnv() {
@@ -36,45 +36,41 @@ function order(db, id, email, status, envName, minor, currency = "NGN", slug = "
     .run(id, slug, email, minor, currency, status, `ref_${id}`, envName, email.includes("example.com") ? 1 : 0, refunded);
 }
 
-test("approved tiered prices and cumulative caps are canonical", () => {
-  const expected = {
-    "job-application-operator": [5000, 9000, 15000],
-    "airdrop-hunting-operator": [6500, 12000, 20000],
-    "scholarship-operator": [7500, 13500, 22500],
-    "grant-hunter-operator": [10000, 18000, 30000],
-    "client-acquisition-operator": [6500, 12000, 20000],
+test("scope-led pilot prices and caps are canonical, legacy windows preserved", () => {
+  const pilots = {
+    "job-application-operator": ["job-search-shortlist", 5000, { researched: 30, screened: 10, recommended: 5 }],
+    "scholarship-operator": ["scholarship-discovery", 5000, { researched: 15, screened: 5, prioritised: 3 }],
+    "client-acquisition-operator": ["client-prospect-discovery", 7500, { researched: 25, qualified: 10 }],
   };
-  for (const [slug, prices] of Object.entries(expected)) {
-    assert.deepEqual(OPERATOR_PRICING[slug].windows.map((w) => w.ngn), prices);
-    assert.deepEqual(OPERATOR_PRICING[slug].windows.map((w) => w.days), [7, 14, 30]);
+  for (const [slug, [id, ngn, caps]] of Object.entries(pilots)) {
+    const scope = CATALOG_STRATEGY[slug].scopes.find((x) => x.id === id);
+    assert.equal(scope.pilot, true); assert.equal(scope.ngn, ngn); assert.deepEqual(scope.caps, caps);
   }
-  assert.deepEqual(OPERATOR_PRICING["job-application-operator"].windows[0].caps, { researched: 100, screened: 60, prepared: 20 });
-  assert.deepEqual(OPERATOR_PRICING["scholarship-operator"].windows[0].caps, { researched: 15, screened: 5, prepared: 3 });
-  assert.deepEqual(OPERATOR_PRICING["grant-hunter-operator"].windows[0].caps, { researched: 10, screened: 3, prepared: 2 });
-  assert.deepEqual(OPERATOR_PRICING["client-acquisition-operator"].windows[0].caps, { researched: 25, reviewed: 10, initialOutreach: 10, followups: 10 });
-  assert.deepEqual(OPERATOR_PRICING["airdrop-hunting-operator"].windows[2].caps, { publicWallets: 1, programmes: 20, monitoringBatches: 90 });
+  assert.equal(CATALOG_STRATEGY["grant-hunter-operator"].scopes[0].ngn, 15000);
+  assert.equal(CATALOG_STRATEGY["airdrop-hunting-operator"].scopes[0].ngn, 6500);
+  assert.deepEqual(OPERATOR_PRICING["job-application-operator"].windows[0].caps, { researched: 30, screened: 10, recommended: 5 }, "purchasable scope windows");
   assert.equal(validateInputPack("airdrop-hunting-operator", { ecosystem_preference: "Base", participation_profile: "Free tasks only daily", region_country: "Nigeria" }).ok, true);
   assert.equal(validateInputPack("airdrop-hunting-operator", { ecosystem_preference: "Base", participation_profile: "seed phrase words here", region_country: "Nigeria" }).ok, false);
 });
 
-test("checkout requires input pack and selected window price", async () => {
+test("checkout requires input pack and selected scope price", async () => {
   const { env, db } = makeEnv();
   const missing = await call(env, "/api/outcomes/checkout", { method: "POST", body: {
-    slug: "scholarship-operator", windowDays: 14, name: "Buyer One", email: "buyer@real.test",
+    slug: "scholarship-operator", scopeId: "scholarship-multiple-applications", name: "Buyer One", email: "buyer@real.test",
     details: "Masters scholarship pursuit with documents ready.", consent: true } });
   assert.equal(missing.status, 400); assert.match(missing.json.error, /unlock research/);
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ checkout_url: "https://bachs.test/checkout", checkout_id: "chk_1" });
   try {
     const ok = await call(env, "/api/outcomes/checkout", { method: "POST", body: {
-      slug: "scholarship-operator", windowDays: 14, name: "Buyer One", email: "buyer@real.test",
+      slug: "scholarship-operator", scopeId: "scholarship-multiple-applications", name: "Buyer One", email: "buyer@real.test",
       details: "Masters scholarship pursuit with documents ready.", consent: true,
       inputPack: { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science" } } });
     assert.equal(ok.status, 200, ok.text);
-    assert.equal(ok.json.depositDisplay, "₦13,500");
+    assert.equal(ok.json.depositDisplay, "From ₦25,000"); assert.equal(ok.json.scopeId, "scholarship-multiple-applications");
     assert.equal(ok.json.windowDays, 14);
     const row = db.prepare("SELECT deposit_minor, window_days, input_pack_status, payment_environment FROM outcome_orders WHERE id = ?").get(ok.json.id);
-    assert.deepEqual({ ...row }, { deposit_minor: 1350000, window_days: 14, input_pack_status: "complete", payment_environment: "sandbox" });
+    assert.deepEqual({ ...row }, { deposit_minor: 2500000, window_days: 14, input_pack_status: "complete", payment_environment: "sandbox" });
   } finally { globalThis.fetch = originalFetch; }
 });
 
@@ -105,8 +101,8 @@ test("desk metrics exclude sandbox test unpaid free and legacy, refunds net by c
 test("legal contact and desk metrics source use current pricing system", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
-  assert.match(app, /Career Applications NGN 5,000/);
-  assert.match(app, /Client Pipeline NGN 6,500/);
+  assert.match(app, /Job Search Shortlist NGN 5,000/);
+  assert.match(app, /Client Prospect Discovery NGN 7,500/);
   assert.match(app, /unused time or cap does not roll over/);
   assert.match(app, /contact-card/);
   assert.match(desk, /Total users and generated revenue/);

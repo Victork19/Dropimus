@@ -526,11 +526,11 @@ async function handleRequest(request, env) {
     const executionSlug = url.pathname.match(/^\/executions\/([a-z0-9][a-z0-9-]{2,63})\/?$/)?.[1]
     if (!executionSlug || request.method !== 'GET' || !(assetResponse.headers.get('content-type') || '').includes('text/html')) return withAttributionCookie(assetResponse)
     const executionMeta = {
-      'job-application-operator': ['Career Applications AI Agent', 'Execution over a paid period: researched roles, screened matches and tailored applications prepared for your approval. No job or interview is guaranteed.'],
-      'scholarship-operator': ['Scholarship AI Agent', 'Execution over a paid period: eligible scholarships researched, screened and prepared for your approval. Awards are not guaranteed.'],
-      'grant-hunter-operator': ['Grant AI Agent', 'Execution over a paid period: eligible grants researched, screened and prepared for your approval. Awards are not guaranteed.'],
-      'client-acquisition-operator': ['Client Pipeline AI Agent', 'Execution over a paid period: prospects researched and outreach prepared for your approval. Clients and revenue are not guaranteed.'],
-      'airdrop-hunting-operator': ['Airdrop AI Agent', 'Execution over a paid period: public-wallet programmes monitored and tasks prepared for your approval. Rewards are not guaranteed.'],
+      'job-application-operator': ['Job Search & Applications', 'Job Search Shortlist NGN 5,000: up to 30 roles researched, 10 screened and 5 recommended. Preparation is a separate upsell. No job or interview is guaranteed.'],
+      'scholarship-operator': ['Scholarship Pursuit', 'Scholarship Discovery NGN 5,000: up to 15 researched, 5 screened and 3 prioritised. Preparation is a separate upsell. Awards are not guaranteed.'],
+      'grant-hunter-operator': ['Funding & Grant Pursuit', 'Grant Discovery NGN 15,000: up to 10 researched and 3 screened. Preparation by quote. Awards are not guaranteed.'],
+      'client-acquisition-operator': ['Client Acquisition', 'Client Prospect Discovery NGN 7,500: 25 researched and up to 10 qualified. Outreach is a separate scope. Clients and revenue are not guaranteed.'],
+      'airdrop-hunting-operator': ['Airdrop Eligibility & Monitoring', 'One public wallet monitored three times daily. No reward is guaranteed and points are worth zero until paid.'],
     }[executionSlug]
     if (!executionMeta) return withAttributionCookie(assetResponse)
     const [name, description] = executionMeta

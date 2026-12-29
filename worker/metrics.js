@@ -37,9 +37,9 @@ async function ensureMetricsSchemaInner(env) {
   // which made claim_next time out (29 Dec 2026).
   try {
     const cols = await columns(env, "outcome_orders");
-    const tables = new Set(((await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('execution_events','buyer_document_uploads','buyer_messages','operators','execution_ledger')").all()).results || []).map((r) => r.name));
-    if (["window_days","input_pack_json","input_pack_status","attribution_operator_id","input_pack_version"].every((c) => cols.has(c))
-      && tables.size === 5) return;
+    const tables = new Set(((await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('execution_events','buyer_document_uploads','buyer_messages','operators','execution_ledger','execution_waitlist')").all()).results || []).map((r) => r.name));
+    if (["window_days","input_pack_json","input_pack_status","attribution_operator_id","input_pack_version","scope_id","scope_snapshot_json","brief_complete_at","execution_started_at","due_at"].every((c) => cols.has(c))
+      && tables.size === 6) return;
   } catch { /* fall through to full ensure */ }
   await addColumn(env, "outcome_orders", "window_days", "INTEGER NOT NULL DEFAULT 7");
   await addColumn(env, "outcome_orders", "input_pack_json", "TEXT");
@@ -62,6 +62,19 @@ async function ensureMetricsSchemaInner(env) {
   await addColumn(env, "outcome_orders", "attribution_ref", "TEXT");
   await addColumn(env, "outcome_orders", "attribution_source", "TEXT");
   await addColumn(env, "outcome_orders", "input_pack_version", "INTEGER NOT NULL DEFAULT 1");
+  for (const [name, definition] of [
+    ["scope_id", "TEXT"], ["scope_name", "TEXT"], ["scope_snapshot_json", "TEXT"],
+    ["access_mode", "TEXT"], ["brief_complete_at", "TEXT"], ["execution_started_at", "TEXT"],
+    ["due_at", "TEXT"], ["low_supply_state", "TEXT NOT NULL DEFAULT 'not_reported'"],
+    ["low_supply_remedy", "TEXT"],
+  ]) await addColumn(env, "outcome_orders", name, definition);
+  try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS execution_waitlist (
+    id TEXT PRIMARY KEY, slug TEXT NOT NULL, scope_id TEXT NOT NULL, scope_name TEXT NOT NULL,
+    name TEXT NOT NULL, email TEXT NOT NULL, reason TEXT NOT NULL DEFAULT 'capacity_full',
+    attribution_ref TEXT, status TEXT NOT NULL DEFAULT 'waiting',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(email, slug, scope_id, status))`).run(); } catch {}
+  try { await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_execution_waitlist_scope_status ON execution_waitlist(slug, scope_id, status, created_at)").run(); } catch {}
   try { await env.DB.prepare(`CREATE TABLE IF NOT EXISTS execution_events (
     id TEXT PRIMARY KEY, event_type TEXT NOT NULL, slug TEXT NOT NULL, attribution_ref TEXT,
     order_id TEXT, currency TEXT, amount_minor INTEGER, environment TEXT,
@@ -288,7 +301,7 @@ export async function deskMetrics(env, now = new Date()) {
     definitions: {
       gross: "Live successful AI agent orders plus live successful invoice payments, before refunds, by currency. Currencies are never blended.",
       net: "Gross minus recorded refunds in the same currency.",
-      activeWindow: "Live paid AI agent order inside its selected 7, 14 or 30 day window and not refunded, cancelled or completed.",
+      activeWindow: "Live paid scope order, including paid scopes waiting for a complete brief, not refunded, cancelled or completed.",
       conversion: "Paid AI agent orders divided by real checkout-started AI agent orders. Account conversion is distinct paid buyers divided by real buyer accounts.",
     },
   };

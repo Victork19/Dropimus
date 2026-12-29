@@ -1,75 +1,140 @@
-// Victor approved pricing and ChatGPT revised cumulative caps, 28 Dec 2026.
-// Caps are ceilings, never quotas. Prepared work still needs buyer approval
-// and eligible supply before anything is submitted or sent.
-export const OPERATOR_PRICING = {
+// Dropimus execution catalog strategy, Victor approved 29 Dec 2026.
+// Outcome names lead. Scope is the product; execution window is the
+// service level underneath. Caps are ceilings, never quotas. Existing
+// orders keep their stored price and scope snapshot; legacy window caps
+// below remain only for orders created before scope snapshots existed.
+export const ACCESS_MODES = {
+  public_form: { id: "public_form", label: "Public form", detail: "No customer login is needed. Dropimus prepares the work and may submit only where permitted and explicitly authorised." },
+  customer_account: { id: "customer_account", label: "Customer account required", detail: "You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP." },
+  organisation_authorised: { id: "organisation_authorised", label: "Organisation authorised representative", detail: "An authorised representative approves declarations and restricted actions. Dropimus prepares the application and supporting documents." },
+};
+export const LOW_SUPPLY_POLICY = "Caps are maximum ceilings, not guaranteed quantities. If eligible supply is below the cap, Dropimus reports what was found and why other options did not qualify. If more time is likely to help, an extended search is offered at no extra charge. If the contracted work cannot reasonably be delivered, an appropriate partial refund or another clearly agreed remedy is offered.";
+export const CLOCK_POLICY = "The execution clock starts only after payment is confirmed, required intake is complete, required documents are supplied, authorisation is confirmed and Dropimus accepts the brief as executable. Customer delay pauses or delays the clock under this disclosed policy.";
+export const CATALOG_STRATEGY = {
   "job-application-operator": {
-    windows: [
+    category: "Career applications", name: "Job Search & Applications", defaultScopeId: "job-search-shortlist",
+    positioning: "Find relevant roles and prepare targeted applications.",
+    scopes: [
+      { id: "job-search-shortlist", name: "Job Search Shortlist", kind: "discovery", pilot: true, purchasable: true, days: 7, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 30, screened: 10, recommended: 5 }, deliverable: "Up to 30 roles researched, 10 screened and 5 recommended with fit notes and application links.", accessMode: "customer_account" },
+      { id: "job-application-preparation", name: "Application Preparation", kind: "preparation", upsell: true, purchasable: true, days: 7, ngn: 12500, usd: 10, priceLabel: "₦12,500", caps: { prepared: 3 }, deliverable: "Up to 3 selected applications with tailored CV content, cover letters and draft answers. Prepared is not submitted.", accessMode: "customer_account" },
+    ],
+    capText: "Job Search Shortlist: up to 30 researched, 10 screened and 5 recommended. Application Preparation is a separate upsell for up to 3 selected applications.",
+    inputPack: ["target_role", "target_location", "experience_context"],
+    legacyWindows: [
       { days: 7, ngn: 5000, usd: 4, caps: { researched: 100, screened: 60, prepared: 20 } },
       { days: 14, ngn: 9000, usd: 7.2, caps: { researched: 200, screened: 120, prepared: 40 } },
       { days: 30, ngn: 15000, usd: 12, caps: { researched: 400, screened: 240, prepared: 80 } },
     ],
-    capText: "Up to 100 roles researched, 60 screened and 20 applications prepared in 7 days. Longer windows scale the same cumulative ceilings: 200/120/40 in 14 days and 400/240/80 in 30 days.",
-    inputPack: ["target_role", "target_location", "experience_context"],
   },
   "scholarship-operator": {
-    windows: [
+    category: "Personal education funding", name: "Scholarship Pursuit", defaultScopeId: "scholarship-discovery",
+    positioning: "Discover relevant scholarships and prepare applications.",
+    scopes: [
+      { id: "scholarship-discovery", name: "Scholarship Discovery", kind: "discovery", pilot: true, purchasable: true, days: 7, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 15, screened: 5, prioritised: 3 }, deliverable: "Up to 15 opportunities researched, 5 eligibility-screened and 3 prioritised with deadlines, requirements and links.", accessMode: "customer_account" },
+      { id: "scholarship-application-preparation", name: "Scholarship Application Preparation", kind: "preparation", upsell: true, purchasable: true, days: 7, ngn: 15000, usd: 12, priceLabel: "From ₦15,000", priceType: "from", caps: { prepared: 1 }, deliverable: "One application prepared with requirements checklist, document review and tailored responses in your voice.", accessMode: "customer_account" },
+      { id: "scholarship-multiple-applications", name: "Multiple Applications", kind: "preparation", upsell: true, purchasable: true, days: 14, ngn: 25000, usd: 20, priceLabel: "From ₦25,000", priceType: "from", caps: { prepared: 3 }, deliverable: "Two or three applications prepared, subject to essay and document complexity confirmed before work starts.", accessMode: "customer_account" },
+    ],
+    capText: "Scholarship Discovery: up to 15 researched, 5 screened and 3 prioritised. Preparation is separate: one application from ₦15,000, two or three from ₦25,000.",
+    inputPack: ["study_level", "intended_field", "destination_countries", "current_qualification"],
+    legacyWindows: [
       { days: 7, ngn: 7500, usd: 6, caps: { researched: 15, screened: 5, prepared: 3 } },
       { days: 14, ngn: 13500, usd: 10.8, caps: { researched: 30, screened: 10, prepared: 6 } },
       { days: 30, ngn: 22500, usd: 18, caps: { researched: 60, screened: 20, prepared: 12 } },
     ],
-    capText: "Up to 15 scholarships researched, 5 screened for eligibility and 3 applications prepared in 7 days. Longer windows scale the same cumulative ceilings: 30/10/6 in 14 days and 60/20/12 in 30 days.",
-    inputPack: ["study_level", "intended_field", "destination_countries", "current_qualification"],
   },
   "grant-hunter-operator": {
-    windows: [
+    category: "Project and business funding", name: "Funding & Grant Pursuit", defaultScopeId: "grant-discovery",
+    positioning: "Find funding opportunities and prepare funding applications.",
+    scopes: [
+      { id: "grant-discovery", name: "Grant Discovery Report", kind: "discovery", purchasable: true, days: 7, ngn: 15000, usd: 12, priceLabel: "₦15,000", caps: { researched: 10, screened: 3 }, deliverable: "Up to 10 opportunities researched and 3 eligibility-screened with deadlines and funding requirements.", accessMode: "organisation_authorised" },
+      { id: "grant-application-preparation", name: "Grant Application Preparation", kind: "preparation", upsell: true, purchasable: false, quoteOnly: true, days: 14, ngn: 30000, usd: 24, priceLabel: "₦30,000 to ₦50,000", priceType: "range", caps: { prepared: 1 }, deliverable: "One straightforward application including narrative, required responses and basic budget preparation. Exact quote after complexity review.", accessMode: "organisation_authorised" },
+      { id: "complex-grant-proposal", name: "Complex Grant Proposal", kind: "custom", purchasable: false, quoteOnly: true, days: 30, ngn: 0, usd: 0, priceLabel: "Custom quote", priceType: "custom", caps: { prepared: 1 }, deliverable: "Detailed proposal, financial model, supporting documentation and funder-specific requirements by custom quote.", accessMode: "organisation_authorised" },
+    ],
+    capText: "Grant Discovery: up to 10 researched and 3 screened for ₦15,000. Grant preparation is quoted by complexity: ₦30,000 to ₦50,000 for one straightforward application, custom for complex proposals.",
+    inputPack: ["applicant_type", "funding_purpose", "sector", "operating_country"],
+    legacyWindows: [
       { days: 7, ngn: 10000, usd: 8, caps: { researched: 10, screened: 3, prepared: 2 } },
       { days: 14, ngn: 18000, usd: 14.4, caps: { researched: 20, screened: 6, prepared: 4 } },
       { days: 30, ngn: 30000, usd: 24, caps: { researched: 40, screened: 12, prepared: 8 } },
     ],
-    capText: "Up to 10 grants researched, 3 screened for fit and 2 applications prepared in 7 days. Longer windows scale the same cumulative ceilings: 20/6/4 in 14 days and 40/12/8 in 30 days.",
-    inputPack: ["applicant_type", "funding_purpose", "sector", "operating_country"],
   },
   "client-acquisition-operator": {
-    windows: [
+    category: "Client pipeline", name: "Client Acquisition", defaultScopeId: "client-prospect-discovery",
+    positioning: "Find potential customers and help businesses start conversations.",
+    scopes: [
+      { id: "client-prospect-discovery", name: "Client Prospect Discovery", kind: "discovery", pilot: true, purchasable: true, days: 7, ngn: 7500, usd: 6, priceLabel: "₦7,500", caps: { researched: 25, qualified: 10 }, deliverable: "25 prospects researched and up to 10 qualified against your criteria, with fit notes and exclusions applied.", accessMode: "public_form" },
+      { id: "client-outreach-preparation", name: "Outreach Preparation", kind: "preparation", upsell: true, purchasable: true, days: 7, ngn: 12500, usd: 10, priceLabel: "₦12,500", caps: { qualified: 10, initialOutreach: 10, followups: 10 }, deliverable: "10 qualified prospects, personalised initial messages and one follow-up draft per prospect. Drafts are not sends.", accessMode: "organisation_authorised" },
+      { id: "client-managed-outreach-14", name: "Managed Outreach, 14 days", kind: "managed", upsell: true, purchasable: true, renewable: true, days: 14, ngn: 20000, usd: 16, priceLabel: "From ₦20,000", priceType: "from", caps: { initialOutreach: 20, followups: 20 }, deliverable: "Approved messages sent through an authorised channel over 14 days, with delivery and response tracking.", accessMode: "organisation_authorised" },
+      { id: "client-managed-outreach-30", name: "Managed Outreach, 30 days", kind: "managed", upsell: true, purchasable: true, renewable: true, days: 30, ngn: 30000, usd: 24, priceLabel: "From ₦30,000", priceType: "from", caps: { initialOutreach: 40, followups: 40 }, deliverable: "Approved messages sent through an authorised channel over 30 days, with delivery and response tracking.", accessMode: "organisation_authorised" },
+    ],
+    capText: "Client Prospect Discovery: 25 researched and up to 10 qualified for ₦7,500. Outreach Preparation is ₦12,500. Managed Outreach starts at ₦20,000 for 14 days or ₦30,000 for 30 days.",
+    inputPack: ["service_offered", "ideal_client", "target_market"],
+    legacyWindows: [
       { days: 7, ngn: 6500, usd: 5.2, caps: { researched: 25, reviewed: 10, initialOutreach: 10, followups: 10 } },
       { days: 14, ngn: 12000, usd: 9.6, caps: { researched: 50, reviewed: 20, initialOutreach: 20, followups: 20 } },
       { days: 30, ngn: 20000, usd: 16, caps: { researched: 100, reviewed: 40, initialOutreach: 40, followups: 40 } },
     ],
-    capText: "Up to 25 prospects researched, 10 reviewed, 10 initial outreach messages and 10 follow-ups in 7 days. Longer windows scale the same cumulative ceilings: 50/20/20/20 in 14 days and 100/40/40/40 in 30 days.",
-    inputPack: ["service_offered", "ideal_client", "target_market"],
   },
   "airdrop-hunting-operator": {
-    windows: [
+    category: "Eligible programmes and rewards", name: "Airdrop Eligibility & Monitoring", defaultScopeId: "airdrop-monitoring-7",
+    positioning: "Research programmes, check eligibility and monitor public wallet activity.",
+    scopes: [
+      { id: "airdrop-monitoring-7", name: "7-day monitoring", kind: "monitoring", purchasable: true, renewable: true, days: 7, ngn: 6500, usd: 5.2, priceLabel: "₦6,500", caps: { publicWallets: 1, programmes: 10, monitoringBatches: 21 }, deliverable: "One public wallet, up to 10 programmes, three monitoring checks daily for 7 days.", accessMode: "public_form" },
+      { id: "airdrop-monitoring-14", name: "14-day monitoring", kind: "monitoring", purchasable: true, renewable: true, days: 14, ngn: 10000, usd: 8, priceLabel: "₦10,000", caps: { publicWallets: 1, programmes: 15, monitoringBatches: 42 }, deliverable: "One public wallet, up to 15 programmes, three monitoring checks daily for 14 days.", accessMode: "public_form" },
+      { id: "airdrop-monitoring-30", name: "30-day monitoring", kind: "monitoring", purchasable: true, renewable: true, days: 30, ngn: 18000, usd: 14.4, priceLabel: "₦18,000", caps: { publicWallets: 1, programmes: 20, monitoringBatches: 90 }, deliverable: "One public wallet, up to 20 programmes, three monitoring checks daily for 30 days.", accessMode: "public_form" },
+    ],
+    capText: "One public wallet. 7 days: up to 10 programmes and 21 checks for ₦6,500. 14 days: up to 15 programmes and 42 checks for ₦10,000. 30 days: up to 20 programmes and 90 checks for ₦18,000.",
+    inputPack: ["ecosystem_preference", "participation_profile", "region_country"],
+    legacyWindows: [
       { days: 7, ngn: 6500, usd: 5.2, caps: { publicWallets: 1, programmes: 10, monitoringBatches: 21 } },
       { days: 14, ngn: 12000, usd: 9.6, caps: { publicWallets: 1, programmes: 10, monitoringBatches: 42 } },
       { days: 30, ngn: 20000, usd: 16, caps: { publicWallets: 1, programmes: 20, monitoringBatches: 90 } },
     ],
-    capText: "One public wallet, up to 10 programmes and 21 monitoring batches in 7 days. Fourteen days keeps 10 programmes with 42 monitoring batches. Thirty days allows up to 20 programmes and 90 monitoring batches.",
-    inputPack: ["ecosystem_preference", "participation_profile", "region_country"],
   },
 };
+export const OPERATOR_PRICING = Object.fromEntries(Object.entries(CATALOG_STRATEGY).map(([slug, entry]) => [slug, {
+  windows: entry.scopes.filter((scope) => scope.purchasable).map((scope) => ({ ...scope })),
+  scopes: entry.scopes,
+  capText: entry.capText,
+  inputPack: entry.inputPack,
+  legacyWindows: entry.legacyWindows,
+}]));
+export function strategyFor(slug) { return CATALOG_STRATEGY[slug] || null; }
+export function scopeFor(slug, scopeId) {
+  const entry = strategyFor(slug);
+  if (!entry) return null;
+  return entry.scopes.find((scope) => scope.id === scopeId) || entry.scopes.find((scope) => scope.id === entry.defaultScopeId) || entry.scopes[0];
+}
+export function scopeSnapshot(slug, scopeId) {
+  const entry = strategyFor(slug); const scope = scopeFor(slug, scopeId);
+  if (!entry || !scope) return null;
+  return { version: 2, slug, category: entry.category, outcomeName: entry.name, scopeId: scope.id, scopeName: scope.name,
+    kind: scope.kind, pilot: Boolean(scope.pilot), upsell: Boolean(scope.upsell), purchasable: Boolean(scope.purchasable),
+    quoteOnly: Boolean(scope.quoteOnly), renewable: Boolean(scope.renewable), days: scope.days, ngn: scope.ngn, usd: scope.usd,
+    priceLabel: scope.priceLabel, priceType: scope.priceType || "exact", caps: scope.caps, deliverable: scope.deliverable,
+    accessMode: scope.accessMode, accessModeDetail: ACCESS_MODES[scope.accessMode]?.detail || "",
+    lowSupplyPolicy: LOW_SUPPLY_POLICY, clockPolicy: CLOCK_POLICY };
+}
+export function legacyWindowFor(slug, days = 7) {
+  const pricing = OPERATOR_PRICING[slug];
+  return pricing?.legacyWindows.find((window) => window.days === Number(days)) || pricing?.legacyWindows[0] || null;
+}
 export const CAPACITY = { activeWindows: 5, clientPipeline: 2, scholarshipGrant: 2 };
 export function pricingFor(slug) { return OPERATOR_PRICING[slug] || null; }
 export function windowFor(slug, days = 7) {
-  const pricing = pricingFor(slug);
-  return pricing?.windows.find((window) => window.days === Number(days)) || pricing?.windows[0] || null;
+  // Compatibility for legacy orders only. New purchases select a scope.
+  return legacyWindowFor(slug, days);
 }
-// Desk-edited catalog prices are authoritative. Caps stay canonical by
-// slug and window; only the money comes from the catalog row.
+// Strategy scope prices are canonical. Desk controls visibility and
+// waitlist or quote handling; it cannot silently rewrite pilot prices.
 export function windowsForOffer(offer) {
   const pricing = pricingFor(offer?.slug);
-  if (!pricing) return [];
-  const ngn = [offer.pilotNgn, offer.subNgn?.[0], offer.subNgn?.[1]];
-  const usd = [offer.pilotUsd, offer.subUsd?.[0], offer.subUsd?.[1]];
-  return pricing.windows.map((window, index) => ({
-    ...window,
-    ngn: Number.isFinite(Number(ngn[index])) ? Number(ngn[index]) : window.ngn,
-    usd: Number.isFinite(Number(usd[index])) ? Number(usd[index]) : window.usd,
-  }));
+  return pricing ? pricing.windows.map((scope) => ({ ...scope })) : [];
 }
-export function windowForOffer(offer, days = 7) {
+export function windowForOffer(offer, days = 7, scopeId = null) {
   const windows = windowsForOffer(offer);
-  return windows.find((window) => window.days === Number(days)) || windows[0] || windowFor(offer?.slug, days);
+  if (scopeId) return windows.find((scope) => scope.id === scopeId) || null;
+  return windows.find((scope) => scope.days === Number(days)) || windows[0] || null;
 }
 export function containsSecretMaterial(value) {
   const text = typeof value === "string" ? value : JSON.stringify(value ?? "");
@@ -96,7 +161,7 @@ const OPTIONAL_INPUT_KEYS = ["documents", "cv_or_profile", "profile", "proof_or_
   // Application execution pack (Victor, 29 Dec 2026): agents run the
   // applications, so the brief carries where applications go and what
   // account creation is allowed. Never passwords, OTPs, seeds or keys.
-  "application_email", "profile_links", "account_creation_consent", "identity_documents_status"];
+  "application_email", "profile_links", "account_creation_consent", "identity_documents_status", "access_mode", "existing_accounts", "authorisation_confirmed", "exclusions", "funding_amount", "registration_status"];
 export const ACCOUNT_CREATION_CONSENT = [
   "Ask me before creating any account",
   "Create application accounts with my application email after I approve the batch",
@@ -232,6 +297,9 @@ export function validateInputPack(slug, inputPack, details = "") {
   }
   if (clean.account_creation_consent && !ACCOUNT_CREATION_CONSENT.includes(clean.account_creation_consent)) {
     return { ok: false, missing, clean, error: "Choose how account creation should be approved." };
+  }
+  if (clean.access_mode && !ACCESS_MODES[clean.access_mode]) {
+    return { ok: false, missing, clean, error: "Choose a valid access mode: public form, customer account, or organisation authorised representative." };
   }
   if (clean.identity_documents_status && !IDENTITY_DOCUMENTS_STATUS.includes(clean.identity_documents_status)) {
     return { ok: false, missing, clean, error: "Choose when identity documents should be requested." };

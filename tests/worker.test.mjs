@@ -1117,7 +1117,7 @@ test("adversarial: paying the first checkout session after resume still queues t
     assert.equal(resumed.json.checkout_url, created.json.checkout_url);
     const first = sessions[0];
     const raw = JSON.stringify({ id: "evt_first_session", type: "collection.succeeded",
-      data: { checkout_id: first.provider_reference, reference: first.payment_reference, status: "SUCCEEDED", amount: "5000.00", currency: "NGN" } });
+      data: { checkout_id: first.provider_reference, reference: first.payment_reference, status: "SUCCEEDED", amount: "6500.00", currency: "NGN" } });
     const timestamp = Math.floor(Date.now() / 1000);
     const signature = await hmacHex(`${timestamp}.${raw}`, "test-webhook-secret");
     const hook = await call(env, "/api/webhooks/bachs", {
@@ -1162,7 +1162,7 @@ test("adversarial: promo alias emails share one redemption; validate rate limite
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("adversarial: deleted catalog never resurrects; desk save keeps alternative", async () => {
+test("adversarial: deleted catalog never resurrects; desk save keeps strategy locked", async () => {
   const { env, db } = makeEnv();
   const cookie = await adminCookie(env);
   let r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
@@ -1175,8 +1175,8 @@ test("adversarial: deleted catalog never resurrects; desk save keeps alternative
       subNgn: [18000, 30000], pilotUsd: 7, subUsd: [12.6, 21], alternative: "Hiring a contractor costs more.", bundle: true, active: true } });
   assert.equal(r.status, 200, r.text);
   const row = db.prepare("SELECT alternative, bundle, active FROM outcome_catalog WHERE slug = 'job-application-operator'").get();
-  assert.equal(row.alternative, "Hiring a contractor costs more.");
-  assert.equal(row.bundle, 1);
+  assert.match(row.alternative, /separate scopes/, "strategy copy locked in Desk");
+  assert.equal(row.bundle, 0);
   assert.equal(row.active, 1);
   // Zero and float prices refused.
   r = await call(env, "/api/outcomes/catalog", { method: "POST", headers: { Cookie: cookie },
@@ -1507,7 +1507,7 @@ test("deep audit: agent cannot self-approve, USD full price, Desk-only gates", a
   const job = r.json.offers.find((o) => o.slug === "job-application-operator");
   assert.equal(job.pilotDisplay, "$4");
   assert.equal(job.depositDisplay, "$4", "due today equals full window price");
-  assert.equal(job.subDisplay, "$7 to $12", "tiered renewal windows approved"); assert.deepEqual(job.windows.map((w) => [w.days, w.ngn]), [[7,5000],[14,9000],[30,15000]]);
+  assert.equal(job.subDisplay, "$10", "preparation upsell scope"); assert.deepEqual(job.scopes.map((s) => [s.id, s.ngn]), [["job-search-shortlist",5000],["job-application-preparation",12500]]);
 });
 
 test("checkout failure surfaces exact Bachs reason, never false saved success", async () => {
@@ -1653,7 +1653,7 @@ test("buyer app shell routes, drp ids, confirmation email state, legacy compatib
   globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return Response.json({ messageId: "m1" }); };
   try {
     const raw = JSON.stringify({ id: "evt_drp", type: "collection.succeeded",
-      data: { checkout_id: "chk_1", reference: "vo_payref1", status: "SUCCEEDED", amount: "5000.00", currency: "NGN" } });
+      data: { checkout_id: "chk_1", reference: "vo_payref1", status: "SUCCEEDED", amount: "6500.00", currency: "NGN" } });
     const timestamp = Math.floor(Date.now() / 1000);
     const signature = await hmacHex(`${timestamp}.${raw}`, "test-webhook-secret");
     const paid = await call(env, "/api/webhooks/bachs", { method: "POST", body: raw,
@@ -1752,7 +1752,7 @@ test("renewal: exact price, pending child reused, webhook exactly once, existing
   const { env, db } = makeEnv();
   env.BREVO_API_KEY = "test-brevo-key";
   env.BREVO_SENDER_EMAIL = "sender@example.com";
-  await seedOrder(db, { slug: "job-application-operator", offer_name: "Job Application Operator" });
+  await seedOrder(db, { slug: "airdrop-hunting-operator", offer_name: "Airdrop Eligibility & Monitoring" });
   const cookie = await buyerCookie(env, db);
   const sent = [];
   let checkoutCount = 0;
@@ -1769,7 +1769,7 @@ test("renewal: exact price, pending child reused, webhook exactly once, existing
     });
     const first = await renew();
     assert.equal(first.status, 200, first.text);
-    assert.equal(first.json.renewal.display, "₦5,000");
+    assert.equal(first.json.renewal.display, "₦6,500");
     assert.equal(first.json.parentOrderId, "vo_abcdef0123456789");
     const second = await renew();
     assert.equal(second.status, 200, second.text);
@@ -1779,7 +1779,7 @@ test("renewal: exact price, pending child reused, webhook exactly once, existing
     const setupBefore = db.prepare("SELECT count(*) AS count FROM buyer_setup_tokens").get().count;
     const sendWebhook = async () => {
       const raw = JSON.stringify({ id: "evt_renewal_paid", type: "collection.succeeded",
-        data: { checkout_id: child.provider_reference, reference: child.payment_reference, status: "SUCCEEDED", amount: "5000.00", currency: "NGN" } });
+        data: { checkout_id: child.provider_reference, reference: child.payment_reference, status: "SUCCEEDED", amount: "6500.00", currency: "NGN" } });
       const timestamp = Math.floor(Date.now() / 1000);
       const signature = await hmacHex(`${timestamp}.${raw}`, "test-webhook-secret");
       return call(env, "/api/webhooks/bachs", { method: "POST", body: raw,
@@ -1803,36 +1803,36 @@ test("renewal: exact price, pending child reused, webhook exactly once, existing
 });
 
 
-test("revised taxonomy: exact five, stable slugs/prices, scholarship distinct, old orders display new name", async () => {
+test("scope taxonomy: exact five, stable slugs, pilot prices, scholarship distinct, old orders preserved", async () => {
   const { env, db } = makeEnv();
   const r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.deepEqual(r.json.offers.map((o) => [o.slug, o.name, o.pilotDisplay]), [
-    ["job-application-operator", "Career Applications AI Agent", "₦5,000"],
-    ["scholarship-operator", "Scholarship AI Agent", "₦7,500"],
-    ["grant-hunter-operator", "Grant AI Agent", "₦10,000"],
-    ["client-acquisition-operator", "Client Pipeline AI Agent", "₦6,500"],
-    ["airdrop-hunting-operator", "Airdrop AI Agent", "₦6,500"],
+    ["job-application-operator", "Job Search & Applications", "₦5,000"],
+    ["scholarship-operator", "Scholarship Pursuit", "₦5,000"],
+    ["grant-hunter-operator", "Funding & Grant Pursuit", "₦15,000"],
+    ["client-acquisition-operator", "Client Acquisition", "₦7,500"],
+    ["airdrop-hunting-operator", "Airdrop Eligibility & Monitoring", "₦6,500"],
   ]);
   const scholarship = r.json.offers[1];
-  assert.match(scholarship.outcome, /profile and documents once/i);
-  assert.match(scholarship.outcome, /multiple eligible scholarships/i);
-  assert.match(scholarship.outcome, /Personal education funding only/i);
+  assert.match(scholarship.outcome, /Scholarship Discovery researches up to 15/i);
+  assert.match(scholarship.outcome, /Preparation is a separate upsell/i);
+  assert.match(scholarship.notIncluded.join(" "), /Project or business funding/i);
   const grant = r.json.offers[2];
-  assert.match(grant.outcome, /project or business profile once/i);
-  assert.match(grant.outcome, /Not personal study funding/i);
-  assert.ok(grant.included.some((x) => /budgets/.test(x)));
+  assert.match(grant.outcome, /Grant Discovery researches up to 10/i);
+  assert.match(grant.notIncluded.join(" "), /Personal scholarships/i);
+  assert.ok(grant.included.some((x) => /quoted by complexity/.test(x)));
   // Existing order row keeps its historical offer_name and ID. Every
   // buyer/Desk surface displays the approved name by stable slug.
   await seedOrder(db, { slug: "scholarship-operator", offer_name: "Scholarship Application Operator" });
   const cookie = await buyerCookie(env, db);
   const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   assert.equal(me.json.orders[0].id, "vo_abcdef0123456789");
-  assert.equal(me.json.orders[0].offerName, "Scholarship AI Agent");
+  assert.equal(me.json.orders[0].offerName, "Scholarship Application Operator", "legacy order display preserved");
   assert.equal(db.prepare("SELECT offer_name FROM outcome_orders WHERE id = 'vo_abcdef0123456789'").get().offer_name, "Scholarship Application Operator");
   const status = await call(env, "/api/outcomes/status?id=vo_abcdef0123456789&token=buyer-token");
-  assert.equal(status.json.entry.offerName, "Scholarship AI Agent");
+  assert.equal(status.json.entry.offerName, "Scholarship Application Operator");
   const queue = await call(env, "/api/outcomes/operator/queue", { headers: { Cookie: await adminCookie(env) } });
-  assert.equal(queue.json.entries.find((e) => e.id === "vo_abcdef0123456789").offerName, "Scholarship AI Agent");
+  assert.equal(queue.json.entries.find((e) => e.id === "vo_abcdef0123456789").offerName, "Scholarship Application Operator");
   const executions = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const workerSource = readFileSync(new URL("../worker/executions.js", import.meta.url), "utf8");
@@ -1976,7 +1976,7 @@ test("edge: renewal longer window returns app host and resume host follows accou
   const { env, db } = makeEnv();
   env.PUBLIC_ORIGIN = "https://dropimus.com";
   env.FRONTEND_ORIGIN = "https://app.dropimus.com";
-  await seedOrder(db);
+  await seedOrder(db, { slug: "airdrop-hunting-operator", offer_name: "Airdrop Eligibility & Monitoring" });
   const cookie = await buyerCookie(env, db);
   const calls = [];
   const originalFetch = globalThis.fetch;
@@ -1985,7 +1985,7 @@ test("edge: renewal longer window returns app host and resume host follows accou
     const r = await call(env, "/api/outcomes/account/renew", { method: "POST", headers: { "x-dropimus-buyer": "1", Cookie: cookie, Origin: "https://app.dropimus.com" }, body: { id: "vo_abcdef0123456789", windowDays: 30 } });
     assert.equal(r.status, 200, r.text);
     assert.equal(r.json.returnTo, "app");
-    assert.equal(r.json.renewal.display, "₦15,000");
+    assert.equal(r.json.renewal.display, "₦18,000");
     assert.match(calls.at(-1).success_url, /^https:\/\/app\.dropimus\.com\/outcomes\/status\?/);
     assert.match(calls.at(-1).cancel_url, /^https:\/\/app\.dropimus\.com\/outcomes\/status\?/);
     const child = db.prepare("SELECT token_hash FROM outcome_orders WHERE id = ?").get(r.json.id);

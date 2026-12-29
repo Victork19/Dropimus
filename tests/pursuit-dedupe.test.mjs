@@ -53,7 +53,7 @@ test("approvals policy UI and AI agent naming", async () => {
   const css = readFileSync(new URL("../src/v56.css", import.meta.url), "utf8");
   assert.match(app + executions, /Five AI agents|AI agent executes/);
   assert.match(executions, /Hire an AI agent/);
-  assert.match(executions, /Career Applications AI Agent/);
+  assert.match(executions, /Job Search & Applications/);
   assert.doesNotMatch(app + executions, />Operators<|Hire an operator|Hire this operator|Five operators|Operator working|Operator status|Your operator|your operator|An operator works/);
   assert.match(executions, /of 3 remaining/);
   assert.match(executions, /Reset scope and resume/);

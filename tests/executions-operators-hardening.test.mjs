@@ -107,15 +107,19 @@ test("attribution persists server-side through browsing, checkout and account cr
     body: { type: "view", slug: "job-application-operator", ref: "his-ref" } });
   assert.match(event.headers.get("set-cookie") || "", /dropimus_attribution=his-ref/);
   await call(env, "/api/outcomes/offers");
-  db.prepare(`UPDATE outcome_catalog SET pilot_ngn = 0, deposit_ngn = 0, sub_ngn_low = 0, sub_ngn_high = 0,
-    pilot_usd = 0, sub_usd_low = 0, sub_usd_high = 0 WHERE slug = 'job-application-operator'`).run();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ checkout_url: "https://pay.example.test/attribution", checkout_id: "chk_attribution" });
   const checkout = await call(env, "/api/outcomes/checkout", { method: "POST",
     headers: { Cookie: "dropimus_attribution=his-ref", "x-dropimus-buyer": "1" },
     body: { slug: "job-application-operator", windowDays: 7, name: "Buyer One", email: "buyer-one@dropimus.test",
       details: "Execution over a paid period with approval and evidence.", consent: true,
       inputPack: { target_role: "Remote support", target_location: "Remote", experience_context: "Three years support" } } });
+  globalThis.fetch = originalFetch;
   assert.equal(checkout.status, 200, checkout.text);
+  assert.equal(checkout.json.scopeId, "job-search-shortlist");
   const order = db.prepare("SELECT * FROM outcome_orders WHERE id = ?").get(checkout.json.id);
+  assert.equal(order.scope_id, "job-search-shortlist");
+  assert.match(order.scope_snapshot_json, /Job Search Shortlist/);
   assert.equal(order.attribution_ref, "his-ref");
   assert.equal(order.attribution_source, "server_cookie");
   assert.equal(order.acquired_by_operator_id, "op_his");

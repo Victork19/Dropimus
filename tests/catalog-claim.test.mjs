@@ -2,14 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-test("catalog is five clean rows with one hire each", () => {
+test("catalog is five outcome categories with scopes and one action each", () => {
   const src = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const catalog = src.slice(src.indexOf("function CatalogPage"), src.indexOf("function DetailPage"));
   assert.match(catalog, /catalog-v3/);
   assert.match(catalog, /OPERATOR_FOCUS\.map/);
   assert.equal((catalog.match(/catalog-hire/g) || []).length, 1);
-  assert.doesNotMatch(catalog, /catalog-proof|catalog-window|catalog-close|capText|See details/);
-  for (const name of ["Career Applications AI Agent","Scholarship AI Agent","Grant AI Agent","Client Pipeline AI Agent","Airdrop AI Agent"]) assert.match(src, new RegExp(name));
+  assert.match(catalog, /catalog-scopes/);
+  assert.match(catalog, /capLine\(scope\.caps\)/);
+  assert.doesNotMatch(catalog, /catalog-proof|catalog-close|See details/);
+  for (const name of ["Job Search & Applications","Scholarship Pursuit","Funding & Grant Pursuit","Client Acquisition","Airdrop Eligibility & Monitoring"]) assert.match(src, new RegExp(name.replace(/&/g,"&")));
 });
 
 test("claim_next empty and contention are ok claimed false", () => {

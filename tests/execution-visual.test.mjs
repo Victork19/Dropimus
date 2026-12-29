@@ -38,13 +38,13 @@ test('Airdrop mobile parachute has explicit top clearance and no transform crop'
   assert.ok(main.indexOf('v42.css') > main.indexOf('v41.css'))
 })
 
-test('catalog one hire action per AI agent, no supplied images, resource language present', () => {
+test('catalog one action per outcome category, no supplied images, resource language present', () => {
   const catalog = executions.slice(executions.indexOf('function CatalogPage'), executions.indexOf('function DetailPage'))
   assert.equal((catalog.match(/catalog-hire/g) || []).length, 1)
   assert.doesNotMatch(catalog, /See details|op-supplied-visual|airdrop-wallet|career-application/)
   assert.doesNotMatch(catalog, /GridBackground/)
-  assert.match(catalog, /Five executions/)
-  assert.match(catalog, /approve every batch/)
+  assert.match(catalog, /Five outcome categories/)
+  assert.match(catalog, /approval and evidence in your dashboard/)
   assert.doesNotMatch(executions, /masthead-cta|ledger-cta/)
   const v43 = readFileSync(new URL('../src/v48.css', import.meta.url), 'utf8')
   assert.match(v43, /#4055E8/)

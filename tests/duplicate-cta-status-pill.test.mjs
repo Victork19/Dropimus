@@ -40,7 +40,7 @@ test('Approvals header does not duplicate the waiting count in subtitle', () => 
 test('dashboard View availability stays in authenticated dashboard shell', () => {
   assert.match(executions, /#\/dashboard\/marketplace\/execution\/\$\{offer\.slug\}/)
   assert.match(executions, /marketplaceRoute\.kind === 'detail'/)
-  assert.match(executions, /<DetailPage offer=\{offer\} currencyNote=\{currencyNote\} onNavigate=\{onNavigate\} variant="app" \/>/)
+  assert.match(executions, /<DetailPage offer=\{offer\} currencyNote=\{currencyNote\} onNavigate=\{onNavigate\} variant="app" accountEmail=\{account\.email\} \/>/)
   assert.match(executions, /inApp \? '← Back to Buy more'/)
   assert.match(executions, /#\/dashboard\/marketplace\/start\/\$\{offer\.slug\}/)
   assert.doesNotMatch(executions, /canonicalExecutionUrl\(offer, variant === 'app'/)
@@ -52,7 +52,7 @@ test('dashboard outbound help preserves the dashboard tab', () => {
 })
 
 test('How it works text owns the full second grid column', () => {
-  assert.match(executions, /<li><div><b>Choose a window<\/b><span>Pick 7, 14 or 30 days/)
+  assert.match(executions, /<li><div><b>Choose a scope<\/b><span>Discovery, preparation, managed execution or monitoring/)
   assert.match(v84, /\.execution-process li\{[^}]*grid-template-columns:44px minmax\(0,1fr\)!important[^}]*writing-mode:horizontal-tb!important/)
   assert.match(v84, /\.execution-process li>div\{min-width:0;width:100%;writing-mode:horizontal-tb!important\}/)
 })

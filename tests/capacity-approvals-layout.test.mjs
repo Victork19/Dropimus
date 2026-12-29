@@ -17,18 +17,20 @@ test('decision cards render full opacity, no fade blur reveal washout', () => {
   assert.match(v85, /\.cmd-page--approvals \.cmd-decision\{[^}]*min-height:0!important/)
 })
 
-test('capacity full is a prominent banner with disabled exact Buy CTA', () => {
-  assert.match(executions, /execution-capacity-banner" role="status" aria-label="Capacity full, purchase closed"/)
-  assert.match(executions, /execution-buy--disabled" disabled aria-disabled="true">Buy \{selectedDays\} days · \{selectedWindow\?\.display\} · Closed/)
-  assert.match(executions, /There is no checkout button to find right now, and no payment will be taken/)
+test('capacity full is a prominent banner with disabled exact Buy CTA and honest waitlist', () => {
+  assert.match(executions, /execution-capacity-banner" role="status" aria-label="Capacity full, waitlist open"/)
+  assert.match(executions, /execution-buy--disabled" disabled aria-disabled="true">Buy \{selectedScope\?\.name\} · \{selectedScope\?\.display\} · Closed/)
+  assert.match(executions, /No payment will be taken and no place is guaranteed/)
+  assert.match(executions, /Join the waitlist/)
   assert.doesNotMatch(executions, /className="execution-closed"/)
 })
 
-test('capacity state does not promise a waitlist that does not exist', () => {
-  assert.doesNotMatch(executions, /waitlist|notify me/i)
+test('capacity waitlist is honest: no payment, no guaranteed place', () => {
+  assert.match(executions, /Join the waitlist/)
+  assert.match(executions, /No payment is taken and no place is guaranteed/)
   assert.match(executions, /See other executions/)
-  assert.match(executions, /Checkout is closed for this window right now/)
-  assert.match(executions, /Capacity is full right now/)
+  assert.match(executions, /Checkout is closed until capacity changes/)
+  assert.match(executions, /Capacity full right now/)
 })
 
 test('catalog capacity label is a visible chip, not lost small text', () => {
