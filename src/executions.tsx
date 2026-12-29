@@ -1610,7 +1610,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
         </section>}
         {page === 'activity' && <section className="cmd-ledger cmd-ledger--activity" aria-label="Activity record">
           <header><span>03</span><h3>Activity record</h3><b>{actionTimeline(entry).length}</b></header>
-          {actionTimeline(entry).length ? <ol className="cmd-timeline">{actionTimeline(entry).map((e, i) => <li key={`${e.at}-${i}`}><span className="cmd-time">{fmtDate(e.at)}</span><i className="cmd-node" aria-hidden="true" /><div><b>{e.label}</b>{e.detail && <p>{e.detail}</p>}</div><em>{String(i + 1).padStart(2, '0')}</em></li>)}</ol> : <p className="cmd-empty">No activity recorded yet.</p>}
+          {actionTimeline(entry).length ? <ol className="cmd-timeline">{actionTimeline(entry).map((e, i) => <li key={`${e.at}-${i}`}><span className="cmd-time">{fmtDate(e.at)}</span><div><b>{e.label}</b>{e.detail && <p>{e.detail}</p>}</div><em>{String(i + 1).padStart(2, '0')}</em></li>)}</ol> : <p className="cmd-empty">No activity recorded yet.</p>}
         </section>}
       </div>
     </section> })}{approvalsHistory}</> : page !== 'account' ? <div className="cmd-empty-state">

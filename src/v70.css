@@ -163,3 +163,8 @@
 .catalog-tag{color:#4055E8!important}
 .cmd-metrics .cmd-icon{color:#4055E8}
 .execution-section h2{box-shadow:inset 0 -3px 0 #D7E64B;display:inline-block;padding-bottom:4px}
+/* No decorative dots: kickers, steps, timeline, status */
+.cmd-kicker::before,.hero-kicker::before,.execution-eyebrow::before,.catalog-kicker::before,.login-kicker::before,.cmd-decision-label::before,.cmd-identity-eyebrow::before{display:none!important;content:none!important}
+.execution-step::before,.cmd-node,.status-dot,.pulse-dot{display:none!important}
+.cmd-timeline li{grid-template-columns:110px minmax(0,1fr) auto!important}
+ul li::marker{color:#4055E8}
