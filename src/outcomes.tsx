@@ -69,11 +69,9 @@ function useMotion(hash: string) {
       const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
       tl.from('.outcomes-nav', { y: -28, opacity: 0, duration: .8 })
         .from('.outcome-hero-copy > *', { y: 56, opacity: 0, duration: 1, stagger: .12 }, '-=.45')
-      /* Hero copy exits up over the full-section Grainient background. */
-      if (document.querySelector('.outcome-hero')) {
-        gsap.timeline({ scrollTrigger: { trigger: '.outcome-hero', start: 'top top', end: window.innerWidth > 860 ? '+=70%' : 'bottom top', scrub: 1, pin: window.innerWidth > 860, anticipatePin: 1 } })
-          .to('.outcome-hero-copy', { y: -90, opacity: 0, ease: 'none' }, 0)
-      }
+      /* No hero pin (Victor, 29 Dec 2026): pinning inserted a dead
+         scroll stretch and a white gap before the next section.
+         The hero simply scrolls away over its Grainient field. */
       if (document.querySelector('.process-scene')) {
         gsap.fromTo('.process-progress span', { scaleX: 0 }, { scaleX: 1, ease: 'none',
           scrollTrigger: { trigger: '.process-scene', start: 'top 75%', end: 'bottom 45%', scrub: 1 } })
