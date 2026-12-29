@@ -119,7 +119,7 @@ export function legacyWindowFor(slug, days = 7) {
   const pricing = OPERATOR_PRICING[slug];
   return pricing?.legacyWindows.find((window) => window.days === Number(days)) || pricing?.legacyWindows[0] || null;
 }
-export const CAPACITY = { activeWindows: 5, clientPipeline: 2, scholarshipGrant: 2 };
+export const CAPACITY = { mode: "dynamic", targetMinutesPerExecution: 120, minimumMinutesPerExecution: 25, maxQueueWaitHours: 48, connectionWindowMinutes: 30 };
 export function pricingFor(slug) { return OPERATOR_PRICING[slug] || null; }
 export function windowFor(slug, days = 7) {
   // Compatibility for legacy orders only. New purchases select a scope.

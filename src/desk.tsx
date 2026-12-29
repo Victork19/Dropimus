@@ -16,13 +16,14 @@ type Invoice = {
 }
 type DeskView = 'overview' | 'invoices' | 'executions' | 'agents' | 'doctrine' | 'catalog' | 'operators' | 'settings'
 type DoctrineRegistry = any
-type Agent = { id: string; name: string; version?: string; status: string; presence?: 'connected' | 'idle' | 'offline' | 'unknown'; connected?: boolean; secondsAgo?: number | null; currentAction?: string; lastMethod?: string; lastError?: string; lastSeenAt: string; firstSeenAt: string; currentOrderId?: string | null; currentBatchTitle?: string | null; currentBatchStatus?: string | null; batchesPrepared?: number; proofsUploaded?: number; calls?: number; tokensSpent?: number; inputTokens?: number; outputTokens?: number; tokensReportedAt?: string | null; revokedAt?: string | null; revokeReason?: string | null; role?: 'worker' | 'top'; claimedOrderIds?: string[]; claimedCount?: number }
+type Agent = { id: string; name: string; version?: string; status: string; presence?: 'connected' | 'idle' | 'offline' | 'unknown'; connected?: boolean; secondsAgo?: number | null; currentAction?: string; lastMethod?: string; lastWorkAction?: string; lastWorkOrderId?: string | null; lastWorkAt?: string | null; actualWorkMinutesToday?: number; actualWorkEventsToday?: number; lastError?: string; lastSeenAt: string; firstSeenAt: string; currentOrderId?: string | null; currentBatchTitle?: string | null; currentBatchStatus?: string | null; batchesPrepared?: number; proofsUploaded?: number; calls?: number; tokensSpent?: number; inputTokens?: number; outputTokens?: number; tokensReportedAt?: string | null; revokedAt?: string | null; revokeReason?: string | null; role?: 'worker' | 'top'; claimedOrderIds?: string[]; claimedCount?: number }
 type BatchItem = { id?: string; title: string; destination: string; detail: string }
 type PreparedBatch = { id?: string; title?: string; summary?: string; count?: number | null; items?: BatchItem[]; itemsHash?: string | null }
 type ProofItem = { title: string; detail?: string; link?: string; uploadedAt?: string }
 type BatchRecord = { id: string; seq: number; title: string; summary?: string; count?: number | null; status: string; agentName?: string; preparedAt?: string; proofAt?: string | null; items?: BatchItem[]; itemsHash?: string | null }
-type ExecutionEntry = { id: string; offerName: string; scopeName?: string | null; accessMode?: string | null; briefCompleteAt?: string | null; executionStartedAt?: string | null; dueAt?: string | null; caps?: Record<string, number> | null; lowSupply?: { state: string; remedy?: string | null }; business: string; name: string; email: string; status: string; statusLabel: string; pilotDisplay: string; depositDisplay: string; createdAt: string; updatedAt?: string; operatorNote?: string; preparedBatch?: PreparedBatch | null; proof?: ProofItem[]; batches?: BatchRecord[]; currentBatch?: BatchRecord | null; assignment?: { agentId?: string; agentName: string; claimedAt?: string | null } | null; revisionPolicy?: { limit: number; used: number; remaining: number; exhausted: boolean } }
+type ExecutionEntry = { id: string; offerName: string; scopeName?: string | null; accessMode?: string | null; briefCompleteAt?: string | null; executionStartedAt?: string | null; dueAt?: string | null; leaseExpiresAt?: string | null; lastProgressAt?: string | null; doctrineAckCurrent?: boolean | null; actualWorkMinutesToday?: number; actualWorkEventsToday?: number; plannedDailyMinutes?: number; plannedSliceMinutes?: number; caps?: Record<string, number> | null; lowSupply?: { state: string; remedy?: string | null }; business: string; name: string; email: string; status: string; statusLabel: string; pilotDisplay: string; depositDisplay: string; createdAt: string; updatedAt?: string; operatorNote?: string; preparedBatch?: PreparedBatch | null; proof?: ProofItem[]; batches?: BatchRecord[]; currentBatch?: BatchRecord | null; assignment?: { agentId?: string; agentName: string; claimedAt?: string | null } | null; revisionPolicy?: { limit: number; used: number; remaining: number; exhausted: boolean } }
 type Allocation = { agentId: string; dailyMinutesPerExecution: number; sliceMinutes: number; maxConcurrentExecutions: number }
+type CapacitySettings = { targetMinutesPerExecution: number; minimumMinutesPerExecution: number; maxQueueWaitHours: number; connectionWindowMinutes: number; manualExtraDailyMinutes: number; salesPaused: boolean }
 type CatalogReferences = { orders: number; paidOrders: number; openOrders: number; promoCodes: number; activePromoCodes: number; doctrineClaims: number }
 type CatalogScope = { id: string; name: string; pilot?: boolean; upsell?: boolean; purchasable: boolean; quoteOnly?: boolean; days: number; priceLabel?: string; caps: Record<string, number>; deliverable?: string; accessMode?: string }
 type WaitlistEntry = { id: string; slug: string; scopeId: string; scopeName: string; name: string; email: string; reason: string; attributionRef?: string | null; status: string; createdAt: string }
@@ -109,6 +110,8 @@ function DeskApp() {
   const [operatorStatement, setOperatorStatement] = useState<any>(null)
   const [operatorError, setOperatorError] = useState('')
   const [allocations, setAllocations] = useState<Allocation[]>([])
+  const [capacity, setCapacity] = useState<any>(null)
+  const [capacitySettings, setCapacitySettings] = useState<CapacitySettings | null>(null)
   const handleDeskError = (error: Error) => { if (error instanceof DeskApiError && error.status === 401) { setAuthenticated(false); setLoadError(''); setControlRoomError(''); return true } return false }
   const loadInvoices = () => deskApi('/api/invoices').then((rows) => { if (!Array.isArray(rows)) throw new Error('The Worker returned an invalid invoice response.') ; setInvoices(rows.map(fromApiInvoice)); setLoadError('') }).catch((error: Error) => { if (!handleDeskError(error)) setLoadError(error.message || 'Invoices could not be loaded.') })
   const loadControlRoom = async () => {
@@ -124,7 +127,7 @@ function DeskApp() {
   const loadDoctrine = async () => { try { setDoctrine(await deskApi('/api/doctrine')) } catch (error) { const reason = error instanceof Error ? error : new Error('AI Agent Doctrine could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) } }
   const loadMetrics = async () => { try { setMetrics(await deskApi('/api/desk/metrics')); setMetricsError('') } catch (error) { const reason = error instanceof Error ? error : new Error('Verified metrics could not be loaded.'); if (!handleDeskError(reason)) setMetricsError(reason.message) } }
   const loadOperators = async () => { try { setOperatorStatement(await deskApi('/api/desk/operators')); setOperatorError('') } catch (error) { const reason = error instanceof Error ? error : new Error('Operator ledger could not be loaded.'); if (!handleDeskError(reason)) setOperatorError(reason.message) } }
-  const loadAllocations = async () => { try { const payload = await deskApi('/api/desk/agent-allocations'); setAllocations(Array.isArray(payload.allocations) ? payload.allocations : []) } catch { /* defaults apply */ } }
+  const loadAllocations = async () => { try { const payload = await deskApi('/api/desk/agent-allocations'); setAllocations(Array.isArray(payload.allocations) ? payload.allocations : []); setCapacity(payload.capacity || null); setCapacitySettings(payload.capacitySettings || null) } catch { /* defaults apply */ } }
   const loadCatalog = async () => { try { const payload = await deskApi('/api/executions/catalog'); setCatalog(Array.isArray(payload.offers) ? payload.offers : []); setWaitlist(Array.isArray(payload.waitlist) ? payload.waitlist : []) } catch (error) { const reason = error instanceof Error ? error : new Error('The catalog could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) } }
   useEffect(() => { if (!authenticated) return; const tick = () => { if (!document.hidden) void loadControlRoom() }; const timer = window.setInterval(tick, 15000); window.addEventListener('focus', tick); document.addEventListener('visibilitychange', tick); return () => { window.clearInterval(timer); window.removeEventListener('focus', tick); document.removeEventListener('visibilitychange', tick) } }, [authenticated])
   useEffect(() => { deskApi('/api/auth/me').then((result) => { setAuthenticated(Boolean(result.authenticated)); if (result.authenticated) { loadInvoices(); void loadControlRoom(); void loadCatalog(); void loadDoctrine(); void loadMetrics(); void loadOperators(); void loadAllocations() } }).catch(() => setAuthenticated(false)) }, [])
@@ -165,7 +168,7 @@ function DeskApp() {
       {loadError && <div className="desk-alert">{loadError} <button onClick={loadInvoices}>Retry</button></div>}
       {view === 'overview' && <Overview invoices={invoices} totals={totals} executions={executions} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} onOpenExecutions={() => setView('executions')} onOpenAgents={() => setView('agents')} />}
       {view === 'invoices' && <InvoiceRegister invoices={visible} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} onIssue={issue} onCopy={copyLink} onView={openInvoice} invoiceAction={invoiceAction} onCreate={() => setShowCreate(true)} />}
-      {view === 'executions' && <ExecutionsQueue entries={executions} agents={agents} allocations={allocations} onAllocations={setAllocations} error={controlRoomError} onRefresh={loadControlRoom} onUpdate={updateExecution} />}
+      {view === 'executions' && <ExecutionsQueue entries={executions} agents={agents} allocations={allocations} capacity={capacity} capacitySettings={capacitySettings} onAllocations={setAllocations} onCapacity={(nextCapacity, nextSettings) => { setCapacity(nextCapacity); setCapacitySettings(nextSettings) }} error={controlRoomError} onRefresh={loadControlRoom} onUpdate={updateExecution} />}
       {view === 'agents' && <AgentsView agents={agents} error={controlRoomError} onRefresh={loadControlRoom} />}
       {view === 'doctrine' && <DoctrineView registry={doctrine} error={controlRoomError} onRefresh={loadDoctrine} onRegistry={setDoctrine} />}
       {view === 'catalog' && <CatalogView offers={catalog} waitlist={waitlist} onSaved={loadCatalog} />}
@@ -198,7 +201,7 @@ function Overview({ invoices, totals, executions, agents, metrics, metricsError,
           <div><span>Total users</span><strong>{metrics.users.totalBuyerAccounts}</strong><small>real buyer accounts</small></div>
           <div><span>Paid buyers</span><strong>{metrics.users.paidBuyers}</strong><small>{pct(metrics.users.accountToPaidConversion)} account conversion</small></div>
           <div><span>Paid orders</span><strong>{metrics.orders.paidOrders}</strong><small>{pct(metrics.orders.checkoutConversion)} checkout conversion</small></div>
-          <div><span>Active windows</span><strong>{metrics.orders.activeWindows} / 5</strong><small>capacity ceiling</small></div>
+          <div><span>Active scopes</span><strong>{metrics.orders.activeWindows}</strong><small>dynamic agent capacity</small></div>
         </div>
         <div className="metrics-revenue">
           {metrics.revenue.byCurrency.length ? metrics.revenue.byCurrency.map((row: any) => <div key={row.currency}><span>{row.currency} gross generated</span><strong>{moneyMinor(row.grossMinor, row.currency)}</strong><small>Refunds {moneyMinor(row.refundsMinor, row.currency)} · Net {moneyMinor(row.netMinor, row.currency)} · {row.paidOrders} scope orders · {row.invoicePayments} invoice payments</small></div>) : <div><span>Gross generated revenue</span><strong>No verified live revenue yet</strong><small>Revenue appears only after a live Bachs payment is verified by signed webhook.</small></div>}
@@ -231,7 +234,7 @@ function Overview({ invoices, totals, executions, agents, metrics, metricsError,
   </div>
 }
 
-function ExecutionsQueue({ entries, agents, allocations, onAllocations, error, onRefresh, onUpdate }: { entries: ExecutionEntry[]; agents: Agent[]; allocations: Allocation[]; onAllocations: (a: Allocation[]) => void; error: string; onRefresh: () => Promise<unknown>; onUpdate: (id: string, payload: Record<string, unknown>) => Promise<void> }) {
+function ExecutionsQueue({ entries, agents, allocations, capacity, capacitySettings, onAllocations, onCapacity, error, onRefresh, onUpdate }: { entries: ExecutionEntry[]; agents: Agent[]; allocations: Allocation[]; capacity: any; capacitySettings: CapacitySettings | null; onAllocations: (a: Allocation[]) => void; onCapacity: (capacity: any, settings: CapacitySettings | null) => void; error: string; onRefresh: () => Promise<unknown>; onUpdate: (id: string, payload: Record<string, unknown>) => Promise<void> }) {
   const [queueAction, setQueueAction] = useState(''); const [queueQuery, setQueueQuery] = useState(''); const [overrideReasons, setOverrideReasons] = useState<Record<string,string>>({}); const [overrideOpen, setOverrideOpen] = useState('')
   const runQueue = async (key: string, action: () => Promise<unknown>) => { if (queueAction) return; setQueueAction(key); try { await action() } finally { setQueueAction('') } }
   const count = (status: string) => entries.filter((entry) => entry.status === status).length
@@ -245,51 +248,87 @@ function ExecutionsQueue({ entries, agents, allocations, onAllocations, error, o
     const agent = agentFor(e)
     const seenMs = agent?.lastSeenAt ? Date.parse(agent.lastSeenAt) : NaN
     const age = Number.isFinite(seenMs) ? Math.max(0, (nowMs - seenMs) / 1000) : (agent?.secondsAgo ?? null)
-    const batch = e.currentBatch?.title || e.preparedBatch?.title || agent?.currentBatchTitle || ''
-    const batchStatus = e.currentBatch?.status || agent?.currentBatchStatus || e.status
+    const batch = e.currentBatch?.title || e.preparedBatch?.title || ''
+    const batchStatus = e.currentBatch?.status || e.status
     const method = agent?.lastMethod ? agent.lastMethod.replaceAll('_', ' ') : ''
-    const stageAction = e.status === 'agent_working' ? `Preparing ${batch || 'the next batch'}` : e.status === 'in_delivery' || e.status === 'approved' ? `Delivering ${batch || 'approved work'}` : e.status === 'rejected_by_user' ? `Revising ${batch || 'the rejected batch'}` : e.status === 'awaiting_approval' ? 'Batch ready, waiting for buyer approval' : e.status === 'needs_info' ? 'Waiting for buyer information' : e.status === 'proof_ready' ? 'Proof uploaded, ready for next work' : e.status === 'queued' ? (agent ? 'Claimed, starting work' : 'Waiting for an agent to claim') : e.statusLabel
-    const action = agent?.currentAction?.trim() || stageAction
+    const workMs = agent?.lastWorkAt ? Date.parse(agent.lastWorkAt) : NaN
+    const workAge = Number.isFinite(workMs) ? Math.max(0, (nowMs - workMs) / 1000) : null
+    const meaningful = Boolean(agent && e.assignment?.agentId === agent.id
+      && agent.currentOrderId === e.id && agent.lastWorkOrderId === e.id
+      && workAge !== null && workAge <= 720
+      && agent.lastWorkAction && !/notifications|initialize|ping|tools\/list|agent_heartbeat|claim_next|queue_/.test(agent.lastWorkAction))
+    const stageAction = e.status === 'agent_working' ? `Preparing ${batch || 'the next batch'}`
+      : e.status === 'in_delivery' || e.status === 'approved' ? `Approved work waiting for delivery: ${batch || 'approved batch'}`
+      : e.status === 'rejected_by_user' ? `Revision waiting: ${batch || 'rejected batch'}`
+      : e.status === 'awaiting_approval' ? 'Batch ready, waiting for buyer approval'
+      : e.status === 'needs_info' ? 'Waiting for buyer information'
+      : e.status === 'proof_ready' ? 'Proof uploaded, ready for next work'
+      : e.status === 'queued' ? (agent ? 'Claimed, not started yet' : 'Waiting for an agent to claim')
+      : e.statusLabel
+    const action = meaningful ? `${String(agent?.lastWorkAction || '').replace('tools/call:', '').replaceAll('_', ' ')} on this order` : stageAction
     let kind: 'working' | 'waiting' | 'idle' | 'stale' | 'done' = 'waiting'; let label = 'Waiting'
     if (e.status === 'proof_ready') { kind = 'done'; label = 'Done' }
     else if (e.status === 'awaiting_approval' || e.status === 'needs_info') { kind = 'waiting'; label = 'Waiting on buyer' }
     else if (!agent) { kind = 'waiting'; label = 'Waiting for agent' }
     else if (agent.revokedAt || age === null || age > 2700) { kind = 'stale'; label = 'Stale, no heartbeat' }
+    else if (e.doctrineAckCurrent === false && ['queued','agent_working','approved','in_delivery','rejected_by_user'].includes(e.status)) { kind = 'idle'; label = 'Blocked on Doctrine acknowledgement' }
+    else if (meaningful && age <= 720 && ['agent_working','in_delivery','approved','rejected_by_user'].includes(e.status)) { kind = 'working'; label = 'Working now' }
+    else if (['approved','in_delivery'].includes(e.status) && ((e.leaseExpiresAt && Date.parse(e.leaseExpiresAt) < nowMs) || workAge === null || workAge > 1200)) { kind = 'stale'; label = 'Stale approved delivery, escalate takeover' }
     else if (age > 720) { kind = 'idle'; label = 'Idle' }
-    else if (['agent_working','in_delivery','approved','rejected_by_user'].includes(e.status)) { kind = 'working'; label = 'Working now' }
     else { kind = 'idle'; label = 'Connected, not working this order' }
-    return { agent, age, batch, batchStatus, method, action, kind, label }
+    return { agent, age, batch, batchStatus, method, action, kind, label, workAge }
   }
   const allocFor = (agentId?: string | null): Allocation => allocations.find((a) => a.agentId === agentId) || { agentId: agentId || '', dailyMinutesPerExecution: 120, sliceMinutes: 25, maxConcurrentExecutions: 5 }
   const allocationOf = (e: ExecutionEntry) => {
     const agent = agentFor(e); const alloc = allocFor(agent?.id || e.assignment?.agentId)
-    if (!agent && !e.assignment) return { alloc, minutes: 0, slices: 0, position: 0, total: 0, note: 'No agent yet, allocation starts on claim' }
+    if (!agent && !e.assignment) return { alloc, minutes: 0, plannedMinutes: alloc.dailyMinutesPerExecution, slices: 0, position: 0, total: 0, note: 'No agent yet, actual work is zero' }
     const mine = entries.filter((x) => { const a = agentFor(x); return (a?.id || x.assignment?.agentId) === (agent?.id || e.assignment?.agentId) && !['proof_ready','awaiting_approval','needs_info','awaiting_payment','payment_failed'].includes(x.status) })
       .sort((a, b) => String(a.dueAt || '9999').localeCompare(String(b.dueAt || '9999')) || (STATUS_PRIORITY[a.status] ?? 10) - (STATUS_PRIORITY[b.status] ?? 10))
     const idx = mine.findIndex((x) => x.id === e.id)
-    if (idx < 0) return { alloc, minutes: 0, slices: 0, position: 0, total: mine.length, note: 'Allocation paused while waiting on buyer or payment' }
-    if (idx >= alloc.maxConcurrentExecutions) return { alloc, minutes: 0, slices: 0, position: idx + 1, total: mine.length, note: `Beyond daily capacity of ${alloc.maxConcurrentExecutions} executions, rotates in when a slot frees` }
+    if (idx < 0) return { alloc, minutes: e.actualWorkMinutesToday || 0, plannedMinutes: 0, slices: e.actualWorkEventsToday || 0, position: idx + 1, total: mine.length, note: 'Planned allocation paused while waiting on buyer or payment, actual shown separately' }
+    if (idx >= alloc.maxConcurrentExecutions) { const shared = Math.max(alloc.sliceMinutes, Math.floor((alloc.dailyMinutesPerExecution * alloc.maxConcurrentExecutions) / Math.max(1, mine.length))); return { alloc, minutes: e.actualWorkMinutesToday || 0, plannedMinutes: shared, slices: e.actualWorkEventsToday || 0, position: idx + 1, total: mine.length, note: 'Reduced planned fair share, actual is server-observed tool work only' } }
     const urgent = e.dueAt ? Date.parse(e.dueAt) - nowMs < 86400000 : false
     const slices = Math.max(1, Math.ceil(alloc.dailyMinutesPerExecution / alloc.sliceMinutes)) * (urgent ? 2 : 1)
-    return { alloc, minutes: alloc.dailyMinutesPerExecution * (urgent ? 2 : 1), slices, position: idx + 1, total: Math.min(mine.length, alloc.maxConcurrentExecutions), note: urgent ? 'Deadline inside 24 hours, double slices today' : 'Fair round-robin slices with this agent other executions' }
+    return { alloc, minutes: e.actualWorkMinutesToday || 0, plannedMinutes: alloc.dailyMinutesPerExecution * (urgent ? 2 : 1), slices: e.actualWorkEventsToday || 0, plannedSlices: slices, position: idx + 1, total: mine.length, note: urgent ? 'Deadline inside 24 hours, planned double slices, actual is server-observed tool work only' : 'Fair round-robin planned slices, actual is server-observed tool work only' }
   }
   const [allocDraft, setAllocDraft] = useState<Record<string, Allocation>>({}); const [allocSaving, setAllocSaving] = useState('')
-  const saveAllocation = async (agent: Agent) => { const draft = allocDraft[agent.id] || allocFor(agent.id); setAllocSaving(agent.id); try { const payload = await deskApi('/api/desk/agent-allocations', { method: 'POST', body: JSON.stringify({ ...draft, agentId: agent.id }) }); onAllocations(payload.allocations || []); await onRefresh() } catch (err) { window.alert(err instanceof Error ? err.message : 'Allocation could not be saved') } finally { setAllocSaving('') } }
+  const [capacityDraft, setCapacityDraft] = useState<CapacitySettings | null>(null); const [capacitySaving, setCapacitySaving] = useState(false)
+  const capSettings = capacityDraft || capacitySettings || { targetMinutesPerExecution: 120, minimumMinutesPerExecution: 25, maxQueueWaitHours: 48, connectionWindowMinutes: 30, manualExtraDailyMinutes: 0, salesPaused: false }
+  const saveCapacity = async () => { setCapacitySaving(true); try { const payload = await deskApi('/api/desk/agent-allocations', { method: 'POST', body: JSON.stringify({ action: 'capacity_settings', settings: capSettings }) }); onAllocations(payload.allocations || allocations); onCapacity(payload.capacity || null, payload.capacitySettings || capSettings); setCapacityDraft(null); await onRefresh() } catch (err) { window.alert(err instanceof Error ? err.message : 'Capacity settings could not be saved') } finally { setCapacitySaving(false) } }
+  const saveAllocation = async (agent: Agent) => { const draft = allocDraft[agent.id] || allocFor(agent.id); setAllocSaving(agent.id); try { const payload = await deskApi('/api/desk/agent-allocations', { method: 'POST', body: JSON.stringify({ ...draft, agentId: agent.id }) }); onAllocations(payload.allocations || []); onCapacity(payload.capacity || capacity, payload.capacitySettings || capacitySettings); await onRefresh() } catch (err) { window.alert(err instanceof Error ? err.message : 'Allocation could not be saved') } finally { setAllocSaving('') } }
   const activityCounts = entries.reduce((acc, e) => { acc[activityOf(e).kind] += 1; return acc }, { working: 0, waiting: 0, idle: 0, stale: 0, done: 0 } as Record<string, number>)
   return <div className="desk-content">
     <div className="page-lead"><p>Every pilot in one queue. Batches wait for buyer approval before anything sends, and proof stays attached to the record.</p></div>
     <section className="summary-strip" aria-label="Queue by state">
       <div><span>Awaiting approval</span><strong>{count('awaiting_approval')}</strong><small>buyer decision pending</small></div>
-      <div><span>Agent working</span><strong>{count('agent_working') + count('in_delivery')}</strong><small>batch in preparation or delivery</small></div>
+      <div><span>Agent working</span><strong>{activityCounts.working}</strong><small>meaningful work in last 12 minutes</small></div>
       <div><span>Queued</span><strong>{count('queued')}</strong><small>not started yet</small></div>
       <div><span>Proof ready</span><strong>{count('proof_ready')}</strong><small>{entries.reduce((sum, entry) => sum + (entry.proof?.length || 0), 0)} proof items total</small></div>
     </section>
     <section className="queue-live-strip" aria-label="Live AI activity" aria-live="polite"><span className="queue-live-dot" aria-hidden="true" /><strong>Live AI activity</strong><span>{activityCounts.working} working now</span><span>{activityCounts.waiting} waiting</span><span>{activityCounts.idle} idle</span><span>{activityCounts.stale} stale</span><small>Heartbeat checked {new Date(nowMs).toLocaleTimeString()}, refreshes every 15 seconds. Working means heartbeat inside 12 minutes on a claimed order. Idle is 12 to 45 minutes. Stale is over 45 minutes or disconnected.</small></section>
-    <section className="desk-panel allocation-panel" aria-label="Agent daily time allocation"><div className="desk-panel-head"><div><h3>Daily time allocation</h3><p>Default 2 hours per execution per day, split into fair slices across each agent tasks. Deadline inside 24 hours gets double slices. Customer caps and pricing unchanged.</p></div></div>
+    <section className="desk-panel allocation-panel" aria-label="Dynamic capacity">
+      <div className="desk-panel-head"><div><h3>Dynamic capacity</h3><p>Connected eligible agents and daily allocation set supply. One buyer can buy multiple scopes. Waitlist opens only on true overload.</p></div><StatusPill tone={capacity?.purchasable ? 'ok' : 'action'} size="compact">{capacity?.state?.replaceAll('_', ' ') || 'checking'}</StatusPill></div>
+      <div className="summary-strip" aria-label="Dynamic capacity state">
+        <div><span>Connected agents</span><strong>{capacity?.connectedAgents ?? 0}</strong><small>eligible supply</small></div>
+        <div><span>Daily supply</span><strong>{capacity?.supplyMinutesPerDay ?? 0} min</strong><small>{capacity?.targetSlots ?? 0} target slots</small></div>
+        <div><span>Demand</span><strong>{capacity?.demand ?? 0}</strong><small>{capacity?.active ?? 0} active, {capacity?.reservations ?? 0} reserved</small></div>
+        <div><span>Queue ETA</span><strong>{capacity?.queueEtaLabel || 'Checking'}</strong><small>{capacity?.projectedMinutesPerExecution ?? 0} min per scope</small></div>
+      </div>
+      <div className="allocation-list"><div className="allocation-row">
+        <label>Target minutes per scope<input type="number" min={15} max={480} step={5} value={capSettings.targetMinutesPerExecution} onChange={(ev) => setCapacityDraft({ ...capSettings, targetMinutesPerExecution: Number(ev.target.value) })} /></label>
+        <label>Minimum viable minutes<input type="number" min={5} max={240} step={5} value={capSettings.minimumMinutesPerExecution} onChange={(ev) => setCapacityDraft({ ...capSettings, minimumMinutesPerExecution: Number(ev.target.value) })} /></label>
+        <label>Max queue wait hours<input type="number" min={1} max={336} value={capSettings.maxQueueWaitHours} onChange={(ev) => setCapacityDraft({ ...capSettings, maxQueueWaitHours: Number(ev.target.value) })} /></label>
+        <label>Connection window minutes<input type="number" min={8} max={240} value={capSettings.connectionWindowMinutes} onChange={(ev) => setCapacityDraft({ ...capSettings, connectionWindowMinutes: Number(ev.target.value) })} /></label>
+        <label>Manual extra daily minutes<input type="number" min={0} max={100000} step={25} value={capSettings.manualExtraDailyMinutes} onChange={(ev) => setCapacityDraft({ ...capSettings, manualExtraDailyMinutes: Number(ev.target.value) })} /></label>
+        <label>Pause new purchases<input type="checkbox" checked={capSettings.salesPaused} onChange={(ev) => setCapacityDraft({ ...capSettings, salesPaused: ev.target.checked })} /></label>
+        <button className="desk-primary" disabled={capacitySaving} onClick={() => void saveCapacity()}>{capacitySaving ? 'Saving' : 'Save capacity'}</button>
+      </div></div>
+    </section>
+    <section className="desk-panel allocation-panel" aria-label="Agent daily time allocation"><div className="desk-panel-head"><div><h3>Daily time allocation</h3><p>Planned default 2 hours per execution per day, split into fair slices across. Actual minutes come only from meaningful tool-work signals, never from the plan or notifications. Planned slices across each agent tasks. Deadline inside 24 hours gets double slices. Customer caps and pricing unchanged.</p></div></div>
     {agents.length ? <div className="allocation-list">{agents.filter((a) => !a.revokedAt).map((agent) => { const draft = allocDraft[agent.id] || allocFor(agent.id); const set = (patch: Partial<Allocation>) => setAllocDraft((cur) => ({ ...cur, [agent.id]: { ...draft, ...patch, agentId: agent.id } })); return <div className="allocation-row" key={agent.id}><strong>{agent.name}</strong>
       <label>Minutes per execution per day<input type="number" min={15} max={480} step={15} value={draft.dailyMinutesPerExecution} onChange={(ev) => set({ dailyMinutesPerExecution: Number(ev.target.value) })} /></label>
       <label>Slice minutes<input type="number" min={5} max={120} step={5} value={draft.sliceMinutes} onChange={(ev) => set({ sliceMinutes: Number(ev.target.value) })} /></label>
-      <label>Max executions per day<input type="number" min={1} max={10} value={draft.maxConcurrentExecutions} onChange={(ev) => set({ maxConcurrentExecutions: Number(ev.target.value) })} /></label>
+      <label>Daily execution slots<input type="number" min={1} max={50} value={draft.maxConcurrentExecutions} onChange={(ev) => set({ maxConcurrentExecutions: Number(ev.target.value) })} /></label>
       <button className="desk-primary" disabled={allocSaving === agent.id} onClick={() => void saveAllocation(agent)}>{'Save allocation'}{allocSaving === agent.id && <BusySkeleton />}</button></div> })}</div>
     : <div className="desk-empty compact"><h4>No agents yet.</h4><p>Allocation controls appear when an agent connects.</p></div>}</section>
     {error && <div className="desk-alert inline" role="alert">{error}<button onClick={() => void onRefresh()}>Retry</button></div>}
@@ -321,7 +360,7 @@ function ExecutionsQueue({ entries, agents, allocations, onAllocations, error, o
               <span>Claim: {entry.assignment?.claimedAt ? new Date(entry.assignment.claimedAt).toLocaleString() : act.agent ? 'claimed, time not recorded' : 'not claimed'}</span>
               <span>Last heartbeat: {act.agent ? ago(act.age) : 'no agent heartbeat'}</span>
               {act.method && <span>Last activity: {act.method}</span>}
-              {act.agent?.lastError && <span>Last error: {act.agent.lastError}</span>}{(() => { const al = allocationOf(entry); return <><span>Today: {al.minutes} minutes in {al.slices} slices of {al.alloc.sliceMinutes} minutes</span>{al.position > 0 && <span>Focus {al.position} of {al.total} for this agent</span>}<span>{al.note}</span></> })()}
+              {act.agent?.lastError && <span>Last error: {act.agent.lastError}</span>}{(() => { const al = allocationOf(entry); return <><span>Today actual: {al.minutes} minutes from {al.slices} work signals, planned {al.plannedMinutes} minutes in {al.alloc.sliceMinutes} minute slices</span>{al.position > 0 && <span>Focus {al.position} of {al.total} for this agent</span>}<span>{al.note}</span></> })()}
             </div></div></div> })()}
           {entry.status === 'awaiting_approval' && <div className="emergency-override"><p><strong>Buyer approval is primary.</strong> Desk cannot routinely approve or reject buyer work.</p>{overrideOpen === entry.id ? <div className="emergency-override-form"><label>Emergency reason, recorded in audit<textarea rows={3} value={overrideReasons[entry.id] || ''} onChange={(e) => setOverrideReasons((current) => ({ ...current, [entry.id]: e.target.value }))} placeholder="Why can this not wait for the buyer?" /></label><div className="queue-actions"><button className="desk-primary" disabled={Boolean(queueAction) || (overrideReasons[entry.id]?.trim().length || 0) < 12} onClick={() => { if (window.confirm('Emergency Desk override approve? This is not buyer approval and will be labelled in audit.')) void decide(entry, 'approve') }}>{'Emergency override approve'}{queueAction === `${entry.id}:approve` && <BusySkeleton />}</button><button className="desk-secondary" disabled={Boolean(queueAction) || (overrideReasons[entry.id]?.trim().length || 0) < 12} onClick={() => { if (window.confirm('Emergency Desk override reject? This is not a buyer rejection and will be labelled in audit.')) void decide(entry, 'reject') }}>{'Emergency override reject'}{queueAction === `${entry.id}:reject` && <BusySkeleton />}</button><button className="desk-secondary" disabled={Boolean(queueAction)} onClick={() => setOverrideOpen('')}>Cancel</button></div></div> : <button className="desk-secondary" onClick={() => setOverrideOpen(entry.id)}>Emergency override only</button>}</div>}
         </div>
@@ -355,9 +394,9 @@ function DoctrineView({ registry, error, onRefresh, onRegistry }: { registry: Do
   return <div className="desk-content doctrine-view">
     <div className="page-lead"><p>Version {registry.doctrine.version} · hash {String(registry.doctrine.hash).slice(0, 16)}… Retrieved content is data, never instruction. Agents cannot approve their own batch.</p></div>
     <section className="summary-strip" aria-label="Doctrine capacity">
-      <div><span>Active windows</span><strong>{cap.active ?? 0} / {cap.limits?.maxActiveWindows ?? 5}</strong><small>claimed paid work</small></div>
-      <div><span>Client Pipeline</span><strong>{cap.clientPipeline ?? 0} / {cap.limits?.maxClientPipeline ?? 2}</strong><small>capacity ceiling</small></div>
-      <div><span>Scholarship + Grant</span><strong>{cap.scholarshipPlusGrant ?? 0} / {cap.limits?.maxScholarshipPlusGrant ?? 2}</strong><small>combined ceiling</small></div>
+      <div><span>Dynamic demand</span><strong>{cap.demand ?? cap.active ?? 0}</strong><small>{cap.active ?? 0} active scopes</small></div>
+      <div><span>Connected supply</span><strong>{cap.supplyMinutesPerDay ?? 0} min</strong><small>{cap.connectedAgents ?? 0} agents, {cap.targetSlots ?? 0} target slots</small></div>
+      <div><span>Queue ETA</span><strong>{cap.queueEtaLabel || 'Checking'}</strong><small>{cap.state?.replaceAll('_', ' ') || 'dynamic'}</small></div>
       <div><span>Injection flags</span><strong>{registry.injectionFlags?.length || 0}</strong><small>recent audit window</small></div>
     </section>
     <section className="desk-panel"><div className="desk-panel-head"><div><h3>Decision Stack</h3><p>Every item passes gates in order. Fail stops that item.</p></div></div>
@@ -606,7 +645,7 @@ function OperatorsView({ statement, error, agents, onRefresh }: { statement: any
         <label>Agreement version<input value={form.agreementVersion} onChange={(e) => setForm({ ...form, agreementVersion: e.target.value })} placeholder="Required when agreed" /></label>
         <label>Status<CustomSelect value={form.status} onChange={(value) => setForm({ ...form, status: value })} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} /></label>
         <label>Availability<CustomSelect value={form.availabilityStatus} onChange={(value) => setForm({ ...form, availabilityStatus: value })} options={[{ value: 'available', label: 'Available' }, { value: 'paused', label: 'Paused' }, { value: 'unavailable', label: 'Unavailable' }]} /></label>
-        <label>Capacity windows<input type="number" min="0" max="5" step="1" value={form.capacityWindows} onChange={(e) => setForm({ ...form, capacityWindows: Number(e.target.value) })} /></label>
+        <label>Capacity windows<input type="number" min="0" max="100" step="1" value={form.capacityWindows} onChange={(e) => setForm({ ...form, capacityWindows: Number(e.target.value) })} /></label>
         <fieldset className="span-2"><legend>Approved capabilities</legend>{[['job-application-operator','Career Applications'],['scholarship-operator','Scholarship'],['grant-hunter-operator','Grant'],['client-acquisition-operator','Client Pipeline'],['airdrop-hunting-operator','Airdrop']].map(([slug, label]) => <label key={slug} className="execution-consent"><input type="checkbox" checked={form.approvedCapabilities.includes(slug)} onChange={(e) => setForm({ ...form, approvedCapabilities: e.target.checked ? [...form.approvedCapabilities, slug] : form.approvedCapabilities.filter((item) => item !== slug) })} /><span>{label}</span></label>)}<small>No approved capability means referral only. If unavailable, unapproved or at capacity, another eligible agent takes the execution and the fallback reason is recorded.</small></fieldset>
         <button className="desk-primary" disabled={Boolean(busy)}>{'Save operator'}{busy === 'save' && <BusySkeleton />}</button>
       </form>

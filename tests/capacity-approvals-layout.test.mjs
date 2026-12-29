@@ -17,8 +17,8 @@ test('decision cards render full opacity, no fade blur reveal washout', () => {
   assert.match(v85, /\.cmd-page--approvals \.cmd-decision\{[^}]*min-height:0!important/)
 })
 
-test('capacity full is a prominent banner with disabled exact Buy CTA and honest waitlist', () => {
-  assert.match(executions, /execution-capacity-banner" role="status" aria-label="Capacity full, waitlist open"/)
+test('queue overload is a prominent banner with disabled exact Buy CTA and honest waitlist', () => {
+  assert.match(executions, /execution-capacity-banner" role="status" aria-label="Queue overloaded, waitlist open"/)
   assert.match(executions, /execution-buy--disabled" disabled aria-disabled="true">Buy \{selectedScope\?\.name\} · \{selectedScope\?\.display\} · Closed/)
   assert.match(executions, /No payment will be taken and no place is guaranteed/)
   assert.match(executions, /Join the waitlist/)
@@ -29,8 +29,8 @@ test('capacity waitlist is honest: no payment, no guaranteed place', () => {
   assert.match(executions, /Join the waitlist/)
   assert.match(executions, /No payment is taken and no place is guaranteed/)
   assert.match(executions, /See other executions/)
-  assert.match(executions, /Checkout is closed until capacity changes/)
-  assert.match(executions, /Capacity full right now/)
+  assert.match(executions, /Checkout is closed only while the connected-agent queue is overloaded/)
+  assert.match(executions, /Queue overloaded right now/)
 })
 
 test('catalog capacity label is a visible chip, not lost small text', () => {

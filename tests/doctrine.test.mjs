@@ -97,7 +97,7 @@ test("desk doctrine registry, pause, kill claim and revoke agent audit", async (
   assert.ok(db.prepare("SELECT count(*) c FROM doctrine_decision_events WHERE result IN ('operator_paused','claim_killed','agent_revoked')").get().c >= 3);
 });
 
-test("doctrine capacity: sixth active window refused", async () => {
+test("dynamic capacity: sixth claim is Desk allocation slots, not a global ceiling", async () => {
   const { env, db } = makeEnv(); const auth = await credential(db);
   for (let i = 1; i <= 6; i += 1) await seed(db, `drp_capacity00000${i}`, "job-application-operator");
   for (let i = 1; i <= 5; i += 1) {
@@ -105,5 +105,8 @@ test("doctrine capacity: sixth active window refused", async () => {
     assert.equal(r.ok, true, JSON.stringify(r));
   }
   const sixth = await tool(env, auth, "claim_order", { id: "drp_capacity000006", agent_id: "agent-one" });
-  assert.equal(sixth.ok, false); assert.match(sixth.error, /maximum 5 active windows|Agent capacity reached: 5 active claims/);
+  assert.equal(sixth.ok, false); assert.match(sixth.error, /Agent daily allocation reached: 5 execution slots/);
+  db.prepare("INSERT INTO agent_allocation_settings (agent_id, daily_minutes_per_execution, slice_minutes, max_concurrent_executions) VALUES ('agent-one', 120, 25, 10) ON CONFLICT(agent_id) DO UPDATE SET max_concurrent_executions=10").run();
+  const sixthRaised = await tool(env, auth, "claim_order", { id: "drp_capacity000006", agent_id: "agent-one" });
+  assert.equal(sixthRaised.ok, true, JSON.stringify(sixthRaised));
 });

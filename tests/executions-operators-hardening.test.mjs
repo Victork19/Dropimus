@@ -15,6 +15,11 @@ function makeEnv() {
     async all() { return { results: db.prepare(this.sql).all(...this.args) }; }
     async run() { const info = db.prepare(this.sql).run(...this.args); return { meta: { changes: Number(info.changes) } }; }
   }
+  try {
+    db.prepare("INSERT OR IGNORE INTO agent_credentials (id, agent_id, name, role, token_hash) VALUES ('cred-test-capacity', 'agent-test-capacity', 'Capacity Agent', 'worker', 'hash-test-capacity')").run();
+    db.prepare("INSERT OR IGNORE INTO mcp_agents (id, name, status, last_seen_at, first_seen_at, updated_at) VALUES ('agent-test-capacity', 'Capacity Agent', 'connected', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").run();
+    db.prepare("INSERT OR IGNORE INTO agent_allocation_settings (agent_id, daily_minutes_per_execution, slice_minutes, max_concurrent_executions) VALUES ('agent-test-capacity', 120, 25, 20)").run();
+  } catch {}
   return { db, env: {
     DB: { prepare: (sql) => new Statement(sql), batch: async (items) => Promise.all(items.map((i) => i.run())) },
     ADMIN_EMAIL: "admin@dropimus.test", ADMIN_PASSWORD: "correct-horse-battery",

@@ -156,6 +156,11 @@ export async function runWatchdog(env, now = new Date()) {
     const ageMin = Number.isFinite(updatedMs) ? (now - updatedMs) / 60000 : 0;
     if (!row.assigned_agent_id && ageMin > 12) await raise("eligible_work_unclaimed", row.id, `Paid brief-complete ${row.slug} unclaimed for ${Math.round(ageMin)} minutes.`);
     if (row.assigned_agent_id && row.lease_expires_at && Date.parse(row.lease_expires_at) < now.getTime()) await raise("lease_expired", row.id, `Claim lease expired on ${row.slug}; holder ${row.assigned_agent_id}.`);
+    const progressMs = row.last_progress_at ? Date.parse(row.last_progress_at) : NaN;
+    if (["approved", "in_delivery"].includes(row.status) && row.assigned_agent_id
+      && row.lease_expires_at && Date.parse(row.lease_expires_at) < now.getTime()
+      && (!Number.isFinite(progressMs) || now.getTime() - progressMs >= 20 * 60000))
+      await raise("approved_delivery_stale", row.id, `Approved delivery stale on ${row.slug}; holder ${row.assigned_agent_id}; escalate takeover to another connected agent.`);
     if (row.status === "awaiting_approval" && ageMin > 24 * 60) await raise("approval_waiting_24h", row.id, `Batch awaiting buyer approval over 24 hours on ${row.slug}.`);
     if (["approved", "in_delivery"].includes(row.status) && ageMin > 24 * 60) await raise("approved_no_proof_24h", row.id, `Approved work with no proof update over 24 hours on ${row.slug}.`);
     if (row.paid_at) {

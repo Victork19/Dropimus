@@ -80,7 +80,7 @@ export async function operatorEligibility(env, operatorId, slug, excludeOrderId 
     return { eligible: false, reason: "operator_unavailable", operator, activeAssigned: 0 };
   if (!parseCapabilities(operator.approved_capabilities_json).includes(slug))
     return { eligible: false, reason: "capability_not_approved", operator, activeAssigned: 0 };
-  const capacity = Math.max(0, Math.min(5, Number(operator.capacity_windows ?? 5)));
+  const capacity = Math.max(0, Math.min(100, Number(operator.capacity_windows ?? 5)));
   const row = await env.DB.prepare(`SELECT COUNT(*) AS count FROM outcome_orders
     WHERE assigned_to_operator_id = ? AND payment_status IN ('Successful','Free')
       AND status IN ('queued','agent_working','awaiting_approval','approved','in_delivery','needs_info','rejected_by_user')
@@ -323,8 +323,8 @@ export async function upsertOperator(env, body) {
     ? (body.availabilityStatus || body.availability_status) : "available";
   const capacityWindows = body.capacityWindows === undefined && body.capacity_windows === undefined
     ? 5 : Number(body.capacityWindows ?? body.capacity_windows);
-  if (!Number.isInteger(capacityWindows) || capacityWindows < 0 || capacityWindows > 5)
-    return { ok: false, status: 400, error: "Operator capacity must be a whole number from 0 to 5 active windows." };
+  if (!Number.isInteger(capacityWindows) || capacityWindows < 0 || capacityWindows > 100)
+    return { ok: false, status: 400, error: "Operator capacity must be a whole number from 0 to 100 active windows." };
   const existing = body.id
     ? await env.DB.prepare("SELECT * FROM operators WHERE id = ?").bind(String(body.id)).first()
     : await env.DB.prepare("SELECT * FROM operators WHERE attribution_ref = ?").bind(ref).first();

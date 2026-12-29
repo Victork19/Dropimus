@@ -27,6 +27,11 @@ function makeEnv({ throughMigration = "9999" } = {}) {
       return { meta: { changes: Number(info.changes) } };
     }
   }
+  try {
+    db.prepare("INSERT OR IGNORE INTO agent_credentials (id, agent_id, name, role, token_hash) VALUES ('cred-test-capacity', 'agent-test-capacity', 'Capacity Agent', 'worker', 'hash-test-capacity')").run();
+    db.prepare("INSERT OR IGNORE INTO mcp_agents (id, name, status, last_seen_at, first_seen_at, updated_at) VALUES ('agent-test-capacity', 'Capacity Agent', 'connected', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").run();
+    db.prepare("INSERT OR IGNORE INTO agent_allocation_settings (agent_id, daily_minutes_per_execution, slice_minutes, max_concurrent_executions) VALUES ('agent-test-capacity', 120, 25, 20)").run();
+  } catch { /* early-migration harness has no capacity tables yet */ }
   const env = {
     DB: {
       prepare: (sql) => new Statement(sql),
@@ -522,7 +527,7 @@ test("presence expires: connected to idle to offline, legacy timestamps read as 
   const legacyAgent = res.json.agents.find((a) => a.id === "legacy-agent");
   assert.equal(legacyAgent.presence, "connected");
   assert.ok(legacyAgent.lastSeenAt.endsWith("Z"));
-  assert.equal(res.json.connectedAgents, 1);
+  assert.equal(res.json.connectedAgents, 2); // seeded capacity agent plus legacy agent
 });
 
 test("multi-agent claiming: claim_next splits work, conflicts 409, non-owner blocked, release frees", async () => {
@@ -2020,11 +2025,17 @@ test("edge: checkout idempotency replays one order, rejects key reuse for differ
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("edge: capacity full blocks checkout before payment; input pack owner-only completion; expired session refused", async () => {
+test("edge: dynamic capacity allows sixth scope, overload blocks checkout; input pack owner-only completion; expired session refused", async () => {
   const { env, db } = makeEnv();
   for (let i = 0; i < 5; i++) await seedOrder(db, { id: `vo_capacity0000000${i}`, email: `cap${i}@example.com`, payment_reference: `cap_pay_${i}`, provider_reference: `cap_chk_${i}` });
+  db.prepare("INSERT INTO agent_credentials (id, agent_id, name, role, token_hash) VALUES ('cred-capacity', 'agent-capacity', 'Capacity', 'worker', 'hash-capacity')").run();
+  db.prepare("INSERT INTO mcp_agents (id, name, status, last_seen_at, first_seen_at, updated_at) VALUES ('agent-capacity', 'Capacity', 'connected', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").run();
+  db.prepare("INSERT INTO agent_allocation_settings (agent_id, daily_minutes_per_execution, slice_minutes, max_concurrent_executions) VALUES ('agent-capacity', 120, 25, 5)").run();
   let r = await call(env, "/api/outcomes/checkout", { method: "POST", body: { slug: "job-application-operator", name: "Buyer One", email: "buyer@example.com", details: "Remote roles in my field, CV ready, strongest matches first.", consent: true } });
-  assert.equal(r.status, 409);
+  assert.notEqual(r.json.capacityFull, true, r.text);
+  db.prepare("INSERT INTO capacity_settings (id, target_minutes_per_execution, minimum_minutes_per_execution) VALUES (1, 600, 600) ON CONFLICT(id) DO UPDATE SET target_minutes_per_execution=600, minimum_minutes_per_execution=600").run();
+  r = await call(env, "/api/outcomes/checkout", { method: "POST", body: { slug: "job-application-operator", name: "Buyer Two", email: "buyer2@example.com", details: "Remote roles in my field, CV ready, strongest matches first.", consent: true } });
+  assert.equal(r.status, 409, r.text);
   assert.equal(r.json.capacityFull, true);
   db.prepare("UPDATE outcome_orders SET input_pack_status = 'missing', input_pack_json = NULL WHERE id = 'vo_capacity00000000'").run();
   const cookie = await buyerCookie(env, db, "cap0@example.com", "vo_capacity00000000");

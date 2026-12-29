@@ -29,7 +29,7 @@ Each Desk operator record carries:
 
 - approved capability slugs, limited to the five marketed executions;
 - availability: `available`, `paused` or `unavailable`;
-- capacity: 0 to 5 active assigned windows;
+- capacity: 0 to 100 Desk-set active assigned windows;
 - associated agent IDs, with one agent belonging to at most one operator;
 - executing and referral rates in basis points;
 - agreement status and note.
@@ -38,7 +38,7 @@ An attributed purchase prioritises an eligible associated agent for 45 minutes. 
 
 If the acquired-by operator is inactive, paused or unavailable, not approved for the capability, at capacity, or has no eligible associated agent, another eligible agent takes the execution immediately. The order records `assignment_fallback_reason`, for example `operator_unavailable`, `capability_not_approved`, `operator_capacity_full` or `no_associated_agent`. An agent whose own operator is ineligible for that execution cannot claim it.
 
-Global Dropimus capacity still applies: maximum 5 active windows, maximum 2 Client Pipeline, maximum 2 combined Scholarship and Grant.
+Global Dropimus capacity is dynamic: connected eligible agents, Desk daily allocation, active demand and queue ETA decide availability. There is no fixed five-window, Client Acquisition, or Scholarship plus Grant ceiling. Waitlist opens only on true overload.
 
 ## Earnings matrix
 

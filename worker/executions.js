@@ -40,7 +40,7 @@ import { compensationSnapshot, markAssignedOperator, markCompletedOperator, asso
 import { storageConfig, documentKey, validDocumentKey, presignR2, verifyStoredObject } from "./storage.js";
 import { ensureOrchestrationSchema, recordWorkItem, workLedgerFor, dedupeKeyFor, WORK_STAGES } from "./orchestration.js";
 import { ensureSecuritySchema, auditEvent, recordCheckoutConsents, activeConsent, validateUploadMeta, inspectFileBytes, classifyBatchItem, batchAccessSummary, canTransitionOrder, MCP_TOOL_POLICY, CONSENT_DEFINITIONS, RETENTION_POLICY, SECURITY_POLICY_VERSION } from "./security.js";
-import { DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION, CONFIDENTIALITY_STATEMENT, DECISION_STACK, OPERATOR_PACKS, ensureDoctrine, claimGate, registerClaim, releaseDoctrineClaim, activeClaim, recordDecision, recordInjection, scanInjection, doctrineRegistry, capacityState, reserveCapacity, releaseCapacity } from "./doctrine.js";
+import { DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION, CONFIDENTIALITY_STATEMENT, DECISION_STACK, OPERATOR_PACKS, ensureDoctrine, claimGate, registerClaim, releaseDoctrineClaim, activeClaim, recordDecision, recordInjection, scanInjection, doctrineRegistry, capacityState, reserveCapacity, releaseCapacity, capacitySettings, updateCapacitySettings } from "./doctrine.js";
 
 /* Victor 28 Dec 2026: exactly five marketed executions. A live execution can
    never be deleted directly. It must be hidden first; a hidden row may then
@@ -200,16 +200,26 @@ const CURRENCIES = {
 };
 
 function executionAvailability(offer, capacity) {
-  if (!offer || offer.active === false) return { state: "unavailable", label: "Unavailable", purchasable: false };
-  const active = Number(capacity?.active ?? capacity?.activeWindows ?? 0);
-  const client = Number(capacity?.clientPipeline || 0);
-  const scholarshipGrant = Number(capacity?.scholarshipPlusGrant ?? capacity?.scholarshipGrant ?? 0);
-  const full = active >= (PRICING_CAPACITY.activeWindows || PRICING_CAPACITY.maxActiveWindows || 5)
-    || (offer.slug === "client-acquisition-operator" && client >= (PRICING_CAPACITY.clientPipeline || PRICING_CAPACITY.maxClientPipeline || 2))
-    || (["scholarship-operator", "grant-hunter-operator"].includes(offer.slug) && scholarshipGrant >= (PRICING_CAPACITY.scholarshipGrant || PRICING_CAPACITY.maxScholarshipPlusGrant || 2));
-  return full
-    ? { state: "capacity_full", label: "Capacity full right now", purchasable: false, waitlist: true, activeWindows: active, capacity: PRICING_CAPACITY }
-    : { state: "available", label: "Available", purchasable: true, waitlist: false, activeWindows: active, capacity: PRICING_CAPACITY };
+  if (!offer || offer.active === false) return { state: "unavailable", label: "Unavailable", purchasable: false, waitlist: false };
+  const cap = capacity || {};
+  const slugPurchasable = cap.purchasableBySlug?.[offer.slug];
+  const purchasable = slugPurchasable === undefined ? cap.purchasable !== false : Boolean(slugPurchasable);
+  const label = cap.state === "busy" ? `Busy, ${String(cap.queueEtaLabel || "queue moving").toLowerCase()}`
+    : cap.state === "paused" ? "Purchases paused in Desk"
+    : cap.state === "no_connected_agents" || slugPurchasable === false && cap.state === "available" ? "Waiting for a connected agent"
+    : cap.state === "overloaded" ? `Queue full, ${String(cap.queueEtaLabel || "waitlist open").toLowerCase()}`
+    : "Available";
+  return {
+    state: purchasable ? (cap.state || "available") : "capacity_full",
+    capacityState: cap.state || "available", label, purchasable, waitlist: !purchasable,
+    activeWindows: Number(cap.active ?? cap.activeWindows ?? 0), demand: Number(cap.demand || 0),
+    queuePosition: cap.queuePosition || null, queueEtaHours: cap.queueEtaHours ?? null,
+    queueEtaLabel: cap.queueEtaLabel || null, connectedAgents: cap.connectedAgents ?? null,
+    supplyMinutesPerDay: cap.supplyMinutesPerDay ?? null, targetSlots: cap.targetSlots ?? null,
+    dynamicCapacity: cap.dynamicCapacity ?? null,
+    projectedMinutesPerExecution: cap.projectedMinutesPerExecution ?? null,
+    capacity: cap,
+  };
 }
 async function pricing(request, env) {
   const offers = await catalogOffers(env);
@@ -519,11 +529,86 @@ function agentIdentity(request, args, clientInfo, auth) {
   };
 }
 
+const CONNECTION_ONLY_METHODS = new Set(["initialize", "notifications/initialized", "ping", "tools/list"]);
+const NON_WORK_TOOLS = new Set(["agent_heartbeat", "claim_next", "queue_list", "queue_get", "claim_order", "release_order", "doctrine_acknowledge"]);
+function isMeaningfulWorkMethod(method, current = {}) {
+  const text = String(method || "");
+  if (CONNECTION_ONLY_METHODS.has(text)) return false;
+  if (text.startsWith("tools/call:")) {
+    const tool = text.slice("tools/call:".length);
+    return Boolean(current.orderId) && !NON_WORK_TOOLS.has(tool);
+  }
+  return false;
+}
+async function ensureAgentActivityColumns(env) {
+  if (!env?.DB) return;
+  const info = await env.DB.prepare("PRAGMA table_info(mcp_agents)").all().catch(() => ({ results: [] }));
+  const have = new Set((info.results || []).map((c) => c.name));
+  for (const [name, definition] of [["last_work_action", "TEXT"], ["last_work_order_id", "TEXT"], ["last_work_at", "TEXT"]]) {
+    if ((info.results || []).length && !have.has(name))
+      await env.DB.prepare(`ALTER TABLE mcp_agents ADD COLUMN ${name} ${definition}`).run().catch(() => {});
+  }
+}
+async function ensureAgentWorkEvents(env) {
+  if (!env?.DB) return;
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS agent_work_events (
+    id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, order_id TEXT NOT NULL,
+    action TEXT NOT NULL, signal_type TEXT NOT NULL,
+    credited_minutes REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`).run().catch(() => {});
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_agent_work_events_agent_order_time
+    ON agent_work_events(agent_id, order_id, created_at)`).run().catch(() => {});
+}
+function lagosDayStartIso(now = Date.now()) {
+  const lagos = new Date(now + 60 * 60000);
+  return new Date(Date.UTC(lagos.getUTCFullYear(), lagos.getUTCMonth(), lagos.getUTCDate()) - 60 * 60000).toISOString();
+}
+async function recordActualWorkSignal(env, identity, method, current, nowIso) {
+  if (!current?.orderId || !identity?.id) return null;
+  const tool = String(method || "").replace("tools/call:", "");
+  const meaningful = isMeaningfulWorkMethod(method, current);
+  const explicitHeartbeat = tool === "agent_heartbeat";
+  const sessionStart = ["claim_order", "doctrine_acknowledge"].includes(tool);
+  if (!meaningful && !explicitHeartbeat && !sessionStart) return null;
+  await ensureAgentWorkEvents(env);
+  const previous = await env.DB.prepare(`SELECT created_at, signal_type FROM agent_work_events
+    WHERE agent_id = ? AND order_id = ? ORDER BY created_at DESC LIMIT 1`)
+    .bind(identity.id, current.orderId).first().catch(() => null);
+  const nowMs = Date.parse(nowIso);
+  const previousMs = previous ? Date.parse(previous.created_at) : NaN;
+  const gapMinutes = Number.isFinite(previousMs) ? (nowMs - previousMs) / 60000 : 0;
+  // Credit only the server-observed interval between work signals on
+  // the same order, capped at the 12-minute connected window. A first
+  // signal, claim, acknowledgement or notification credits zero.
+  const credited = (meaningful || explicitHeartbeat) && gapMinutes > 0 && gapMinutes <= 12
+    ? Math.round(gapMinutes * 10) / 10 : 0;
+  const signalType = meaningful ? "meaningful_tool" : explicitHeartbeat ? "explicit_heartbeat" : "session_start";
+  await env.DB.prepare(`INSERT INTO agent_work_events
+    (id, agent_id, order_id, action, signal_type, credited_minutes, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .bind(crypto.randomUUID(), identity.id, current.orderId, String(method || ""), signalType, credited, nowIso).run().catch(() => {});
+  return { creditedMinutes: credited, signalType };
+}
+async function actualWorkFor(env, orderId, agentId = null) {
+  await ensureAgentWorkEvents(env).catch(() => {});
+  const start = lagosDayStartIso();
+  const row = agentId
+    ? await env.DB.prepare(`SELECT COALESCE(SUM(credited_minutes), 0) AS minutes, COUNT(*) AS events
+        FROM agent_work_events WHERE order_id = ? AND agent_id = ? AND created_at >= ?`)
+        .bind(orderId, agentId, start).first().catch(() => null)
+    : await env.DB.prepare(`SELECT COALESCE(SUM(credited_minutes), 0) AS minutes, COUNT(*) AS events
+        FROM agent_work_events WHERE order_id = ? AND created_at >= ?`)
+        .bind(orderId, start).first().catch(() => null);
+  return { minutes: Math.round(Number(row?.minutes || 0) * 10) / 10, events: Number(row?.events || 0) };
+}
 async function heartbeat(env, identity, method, current = {}) {
   try {
     if (!env.DB || !identity) return;
     await ensureAgentRegistry(env);
+    await ensureAgentActivityColumns(env).catch(() => {});
     const now = new Date().toISOString();
+    const connectionOnly = CONNECTION_ONLY_METHODS.has(String(method || ""));
+    const meaningfulWork = isMeaningfulWorkMethod(method, current);
+    const action = connectionOnly ? "" : String(method || "");
     if (!agentHasPresenceColumns) {
       await env.DB.prepare(`INSERT INTO mcp_agents
         (id, name, version, status, current_action, user_agent, last_seen_at, first_seen_at, updated_at)
@@ -534,7 +619,7 @@ async function heartbeat(env, identity, method, current = {}) {
           status = 'connected', current_action = excluded.current_action,
           user_agent = COALESCE(excluded.user_agent, mcp_agents.user_agent),
           last_seen_at = excluded.last_seen_at, updated_at = excluded.updated_at`)
-        .bind(identity.id, identity.name, identity.version || null, method || "", identity.userAgent, now, now, now).run();
+        .bind(identity.id, identity.name, identity.version || null, action, identity.userAgent, now, now, now).run();
       return;
     }
     await env.DB.prepare(`INSERT INTO mcp_agents
@@ -545,7 +630,7 @@ async function heartbeat(env, identity, method, current = {}) {
       ON CONFLICT(id) DO UPDATE SET
         name = CASE WHEN excluded.name = 'MCP agent' THEN mcp_agents.name ELSE excluded.name END,
         version = COALESCE(NULLIF(excluded.version, ''), mcp_agents.version),
-        status = 'connected', current_action = excluded.current_action,
+        status = 'connected', current_action = CASE WHEN excluded.current_action = '' THEN mcp_agents.current_action ELSE excluded.current_action END,
         user_agent = COALESCE(excluded.user_agent, mcp_agents.user_agent),
         client_info = COALESCE(excluded.client_info, mcp_agents.client_info),
         last_method = excluded.last_method,
@@ -556,8 +641,8 @@ async function heartbeat(env, identity, method, current = {}) {
         proofs_uploaded = mcp_agents.proofs_uploaded + excluded.proofs_uploaded,
         calls = mcp_agents.calls + 1,
         last_seen_at = excluded.last_seen_at, updated_at = excluded.updated_at`)
-      .bind(identity.id, identity.name, identity.version || null, method || "", identity.userAgent,
-        identity.clientInfo, method || "", current.orderId || null, current.batchTitle || null,
+      .bind(identity.id, identity.name, identity.version || null, action, identity.userAgent,
+        identity.clientInfo, method || "", connectionOnly ? null : current.orderId || null, current.batchTitle || null,
         current.batchStatus || null, current.countBatch ? 1 : 0, current.countProof ? 1 : 0,
         now, now, now,
         // Placeholders in the ON CONFLICT clause bind after the VALUES list.
@@ -565,7 +650,16 @@ async function heartbeat(env, identity, method, current = {}) {
     try {
       await env.DB.prepare("UPDATE mcp_agents SET role = ? WHERE id = ?").bind(identity.role || "worker", identity.id).run();
     } catch { /* role column arrives with migration 0013 */ }
-    if (current.orderId) {
+    await recordActualWorkSignal(env, identity, method, current, now).catch(() => null);
+    if (meaningfulWork && current.orderId) {
+      await env.DB.prepare("UPDATE mcp_agents SET last_work_action = ?, last_work_order_id = ?, last_work_at = ? WHERE id = ?")
+        .bind(String(method || ""), current.orderId, now, identity.id).run().catch(() => {});
+      await ensureOrchestrationSchema(env).catch(() => {});
+      await env.DB.prepare("UPDATE outcome_orders SET lease_expires_at = ?, last_progress_at = ? WHERE id = ? AND assigned_agent_id = ?")
+        .bind(new Date(Date.now() + 20 * 60000).toISOString(), now, current.orderId, identity.id).run().catch(() => {});
+    } else if (String(method || "") === "tools/call:agent_heartbeat" && current.orderId) {
+      // Explicit heartbeat on a named claimed order renews its lease,
+      // but never counts as Working now without meaningful work.
       await ensureOrchestrationSchema(env).catch(() => {});
       await env.DB.prepare("UPDATE outcome_orders SET lease_expires_at = ? WHERE id = ? AND assigned_agent_id = ?")
         .bind(new Date(Date.now() + 20 * 60000).toISOString(), current.orderId, identity.id).run().catch(() => {});
@@ -655,7 +749,7 @@ function shapeAgent(row, now = Date.now()) {
     // status carries the expired presence, never a stale stored 'connected'.
     status: presence, presence, connected: presence === "connected",
     secondsAgo: ageMs === null ? null : Math.round(ageMs / 1000),
-    currentAction: row.current_action || "", lastMethod: row.last_method || "",
+    currentAction: row.current_action || "", lastMethod: row.last_method || "", lastWorkAction: row.last_work_action || "", lastWorkOrderId: row.last_work_order_id || null, lastWorkAt: row.last_work_at || null,
     lastError: row.last_error || "",
     lastSeenAt: seenMs === null ? row.last_seen_at : new Date(seenMs).toISOString(),
     firstSeenAt: firstMs === null ? row.first_seen_at : new Date(firstMs).toISOString(),
@@ -714,6 +808,19 @@ async function agentsPresence(env) {
         : { prepared: 0, approved: 0, rejected: 0, proofReady: 0, approvalRate: null };
     }
   } catch { /* scorecard optional */ }
+  try {
+    await ensureAgentWorkEvents(env);
+    const actualRows = await env.DB.prepare(`SELECT agent_id,
+        COALESCE(SUM(credited_minutes), 0) AS minutes, COUNT(*) AS events
+      FROM agent_work_events WHERE created_at >= ? GROUP BY agent_id`)
+      .bind(lagosDayStartIso()).all();
+    const byAgent = new Map((actualRows.results || []).map((r) => [r.agent_id, r]));
+    for (const agent of agents) {
+      const row = byAgent.get(agent.id);
+      agent.actualWorkMinutesToday = Math.round(Number(row?.minutes || 0) * 10) / 10;
+      agent.actualWorkEventsToday = Number(row?.events || 0);
+    }
+  } catch { /* actual work optional until migration */ }
   let opsAlerts = [];
   try {
     await ensureOrchestrationSchema(env);
@@ -1060,6 +1167,9 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
     out.assignedAgentId = assignment ? assignment.agentId : null;
     out.assignedAgentName = assignment ? assignment.agentName : null;
     out.claimedAt = assignment ? assignment.claimedAt : null;
+    out.leaseExpiresAt = row.lease_expires_at || null;
+    out.lastProgressAt = row.last_progress_at || null;
+    out.doctrineAckCurrent = row.doctrine_ack_current === undefined ? null : Boolean(row.doctrine_ack_current);
   } else {
     out.detailsPreview = String(row.details || "").slice(0, 240);
     const a = assignmentOf(row);
@@ -1076,23 +1186,89 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
   return out;
 }
 
+async function latestBatchState(env, orderId) {
+  const batch = await env.DB.prepare(`SELECT id, status, decided_at, prepared_at FROM outcome_batches
+    WHERE order_id = ? ORDER BY seq DESC, prepared_at DESC LIMIT 1`).bind(orderId).first().catch(() => null);
+  if (!batch) return null;
+  const status = batch.status === "in_delivery" ? "in_delivery"
+    : batch.status === "proof_ready" ? "proof_ready"
+    : batch.status === "approved" ? "approved" : null;
+  return status ? { ...batch, orderStatus: status } : null;
+}
+async function restoredStatusAfterBuyerReply(env, row) {
+  if (!row || row.status !== "needs_info") return row?.status || "queued";
+  const latest = await latestBatchState(env, row.id);
+  return latest?.orderStatus || "queued";
+}
+async function healApprovedQueuedState(env, row) {
+  if (!row || row.status !== "queued") return row;
+  const latest = await latestBatchState(env, row.id);
+  if (!latest) return row;
+  const updated = await env.DB.prepare(`UPDATE outcome_orders SET status = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE id = ? AND status = 'queued'`).bind(latest.orderStatus, row.id).run().catch(() => null);
+  if (updated?.meta?.changes) {
+    await auditEvent(env, { actorType: "system", actorId: "state-healer", action: "order.state_healed",
+      orderId: row.id, metadata: { from: "queued", to: latest.orderStatus, batchId: latest.id } }).catch(() => {});
+    return { ...row, status: latest.orderStatus };
+  }
+  return row;
+}
+async function doctrineAckCurrent(env, orderId, agentId) {
+  if (!agentId) return false;
+  await ensureDoctrine(env).catch(() => {});
+  const claim = await env.DB.prepare(`SELECT id FROM doctrine_claims
+    WHERE order_id = ? AND agent_id = ? AND state = 'acknowledged'
+      AND doctrine_version = ? AND doctrine_hash = ?
+      AND confidentiality_ack_at IS NOT NULL AND confidentiality_nda_version = ?
+    ORDER BY loaded_at DESC LIMIT 1`)
+    .bind(orderId, agentId, DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION).first().catch(() => null);
+  return Boolean(claim);
+}
+async function allocationForAgent(env, agentId) {
+  const rows = await allocationSettings(env).catch(() => []);
+  return rows.find((row) => row.agentId === agentId) || { agentId, ...ALLOCATION_DEFAULTS };
+}
 async function shapedEntry(env, row) {
-  return shapeOrder(row, await proofFor(env, row.id), true, await batchesFor(env, row.id), await inputDocumentsFor(env, row));
+  const healed = await healApprovedQueuedState(env, row);
+  const ackCurrent = healed.assigned_agent_id
+    ? await doctrineAckCurrent(env, healed.id, healed.assigned_agent_id).catch(() => false) : false;
+  const shaped = shapeOrder({ ...healed, doctrine_ack_current: ackCurrent ? 1 : 0 },
+    await proofFor(env, healed.id), true, await batchesFor(env, healed.id), await inputDocumentsFor(env, healed));
+  const actual = await actualWorkFor(env, healed.id, healed.assigned_agent_id || null).catch(() => ({ minutes: 0, events: 0 }));
+  const allocation = healed.assigned_agent_id
+    ? await allocationForAgent(env, healed.assigned_agent_id).catch(() => ({ ...ALLOCATION_DEFAULTS })) : { ...ALLOCATION_DEFAULTS };
+  shaped.actualWorkMinutesToday = actual.minutes;
+  shaped.actualWorkEventsToday = actual.events;
+  shaped.plannedDailyMinutes = allocation.dailyMinutesPerExecution;
+  shaped.plannedSliceMinutes = allocation.sliceMinutes;
+  return shaped;
 }
 
 
 const CLAIM_LEASE_MS = 45 * 60 * 1000;
 async function staleClaimHolder(env, row) {
   if (!row?.assigned_agent_id) return false;
-  const claimedAt = parseSeenAt(row.claimed_at);
-  if (!claimedAt || Date.now() - claimedAt < CLAIM_LEASE_MS) return false;
   await ensureAgentRegistry(env).catch(() => {});
-  const agent = await env.DB.prepare("SELECT last_seen_at, revoked_at FROM mcp_agents WHERE id = ?").bind(row.assigned_agent_id).first().catch(() => null);
+  await ensureAgentActivityColumns(env).catch(() => {});
+  const agent = await env.DB.prepare("SELECT last_seen_at, revoked_at, last_work_order_id, last_work_at FROM mcp_agents WHERE id = ?")
+    .bind(row.assigned_agent_id).first().catch(() => null);
   if (agent?.revoked_at) return true;
-  const credential = await env.DB.prepare("SELECT revoked_at FROM agent_credentials WHERE agent_id = ?").bind(row.assigned_agent_id).first().catch(() => null);
+  const credential = await env.DB.prepare("SELECT revoked_at FROM agent_credentials WHERE agent_id = ?")
+    .bind(row.assigned_agent_id).first().catch(() => null);
   if (credential?.revoked_at) return true;
+  const now = Date.now();
+  const leaseExpires = parseSeenAt(row.lease_expires_at);
+  const lastProgress = parseSeenAt(row.last_progress_at);
+  const lastWork = agent?.last_work_order_id === row.id ? parseSeenAt(agent.last_work_at) : null;
+  const meaningfulAt = Math.max(lastProgress || 0, lastWork || 0) || null;
+  // Notification-only presence never blocks takeover. An expired lease
+  // plus 20 minutes without meaningful progress is stale even when the
+  // holder platform keeps reconnecting and heartbeating notifications.
+  if (leaseExpires && leaseExpires < now && (!meaningfulAt || now - meaningfulAt >= 20 * 60000)) return true;
+  const claimedAt = parseSeenAt(row.claimed_at);
+  if (!claimedAt || now - claimedAt < CLAIM_LEASE_MS) return false;
   const lastSeen = parseSeenAt(agent?.last_seen_at);
-  return !lastSeen || Date.now() - lastSeen >= CLAIM_LEASE_MS;
+  return !lastSeen || now - lastSeen >= CLAIM_LEASE_MS;
 }
 
 // Claim one order. The conditional UPDATE is the authority: it only
@@ -1104,7 +1280,7 @@ async function claimOrder(env, id, identity) {
   const row = await getOrder(env, id);
   if (!row) return { httpStatus: 404, payload: { ok: false, httpStatus: 404, error: "Order not found." } };
   await ensureMetricsSchema(env).catch(() => {});
-  const freshRow = await getOrder(env, id);
+  const freshRow = await healApprovedQueuedState(env, await getOrder(env, id));
   if (pricingFor(freshRow.slug) && !briefCompleteness(freshRow).complete) {
     return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: "Input pack is incomplete. Buyer must complete it in the dashboard before AI agent work starts.", entry: await shapedEntry(env, freshRow) } };
   }
@@ -1162,7 +1338,10 @@ async function claimOrder(env, id, identity) {
   if (freshRow.assigned_agent_id !== identity.id) {
     const own = await env.DB.prepare(`SELECT COUNT(*) AS n FROM outcome_orders WHERE assigned_agent_id = ?
       AND status IN ('queued','agent_working','needs_info','awaiting_approval','approved','in_delivery','rejected_by_user')`).bind(identity.id).first().catch(() => null);
-    if (Number(own?.n || 0) >= 5) return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: "Agent capacity reached: 5 active claims. Finish or release work before claiming more." } };
+    const allocation = await allocationForAgent(env, identity.id);
+    if (Number(own?.n || 0) >= allocation.maxConcurrentExecutions)
+      return { httpStatus: 409, payload: { ok: false, httpStatus: 409,
+        error: `Agent daily allocation reached: ${allocation.maxConcurrentExecutions} execution slots in Desk. Finish, release, or raise this agent allocation in Desk before claiming more.` } };
   }
   const gateError = await claimGate(env, freshRow, identity).catch(() => "AI Agent Doctrine registry unavailable. Claim refused.");
   if (gateError) return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: gateError, entry: await shapedEntry(env, row) } };
@@ -1196,7 +1375,7 @@ async function claimOrder(env, id, identity) {
   await markAssignedOperator(env, id, identity.id, assignmentFallbackReason).catch(() => {});
   if (staleTakeover && previousHolder) {
     await releaseDoctrineClaim(env, id, previousHolder, "stale_claim_takeover").catch(() => {});
-    await recordDecision(env, { orderId: id, slug: fresh.slug, agentId: identity.id, gate: "authority", result: "stale_claim_takeover", reason: `Previous holder ${previousHolder} had not been seen for at least 45 minutes.` }).catch(() => {});
+    await recordDecision(env, { orderId: id, slug: fresh.slug, agentId: identity.id, gate: "authority", result: "stale_claim_takeover", reason: `Previous holder ${previousHolder} lease expired without meaningful progress, or holder was revoked or unseen for at least 45 minutes.` }).catch(() => {});
   }
   const doctrine = await registerClaim(env, fresh, identity);
   await auditEvent(env, { actorType: "agent", actorId: identity.id, action: alreadyClaimed ? "claim.renewed" : "claim.granted",
@@ -1249,14 +1428,18 @@ async function autoAssign(env, orderId) {
         : associatedIds.size ? "no_eligible_associated_agent" : "no_associated_agent";
     }
     const associatedConnected = associated.filter((a) => a.last_seen && a.last_seen >= cutoff);
-    const pool = associatedConnected.length ? associatedConnected : eligibleConnected;
+    const allocations = await allocationSettings(env).catch(() => []);
+    const slotsFor = (agent) => allocations.find((row) => row.agentId === agent.agent_id)?.maxConcurrentExecutions || ALLOCATION_DEFAULTS.maxConcurrentExecutions;
+    const withSlots = eligibleConnected.filter((agent) => Number(agent.open_count || 0) < slotsFor(agent));
+    const associatedWithSlots = associatedConnected.filter((agent) => Number(agent.open_count || 0) < slotsFor(agent));
+    const pool = associatedWithSlots.length ? associatedWithSlots : withSlots;
     if (!pool.length) {
       await env.DB.prepare("UPDATE outcome_orders SET assignment_fallback_reason = 'no_connected_agent' WHERE id = ?").bind(orderId).run().catch(() => {});
       return null; // leave unclaimed; heartbeat sweep and watchdog pick it up
     }
     const pick = pool.sort((a, b) =>
       Number(Boolean(b.last_seen && b.last_seen >= cutoff)) - Number(Boolean(a.last_seen && a.last_seen >= cutoff))
-      || a.open_count - b.open_count)[0];
+      || (a.open_count / slotsFor(a)) - (b.open_count / slotsFor(b)) || a.open_count - b.open_count)[0];
     const now = new Date().toISOString();
     await env.DB.prepare(`UPDATE outcome_orders SET assigned_agent_id = ?, assigned_agent_name = ?, claimed_at = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ? AND (assigned_agent_id IS NULL OR assigned_agent_id = '')`).bind(pick.agent_id, pick.name, now, orderId).run();
@@ -1272,6 +1455,12 @@ async function claimNext(env, args, identity) {
   await expireStaleApprovals(env).catch(() => 0);
   await ensureMetricsSchema(env).catch(() => {});
   await healBriefStatuses(env, (await env.DB.prepare(`SELECT id, slug, input_pack_json, input_pack_status, details FROM outcome_orders WHERE payment_status IN ('Successful','Free') AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) ORDER BY created_at ASC LIMIT 200`).bind(...MARKETED_SLUGS).all().catch(() => ({ results: [] }))).results);
+  const queuedApproved = await env.DB.prepare(`SELECT * FROM outcome_orders
+    WHERE payment_status IN ('Successful','Free') AND status = 'queued' ORDER BY created_at ASC LIMIT 100`).all().catch(() => ({ results: [] }));
+  for (const row of queuedApproved.results || []) await healApprovedQueuedState(env, row).catch(() => row);
+  await ensureDoctrine(env).catch(() => {});
+  await ensureOrchestrationSchema(env).catch(() => {});
+  await ensureAgentActivityColumns(env).catch(() => {});
   if (args.status && !CLAIM_NEXT_STATUSES.includes(args.status)) {
     return { httpStatus: 400, payload: { ok: false, httpStatus: 400, error: "claim_next status must be one of: " + CLAIM_NEXT_STATUSES.join(", ") } };
   }
@@ -1290,21 +1479,45 @@ async function claimNext(env, args, identity) {
     const scopeClause = identity.operatorScope && identity.operatorScope !== "all" ? " AND o.slug = ?" : "";
     const scopeBind = scopeClause ? [identity.operatorScope] : [];
     const attemptedClause = attempted.length ? ` AND o.id NOT IN (${attempted.map(() => "?").join(", ")})` : "";
-    const candidate = await env.DB.prepare(`SELECT o.id FROM outcome_orders o
+    const candidate = await env.DB.prepare(`SELECT o.id,
+          CASE WHEN o.assigned_agent_id = ? THEN 0
+               WHEN o.status IN ('approved','in_delivery') THEN 1 ELSE 2 END AS resume_priority
+        FROM outcome_orders o
         LEFT JOIN mcp_agents holder ON holder.id = o.assigned_agent_id
         LEFT JOIN agent_credentials cred ON cred.agent_id = o.assigned_agent_id
-        LEFT JOIN doctrine_claims ack ON ack.order_id = o.id AND ack.agent_id = ? AND ack.state = 'acknowledged'
+        LEFT JOIN doctrine_claims ack ON ack.order_id = o.id AND ack.agent_id = ?
+          AND ack.state = 'acknowledged' AND ack.doctrine_version = ? AND ack.doctrine_hash = ?
+          AND ack.confidentiality_ack_at IS NOT NULL AND ack.confidentiality_nda_version = ?
+        LEFT JOIN outcome_batches latest ON latest.id = (
+          SELECT b.id FROM outcome_batches b WHERE b.order_id = o.id ORDER BY b.seq DESC, b.prepared_at DESC LIMIT 1)
         WHERE o.payment_status IN ('Successful','Free')
           AND o.slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")})
           AND o.input_pack_status = 'complete'
           AND o.status IN (${placeholders})${scopeClause}${attemptedClause}
-          AND (o.assigned_agent_id IS NULL OR o.assigned_agent_id = '' OR (o.assigned_agent_id = ? AND ack.id IS NULL)
-            OR (o.assigned_agent_id != ? AND o.claimed_at IS NOT NULL
-              AND datetime(replace(o.claimed_at, 'T', ' ')) < datetime('now', '-45 minutes')
-              AND (holder.id IS NULL OR holder.revoked_at IS NOT NULL OR cred.revoked_at IS NOT NULL
-                OR holder.last_seen_at IS NULL
-                OR datetime(replace(holder.last_seen_at, 'T', ' ')) < datetime('now', '-45 minutes'))))
-        ORDER BY o.created_at ASC, o.id ASC LIMIT 1`).bind(identity.id, ...MARKETED_SLUGS, ...statuses, ...scopeBind, ...attempted, identity.id, identity.id).first();
+          AND (o.assigned_agent_id IS NULL OR o.assigned_agent_id = ''
+            OR (o.assigned_agent_id = ? AND (
+              ack.id IS NULL
+              OR o.lease_expires_at IS NULL
+              OR datetime(replace(o.lease_expires_at, 'T', ' ')) < datetime('now')
+              OR (latest.status IN ('approved','in_delivery')
+                AND (o.last_progress_at IS NULL
+                  OR datetime(replace(o.last_progress_at, 'T', ' ')) < datetime(replace(COALESCE(latest.decided_at, latest.prepared_at), 'T', ' '))))))
+            OR (o.assigned_agent_id != ? AND (
+              holder.revoked_at IS NOT NULL OR cred.revoked_at IS NOT NULL
+              OR (o.lease_expires_at IS NOT NULL
+                AND datetime(replace(o.lease_expires_at, 'T', ' ')) < datetime('now')
+                AND (o.last_progress_at IS NULL
+                  OR datetime(replace(o.last_progress_at, 'T', ' ')) < datetime('now', '-20 minutes'))
+                AND (holder.last_work_order_id IS NULL OR holder.last_work_order_id != o.id
+                  OR holder.last_work_at IS NULL
+                  OR datetime(replace(holder.last_work_at, 'T', ' ')) < datetime('now', '-20 minutes')))
+              OR (o.claimed_at IS NOT NULL
+                AND datetime(replace(o.claimed_at, 'T', ' ')) < datetime('now', '-45 minutes')
+                AND (holder.id IS NULL OR holder.last_seen_at IS NULL
+                  OR datetime(replace(holder.last_seen_at, 'T', ' ')) < datetime('now', '-45 minutes'))))))
+        ORDER BY resume_priority ASC, o.created_at ASC, o.id ASC LIMIT 1`)
+      .bind(identity.id, identity.id, DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION,
+        ...MARKETED_SLUGS, ...statuses, ...scopeBind, ...attempted, identity.id, identity.id).first();
     if (!candidate) {
       return { httpStatus: 200, payload: { ok: true, claimed: false, assignment: null, entry: null, message: "No claimable orders are waiting." } };
     }
@@ -1319,7 +1532,7 @@ async function claimNext(env, args, identity) {
 
 // Victor dispatch law: heartbeat sweeps eligible work immediately.
 // Fair share across connected agents prevents first-agent starvation;
-// one connected agent claims everything eligible up to capacity max 5.
+// one connected agent claims eligible work up to its Desk daily allocation slots.
 async function sweepWork(env, identity) {
   await expireStaleApprovals(env).catch(() => 0);
   const presence = await agentsPresence(env).catch(() => ({ connected: 1, agents: [] }));
@@ -1346,15 +1559,19 @@ async function sweepWork(env, identity) {
   for (const staleRow of staleRows.results || []) if (await staleClaimHolder(env, staleRow)) staleEligible += 1;
   const unclaimed = Number(counts?.unclaimed || 0) + staleEligible;
   const blocked = Number(counts?.blocked || 0);
+  const allocation = await allocationForAgent(env, identity.id);
   const fairTarget = Math.ceil((own + unclaimed) / connected);
-  const limit = Math.max(0, Math.min(5 - own, fairTarget - own, unclaimed));
+  const newLimit = Math.max(0, Math.min(allocation.maxConcurrentExecutions - own, fairTarget - own, unclaimed));
+  // Own approved or Doctrine-blocked work must resurface even when the
+  // agent is already at its new-claim slot limit.
+  const limit = newLimit + 1;
   const claims = [];
   for (let i = 0; i < limit; i += 1) {
     const result = await claimNext(env, {}, identity);
     if (!result.payload?.claimed) break;
     claims.push({ entry: result.payload.entry, assignment: result.payload.assignment, doctrineBundle: result.payload.doctrineBundle });
   }
-  return { claimedCount: claims.length, claims, connectedAgents: connected, fairTarget, eligibleBefore: unclaimed, blockedBefore: blocked, blockedReasons: { inputPackIncomplete: Number(counts?.blocked_input_pack || 0), archivedOperator: Number(counts?.blocked_archived || 0) }, note: blocked ? "Blocked orders are not claimable work. Input-pack orders become claimable immediately after the buyer completes the pack." : undefined };
+  return { claimedCount: claims.length, claims, ownWork: claims.filter((claim) => claim.assignment?.agentId === identity.id), escalations: claims.filter((claim) => claim.staleTakeover).length, connectedAgents: connected, fairTarget, allocation, eligibleBefore: unclaimed, blockedBefore: blocked, blockedReasons: { inputPackIncomplete: Number(counts?.blocked_input_pack || 0), archivedOperator: Number(counts?.blocked_archived || 0) }, note: blocked ? "Blocked orders are not claimable work. Input-pack orders become claimable immediately after the buyer completes the pack." : undefined };
 }
 
 // Release an order back to the pool. Only the claiming agent can
@@ -2627,7 +2844,7 @@ async function mcpCallTool(env, name, args, identity) {
       : await env.DB.prepare(`SELECT * FROM outcome_orders WHERE 1 = 1${scope} ORDER BY created_at DESC LIMIT ?`).bind(...scopeBind, limit).all();
     const entries = [];
     for (const row of rows.results || []) {
-      if (identity.role === "top" || row.assigned_agent_id === identity.id) entries.push(shapeOrder(row, await proofFor(env, row.id), true, await batchesFor(env, row.id)));
+      if (identity.role === "top" || row.assigned_agent_id === identity.id) entries.push(await shapedEntry(env, row));
       else entries.push({ id: row.id, slug: row.slug, offerName: orderDisplayName(row), scopeId: row.scope_id || null, scopeName: row.scope_name || null, scopeSnapshot: orderScopeSnapshot(row), accessMode: row.access_mode || null, briefCompleteAt: parseOrderDate(row.brief_complete_at), executionStartedAt: parseOrderDate(row.execution_started_at), dueAt: parseOrderDate(row.due_at), status: row.status, statusLabel: STATUS_LABELS[row.status] || row.status, paymentStatus: row.payment_status, windowDays: Number(row.window_days || 7), inputPackStatus: briefCompleteness(row).complete ? "complete" : "missing", assignment: assignmentOf(row), createdAt: row.created_at, redactedUntilClaim: true });
     }
     return mcpResult({ ok: true, count: entries.length, entries });
@@ -2648,7 +2865,7 @@ async function mcpCallTool(env, name, args, identity) {
     if (identity.role !== "top" && row.assigned_agent_id !== identity.id) {
       return mcpResult({ ok: true, entry: { id: row.id, slug: row.slug, offerName: orderDisplayName(row), scopeId: row.scope_id || null, scopeName: row.scope_name || null, scopeSnapshot: orderScopeSnapshot(row), accessMode: row.access_mode || null, briefCompleteAt: parseOrderDate(row.brief_complete_at), executionStartedAt: parseOrderDate(row.execution_started_at), dueAt: parseOrderDate(row.due_at), status: row.status, statusLabel: STATUS_LABELS[row.status] || row.status, paymentStatus: row.payment_status, windowDays: Number(row.window_days || 7), inputPackStatus: briefCompleteness(row).complete ? "complete" : "missing", assignment: assignmentOf(row), createdAt: row.created_at, redactedUntilClaim: true } });
     }
-    return mcpResult({ ok: true, entry: shapeOrder(row, await proofFor(env, row.id), true, await batchesFor(env, row.id)) });
+    return mcpResult({ ok: true, entry: await shapedEntry(env, row) });
   }
   if (name === "claim_next" || name === "claim_order" || name === "release_order") {
     const r = name === "claim_next" ? await claimNext(env, args, identity)
@@ -2758,6 +2975,7 @@ async function mcpCallTool(env, name, args, identity) {
           return mcpResult({ ok: false, error: "Stage must be researched, screened, replied, parked or failed. Prepared, awaiting customer, submitted and evidence stages come from batch approval and validated proof." }, true);
         recorded.push(await recordWorkItem(env, { orderId: row.id, item, stage: item.stage, actorAgentId: identity.id, submissionId: item.submission_id || null, reason: item.reason || null }));
       }
+      await heartbeat(env, identity, "tools/call:record_work_items", { orderId: row.id, batchStatus: row.status });
       return mcpResult({ ok: true, recorded, ledger: await workLedgerFor(env, row.id) });
     }
     if (name === "record_inbox_event") {
@@ -2772,6 +2990,7 @@ async function mcpCallTool(env, name, args, identity) {
           String(args.sender || "").slice(0, 200) || null, String(args.subject).slice(0, 300), excerpt || null,
           ["reply", "interview", "decision", "verification", "other"].includes(args.classification) ? args.classification : "reply",
           dedupe, args.received_at || new Date().toISOString()).run();
+      await heartbeat(env, identity, "tools/call:record_inbox_event", { orderId: row.id, batchStatus: row.status });
       return mcpResult({ ok: true, recorded: Boolean(inserted?.meta?.changes), duplicate: !inserted?.meta?.changes });
     }
     const proposed = [];
@@ -2784,6 +3003,7 @@ async function mcpCallTool(env, name, args, identity) {
           String(fact.source).slice(0, 200), ["high", "medium", "low"].includes(fact.confidence) ? fact.confidence : "medium").run();
       proposed.push({ factKey: fact.fact_key, recorded: Boolean(inserted?.meta?.changes), status: "proposed_buyer_confirmation_required" });
     }
+    await heartbeat(env, identity, "tools/call:propose_profile_facts", { orderId: row.id, batchStatus: row.status });
     return mcpResult({ ok: true, proposed });
   }
   if (name === "prepare_batch") {
@@ -3437,7 +3657,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       if (!offer || !MARKETED_SLUGS.includes(slug)) return json({ ok: false, error: "Execution not found.", availability: { state: "unavailable", label: "Unavailable" } }, 404, cors);
       const p = await pricing(request, env);
       const priced = p.offers.find((o) => o.slug === slug) || {};
-      const capacity = await capacityState(env).catch(() => null);
+      const capacity = await capacityState(env, null, slug).catch(() => null);
       const browsingRef = cleanAttributionRef(url.searchParams.get("ref"));
       return json({ ok: true, currency: p.currency, note: p.note, capacity, offer: { ...offer, ...priced, availability: executionAvailability(offer, capacity) } }, 200,
         browsingRef ? { ...cors, "Set-Cookie": attributionCookie(browsingRef) } : cors);
@@ -3529,7 +3749,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       if (!offer || !scope || (body.scopeId && scope.id !== body.scopeId)) return json({ ok: false, error: "Choose a valid execution scope first." }, 400, cors);
       if (name.length < 2 || !emailOk(email)) return json({ ok: false, error: "Your name and a working email are needed for the waitlist." }, 400, cors);
       await ensureMetricsSchema(env);
-      const capacity = await capacityState(env).catch(() => null);
+      const capacity = await capacityState(env, null, offer.slug).catch(() => null);
       const availability = executionAvailability(offer, capacity);
       const reason = scope.quoteOnly ? "custom_quote" : availability.purchasable ? "interest" : "capacity_full";
       const id = "wait_" + randomHex(10);
@@ -3604,7 +3824,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           if (["Successful", "Free"].includes(existing.payment_status))
             return json({ ok: true, stored: true, id: existing.id, idempotentReplay: true, checkout_url: null, accountLinked: Boolean(existing.account_id), returnTo: existing.account_id || buyerAccount ? "app" : "public", next: existing.account_id || buyerAccount ? "Order already confirmed in your signed-in dashboard." : "Order already confirmed. Check your email for the create-password link, then log in at app.dropimus.com." }, 200, cors);
           const replayReservation = await reserveCapacity(env, existing.id, existing.slug);
-          if (!replayReservation.ok) return json({ ok: false, error: "AI agent capacity is full right now. No payment was taken.", capacityFull: true }, 409, cors);
+          if (!replayReservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${replayReservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken.`, capacityFull: true, capacity: replayReservation.capacity || null }, 409, cors);
           const replayToken = randomToken(32);
           const replayCheckout = await createCheckout(env, existing, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), replayToken, existing.account_id || buyerAccount ? "app" : "public");
           if (!replayCheckout.checkout_url) await releaseCapacity(env, existing.id);
@@ -3628,7 +3848,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const id = "drp_" + randomHex(12);
       const statusToken = randomToken(32);
       const capacityReservation = await reserveCapacity(env, id, body.slug);
-      if (!capacityReservation.ok) return json({ ok: false, error: "AI agent capacity is full right now. No payment was taken. Join through Contact and we will tell you when a window opens.", capacityFull: true }, 409, cors);
+      if (!capacityReservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${capacityReservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken and no place is guaranteed.`, capacityFull: true, capacity: capacityReservation.capacity || null }, 409, cors);
       if (evaluated.code && !(await reservePromo(env, evaluated, id, email, checkoutCurrency))) {
         await releaseCapacity(env, id);
         return json({ ok: false, error: PROMO_GENERIC }, 400, cors);
@@ -3744,7 +3964,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const buyerAccount = await buyerFromRequest(request, env).catch(() => null);
       const returnTo = row.account_id || (buyerAccount && String(row.email || "").toLowerCase() === String(buyerAccount.email || "").toLowerCase()) ? "app" : "public";
       const reservation = await reserveCapacity(env, row.id, row.slug);
-      if (!reservation.ok) return json({ ok: false, error: "AI agent capacity is full right now. No payment was taken.", capacityFull: true }, 409, cors);
+      if (!reservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${reservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken.`, capacityFull: true, capacity: reservation.capacity || null }, 409, cors);
       const checkout = await createCheckout(env, row, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), statusToken, returnTo);
       if (!checkout.checkout_url) { await releaseCapacity(env, row.id); return json({ ok: false, error: checkout.error, checkout_code: checkout.code || null }, checkout.status || 502, cors); }
       return json({ ok: true, checkout_url: checkout.checkout_url, returnTo }, 200, cors);
@@ -4241,10 +4461,11 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         if (!(await checkRateLimit(env, "buyer-message", account.id, 30, 3600))) return rateLimited(cors);
         await env.DB.prepare("INSERT INTO buyer_messages (id, order_id, account_id, message) VALUES (?, ?, ?, ?)")
           .bind("msg_" + randomHex(12), row.id, account.id, message).run();
+        const restoredStatus = await restoredStatusAfterBuyerReply(env, row);
         await env.DB.prepare(`UPDATE outcome_orders SET operator_note = ?,
-          status = CASE WHEN status = 'needs_info' THEN 'queued' ELSE status END,
+          status = CASE WHEN status = 'needs_info' THEN ? ELSE status END,
           updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
-          .bind("Buyer replied in dashboard: " + message.slice(0, 500), row.id).run();
+          .bind("Buyer replied in dashboard: " + message.slice(0, 500), restoredStatus, row.id).run();
         await autoAssign(env, row.id).catch(() => null);
         return json({ ok: true, orders: await accountOrders(env, account) }, 200, cors);
       }
@@ -4285,10 +4506,11 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           return json({ ok: false, error: "Your brief is locked while a batch is awaiting approval or being delivered. Reject the batch or send a dashboard message with the change." }, 409, cors);
         const inputPack = validateInputPack(row.slug, parsed.body.inputPack, row.details || "");
         if (!inputPack.ok) return json({ ok: false, error: inputPack.error, missingInputPack: inputPack.missing }, 400, cors);
+        const restoredStatus = await restoredStatusAfterBuyerReply(env, row);
         await env.DB.prepare(`UPDATE outcome_orders SET input_pack_json = ?, input_pack_status = 'complete',
           input_pack_version = COALESCE(input_pack_version, 1) + 1,
-          status = CASE WHEN status = 'needs_info' THEN 'queued' ELSE status END, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
-          .bind(JSON.stringify(inputPack.clean), row.id).run();
+          status = CASE WHEN status = 'needs_info' THEN ? ELSE status END, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+          .bind(JSON.stringify(inputPack.clean), restoredStatus, row.id).run();
         await reconcileOrderPayment(env, await getOrder(env, row.id)).catch(() => null);
         await startExecutionClock(env, await getOrder(env, row.id)).catch(() => null);
         await autoAssign(env, row.id);
@@ -4329,7 +4551,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           ORDER BY created_at DESC LIMIT 1`).bind(parent.id, account.id).first().catch(() => null);
         const childId = child?.id || ("drp_" + randomHex(12));
         const renewalReservation = await reserveCapacity(env, childId, parent.slug);
-        if (!renewalReservation.ok) return json({ ok: false, error: "AI agent capacity is full right now. No payment was taken and nothing auto-renews.", capacityFull: true }, 409, cors);
+        if (!renewalReservation.ok) return json({ ok: false, error: "AI agent queue is overloaded right now. No payment was taken and nothing auto-renews.", capacityFull: true, capacity: null }, 409, cors);
         if (child) {
           await env.DB.prepare(`UPDATE outcome_orders SET deposit_minor = ?,
             deposit_display = ?, pilot_display = ?, checkout_currency = ?, status = 'awaiting_payment',
@@ -4366,7 +4588,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         if (child.id !== childId) {
           await releaseCapacity(env, childId);
           const actualReservation = await reserveCapacity(env, child.id, parent.slug);
-          if (!actualReservation.ok) return json({ ok: false, error: "AI agent capacity is full right now. No payment was taken and nothing auto-renews.", capacityFull: true }, 409, cors);
+          if (!actualReservation.ok) return json({ ok: false, error: "AI agent queue is overloaded right now. No payment was taken and nothing auto-renews.", capacityFull: true, capacity: null }, 409, cors);
         }
         await env.DB.prepare(`UPDATE outcome_orders SET offer_name = ?, scope_id = ?, scope_name = ?, scope_snapshot_json = ?, access_mode = ?, brief_complete_at = NULL, execution_started_at = NULL, due_at = NULL WHERE id = ?`)
           .bind(offer.name, price.scopeId, price.scopeName, JSON.stringify(scopeSnapshot(parent.slug, price.scopeId)), scopeFor(parent.slug, price.scopeId)?.accessMode || null, child.id).run().catch(() => null);
@@ -4523,23 +4745,29 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
     if (path === "/api/desk/agent-allocations") {
       if (!controlRoomAdmin) return json({ ok: false, error: "Agent allocations are Desk only." }, 403, cors);
       if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
-      if (request.method === "GET") return json({ ok: true, defaults: ALLOCATION_DEFAULTS, allocations: await allocationSettings(env) }, 200, cors);
+      if (request.method === "GET") return json({ ok: true, defaults: ALLOCATION_DEFAULTS, allocations: await allocationSettings(env), capacity: await capacityState(env).catch(() => null), capacitySettings: await capacitySettings(env).catch(() => null) }, 200, cors);
       if (request.method === "POST") {
         const parsed = await readJsonBody(request, 16384);
         if (parsed.error) return json({ ok: false, error: "Allocation could not be read." }, 400, cors);
-        const b = parsed.body; const agentId = String(b.agentId || "").trim();
+        const b = parsed.body;
+        if (b.action === "capacity_settings") {
+          const settings = await updateCapacitySettings(env, b.settings || b);
+          await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: "capacity.settings_updated", metadata: settings }).catch(() => {});
+          return json({ ok: true, defaults: ALLOCATION_DEFAULTS, allocations: await allocationSettings(env), capacity: await capacityState(env).catch(() => null), capacitySettings: settings }, 200, cors);
+        }
+        const agentId = String(b.agentId || "").trim();
         const daily = Math.round(Number(b.dailyMinutesPerExecution)); const slice = Math.round(Number(b.sliceMinutes)); const maxConcurrent = Math.round(Number(b.maxConcurrentExecutions));
         if (!agentId || agentId.length > 120) return json({ ok: false, error: "Agent is required." }, 400, cors);
         if (!(daily >= 15 && daily <= 480)) return json({ ok: false, error: "Daily minutes per execution must be 15 to 480." }, 400, cors);
         if (!(slice >= 5 && slice <= 120 && slice <= daily)) return json({ ok: false, error: "Slice minutes must be 5 to 120 and no more than the daily allocation." }, 400, cors);
-        if (!(maxConcurrent >= 1 && maxConcurrent <= 10)) return json({ ok: false, error: "Max concurrent executions must be 1 to 10." }, 400, cors);
+        if (!(maxConcurrent >= 1 && maxConcurrent <= 50)) return json({ ok: false, error: "Daily execution slots must be 1 to 50." }, 400, cors);
         await ensureAllocationSchema(env);
         await env.DB.prepare(`INSERT INTO agent_allocation_settings (agent_id, daily_minutes_per_execution, slice_minutes, max_concurrent_executions, updated_at)
           VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(agent_id) DO UPDATE SET daily_minutes_per_execution=excluded.daily_minutes_per_execution,
           slice_minutes=excluded.slice_minutes, max_concurrent_executions=excluded.max_concurrent_executions, updated_at=CURRENT_TIMESTAMP`)
           .bind(agentId, daily, slice, maxConcurrent).run();
         await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: "agent.allocation_updated", metadata: { agentId, daily, slice, maxConcurrent } }).catch(() => {});
-        return json({ ok: true, defaults: ALLOCATION_DEFAULTS, allocations: await allocationSettings(env) }, 200, cors);
+        return json({ ok: true, defaults: ALLOCATION_DEFAULTS, allocations: await allocationSettings(env), capacity: await capacityState(env).catch(() => null), capacitySettings: await capacitySettings(env).catch(() => null) }, 200, cors);
       }
     }
     if (path === "/api/desk/metrics" && request.method === "GET") {
