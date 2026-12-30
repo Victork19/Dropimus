@@ -137,3 +137,19 @@ test("desk doctrine UI labels pursuits, agents and orders separately", () => {
   assert.match(desk, /Pause order \$\{claim\.order_id\}/);
   assert.doesNotMatch(desk, /Pause AI agent|Resume AI agent/);
 });
+
+test("desk doctrine registry survives malformed legacy pack JSON and UI error is doctrine-specific", async () => {
+  const { env, db } = makeEnv(); const cookie = await admin(env);
+  const first = await call(env, "/api/doctrine", { headers: cookie });
+  assert.equal(first.status, 200, first.text);
+  db.prepare("UPDATE operator_packs SET cap_json = 'not-json', hard_rules_json = '{bad' WHERE slug = 'job-application-operator'").run();
+  const healed = await call(env, "/api/doctrine", { headers: cookie });
+  assert.equal(healed.status, 200, healed.text);
+  assert.equal(healed.json.pursuits.length, 5);
+  assert.ok(healed.json.pursuits.find((p) => p.slug === "job-application-operator").cap.researched > 0);
+  const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
+  assert.match(desk, /const \[doctrineError, setDoctrineError\]/);
+  assert.match(desk, /const openDoctrine = \(\) => \{ setView\('doctrine'\); void loadDoctrine\(\) \}/);
+  assert.match(desk, /error=\{doctrineError\} loading=\{doctrineLoading\}/);
+  assert.doesNotMatch(desk, /DoctrineView registry=\{doctrine\} error=\{controlRoomError\}/);
+});

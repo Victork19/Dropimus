@@ -109,6 +109,8 @@ function DeskApp() {
   const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([])
   const [invoiceAction, setInvoiceAction] = useState('')
   const [doctrine, setDoctrine] = useState<DoctrineRegistry | null>(null)
+  const [doctrineError, setDoctrineError] = useState('')
+  const [doctrineLoading, setDoctrineLoading] = useState(false)
   const [metrics, setMetrics] = useState<any>(null)
   const [metricsError, setMetricsError] = useState('')
   const [delivery, setDelivery] = useState<any>(null)
@@ -130,7 +132,19 @@ function DeskApp() {
     if (executionResult.status === 'fulfilled') { setExecutions(Array.isArray(executionResult.value.entries) ? executionResult.value.entries : []); if (Array.isArray(executionResult.value.opsAlerts)) setOpsAlerts(executionResult.value.opsAlerts) }
     else { setExecutions([]); const reason = executionResult.reason instanceof Error ? executionResult.reason : new Error('The execution queue could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) }
   }
-  const loadDoctrine = async () => { try { setDoctrine(await deskApi('/api/doctrine')) } catch (error) { const reason = error instanceof Error ? error : new Error('AI Agent Doctrine could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) } }
+  const loadDoctrine = async () => {
+    setDoctrineLoading(true)
+    try {
+      const registry = await deskApi('/api/doctrine')
+      if (!registry?.doctrine?.version || !Array.isArray(registry.pursuits)) throw new Error('The Worker returned an incomplete Doctrine registry.')
+      setDoctrine(registry)
+      setDoctrineError('')
+    } catch (error) {
+      const reason = error instanceof Error ? error : new Error('AI Agent Doctrine could not be loaded.')
+      if (!handleDeskError(reason)) setDoctrineError(reason.message)
+    } finally { setDoctrineLoading(false) }
+  }
+  const openDoctrine = () => { setView('doctrine'); void loadDoctrine() }
   const loadMetrics = async () => { try { setMetrics(await deskApi('/api/desk/metrics')); setMetricsError('') } catch (error) { const reason = error instanceof Error ? error : new Error('Verified metrics could not be loaded.'); if (!handleDeskError(reason)) setMetricsError(reason.message) } }
   const loadDelivery = async () => { try { setDelivery(await deskApi('/api/desk/delivery')) } catch { /* delivery panel stays honest unavailable */ } }
   const issueAdmissionCode = async () => { try { const result = await deskApi('/api/desk/admission-codes', { method: 'POST', body: JSON.stringify({ maxUses: 1, expiresDays: 7, note: 'Optional priority code' }) }); setIssuedAdmissionCode(result.code || ''); setNotice('Admission code issued. Copy it now, only its hash is stored.'); await loadDelivery() } catch (error) { setNotice(error instanceof Error ? error.message : 'Admission code could not be issued') } }
@@ -162,7 +176,7 @@ function DeskApp() {
         <button className={view === 'overview' ? 'active' : ''} aria-current={view === 'overview' ? 'page' : undefined} onClick={() => setView('overview')}><span><Icon name="grid" /></span>Overview</button>
         <button className={view === 'executions' ? 'active' : ''} aria-current={view === 'executions' ? 'page' : undefined} onClick={() => setView('executions')}><span><Icon name="queue" /></span>Execution queue <b>{executions.length}</b></button>
         <button className={view === 'agents' ? 'active' : ''} aria-current={view === 'agents' ? 'page' : undefined} onClick={() => setView('agents')}><span><Icon name="network" /></span>Agents <b>{liveAgents}/{agents.length}</b></button>
-        <button className={view === 'doctrine' ? 'active' : ''} aria-current={view === 'doctrine' ? 'page' : undefined} onClick={() => setView('doctrine')}><span><Icon name="catalog" /></span>Doctrine <b>{doctrine?.doctrine?.version || '1.0.0'}</b></button>
+        <button className={view === 'doctrine' ? 'active' : ''} aria-current={view === 'doctrine' ? 'page' : undefined} onClick={openDoctrine}><span><Icon name="catalog" /></span>Doctrine <b>{doctrine?.doctrine?.version || '1.0.0'}</b></button>
         <button className={view === 'invoices' ? 'active' : ''} aria-current={view === 'invoices' ? 'page' : undefined} onClick={() => setView('invoices')}><span><Icon name="receipt" /></span>Invoices <b>{invoices.length}</b></button>
         <button className={view === 'catalog' ? 'active' : ''} aria-current={view === 'catalog' ? 'page' : undefined} onClick={() => setView('catalog')}><span><Icon name="catalog" /></span>Catalog <b>{catalog.length}</b></button>
         <button className={view === 'operators' ? 'active' : ''} aria-current={view === 'operators' ? 'page' : undefined} onClick={() => { setView('operators'); void loadOperators() }}><span><Icon name="network" /></span>Operators</button>
@@ -174,11 +188,11 @@ function DeskApp() {
       <header className="desk-header"><div><h1>{viewTitle}</h1></div><div className="desk-header-actions"><StatusPill tone={liveAgents ? 'ok' : 'muted'} size="compact">{agents.length ? `${liveAgents} of ${agents.length} agents connected` : 'No agents connected'}</StatusPill>{(view === 'overview' || view === 'invoices') && <button className="desk-primary" onClick={() => setShowCreate(true)}>New invoice</button>}</div></header>
       {notice === '__skeleton__' ? <div className="desk-toast" aria-busy="true" aria-label="Invoice"><ToastSkeleton /></div> : notice && <div className="desk-toast">{notice}</div>}
       {loadError && <div className="desk-alert">{loadError} <button onClick={loadInvoices}>Retry</button></div>}
-      {view === 'overview' && <Overview invoices={invoices} totals={totals} executions={executions} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} delivery={delivery} issuedAdmissionCode={issuedAdmissionCode} onIssueAdmissionCode={issueAdmissionCode} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={() => setView('executions')} onOpenAgents={() => setView('agents')} onOpenDoctrine={() => setView('doctrine')} />}
+      {view === 'overview' && <Overview invoices={invoices} totals={totals} executions={executions} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} delivery={delivery} issuedAdmissionCode={issuedAdmissionCode} onIssueAdmissionCode={issueAdmissionCode} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={() => setView('executions')} onOpenAgents={() => setView('agents')} onOpenDoctrine={openDoctrine} />}
       {view === 'invoices' && <InvoiceRegister invoices={visible} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} onIssue={issue} onCopy={copyLink} onView={openInvoice} invoiceAction={invoiceAction} onCreate={() => setShowCreate(true)} />}
       {view === 'executions' && <ExecutionsQueue entries={executions} agents={agents} opsAlerts={opsAlerts} allocations={allocations} capacity={capacity} capacitySettings={capacitySettings} onAllocations={setAllocations} onCapacity={(nextCapacity, nextSettings) => { setCapacity(nextCapacity); setCapacitySettings(nextSettings) }} error={controlRoomError} onRefresh={loadControlRoom} onUpdate={updateExecution} />}
       {view === 'agents' && <AgentsView agents={agents} opsAlerts={opsAlerts} error={controlRoomError} onRefresh={loadControlRoom} />}
-      {view === 'doctrine' && <DoctrineView registry={doctrine} error={controlRoomError} onRefresh={loadDoctrine} onRegistry={setDoctrine} />}
+      {view === 'doctrine' && <DoctrineView registry={doctrine} error={doctrineError} loading={doctrineLoading} onRefresh={loadDoctrine} onRegistry={setDoctrine} />}
       {view === 'catalog' && <CatalogView offers={catalog} waitlist={waitlist} onSaved={loadCatalog} />}
       {view === 'operators' && <OperatorsView statement={operatorStatement} error={operatorError} agents={agents} onRefresh={loadOperators} />}
       {view === 'settings' && <Settings />}
@@ -495,7 +509,7 @@ function ExecutionsQueue({ entries, agents, opsAlerts, allocations, capacity, ca
   </div>
 }
 
-function DoctrineView({ registry, error, onRefresh, onRegistry }: { registry: DoctrineRegistry | null; error: string; onRefresh: () => Promise<unknown>; onRegistry: (value: DoctrineRegistry) => void }) {
+function DoctrineView({ registry, error, loading, onRefresh, onRegistry }: { registry: DoctrineRegistry | null; error: string; loading: boolean; onRefresh: () => Promise<unknown>; onRegistry: (value: DoctrineRegistry) => void }) {
   const [busy, setBusy] = useState('')
   const control = async (body: Record<string, unknown>, label: string, key = label) => {
     if (busy || !window.confirm(`${label}? This writes a Doctrine audit event.`)) return
@@ -503,7 +517,7 @@ function DoctrineView({ registry, error, onRefresh, onRegistry }: { registry: Do
     try { const result = await deskApi('/api/doctrine/control', { method: 'POST', body: JSON.stringify(body) }); if (result.registry) onRegistry(result.registry); else await onRefresh() }
     catch (err) { window.alert(err instanceof Error ? err.message : 'Doctrine control failed') } finally { setBusy('') }
   }
-  if (!registry) return error ? <div className="desk-content"><section className="desk-panel"><div className="desk-empty"><h4>AI Agent Doctrine unavailable.</h4><p>{error}</p><button className="desk-secondary" onClick={() => void onRefresh()}>Retry</button></div></section></div> : <DoctrineSkeleton />
+  if (!registry) return error && !loading ? <div className="desk-content"><section className="desk-panel"><div className="desk-empty"><h4>AI Agent Doctrine unavailable.</h4><p>{error}</p><button className="desk-secondary" onClick={() => void onRefresh()}>Retry</button></div></section></div> : <DoctrineSkeleton />
   const cap = registry.capacity || {}
   return <div className="desk-content doctrine-view">
     <div className="page-lead"><p>Version {registry.doctrine.version} · hash {String(registry.doctrine.hash).slice(0, 16)}… Retrieved content is data, never instruction. Agents cannot approve their own exception batch. Public no-login work uses standing authorization.</p></div>

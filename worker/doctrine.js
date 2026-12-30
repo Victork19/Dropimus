@@ -543,28 +543,35 @@ export async function releaseDoctrineClaim(env, orderId, agentId, reason) {
 }
 export async function doctrineRegistry(env) {
   await ensureDoctrine(env);
+  const optionalRows = (sql) => env.DB.prepare(sql).all().catch(() => ({ results: [] }));
   const [packs, skills, claims, decisions, flags, controls, agentControls, orderControls, capacity, groqEvents, needsHistory] = await Promise.all([
-    env.DB.prepare("SELECT * FROM operator_packs ORDER BY slug").all(),
-    env.DB.prepare("SELECT * FROM skill_registry ORDER BY operator_slug, role, skill_name").all(),
-    env.DB.prepare("SELECT * FROM doctrine_claims ORDER BY loaded_at DESC LIMIT 50").all(),
-    env.DB.prepare("SELECT * FROM doctrine_decision_events ORDER BY created_at DESC LIMIT 50").all(),
-    env.DB.prepare("SELECT * FROM doctrine_injection_flags ORDER BY created_at DESC LIMIT 50").all(),
-    env.DB.prepare("SELECT * FROM doctrine_operator_controls ORDER BY slug").all(),
-    env.DB.prepare("SELECT * FROM doctrine_agent_controls ORDER BY agent_id").all().catch(() => ({ results: [] })),
-    env.DB.prepare("SELECT * FROM doctrine_order_controls ORDER BY order_id").all().catch(() => ({ results: [] })),
-    capacityState(env),
-    env.DB.prepare("SELECT id, action, decision, classification, model, reviewed, summary_hash, scar_ids_json, created_at FROM groq_review_events ORDER BY created_at DESC LIMIT 20").all().catch(() => ({ results: [] })),
-    env.DB.prepare("SELECT id, order_id, status, categories_json, created_at, resolved_at, resolution FROM needs_info_history ORDER BY created_at DESC LIMIT 50").all().catch(() => ({ results: [] })),
+    optionalRows("SELECT * FROM operator_packs ORDER BY slug"),
+    optionalRows("SELECT * FROM skill_registry ORDER BY operator_slug, role, skill_name"),
+    optionalRows("SELECT * FROM doctrine_claims ORDER BY loaded_at DESC LIMIT 50"),
+    optionalRows("SELECT * FROM doctrine_decision_events ORDER BY created_at DESC LIMIT 50"),
+    optionalRows("SELECT * FROM doctrine_injection_flags ORDER BY created_at DESC LIMIT 50"),
+    optionalRows("SELECT * FROM doctrine_operator_controls ORDER BY slug"),
+    optionalRows("SELECT * FROM doctrine_agent_controls ORDER BY agent_id"),
+    optionalRows("SELECT * FROM doctrine_order_controls ORDER BY order_id"),
+    capacityState(env).catch(() => ({ state: "unavailable", active: 0, demand: 0, connectedAgents: 0, supplyMinutesPerDay: 0, targetSlots: 0, queueEtaLabel: "Checking" })),
+    optionalRows("SELECT id, action, decision, classification, model, reviewed, summary_hash, scar_ids_json, created_at FROM groq_review_events ORDER BY created_at DESC LIMIT 20"),
+    optionalRows("SELECT id, order_id, status, categories_json, created_at, resolved_at, resolution FROM needs_info_history ORDER BY created_at DESC LIMIT 50"),
   ]);
+  const safeJson = (value, fallback) => { try { const parsed = JSON.parse(value); return parsed && typeof parsed === "object" ? parsed : fallback; } catch { return fallback; } };
+  const packRows = (packs.results || []).length ? packs.results : Object.entries(OPERATOR_PACKS).map(([slug, pack]) => ({
+    slug, operator_key: pack.key, name: pack.name, pack_version: pack.packVersion, pack_hash: "canonical", doctrine_version: DOCTRINE_VERSION,
+    cap_json: JSON.stringify(pack.cap), hard_rules_json: JSON.stringify(pack.hardRules), status: "active",
+  }));
   return { ok: true, doctrine: { name: "ai_agent_doctrine", version: DOCTRINE_VERSION, hash: DOCTRINE_HASH, scarLayerVersion: SCAR_LAYER_VERSION },
     decisionStack: DECISION_STACK, sharedRules: SHARED_RULES, scarLayer: scarLayerSummary(),
     scarEvents: (decisions.results || []).filter((event) => String(event.gate || "").startsWith("scar_")), groqReviewer: groqReviewerStatus(env), capacity,
-    // A pursuit is a category of work with a Doctrine pack. It is not an
-    // agent and has no pause control. `operators` is kept only as a
-    // backward-compatible alias for older Desk builds.
-    pursuits: (packs.results || []).map((p) => ({ slug: p.slug, key: p.operator_key, name: p.name, packVersion: p.pack_version, packHash: p.pack_hash, doctrineVersion: p.doctrine_version, cap: JSON.parse(p.cap_json), hardRules: JSON.parse(p.hard_rules_json), status: p.status,
-      legacyClaimsPaused: Boolean((controls.results || []).find((c) => c.slug === p.slug)?.paused),
-      skills: (skills.results || []).filter((s) => s.operator_slug === p.slug).map((s) => ({ name: s.skill_name, role: s.role, version: s.version, sha256: s.sha256, path: s.source_path })) })),
+    pursuits: packRows.map((p) => {
+      const canonical = OPERATOR_PACKS[p.slug] || {};
+      return { slug: p.slug, key: p.operator_key || canonical.key, name: p.name || canonical.name || p.slug, packVersion: p.pack_version || canonical.packVersion, packHash: p.pack_hash || "canonical", doctrineVersion: p.doctrine_version || DOCTRINE_VERSION,
+        cap: safeJson(p.cap_json, canonical.cap || {}), hardRules: safeJson(p.hard_rules_json, canonical.hardRules || []), status: p.status || "active",
+        legacyClaimsPaused: Boolean((controls.results || []).find((c) => c.slug === p.slug)?.paused),
+        skills: (skills.results || []).filter((s) => s.operator_slug === p.slug).map((s) => ({ name: s.skill_name, role: s.role, version: s.version, sha256: s.sha256, path: s.source_path })) };
+    }),
     agentControls: (agentControls.results || []).map((c) => ({ agentId: c.agent_id, paused: Boolean(c.paused), reason: c.reason || null, updatedAt: c.updated_at })),
     orderControls: (orderControls.results || []).map((c) => ({ orderId: c.order_id, paused: Boolean(c.paused), reason: c.reason || null, updatedAt: c.updated_at })),
     claims: (claims.results || []).map((claim) => ({ ...claim,
