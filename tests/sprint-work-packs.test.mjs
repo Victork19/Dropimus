@@ -79,7 +79,7 @@ test("refund formula binds floors only, submitted never counts", () => {
 
 test("new sprint snapshot carries floors, refund and capacity truth", () => {
   const snap = scopeSnapshot("scholarship-operator", "scholarship-sprint-3d");
-  assert.equal(snap.version, 4); assert.equal(snap.contractVersion, "open-sprint-v1"); assert.equal(snap.floorsFrozenAtPurchase, true); assert.equal(snap.ngn, 5000); assert.equal(snap.days, 3);
+  assert.equal(snap.version, 5); assert.equal(snap.contractVersion, "open-sprint-v1"); assert.equal(snap.floorsFrozenAtPurchase, true); assert.equal(snap.ngn, 5000); assert.equal(snap.days, 3);
   assert.deepEqual(snap.floors, SPRINTS["scholarship-operator"][2]);
   assert.equal(snap.submittedFloor, 0);
   assert.match(snap.refundPolicy, /frozen refund weight/);

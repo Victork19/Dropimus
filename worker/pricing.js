@@ -68,11 +68,16 @@ export const LADDER_HYPOTHESES = [
   { id: "ladder-intensive-14d", name: "Intensive Execution, 14 days", ngn: 15000, days: 14, purchasable: false, validationState: "hypothesis_not_sold", gate: "Sell only after sprint validation and measured preparation quality at volume." },
   { id: "ladder-managed-30d", name: "Managed Month, 30 days", ngn: 25000, days: 30, purchasable: false, validationState: "hypothesis_not_sold", gate: "Sell only after repeat sprint buyers prove follow-through demand." },
 ];
+export const START_MODELS = {
+  inventory_match: { id: "inventory_match", buyerDataBeforeHunting: false, label: "Starts from ready inventory", detail: "Agents match your CV or brief to prebuilt public inventory and start immediately. Specific documents are requested only when a matched item needs them." },
+  client_data_first: { id: "client_data_first", buyerDataBeforeHunting: true, label: "Your offer data starts the hunt", detail: "Client Acquisition is the only execution that needs your data before hunting begins: service offer, ideal client, target market, proof and pricing. No prospect hunting starts until that pack is complete." },
+};
+export function startModelFor(slug) { return slug === "client-acquisition-operator" ? START_MODELS.client_data_first : START_MODELS.inventory_match; }
 export const CLOCK_POLICY = "The execution clock starts only after payment is confirmed, required intake is complete, required documents are supplied, authorisation is confirmed and Dropimus accepts the brief as executable. Customer delay pauses or delays the clock under this disclosed policy.";
 export const CATALOG_STRATEGY = {
   "job-application-operator": {
     category: "Career applications", name: "Job Search & Applications", defaultScopeId: "job-sprint-3d",
-    positioning: "Find relevant roles and prepare targeted applications.",
+    positioning: "Matched from ready public inventory to your CV and brief. Work starts immediately.", startModel: "inventory_match",
     scopes: [
       { id: "job-sprint-3d", name: "3-Day Job Sprint", kind: "sprint", pilot: true, purchasable: true, renewable: true, days: 3, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 60, screened: 25, prepared: 10, submitted: 20 }, floors: { researched: 10, screened: 5, prepared: 2, submitted: 0 }, deliverable: "3 days: guaranteed minimum 10 roles researched, 5 screened and 2 applications prepared. Agents work toward caps of 60, 25 and 10. Submitted cap 20, minimum explicitly 0, public routes by default, receipts only.", accessMode: "customer_account" },
       { id: "job-search-shortlist", name: "Job Search Shortlist", validationState: "hypothesis_not_sold", kind: "discovery", purchasable: false, days: 7, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 30, screened: 10, recommended: 5 }, deliverable: "Up to 30 roles researched, 10 screened and 5 recommended with fit notes and application links.", accessMode: "customer_account" },
@@ -88,7 +93,7 @@ export const CATALOG_STRATEGY = {
   },
   "scholarship-operator": {
     category: "Personal education funding", name: "Scholarship Pursuit", defaultScopeId: "scholarship-sprint-3d",
-    positioning: "Discover relevant scholarships and prepare applications.",
+    positioning: "Matched from ready public inventory to your profile and brief. Work starts immediately.", startModel: "inventory_match",
     scopes: [
       { id: "scholarship-sprint-3d", name: "3-Day Scholarship Sprint", kind: "sprint", pilot: true, purchasable: true, renewable: true, days: 3, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 30, screened: 12, prepared: 4, submitted: 4 }, floors: { researched: 8, screened: 4, prepared: 2, submitted: 0 }, deliverable: "3 days: guaranteed minimum 8 scholarships researched, 4 eligibility-screened and 2 application packs prepared. Agents work toward caps of 30, 12 and 4. Submitted cap 4, minimum explicitly 0, public routes by default, receipts only.", accessMode: "customer_account" },
       { id: "scholarship-discovery", name: "Scholarship Discovery", validationState: "hypothesis_not_sold", kind: "discovery", purchasable: false, days: 7, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 15, screened: 5, prioritised: 3 }, deliverable: "Up to 15 opportunities researched, 5 eligibility-screened and 3 prioritised with deadlines, requirements and links.", accessMode: "customer_account" },
@@ -105,7 +110,7 @@ export const CATALOG_STRATEGY = {
   },
   "grant-hunter-operator": {
     category: "Project and business funding", name: "Funding & Grant Pursuit", defaultScopeId: "grant-sprint-3d",
-    positioning: "Find funding opportunities and prepare funding applications.",
+    positioning: "Matched from ready public inventory to your project brief. Work starts immediately.", startModel: "inventory_match",
     scopes: [
       { id: "grant-sprint-3d", name: "3-Day Funding Sprint", kind: "sprint", pilot: true, purchasable: true, renewable: true, days: 3, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 20, screened: 8, prepared: 2, submitted: 2 }, floors: { researched: 5, screened: 2, prepared: 1, submitted: 0 }, deliverable: "3 days: guaranteed minimum 5 funding opportunities researched, 2 eligibility-screened and 1 application draft pack prepared. Agents work toward caps of 20, 8 and 2. Submitted cap 2, minimum explicitly 0, public routes by default, receipts only.", accessMode: "organisation_authorised" },
       { id: "grant-discovery", name: "Grant Discovery Report", validationState: "hypothesis_not_sold", kind: "discovery", purchasable: false, days: 7, ngn: 15000, usd: 12, priceLabel: "₦15,000", caps: { researched: 10, screened: 3 }, deliverable: "Up to 10 opportunities researched and 3 eligibility-screened with deadlines and funding requirements.", accessMode: "organisation_authorised" },
@@ -122,7 +127,7 @@ export const CATALOG_STRATEGY = {
   },
   "client-acquisition-operator": {
     category: "Client pipeline", name: "Client Acquisition", defaultScopeId: "client-sprint-3d",
-    positioning: "Find potential customers and help businesses start conversations.",
+    positioning: "The only execution that needs your offer data before hunting begins.", startModel: "client_data_first",
     scopes: [
       { id: "client-sprint-3d", name: "3-Day Client Sprint", kind: "sprint", pilot: true, purchasable: true, renewable: true, days: 3, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 60, qualified: 25, prepared: 20, submitted: 20 }, floors: { researched: 15, qualified: 8, prepared: 5, submitted: 0 }, deliverable: "3 days: guaranteed minimum 15 prospects researched, 8 qualified and 5 contact-ready messages prepared. Agents work toward caps of 60, 25 and 20. Outreach sent cap 20, minimum explicitly 0, authorised channel with delivery records, never counted as applications submitted.", accessMode: "organisation_authorised" },
       { id: "client-prospect-discovery", name: "Client Prospect Discovery", validationState: "hypothesis_not_sold", kind: "discovery", purchasable: false, days: 7, ngn: 7500, usd: 6, priceLabel: "₦7,500", caps: { researched: 25, qualified: 10 }, deliverable: "25 prospects researched and up to 10 qualified against your criteria, with fit notes and exclusions applied.", accessMode: "public_form" },
@@ -131,7 +136,7 @@ export const CATALOG_STRATEGY = {
       { id: "client-managed-outreach-30", name: "Managed Outreach, 30 days", validationState: "hypothesis_not_sold", kind: "managed", upsell: true, purchasable: false, renewable: true, days: 30, ngn: 30000, usd: 24, priceLabel: "From ₦30,000", priceType: "from", caps: { initialOutreach: 40, followups: 40 }, deliverable: "Approved messages sent through an authorised channel over 30 days, with delivery and response tracking.", accessMode: "organisation_authorised" },
     ],
     capText: "3-Day Client Sprint, NGN 5,000: conservative floors 15 researched, 8 qualified, 5 contact-ready; caps 60, 25, 20; outreach sent cap 20, minimum 0. Open capacity, max 2 active.",
-    inputPack: ["service_offered", "ideal_client", "target_market"],
+    inputPack: ["service_offered", "ideal_client", "target_market", "proof_or_assets", "offer_pricing"],
     legacyWindows: [
       { days: 7, ngn: 6500, usd: 5.2, caps: { researched: 25, reviewed: 10, initialOutreach: 10, followups: 10 } },
       { days: 14, ngn: 12000, usd: 9.6, caps: { researched: 50, reviewed: 20, initialOutreach: 20, followups: 20 } },
@@ -140,7 +145,7 @@ export const CATALOG_STRATEGY = {
   },
   "airdrop-hunting-operator": {
     category: "Eligible programmes and rewards", name: "Airdrop Eligibility & Monitoring", defaultScopeId: "airdrop-sprint-3d",
-    positioning: "Research programmes, check eligibility and monitor public wallet activity.",
+    positioning: "Matched from ready programme inventory to your brief. Monitoring starts immediately.", startModel: "inventory_match",
     scopes: [
       { id: "airdrop-sprint-3d", name: "3-Day Airdrop Sprint", kind: "sprint", pilot: true, purchasable: true, renewable: true, days: 3, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 25, eligibilityChecked: 15, prepared: 5, monitoringBatches: 9, submitted: 5 }, floors: { researched: 10, eligibilityChecked: 5, prepared: 1, monitoringBatches: 3, submitted: 0 }, deliverable: "3 days, one public wallet: guaranteed minimum 10 programmes researched, 5 eligibility-checked, 1 claim pack prepared and 3 monitoring checks. Agents work toward caps of 25, 15, 5 and 9 checks. Buyer-signed claims cap 5, minimum explicitly 0.", accessMode: "public_form" },
       { id: "airdrop-monitoring-7", name: "7-day monitoring", validationState: "hypothesis_not_sold", kind: "monitoring", purchasable: false, renewable: true, days: 7, ngn: 6500, usd: 5.2, priceLabel: "₦6,500", caps: { publicWallets: 1, programmes: 10, monitoringBatches: 21 }, deliverable: "One public wallet, up to 10 programmes, three monitoring checks daily for 7 days.", accessMode: "public_form" },
@@ -160,7 +165,7 @@ export const OPERATOR_PRICING = Object.fromEntries(Object.entries(CATALOG_STRATE
   windows: entry.scopes.filter((scope) => scope.purchasable).map((scope) => ({ ...scope })),
   scopes: entry.scopes,
   capText: entry.capText,
-  inputPack: entry.inputPack,
+  inputPack: entry.inputPack, startModel: entry.startModel,
   legacyWindows: entry.legacyWindows,
 }]));
 export function strategyFor(slug) { return CATALOG_STRATEGY[slug] || null; }
@@ -172,7 +177,7 @@ export function scopeFor(slug, scopeId) {
 export function scopeSnapshot(slug, scopeId) {
   const entry = strategyFor(slug); const scope = scopeFor(slug, scopeId);
   if (!entry || !scope) return null;
-  return { version: 4, contractVersion: CONTRACT_VERSION, saleMode: SALE_MODE, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, restrictedSupplyOrdinaryCheckout: false, floorsFrozenAtPurchase: true, floorBasis: "conservative_minimum_caps_are_ceilings", refundStageWeights: REFUND_STAGE_WEIGHTS, workloadWeight: WORKLOAD_WEIGHTS[slug] || 1, slug, category: entry.category, outcomeName: entry.name, scopeId: scope.id, scopeName: scope.name,
+  return { version: 5, startModel: entry.startModel, startModelDetail: startModelFor(slug), contractVersion: CONTRACT_VERSION, saleMode: SALE_MODE, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, restrictedSupplyOrdinaryCheckout: false, floorsFrozenAtPurchase: true, floorBasis: "conservative_minimum_caps_are_ceilings", refundStageWeights: REFUND_STAGE_WEIGHTS, workloadWeight: WORKLOAD_WEIGHTS[slug] || 1, slug, category: entry.category, outcomeName: entry.name, scopeId: scope.id, scopeName: scope.name,
     kind: scope.kind, pilot: Boolean(scope.pilot), upsell: Boolean(scope.upsell), purchasable: Boolean(scope.purchasable),
     validationState: scope.validationState || (scope.kind === "sprint" ? "open_capacity_controlled" : null),
     quoteOnly: Boolean(scope.quoteOnly), renewable: Boolean(scope.renewable), days: scope.days, ngn: scope.ngn, usd: scope.usd,
@@ -218,13 +223,13 @@ const INPUT_ALIASES = {
   destination_countries: ["countries", "destinations", "destination"], current_qualification: ["qualification", "current_degree"],
   applicant_type: ["applicant", "organisation_type", "organization_type"], funding_purpose: ["funding_need", "purpose"],
   sector: ["industry", "field_sector"], operating_country: ["country", "operatingCountry"],
-  service_offered: ["offer", "service"], ideal_client: ["idealClient", "client", "buyer", "audience"],
+  service_offered: ["offer", "service"], ideal_client: ["idealClient", "client", "buyer", "audience"], proof_or_assets: ["proof", "assets", "case_studies", "testimonials"], offer_pricing: ["pricing", "price", "offer_price", "deal_size"],
   target_market: ["market", "targetMarket", "client_market"],
   ecosystem_preference: ["chains", "ecosystems", "ecosystem"], participation_profile: ["participation", "task_profile"],
   region_country: ["region", "country", "participation_country"],
 };
-const INPUT_MINIMUMS = { experience_context: 12, current_qualification: 4, funding_purpose: 12, service_offered: 8, ideal_client: 4, participation_profile: 8, target_location: 2, operating_country: 2, region_country: 2 };
-const OPTIONAL_INPUT_KEYS = ["documents", "cv_or_profile", "profile", "proof_or_assets", "public_wallet", "constraints", "budget", "channel", "notes",
+const INPUT_MINIMUMS = { experience_context: 12, current_qualification: 4, funding_purpose: 12, service_offered: 8, ideal_client: 4, proof_or_assets: 8, offer_pricing: 3, participation_profile: 8, target_location: 2, operating_country: 2, region_country: 2 };
+const OPTIONAL_INPUT_KEYS = ["documents", "cv_or_profile", "profile", "public_wallet", "constraints", "budget", "channel", "notes",
   // Application execution pack (Victor, 29 Dec 2026): agents run the
   // applications, so the brief carries where applications go and what
   // account creation is allowed. Never passwords, OTPs, seeds or keys.
@@ -245,7 +250,7 @@ export const IDENTITY_DOCUMENTS_STATUS = [
 const LEGACY_COUNTRIES = ["United Kingdom","United States","Canada","Germany","France","Netherlands","Ireland","Australia","New Zealand","Nigeria","Ghana","Kenya","South Africa","Europe","Open worldwide","worldwide"];
 function legacyDetails(details) {
   const text = String(details || ""); const out = {};
-  const labels = ["Goal","Readiness","Volume","Notes","Brief","Role","Location","Experience","Field","Countries","Qualification","Applicant","Purpose","Sector","Country","Service","Offer","Client","Market","Channel","Ecosystem","Chains","Participation","Region"];
+  const labels = ["Goal","Readiness","Volume","Notes","Brief","Role","Location","Experience","Field","Countries","Qualification","Applicant","Purpose","Sector","Country","Service","Offer","Client","Market","Proof","Pricing","Price","Channel","Ecosystem","Chains","Participation","Region"];
   labels.forEach((label, i) => {
     const start = text.search(new RegExp(`(?:^|\\.\\s*)${label}:\\s*`, "i"));
     if (start < 0) return;
@@ -324,6 +329,8 @@ export function canonicalizeInputPack(slug, inputPack, details = "") {
     set("ideal_client", pack.idealClient || pack.client || pack.buyer || pack.audience || legacy.client);
     const market = pack.market || pack.targetMarket || pack.client_market || legacy.market || firstCountry(pack.channel) || firstCountry(legacy.channel);
     set("target_market", market === "Open worldwide" ? "Open worldwide" : market);
+    set("proof_or_assets", pack.proof || pack.assets || pack.case_studies || pack.testimonials || legacy.proof);
+    set("offer_pricing", pack.pricing || pack.price || pack.offer_price || pack.deal_size || legacy.pricing || legacy.price);
     if (pack.channel) set("channel", pack.channel);
   } else if (slug === "airdrop-hunting-operator") {
     set("ecosystem_preference", pack.chains || pack.ecosystems || pack.ecosystem || legacy.chains || legacy.ecosystem || ecosystemFrom([legacy.goal, legacy.brief, legacy.notes].filter(Boolean).join(". ")));
