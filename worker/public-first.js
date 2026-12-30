@@ -16,7 +16,7 @@ export const PUBLIC_FIRST_POLICY = {
   id: "public_no_login_first",
   version: "1.0.0",
   appliesTo: PUBLIC_FIRST_SLUGS,
-  rule: "Research, rank, prepare and submit public no-account no-login permitted items first in every execution under the buyer standing authorization in the paid brief. No per-batch approval for public no-login work inside scope. Do not gather account-based or restricted-identity candidates in a cycle until the public lane is exhausted for that cycle and public_lane exhaustion is declared. Permitted public items submit immediately, unknown terms are checked first, prohibited routes are replaced. Account items never block public volume. Buyer approval only for account or restricted steps, material deviation, spend or signing, legal declaration, or work outside the brief.",
+  rule: "Research, rank, prepare and submit public no-account no-login permitted items first in every execution under the buyer standing authorization in the paid brief. No per-site, per-item or per-batch approval prompt to the buyer for public no-login work inside scope, for any Dropimus AI agent. Runtime safeguards are preserved and are never bypassed or routed to the buyer as approval. Do not gather account-based or restricted-identity candidates in a cycle until the public lane is exhausted for that cycle and public_lane exhaustion is declared. Permitted public items submit immediately, unknown terms are checked first, prohibited routes are replaced. Account items never block public volume. Buyer approval only for account or restricted steps, material deviation, spend or signing, legal declaration, or work outside the brief.",
   lanes: ["public_no_login_permitted", "public_no_login_not_permitted", "account_based", "restricted_identity"],
 };
 

@@ -4,7 +4,7 @@ export const SECURITY_POLICY_VERSION = "phase0-2026-12-29";
 export const CONSENT_VERSION = "2026-12-30-standing-authorization";
 export const CONSENT_DEFINITIONS = {
   processing_notice: "Dropimus processes the brief, documents and evidence supplied for this execution to research, prepare, submit permitted public no-login work under standing authorization, pause for restricted steps and record proof.",
-  standing_authorization: "The paid brief authorizes research, preparation and submission of permitted public no-login work inside scope without per-batch approval. Account or restricted steps, material deviation, spend or signing, legal declaration and outside-brief work pause for the customer.",
+  standing_authorization: "The paid brief authorizes research, preparation and submission of permitted public no-login work inside scope without per-site, per-item or per-batch approval prompts. This standing authorization applies to every Dropimus AI agent working the paid scope. Account or restricted steps, material deviation, spend or signing, legal declaration and outside-brief work pause for the customer.",
   external_operator_disclosure: "An approved external operator and its assigned AI agent may process only the minimum brief and documents linked to this order, under confidentiality and no-reuse rules. A referral alone grants no document access.",
   document_access: "The assigned AI agent may access only documents uploaded to or explicitly linked to this order. Passwords, OTPs, recovery codes, seed phrases and private keys are never requested.",
   customer_led_login: "If a destination requires login, OTP, CAPTCHA, identity verification or a legal declaration, work pauses and the customer completes that step themselves. Prepared is not submitted.",
@@ -271,7 +271,7 @@ export const MCP_TOOL_POLICY = {
 export const ACCESS_SCENARIOS = {
   public_no_login: {
     id: "public_no_login", label: "Public, no login",
-    detail: "No customer account is required. Standing authorization in the paid brief authorises immediate agent submission where destination terms permit third-party or automated submission. No per-batch approval or extra confirmation is requested.",
+    detail: "No customer account is required. Standing authorization in the paid brief authorises immediate agent submission where destination terms permit third-party or automated submission. No per-site, per-item or per-batch approval or extra confirmation is requested from the customer. Runtime safeguards remain in force.",
     finalActor: "agent_if_permitted", customerAction: "No action for permitted public items; they submit under standing authorization.",
   },
   account_based: {

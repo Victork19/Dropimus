@@ -6,6 +6,7 @@ import { GrainientBackground } from './grainient-background'
 import { approvalCounts, approvalRecords, entryMatchesApprovalSearch, filterApprovalRecords, isCurrentApproval, type ApprovalFilter } from './approval-records.js'
 import { attachedDocumentNames, dedupeApprovalOrders, dedupeLinkableDocuments, genuineNeedsInfo, needsInfoStorageKey, parseNeedsInfo } from './needs-info.js'
 import { suppressDerivableNeedsFields } from './needs-info-policy.js'
+import { evidenceSummary } from './evidence-summary.js'
 import { LazyMotion, MotionConfig, m } from 'motion/react'
 const loadMotionFeatures = () => import('./motion-features').then((mod) => mod.domAnimation)
 import { Activity, Check, CircleCheck, CircleHelp, CircleUserRound, Clock3, Download, FileText, Layers3, LayoutGrid, LogOut, Plus, ReceiptText, RotateCcw, ShieldCheck, Target } from 'lucide-react'
@@ -524,6 +525,48 @@ function LandingPursuits({ offers }: { offers: Offer[] }) {
   </div>
 }
 
+const HOW_STAGE_WORDS = ['Choose', 'Brief', 'Submit', 'Watch', 'Step in'] as const
+const HOW_OUTPUTS = ['Objective set', 'Context locked', 'Public volume moves', 'Evidence visible', 'Only when necessary'] as const
+
+function HowItWorks() {
+  const [active, setActive] = useState(2)
+  const rowRefs = useRef<Array<HTMLButtonElement | null>>([])
+  useEffect(() => {
+    const rows = rowRefs.current.filter(Boolean) as HTMLButtonElement[]
+    if (!rows.length || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0]
+      if (visible) setActive(Number((visible.target as HTMLElement).dataset.index || 2))
+    }, { rootMargin: '-38% 0px -48% 0px', threshold: [0, .35, .7] })
+    rows.forEach((row) => observer.observe(row))
+    return () => observer.disconnect()
+  }, [])
+  return <section className="landing-section landing-how" id="how" aria-labelledby="how-title">
+    <div className="how-editorial">
+      <header className="how-intro">
+        <p className="how-kicker">Operating sequence</p>
+        <h2 id="how-title">How it works.</h2>
+        <p className="how-statement">One brief.<br />Then movement.</p>
+        <p className="how-volume">{PUBLIC_VOLUME_VALUE}</p>
+        <div className="how-stage" aria-hidden="true"><span>{String(active + 1).padStart(2, '0')} / 05</span><strong key={HOW_STAGE_WORDS[active]}>{HOW_STAGE_WORDS[active]}</strong></div>
+      </header>
+      <ol className="how-sequence">
+        {HOW_DROPIMUS_WORKS.map(([title, detail], index) => {
+          const isActive = active === index
+          const isPublic = index === 2
+          return <li key={title} className={`${isActive ? 'is-active' : ''}${isPublic ? ' is-public' : ''}`}>
+            <button ref={(node) => { rowRefs.current[index] = node }} type="button" data-index={index} aria-pressed={isActive} aria-label={`${title}. ${detail}`} onClick={() => setActive(index)} onFocus={() => setActive(index)} onMouseEnter={() => setActive(index)}>
+              <span className="how-index">{String(index + 1).padStart(2, '0')}</span>
+              <span className="how-copy"><strong>{title}</strong><small>{detail}</small></span>
+              <span className="how-output">{HOW_OUTPUTS[index]}</span>
+            </button>
+          </li>
+        })}
+      </ol>
+    </div>
+  </section>
+}
+
 function LandingPage({ offers }: { offers: Offer[] }) {
   return <main className="landing-page">
     <section className="execution-hero">
@@ -559,12 +602,7 @@ function LandingPage({ offers }: { offers: Offer[] }) {
         <p className="landing-more"><a href="/executions/">Compare all five executions</a></p>
       </section>
 
-      <section className="landing-section landing-how" id="how">
-        <div className="landing-how-panel">
-          <header><h2>How it works.</h2><p>{PUBLIC_VOLUME_VALUE}</p></header>
-          <ol>{HOW_DROPIMUS_WORKS.map(([title, detail], index) => <li key={title} className={index === 2 ? 'is-public' : undefined}><span>{String(index + 1).padStart(2, '0')}</span><div><strong>{title}</strong><p>{detail}</p></div></li>)}</ol>
-        </div>
-      </section>
+      <HowItWorks />
 
       <section className="landing-section landing-proof">
         <div className="landing-proof-panel">
@@ -732,7 +770,7 @@ function DetailPage({ offer, currencyNote, onNavigate, variant = 'public', accou
     <section className="execution-section execution-faq"><h2>Questions</h2><div className="acc-stack">
       <Accordion title="When does the clock start?"><p>{offer.clockPolicy}</p></Accordion>
       <Accordion title="What if eligible supply is low?"><p>{offer.lowSupplyPolicy}</p></Accordion>
-      <Accordion title="Do I approve everything?"><p>No. Permitted public no-login work inside your paid brief proceeds under standing authorization. Account, signing, spending, legal declaration, material deviation and outside-brief steps pause for you.</p></Accordion>
+      <Accordion title="Do I approve everything?"><p>No. Permitted public no-login work inside your paid brief proceeds under standing authorization, with no per-site or per-batch approval. Account, signing, spending, legal declaration, material deviation and outside-brief steps pause for you.</p></Accordion>
       <Accordion title="What happens after the scope ends?"><p>Monitoring and managed outreach can renew manually. Discovery and preparation are repeat purchases or upsells. Nothing auto-charges and unused cap does not roll over.</p></Accordion>
     </div></section>
     <section className="execution-final"><div><span>{selectedScope?.name} · {selectedScope?.display}</span><h2>{capacityClosed && !selectedScope?.quoteOnly ? 'Capacity is full. Waitlist is open.' : `Start ${offer.name}.`}</h2></div>{buy}</section>
@@ -985,7 +1023,7 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
           </>}
           <li>AI agent activity, approvals, evidence and downloads live in that dashboard. Email only notifies you; proof is not sent by email.</li>
         </ol></div>
-        <label className={`execution-consent${consent ? ' checked' : ''}${consentError && !consent ? ' consent-error' : ''}`}><input ref={consentRef} type="checkbox" checked={consent} aria-invalid={consentError && !consent} onChange={(e) => { setConsent(e.target.checked); if (e.target.checked) setConsentError(false) }} /><span>I approve this brief and standing authorization. Permitted public no-login work inside scope may proceed without per-batch approval. Unknown terms are checked and prohibited routes replaced. Account, restricted identity, signing, spending, legal declaration or outside-brief steps pause for me. Never share a password or code. An approved external operator may process only documents linked to this order.</span></label><label className={`execution-consent${marketingConsent ? ' checked' : ''}`}><input type="checkbox" checked={marketingConsent} onChange={(e) => setMarketingConsent(e.target.checked)} /><span>Optional: send me marketing updates. Separate from this execution.</span></label>{consentError && !consent && <p className="consent-helper" role="alert">Tick standing authorization above, then pay.</p>}
+        <label className={`execution-consent${consent ? ' checked' : ''}${consentError && !consent ? ' consent-error' : ''}`}><input ref={consentRef} type="checkbox" checked={consent} aria-invalid={consentError && !consent} onChange={(e) => { setConsent(e.target.checked); if (e.target.checked) setConsentError(false) }} /><span>I approve this brief and standing authorization. Permitted public no-login work inside scope may proceed without per-site, per-item or per-batch approval. Unknown terms are checked and prohibited routes replaced. Account, restricted identity, signing, spending, legal declaration or outside-brief steps pause for me. Never share a password or code. An approved external operator may process only documents linked to this order.</span></label><label className={`execution-consent${marketingConsent ? ' checked' : ''}`}><input type="checkbox" checked={marketingConsent} onChange={(e) => setMarketingConsent(e.target.checked)} /><span>Optional: send me marketing updates. Separate from this execution.</span></label>{consentError && !consent && <p className="consent-helper" role="alert">Tick standing authorization above, then pay.</p>}
         <p className="intake-note">By paying you agree to the <a href="https://dropimus.com/terms" target="_blank" rel="noopener noreferrer">terms</a> and <a href="https://dropimus.com/privacy" target="_blank" rel="noopener noreferrer">privacy policy</a>. No result is guaranteed; you buy execution, approval and evidence.</p>
         <details ref={promoDetailsRef} className="promo-details" open={Boolean(promoCode && promo && !promo.ok)}><summary>Have a promo code?</summary><label>Promo code<input ref={promoRef} value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Enter code" autoComplete="off" /></label>{promoCode && <p role="status">{promo?.ok ? `Promo applied. Due today ${promo.depositDisplay}.` : promo ? 'That code is not valid for this execution. Clear it to pay the normal price.' : <Sk className="sk-inline" />}</p>}{promoCode && <button type="button" className="button button-quiet" onClick={() => { setPromoCode(''); setPromo(null); try { localStorage.removeItem('drp_promo'); localStorage.removeItem('vo_promo'); localStorage.removeItem('drp_promo_saved_at') } catch { /* storage unavailable */ } }}>Clear promo code</button>}</details>
         {state.type === 'loading' ? <div className="sk-card" aria-busy="true" aria-label="Checkout"><Sk className="sk-line sk-w-55" /><Sk className="sk-line sk-w-80" /></div> : state.message && <p className={`execution-message ${state.type}`} role={state.type === 'error' ? 'alert' : 'status'}>{state.message}</p>}
@@ -1472,6 +1510,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const approvalHistoryVisible = approvalHistoryOpen || approvalFilter !== 'pending' || Boolean(approvalQuery.trim() && visibleApprovalHistory.length)
   const approvalPursuits = orders.filter((entry) => (entry.batches?.length || 0) > 0 || genuineNeedsInfo(entry).genuine)
   const evidenceCount = orders.reduce((n, entry) => n + Number(entry.records?.evidence ?? entry.proof?.length ?? 0), 0)
+  const evidenceTruth = evidenceSummary(orders)
   const batchCount = orders.reduce((n, entry) => n + Number(entry.records?.batches ?? entry.batches?.length ?? 0), 0)
   const windowLabel = (entry: any) => entry.window?.state === 'active' ? `Day ${entry.window.day} of ${entry.window.days || 7}` : entry.window?.state === 'ended' ? 'Window ended' : entry.window?.state === 'waiting_brief' ? 'Clock waiting for complete brief' : 'Clock starts after payment and complete brief'
   const moneyLabel = (entry: any) => entry.payment?.display || entry.depositDisplay || entry.pilotDisplay || 'Recorded at checkout'
@@ -1479,7 +1518,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     overview: { kicker: 'You buy execution. We show the work.', title: 'Overview', sub: 'Prepared, submitted and completed stay distinct.' },
     pursuit: { kicker: 'Selected pursuit', title: 'Pursuit', sub: 'Brief, status and one next step.' },
     approvals: { kicker: 'Only when needed', title: 'Decisions', sub: pendingActionCount ? 'Only restricted steps are waiting. Public work continues.' : 'Nothing waiting. Public work continues under standing authorization.' },
-    evidence: { kicker: 'Proof home', title: 'Evidence', sub: 'Receipts and files, grouped by pursuit.' },
+    evidence: { kicker: 'Submitted for you', title: 'Evidence', sub: 'Applications submitted for you, with proof.' },
     activity: { kicker: 'Recorded in order', title: 'Activity', sub: 'Every recorded step.' },
     marketplace: { kicker: 'You buy execution. We show the work.', title: 'Buy more executions', sub: 'Five categories. Prepared, submitted and completed stay distinct.' },
     account: { kicker: 'Your account', title: 'Account', sub: 'Payment and operating window.' },
@@ -1535,14 +1574,47 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           {page === 'overview' && <StatusPill tone="primary" href="#/dashboard/marketplace">Buy more</StatusPill>}
           {page === 'pursuit' && (pendingActionCount ? <StatusPill tone="action" href="#/dashboard/approvals">{pendingActionCount} waiting on you</StatusPill> : <StatusPill>Agent working or queued</StatusPill>)}
           {page === 'approvals' && <StatusPill tone={pendingActionCount ? 'action' : 'neutral'}>{pendingActionCount ? `${pendingActionCount} waiting` : 'All clear'}</StatusPill>}
-          {page === 'evidence' && <StatusPill>{evidenceCount} proof record{evidenceCount === 1 ? '' : 's'}</StatusPill>}
+          {page === 'evidence' && <StatusPill tone="primary">{evidenceTruth.submittedCount} submitted</StatusPill>}
           {page === 'activity' && <StatusPill>{orders.length} pursuit{orders.length === 1 ? '' : 's'} tracked</StatusPill>}
           {page === 'marketplace' && <StatusPill>5 pursuits available</StatusPill>}
           {page === 'account' && <StatusPill tone="primary" href="#/dashboard/marketplace">Buy more</StatusPill>}
       </div>
     </div>
     {error && <p role="alert" className="buyer-error">{error}</p>}
-    {page === 'evidence' && orders.length > 0 && !orders.some((o) => o.proof?.length) && <section className="cmd-evidence-empty"><h3>No evidence yet.</h3><p>When your AI agent submits work, receipts and files land here grouped by pursuit. Submitted volume stays visible even before proof lands.</p><a className="cmd-approve" href="#/dashboard/pursuit">Open Pursuit</a></section>}
+    {page === 'evidence' && orders.length > 0 && <section className="cmd-evidence-hero" aria-label="Submitted applications">
+      <div className="cmd-evidence-hero-main">
+        <p>Applications submitted for you</p>
+        <div className="cmd-evidence-hero-count"><strong>{evidenceTruth.submittedCount}</strong><span>{evidenceTruth.submittedCount === 1 ? 'application submitted' : 'applications submitted'}</span></div>
+        <h2>{evidenceTruth.submittedCount ? 'Work you did not have to do yourself.' : 'No submissions yet.'}</h2>
+        <p>{evidenceTruth.submittedCount ? 'Each destination, date and proof record is listed below.' : evidenceTruth.preparedCount ? `${evidenceTruth.preparedCount} prepared and not sent yet. Prepared work is never counted as submitted.` : 'Prepared work will appear here separately. It is never counted as submitted.'}</p>
+      </div>
+      <dl className="cmd-evidence-states" aria-label="Prepared submitted completed">
+        <div><dt>Prepared</dt><dd>{evidenceTruth.preparedCount}</dd><span>Ready, not sent</span></div>
+        <div className="is-submitted"><dt>Submitted</dt><dd>{evidenceTruth.submittedCount}</dd><span>Sent where permitted</span></div>
+        <div><dt>Completed</dt><dd>{evidenceTruth.completedCount}</dd><span>Evidence recorded</span></div>
+      </dl>
+      {evidenceTruth.submitted.length ? <ol className="cmd-submitted-list" aria-label="Submitted applications list">
+        {evidenceTruth.submitted.map((item) => <li key={item.key}>
+          <div className="cmd-submitted-main">
+            <p>{item.pursuitName}</p>
+            <h3>{item.title}</h3>
+            <span>{item.destinationLabel}</span>
+          </div>
+          <div className="cmd-submitted-meta">
+            <span>{item.submittedAt ? fmtDate(item.submittedAt) : 'Date not recorded'}</span>
+            <b>{item.status === 'evidence_recorded' || item.status === 'replied' ? 'Completed, evidence recorded' : 'Submitted'}</b>
+          </div>
+          <div className="cmd-submitted-proof">
+            {item.proof?.hasStoredFile ? <button type="button" onClick={() => void downloadStored(item.proof.id)}>Open proof</button>
+              : item.proof?.link ? <a href={item.proof.link} target="_blank" rel="noreferrer">Open proof</a>
+              : item.destination.startsWith('http') ? <a href={item.destination} target="_blank" rel="noreferrer">Open destination</a>
+              : <span>Receipt pending</span>}
+            {item.proof?.submissionId && <small>Submission {item.proof.submissionId}</small>}
+          </div>
+        </li>)}
+      </ol> : <div className="cmd-submitted-empty"><p>Submitted destinations will be listed here with date and proof.</p><a className="cmd-approve" href="#/dashboard/pursuit">Open Pursuit</a></div>}
+      <p className="cmd-evidence-proof-count">{evidenceTruth.proofRecordCount} proof record{evidenceTruth.proofRecordCount === 1 ? '' : 's'} below. Proof files are receipts, not extra submissions.</p>
+    </section>}
     {page === 'approvals' && orders.length > 0 && approvalFilter === 'pending' && !approvalQuery && pendingActionCount === 0 && <section className="cmd-approvals-clear" aria-label="Nothing waiting"><small>All clear</small><h3>Nothing waiting.</h3><p>Old decisions are in history.</p></section>}
     {page === 'overview' && <dl className="cmd-metrics" aria-label="Workspace records">
       <div><dt><CmdIcon name="shield" />Decisions</dt><dd>{pendingActionCount}</dd><span>{pendingActionCount ? 'waiting' : 'nothing waiting'}</span></div>
@@ -1563,7 +1635,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       : marketplaceRoute.kind === 'start'
         ? (() => { const offer = offers.find((item) => item.slug === marketplaceRoute.slug); return offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={onNavigate} account={{ email: account.email, name: orders[0]?.name || account.name || '' }} /> : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} /> })()
         : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} />)
-    : orders.length && page !== 'account' ? <>{approvalsToolbar}{page === 'pursuit' && orders.length > 1 && <nav className="cmd-pursuit-switcher" aria-label="Switch pursuit"><span className="cmd-switch-label">Switch pursuit</span>{orders.map((item) => <button key={item.id} type="button" aria-pressed={(orders.find((o) => o.id === selectedPursuitId) || primary || orders[0]).id === item.id} onClick={() => setSelectedPursuitId(item.id)}><span>{item.offerName}</span><small>{fmtDate(item.createdAt)} · {item.states?.payment?.label || humanStatus(item.status)} · {item.states?.brief?.label || ''} · {String(item.id).slice(-6)}</small></button>)}</nav>}{(page === 'pursuit' ? [orders.find((o) => o.id === selectedPursuitId) || primary || orders[0]] : page === 'overview' ? [...orders].filter((o) => (overviewFilter === 'all' || (overviewFilter === 'action' ? isCurrentApproval(o) || genuineNeedsInfo(o).genuine : overviewFilter === 'working' ? ['Successful','Free'].includes(o.paymentStatus) && briefComplete(o) : !briefComplete(o))) && (!overviewType || o.offerName === overviewType) && (!overviewQuery || `${o.offerName} ${o.scopeName || ''} ${o.slug || ''} ${o.id} ${o.status || ''} ${o.paymentStatus || ''} ${o.states?.payment?.label || ''} ${o.states?.brief?.label || ''} ${o.states?.work?.label || ''}`.toLowerCase().includes(overviewQuery.trim().toLowerCase()))).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))) : page === 'evidence' ? orders.filter((entry) => entry.proof?.length) : page === 'approvals' ? (approvalFilter === 'pending' ? dedupeApprovalOrders(orders).filter((entry) => (isCurrentApproval(entry) || genuineNeedsInfo(entry).genuine) && entryMatchesApprovalSearch(entry, approvalQuery, approvalPursuitId)) : []) : orders).map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
+    : orders.length && page !== 'account' ? <>{approvalsToolbar}{page === 'pursuit' && orders.length > 1 && <nav className="cmd-pursuit-switcher" aria-label="Switch pursuit"><span className="cmd-switch-label">Switch pursuit</span>{orders.map((item) => <button key={item.id} type="button" aria-pressed={(orders.find((o) => o.id === selectedPursuitId) || primary || orders[0]).id === item.id} onClick={() => setSelectedPursuitId(item.id)}><span>{item.offerName}</span><small>{fmtDate(item.createdAt)} · {item.states?.payment?.label || humanStatus(item.status)} · {item.states?.brief?.label || ''} · {String(item.id).slice(-6)}</small></button>)}</nav>}{(page === 'pursuit' ? [orders.find((o) => o.id === selectedPursuitId) || primary || orders[0]] : page === 'overview' ? [...orders].filter((o) => (overviewFilter === 'all' || (overviewFilter === 'action' ? isCurrentApproval(o) || genuineNeedsInfo(o).genuine : overviewFilter === 'working' ? ['Successful','Free'].includes(o.paymentStatus) && briefComplete(o) : !briefComplete(o))) && (!overviewType || o.offerName === overviewType) && (!overviewQuery || `${o.offerName} ${o.scopeName || ''} ${o.slug || ''} ${o.id} ${o.status || ''} ${o.paymentStatus || ''} ${o.states?.payment?.label || ''} ${o.states?.brief?.label || ''} ${o.states?.work?.label || ''}`.toLowerCase().includes(overviewQuery.trim().toLowerCase()))).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))) : page === 'evidence' ? orders.filter((entry) => entry.proof?.length || evidenceTruth.submitted.some((item) => item.orderId === entry.id)) : page === 'approvals' ? (approvalFilter === 'pending' ? dedupeApprovalOrders(orders).filter((entry) => (isCurrentApproval(entry) || genuineNeedsInfo(entry).genuine) && entryMatchesApprovalSearch(entry, approvalQuery, approvalPursuitId)) : []) : orders).map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
       {page === 'pursuit' && <aside className={`cmd-dossier cmd-dossier--${page}`} aria-label="Pursuit record">
         <div className="cmd-identity">
           <h2>{entry.offerName}</h2>
