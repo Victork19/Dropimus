@@ -2,6 +2,7 @@ import { handleExecutions, executionsPaymentEvent, checkRateLimit, readJsonBody,
 import { resolveBachsConfig, bachsHealth } from './bachs.js'
 import { ensureMetricsSchema } from './metrics.js'
 import { runWatchdog } from './orchestration.js'
+import { handlePermissionRegistry } from './permission-registry.js'
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...extra } })
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.r2.cloudflarestorage.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' mailto:",
@@ -510,6 +511,7 @@ async function handleRequest(request, env) {
     if (url.pathname === '/api/invoices' && request.method === 'POST') { const error = await adminOnly(request, env); return error || createInvoice(request, env) }
     if (url.pathname.match(/^\/api\/invoices\/[^/]+\/public-link$/) && request.method === 'POST') return publicLink(request, env, url.pathname.split('/')[3])
     if (url.pathname.match(/^\/api\/invoices\/[^/]+\/issue$/) && request.method === 'POST') { const error = await adminOnly(request, env); if (error) return error; const invoiceId = url.pathname.split('/')[3]; await env.DB.prepare("UPDATE invoices SET status = 'Issued', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Draft'").bind(invoiceId).run(); return json({ ok: true }, 200, cors) }
+    if (url.pathname.startsWith('/api/desk/permission-registry')) return handlePermissionRegistry(request, env, url, cors, Boolean(await sessionFor(request, env)))
     if (url.pathname === '/mcp' || url.pathname.startsWith('/api/executions/') || url.pathname.startsWith('/api/outcomes/') || url.pathname.startsWith('/api/agents') || url.pathname.startsWith('/api/doctrine') || url.pathname === '/api/desk/metrics' || url.pathname === '/api/desk/agent-allocations' || url.pathname.startsWith('/api/desk/operators') || url.pathname === '/api/approvals') return handleExecutions(request, env, url, cors, Boolean(await sessionFor(request, env)))
     if (url.pathname.startsWith('/api/')) { const error = await adminOnly(request, env); return error || json({ error: 'API route not found' }, 404, cors) }
     if (!env.ASSETS) return new Response('Static Assets binding is missing for this Worker environment.', { status: 503, headers: { 'Cache-Control': 'no-store' } })

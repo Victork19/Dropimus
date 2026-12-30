@@ -1,0 +1,477 @@
+// Dropimus permission registry and submitted-supply engine.
+//
+// Core rule: terms unknown = not permitted. A route may feed a sale or a
+// submission only when employer permission is evidenced, the evidence is
+// unexpired, buyer authorisation covers it, and any buyer-only step the
+// employer requires has actually happened. Agent capability is measured
+// separately from permitted conversion: agents can research, prepare and
+// stage far more than employers currently permit to be submitted, and
+// this module keeps those two numbers apart instead of blending them.
+//
+// Statuses:
+//   launchable - agent may submit under standing buyer authorisation.
+//   restricted - agent may prepare/stage; a named buyer step (review,
+//                confirmation link, own-words answer, assessment) must
+//                happen before anything counts as submitted.
+//   blocked    - prohibited, unknown, expired or revoked. Counts as 0
+//                for sale floors and is refused at submission.
+
+export const REGISTRY_STATUSES = ["launchable", "restricted", "blocked"];
+export const TERMS_STATUSES = ["permitted", "conditional", "unknown", "prohibited"];
+export const PERMISSION_BASES = [
+  "explicit_agent_route",
+  "written_employer_permission",
+  "public_posting_instruction",
+  "unknown",
+  "prohibited",
+];
+
+// Verified seed routes, checked 30 Dec 2026. All three are expressly
+// agent routes and all three still require a buyer step, so all three
+// are restricted, none is launchable, and none is generic volume: each
+// is one role, one buyer, capped. Evidence expires 14 days after capture
+// and must be re-verified before the route feeds any promise again.
+export const SEED_ROUTES = [
+  {
+    id: "we-the-flywheel-operating-partner-nigeria",
+    category: "job-application-operator",
+    employer_name: "We The Flywheel",
+    role_title: "Operating Partner, Nigeria",
+    role_scope: "Nigeria, fluent English, contract 10 to 40 hrs/week",
+    channel_type: "mcp",
+    endpoint_url: "https://wetheflywheel.com/careers/mcp",
+    evidence_url: "https://wetheflywheel.com/en/careers/",
+    status: "restricted",
+    terms_status: "conditional",
+    permission_basis: "explicit_agent_route",
+    employer_permission_ref: "Employer careers page invites agent application through its MCP without sign-in for supported roles",
+    evidence_captured_at: "2026-12-30T00:00:00.000Z",
+    evidence_expires_at: "2027-01-13T00:00:00.000Z",
+    last_verified_at: "2026-12-30T00:00:00.000Z",
+    verification_method: "Employer careers page read plus live agent stage returning pending_confirmation on 30 Dec 2026",
+    buyer_action_required: 1,
+    buyer_action: "Buyer reviews and confirms through the private email link within 30 minutes, then takes the 50 minute assessment personally",
+    buyer_action_window_minutes: 30,
+    per_buyer_cap: 1,
+    per_buyer_window_days: null,
+    rate_cap_per_day: null,
+    constraints: [
+      "Apply once per role",
+      "Agent stage returns pending_confirmation and is not submitted until the buyer confirms by private email link within 30 minutes",
+      "Assessment is buyer only, 50 minutes, timer keeps running if the tab closes",
+      "Applications by email or general contact form do not reach the hiring team",
+      "Supported roles only through the MCP route",
+    ],
+    data_fields: ["name", "email", "linkedin", "country", "hourly_rate", "application_answers"],
+    retention_note: null,
+    revocation_contact: null,
+  },
+  {
+    id: "locin-growth-engineer",
+    category: "job-application-operator",
+    employer_name: "LocIn",
+    role_title: "Growth Engineer",
+    role_scope: "Remote, anywhere, one role open",
+    channel_type: "api",
+    endpoint_url: "https://api.locin.dev/api/v1/careers/applications",
+    evidence_url: "https://locin.dev/careers/growth-engineer",
+    status: "restricted",
+    terms_status: "conditional",
+    permission_basis: "explicit_agent_route",
+    employer_permission_ref: "Employer role page states the applicant can have their AI agent apply and publishes the application API",
+    evidence_captured_at: "2026-12-30T00:00:00.000Z",
+    evidence_expires_at: "2027-01-13T00:00:00.000Z",
+    last_verified_at: "2026-12-30T00:00:00.000Z",
+    verification_method: "Employer role page and privacy policy read 30 Dec 2026, no submission made",
+    buyer_action_required: 1,
+    buyer_action: "Agent shows the exact application and waits for buyer OK, including buyer agreement that LocIn stores the application to evaluate it and deletes it after 12 months",
+    buyer_action_window_minutes: null,
+    per_buyer_cap: 1,
+    per_buyer_window_days: null,
+    rate_cap_per_day: null,
+    constraints: [
+      "Show the application to the buyer and wait for their OK before posting",
+      "Buyer must agree LocIn stores the application to evaluate it, deleted automatically 12 months after last update",
+      "Why LocIn answer 40 to 3000 characters",
+      "CV PDF or DOCX, 5 MB at most, base64 encoded in the JSON post",
+      "Name and email required, LinkedIn and built links optional",
+      "One role open at verification, so this is one matched submission at most per buyer",
+    ],
+    data_fields: ["name", "email", "linkedin", "links", "why_locin", "cv_file"],
+    retention_note: "Deleted automatically 12 months after last update",
+    revocation_contact: null,
+  },
+  {
+    id: "nimblebrain-careers-mcp",
+    category: "job-application-operator",
+    employer_name: "NimbleBrain",
+    role_title: "Open roles listed live by the careers server",
+    role_scope: "Role id must come from careers_list_roles at application time",
+    channel_type: "mcp",
+    endpoint_url: "https://careers.nimblebrain.ai/mcp",
+    evidence_url: "https://nimblebrain.ai/careers/",
+    status: "restricted",
+    terms_status: "conditional",
+    permission_basis: "explicit_agent_route",
+    employer_permission_ref: "Employer careers page and public MCP server invite applying through an agent with no account",
+    evidence_captured_at: "2026-12-30T00:00:00.000Z",
+    evidence_expires_at: "2027-01-13T00:00:00.000Z",
+    last_verified_at: "2026-12-30T00:00:00.000Z",
+    verification_method: "Employer careers page and public server documentation read 30 Dec 2026, no submission made",
+    buyer_action_required: 1,
+    buyer_action: "Buyer writes the required answer in their own words, then opens the confirmation link within one hour, checks the exact application and passes a human check",
+    buyer_action_window_minutes: 60,
+    per_buyer_cap: 1,
+    per_buyer_window_days: 60,
+    rate_cap_per_day: null,
+    constraints: [
+      "Call careers_submit_application only after the person has seen exactly what will be sent and said to send it",
+      "Nothing reaches NimbleBrain when the agent calls submit, only after the buyer confirms within one hour and passes a human check",
+      "Required answer 50 to 300 words in the buyer own words, agent may help tighten it and must never write it",
+      "Resume must be a public https link that opens without sign-in",
+      "One application per email address every 60 days",
+      "Name, email, role id and resume link required, profile link optional",
+    ],
+    data_fields: ["name", "email", "role_id", "resume_url", "profile_url", "own_words_answer"],
+    retention_note: "Application held at most one hour before confirmation, one-way email hash kept 60 days for the one-application rule",
+    revocation_contact: "careers@nimblebrain.ai",
+  },
+];
+
+const parseJson = (value, fallback) => {
+  if (Array.isArray(value)) return value;
+  try { const parsed = JSON.parse(value || ""); return parsed ?? fallback; } catch { return fallback; }
+};
+const ms = (value) => {
+  const t = Date.parse(value || "");
+  return Number.isNaN(t) ? null : t;
+};
+
+// Effective status at a moment in time. Stored status is intent; expiry,
+// unknown terms and missing permission evidence demote to blocked here so
+// no caller can accidentally sell or submit on stale clearance.
+export function classifyRoute(route, now = new Date()) {
+  const reasons = [];
+  if (!route) return { status: "blocked", reasons: ["route_not_found"] };
+  const terms = String(route.terms_status || "unknown").toLowerCase();
+  const basis = String(route.permission_basis || "unknown").toLowerCase();
+  const expires = ms(route.evidence_expires_at);
+  if (terms === "unknown") reasons.push("terms_unknown");
+  if (terms === "prohibited" || basis === "prohibited") reasons.push("terms_prohibited");
+  if (basis === "unknown") reasons.push("employer_permission_not_evidenced");
+  if (!route.evidence_url) reasons.push("evidence_url_missing");
+  if (expires === null) reasons.push("evidence_expiry_missing");
+  else if (expires <= now.getTime()) reasons.push("evidence_expired");
+  if (route.revoked_at) reasons.push("permission_revoked");
+  if (reasons.length) return { status: "blocked", reasons };
+  const buyerStep = Number(route.buyer_action_required || 0) === 1 || terms === "conditional";
+  if (route.status === "blocked") return { status: "blocked", reasons: ["route_blocked"] };
+  if (buyerStep) return { status: "restricted", reasons: ["buyer_step_required"] };
+  if (route.status === "launchable" && terms === "permitted") return { status: "launchable", reasons: [] };
+  return { status: "restricted", reasons: ["not_cleared_for_unattended_submission"] };
+}
+
+export function routeSupply(route, now = new Date()) {
+  const { status, reasons } = classifyRoute(route, now);
+  const cap = Number(route?.per_buyer_cap || 1);
+  return {
+    id: route?.id || null,
+    status,
+    reasons,
+    // Guaranteed submitted supply counts launchable routes only.
+    guaranteedPerBuyer: status === "launchable" ? cap : 0,
+    // Restricted routes are real supply, but only convert when the buyer
+    // completes the employer-required step inside its window.
+    conditionalPerBuyer: status === "restricted" ? cap : 0,
+    buyerActionWindowMinutes: route?.buyer_action_window_minutes ?? null,
+  };
+}
+
+// Sale gate: a submitted floor may be sold only from supply that exists
+// for this category right now. Unknown, blocked and expired routes add
+// zero. Restricted routes add only up to the buyer confirmation capacity
+// the buyer has actually committed to, and never into the guaranteed
+// floor. This is the check checkout must pass before taking money for a
+// submitted-volume promise.
+export function evaluateSaleGate({ routes = [], category = null, promisedSubmittedFloor = 0, buyerConfirmationCapacity = 0, now = new Date() } = {}) {
+  const inCategory = routes.filter((r) => !category || r.category === category);
+  const supply = inCategory.map((r) => routeSupply(r, now));
+  const guaranteed = supply.reduce((sum, s) => sum + s.guaranteedPerBuyer, 0);
+  const conditional = supply.reduce((sum, s) => sum + s.conditionalPerBuyer, 0);
+  const conditionalUsable = Math.min(conditional, Math.max(0, Number(buyerConfirmationCapacity || 0)));
+  const floor = Math.max(0, Number(promisedSubmittedFloor || 0));
+  const reasons = [];
+  if (floor > guaranteed) reasons.push(`guaranteed_launchable_supply_${guaranteed}_below_promised_floor_${floor}`);
+  if (conditional > 0 && conditionalUsable < conditional) reasons.push("restricted_supply_needs_buyer_confirmation_capacity");
+  const blocked = supply.filter((s) => s.status === "blocked");
+  if (blocked.length) reasons.push(`${blocked.length}_routes_blocked_or_unknown_count_zero`);
+  return {
+    decision: floor <= guaranteed ? "allow" : "deny",
+    category,
+    promisedSubmittedFloor: floor,
+    guaranteedSupply: guaranteed,
+    conditionalSupply: conditional,
+    conditionalUsable,
+    maxHonestGuaranteedFloor: guaranteed,
+    maxConditionalWithBuyerSteps: guaranteed + conditionalUsable,
+    launchableRoutes: supply.filter((s) => s.status === "launchable").length,
+    restrictedRoutes: supply.filter((s) => s.status === "restricted").length,
+    blockedRoutes: blocked.length,
+    reasons,
+    routes: supply,
+  };
+}
+
+// Submission gate: the last check before an agent stages or submits.
+// Restricted routes may stage, but may not be recorded submitted until
+// the buyer step is evidenced. Caps are enforced from the ledger count
+// the caller supplies for this buyer and route inside the cap window.
+export function evaluateSubmissionGate({ route, buyerAuthorization = null, buyerStepCompleted = false, priorSubmissionsInWindow = 0, now = new Date() } = {}) {
+  const { status, reasons } = classifyRoute(route, now);
+  const deny = (extra) => ({ decision: "deny", status, mayStage: false, mayRecordSubmitted: false, reasons: [...reasons, ...extra] });
+  if (status === "blocked") return deny(["submission_refused_blocked_or_unknown_terms"]);
+  if (!buyerAuthorization?.grantedAt || buyerAuthorization?.revokedAt) return deny(["buyer_authorisation_missing_or_revoked"]);
+  const authExpiry = ms(buyerAuthorization.expiresAt);
+  if (authExpiry !== null && authExpiry <= now.getTime()) return deny(["buyer_authorisation_expired"]);
+  const cap = Number(route.per_buyer_cap || 1);
+  if (Number(priorSubmissionsInWindow || 0) >= cap) return deny(["per_buyer_cap_reached"]);
+  if (status === "restricted" && !buyerStepCompleted) {
+    return {
+      decision: "stage_only",
+      status,
+      mayStage: true,
+      mayRecordSubmitted: false,
+      reasons: ["buyer_step_required_before_submitted", route.buyer_action || "buyer confirmation required"],
+      buyerActionWindowMinutes: route.buyer_action_window_minutes ?? null,
+    };
+  }
+  return { decision: "allow", status, mayStage: true, mayRecordSubmitted: true, reasons: [] };
+}
+
+// Supply ledger rule: submitted is a receipt, not an intention. Staged,
+// pending confirmation and buyer-step-waiting events never count.
+export const LEDGER_EVENT_TYPES = [
+  "staged",
+  "buyer_confirmation_requested",
+  "buyer_step_completed",
+  "submitted",
+  "receipt_verified",
+  "blocked",
+  "expired",
+  "replaced",
+];
+export function ledgerCountsAsSubmitted(event) {
+  return event?.event_type === "receipt_verified" && Boolean(event?.receipt_ref);
+}
+export function summariseLedger(events = []) {
+  const count = (type) => events.filter((e) => e.event_type === type).length;
+  return {
+    staged: count("staged"),
+    awaitingBuyerStep: count("buyer_confirmation_requested"),
+    buyerStepsCompleted: count("buyer_step_completed"),
+    submittedClaimed: count("submitted"),
+    submittedVerified: events.filter(ledgerCountsAsSubmitted).length,
+    blocked: count("blocked"),
+    expired: count("expired"),
+    replaced: count("replaced"),
+  };
+}
+
+// Submitted Supply Score, 0 to 100, for one category at one moment.
+// Deliberately hard to inflate: guaranteed launchable supply dominates,
+// restricted supply earns partial credit only with buyer capacity, stale
+// evidence earns nothing, and verified receipts are the only proof term.
+export function submittedSupplyScore({ routes = [], category = null, buyerConfirmationCapacity = 0, ledgerEvents = [], targetFloor = 20, now = new Date() } = {}) {
+  const gate = evaluateSaleGate({ routes, category, promisedSubmittedFloor: targetFloor, buyerConfirmationCapacity, now });
+  const target = Math.max(1, Number(targetFloor || 20));
+  const guaranteedPoints = 55 * Math.min(1, gate.guaranteedSupply / target);
+  const conditionalPoints = 20 * Math.min(1, gate.conditionalUsable / target);
+  const fresh = routes.filter((r) => (!category || r.category === category) && classifyRoute(r, now).status !== "blocked").length;
+  const total = routes.filter((r) => !category || r.category === category).length;
+  const evidencePoints = total ? 10 * (fresh / total) : 0;
+  const channels = new Set(routes.filter((r) => classifyRoute(r, now).status !== "blocked").map((r) => r.channel_type)).size;
+  const diversityPoints = Math.min(5, channels * 2.5);
+  const verified = summariseLedger(ledgerEvents).submittedVerified;
+  const proofPoints = 10 * Math.min(1, verified / target);
+  const score = Math.round((guaranteedPoints + conditionalPoints + evidencePoints + diversityPoints + proofPoints) * 10) / 10;
+  return {
+    score,
+    targetFloor: target,
+    guaranteedSupply: gate.guaranteedSupply,
+    conditionalSupply: gate.conditionalSupply,
+    conditionalUsable: gate.conditionalUsable,
+    maxHonestGuaranteedFloor: gate.maxHonestGuaranteedFloor,
+    breakdown: {
+      guaranteedLaunchable: Math.round(guaranteedPoints * 10) / 10,
+      restrictedWithBuyerCapacity: Math.round(conditionalPoints * 10) / 10,
+      evidenceFreshness: Math.round(evidencePoints * 10) / 10,
+      channelDiversity: diversityPoints,
+      receiptProof: Math.round(proofPoints * 10) / 10,
+    },
+    weakestTerm: [
+      ["guaranteed_launchable_supply", guaranteedPoints / 55],
+      ["restricted_buyer_capacity", conditionalPoints / 20],
+      ["evidence_freshness", evidencePoints / 10],
+      ["receipt_proof", proofPoints / 10],
+    ].sort((a, b) => a[1] - b[1])[0][0],
+  };
+}
+
+// Agent capability conversion, measured without undervaluing the agent.
+// The funnel separates what agents control (discover, match, prepare,
+// stage) from what employers and buyers control (permission, buyer step,
+// receipt). A low submitted number with high prepared throughput is a
+// permission-supply problem, not an agent-capability problem, and the
+// bottleneck field says which one it is from the numbers given.
+export function agentCapabilityConversion({ discovered = 0, matched = 0, prepared = 0, permitted = 0, staged = 0, buyerStepsCompleted = 0, submittedVerified = 0 } = {}) {
+  const rate = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);
+  const stages = [
+    ["discovery_to_match", rate(matched, discovered)],
+    ["match_to_prepared", rate(prepared, matched)],
+    ["prepared_to_permitted", rate(permitted, prepared)],
+    ["permitted_to_staged", rate(staged, permitted)],
+    ["staged_to_buyer_step", rate(buyerStepsCompleted, staged)],
+    ["buyer_step_to_receipt", rate(submittedVerified, buyerStepsCompleted)],
+  ].filter(([, value]) => value !== null);
+  const bottleneck = stages.length ? stages.slice().sort((a, b) => a[1] - b[1])[0][0] : null;
+  return {
+    discovered, matched, prepared, permitted, staged, buyerStepsCompleted, submittedVerified,
+    ratesPercent: Object.fromEntries(stages),
+    agentControlledThroughput: prepared,
+    permittedConversionPercent: rate(permitted, prepared),
+    endToEndSubmittedPercent: rate(submittedVerified, discovered),
+    bottleneck,
+    reading: bottleneck === "prepared_to_permitted"
+      ? "Agent throughput is not the constraint. Employer permission supply is."
+      : bottleneck === "staged_to_buyer_step"
+        ? "Agents staged the work. Buyer confirmation capacity is the constraint."
+        : "Read the stage rates. The lowest stage is the constraint.",
+  };
+}
+
+// Desk data contract: everything Desk needs to render supply truth
+// without inventing volume. No pricing fields, no buyer copy.
+export function deskSupplyContract({ routes = [], ledgerEvents = [], buyerConfirmationCapacity = 0, now = new Date() } = {}) {
+  const categories = [...new Set(routes.map((r) => r.category))];
+  return {
+    contract: "dropimus.permission_registry.desk.v1",
+    generatedAt: now.toISOString(),
+    rule: "terms unknown = not permitted; submitted = receipt verified",
+    totals: {
+      routes: routes.length,
+      launchable: routes.filter((r) => classifyRoute(r, now).status === "launchable").length,
+      restricted: routes.filter((r) => classifyRoute(r, now).status === "restricted").length,
+      blocked: routes.filter((r) => classifyRoute(r, now).status === "blocked").length,
+    },
+    ledger: summariseLedger(ledgerEvents),
+    categories: categories.map((category) => ({
+      category,
+      saleGateAtFloor20: evaluateSaleGate({ routes, category, promisedSubmittedFloor: 20, buyerConfirmationCapacity, now }),
+      supplyScore: submittedSupplyScore({ routes, category, buyerConfirmationCapacity, ledgerEvents, now }),
+    })),
+    routes: routes.map((route) => {
+      const supply = routeSupply(route, now);
+      return {
+        id: route.id,
+        category: route.category,
+        employerName: route.employer_name,
+        roleTitle: route.role_title,
+        roleScope: route.role_scope,
+        channelType: route.channel_type,
+        endpointUrl: route.endpoint_url,
+        evidenceUrl: route.evidence_url,
+        status: supply.status,
+        storedStatus: route.status,
+        termsStatus: route.terms_status,
+        permissionBasis: route.permission_basis,
+        employerPermissionRef: route.employer_permission_ref,
+        evidenceCapturedAt: route.evidence_captured_at,
+        evidenceExpiresAt: route.evidence_expires_at,
+        lastVerifiedAt: route.last_verified_at,
+        buyerAction: route.buyer_action,
+        buyerActionWindowMinutes: route.buyer_action_window_minutes ?? null,
+        perBuyerCap: Number(route.per_buyer_cap || 1),
+        perBuyerWindowDays: route.per_buyer_window_days ?? null,
+        constraints: parseJson(route.constraints_json ?? route.constraints, []),
+        dataFields: parseJson(route.data_fields_json ?? route.data_fields, []),
+        retentionNote: route.retention_note || null,
+        guaranteedPerBuyer: supply.guaranteedPerBuyer,
+        conditionalPerBuyer: supply.conditionalPerBuyer,
+        blockReasons: supply.reasons,
+      };
+    }),
+  };
+}
+
+const jsonResponse = (data, status, cors) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...(cors || {}) } });
+
+export async function listPermissionRoutes(env) {
+  if (!env?.DB) return SEED_ROUTES;
+  try {
+    const rows = await env.DB.prepare("SELECT * FROM permission_routes ORDER BY category, employer_name, id").all();
+    return rows.results?.length ? rows.results : SEED_ROUTES;
+  } catch {
+    return SEED_ROUTES;
+  }
+}
+
+export async function listSupplyLedger(env, limit = 200) {
+  if (!env?.DB) return [];
+  try {
+    const rows = await env.DB.prepare("SELECT * FROM supply_ledger ORDER BY occurred_at DESC LIMIT ?").bind(Math.min(500, Math.max(1, limit))).all();
+    return rows.results || [];
+  } catch {
+    return [];
+  }
+}
+
+// Admin-only API. Desk renders the contract; checkout and submission
+// callers use the gate endpoints and must honour a deny.
+export async function handlePermissionRegistry(request, env, url, cors, isAdmin) {
+  if (!isAdmin) return jsonResponse({ ok: false, error: "Unauthorized" }, 401, cors);
+  const routes = await listPermissionRoutes(env);
+  const ledger = await listSupplyLedger(env);
+  if (request.method === "GET" && url.pathname === "/api/desk/permission-registry") {
+    return jsonResponse({ ok: true, ...deskSupplyContract({ routes, ledgerEvents: ledger }) }, 200, cors);
+  }
+  if (request.method === "POST" && ["/api/desk/permission-registry/gate/sale", "/api/desk/permission-registry/gate/submission", "/api/desk/permission-registry/ledger"].includes(url.pathname)) {
+    let body = {};
+    try { body = await request.json(); } catch { return jsonResponse({ ok: false, error: "JSON body required" }, 400, cors); }
+    if (url.pathname.endsWith("/gate/sale")) {
+      const gate = evaluateSaleGate({
+        routes,
+        category: body.category || null,
+        promisedSubmittedFloor: body.promisedSubmittedFloor,
+        buyerConfirmationCapacity: body.buyerConfirmationCapacity,
+      });
+      return jsonResponse({ ok: gate.decision === "allow", gate }, gate.decision === "allow" ? 200 : 409, cors);
+    }
+    if (url.pathname.endsWith("/gate/submission")) {
+      const route = routes.find((r) => r.id === body.routeId) || null;
+      const gate = evaluateSubmissionGate({
+        route,
+        buyerAuthorization: body.buyerAuthorization || null,
+        buyerStepCompleted: body.buyerStepCompleted === true,
+        priorSubmissionsInWindow: body.priorSubmissionsInWindow || 0,
+      });
+      return jsonResponse({ ok: gate.decision !== "deny", gate }, gate.decision === "deny" ? 409 : 200, cors);
+    }
+    // Ledger append: receipt_verified without a receipt reference is
+    // refused here and by the table check, so submitted cannot inflate.
+    const eventType = String(body.eventType || "");
+    if (!LEDGER_EVENT_TYPES.includes(eventType)) return jsonResponse({ ok: false, error: "Unknown ledger event type" }, 400, cors);
+    if (eventType === "receipt_verified" && !body.receiptRef) return jsonResponse({ ok: false, error: "receipt_verified requires receiptRef" }, 400, cors);
+    if (!routes.some((r) => r.id === body.routeId)) return jsonResponse({ ok: false, error: "Unknown routeId" }, 400, cors);
+    if (!env?.DB) return jsonResponse({ ok: false, error: "Database not configured" }, 503, cors);
+    const id = crypto.randomUUID();
+    await env.DB.prepare(`INSERT INTO supply_ledger
+      (id, route_id, order_id, buyer_account_id, event_type, counted_as_submitted, receipt_ref, idempotency_key, metadata_json, occurred_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, body.routeId, body.orderId || null, body.buyerAccountId || null, eventType,
+        ledgerCountsAsSubmitted({ event_type: eventType, receipt_ref: body.receiptRef }) ? 1 : 0,
+        body.receiptRef || null, body.idempotencyKey || id,
+        JSON.stringify(body.metadata || {}), new Date().toISOString()).run();
+    return jsonResponse({ ok: true, id, countedAsSubmitted: eventType === "receipt_verified" }, 201, cors);
+  }
+  return jsonResponse({ ok: false, error: "Permission registry route not found" }, 404, cors);
+}
