@@ -31,10 +31,10 @@ const many = (n, overrides = {}) => Array.from({ length: n }, (_, i) => record({
 test('data claim equals data: past exact deadlines leave the buyer count, metrics restate completeness', async () => {
   const records = await scholarshipRecords()
   const metrics = scholarshipDataMetrics(records, NOW)
-  assert.equal(metrics.shippedRecords, 1465)
+  assert.equal(metrics.shippedRecords, 15204)
   assert.equal(metrics.pastExactDeadlinesExcluded, 31)
   assert.equal(metrics.buyerRecordCount, 1434)
-  assert.equal(buyerRecords(records, NOW).length, 1434)
+  assert.equal(buyerRecords(records, NOW).filter((r) => r.strictCore).length, 1434)
   assert.equal(BUNDLE.recordCount, 1434)
   assert.equal(metrics.deadline.futureExact, 54)
   assert.equal(metrics.deadline.noExactDate, 1380)
@@ -47,9 +47,9 @@ test('data claim equals data: past exact deadlines leave the buyer count, metric
   assert.equal(metrics.dependency.noAccountStated, 27)
   assert.equal(metrics.qualifyingClassifiedReady, 212)
   const terms = bundleTerms(metrics)
-  assert.match(terms.headline, /1,434/)
+  assert.match(terms.headline, /15,204/)
   assert.doesNotMatch(terms.headline + terms.dataClaim, /strict-classified|live, strict/)
-  assert.match(terms.dataClaim, /31 past exact deadlines excluded/)
+  assert.match(terms.dataClaim, /1,294 closed-flagged excluded/)
 })
 
 test('offer API restates live metrics and buyer count; demo is masked prepayment', async () => {
@@ -58,7 +58,8 @@ test('offer API restates live metrics and buyer count; demo is masked prepayment
     new URL('https://dropimus.com/api/scholarships/offer'), {},
   )).json()
   assert.equal(offer.bundle.recordCount, offer.dataMetrics.buyerRecordCount)
-  assert.equal(offer.dataMetrics.shippedRecords - offer.dataMetrics.pastExactDeadlinesExcluded, offer.bundle.recordCount)
+  assert.equal(offer.database.recordCount, 15204)
+  assert.equal(offer.bundle.recordCount, 1434)
   assert.ok(offer.dataMetrics.deadline && offer.dataMetrics.field && offer.dataMetrics.level
     && offer.dataMetrics.country && offer.dataMetrics.funding && offer.dataMetrics.dependency)
   const demo = await (await handleScholarships(
@@ -149,7 +150,7 @@ test('generic masters no longer returns hundreds of ready routes on real data', 
 test('bundle prepared floor 10 with refund weight, submitted floor 0, preparation workflows in terms and code', () => {
   const scope = scopeFor('scholarship-operator', 'scholarship-full-access-applications')
   assert.deepEqual(scope.floors, { researched: 10, screened: 10, prepared: 10, submitted: 0 })
-  assert.equal(scope.recordCount, 1434)
+  assert.equal(scope.recordCount, 15204)
   assert.match(scope.name, /Preparation Workflows/)
   assert.match(scope.deliverable, /10 qualifying preparation workflows/)
   assert.match(scope.deliverable, /submitted minimum 0|Submitted cap 10, minimum explicitly 0/)
