@@ -91,3 +91,16 @@ test("checkout, buyer UI and Desk wire admission, contract, delivery and measure
   for (const phrase of ["Admission code", "controlled sprint contract", "submitted minimum is 0", "buyerConfirmationCapacity", "contractAcknowledgement"]) assert.ok(ui.includes(phrase), phrase);
   for (const phrase of ["Controlled release, no general sales", "Issue admission code", "Completed paid windows", "Sandbox never counts as paid proof"]) assert.ok(desk.includes(phrase), phrase);
 });
+
+test("audit P0 regressions: 3-day clock, sandbox isolation, refund idempotency", () => {
+  const worker = readFileSync(new URL("../worker/executions.js", import.meta.url), "utf8");
+  const doctrine = readFileSync(new URL("../worker/doctrine.js", import.meta.url), "utf8");
+  const metrics = readFileSync(new URL("../worker/metrics.js", import.meta.url), "utf8");
+  assert.match(worker, /\[3,7,14,30\]/);
+  assert.match(doctrine, /window_days IN \(3,7,14,30\)/);
+  assert.match(metrics, /\[3, 7, 14, 30\]/);
+  assert.match(worker, /COALESCE\(payment_environment,'live'\) != 'sandbox'/);
+  assert.match(worker, /refund_already_recorded/);
+  assert.match(worker, /refund_amount_missing/);
+  assert.match(worker, /refund_order_not_paid/);
+});

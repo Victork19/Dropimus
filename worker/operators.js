@@ -130,7 +130,7 @@ function completedAtFor(order, now) {
   if (order.completed_at) return order.completed_at;
   const paidAt = Date.parse(order.paid_at || "");
   if (!Number.isFinite(paidAt)) return null;
-  const days = [7, 14, 30].includes(Number(order.window_days)) ? Number(order.window_days) : 7;
+  const days = [3, 7, 14, 30].includes(Number(order.window_days)) ? Number(order.window_days) : 7;
   const end = paidAt + days * 86400000;
   return now.getTime() >= end ? new Date(end).toISOString() : null;
 }

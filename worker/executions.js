@@ -244,7 +244,7 @@ function executionAvailability(offer, capacity) {
 async function activeSprintRows(env) {
   if (!env?.DB) return [];
   const rows = await env.DB.prepare(`SELECT slug FROM outcome_orders
-    WHERE scope_id LIKE '%-sprint-3d'
+    WHERE scope_id LIKE '%-sprint-3d' AND COALESCE(is_test,0)=0 AND COALESCE(payment_environment,'live') != 'sandbox'
       AND ((payment_status IN ('Successful','Free') AND status IN ('queued','agent_working','awaiting_approval','approved','in_delivery','needs_info','rejected_by_user'))
         OR (payment_status = 'Unpaid' AND status = 'awaiting_payment' AND EXISTS (SELECT 1 FROM outcome_checkout_sessions s WHERE s.order_id = outcome_orders.id AND s.status = 'Pending' AND (s.expires_at IS NULL OR s.expires_at > datetime('now')))))`).all().catch(() => ({ results: [] }));
   return rows.results || [];
@@ -1242,7 +1242,7 @@ function parseOrderDate(value) {
 async function startExecutionClock(env, row) {
   if (!env?.DB || !row?.id || !["Successful", "Free"].includes(row.payment_status) || !briefCompleteness(row).complete) return row;
   if (row.execution_started_at && row.due_at) return row;
-  const days = [7,14,30].includes(Number(row.window_days)) ? Number(row.window_days) : 7;
+  const days = [3,7,14,30].includes(Number(row.window_days)) ? Number(row.window_days) : 7;
   const startedAt = new Date().toISOString();
   const dueAt = new Date(Date.parse(startedAt) + days * 86400000).toISOString();
   await ensureMetricsSchema(env).catch(() => {});
@@ -1353,7 +1353,7 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
     country: row.country, currency: row.currency,
     pilotDisplay: row.pilot_display, depositDisplay: row.deposit_display,
     promoCode: row.promo_code || null, promoDiscountMinor: Number(row.promo_discount_minor || 0),
-    parentOrderId: row.parent_order_id || null, windowDays: [7,14,30].includes(Number(row.window_days)) ? Number(row.window_days) : 7, inputPackStatus: briefCompleteness(row).complete ? "complete" : "missing", missingInputPack: briefCompleteness(row).missing, inputPack: briefCompleteness(row).pack, caps: orderScopeSnapshot(row)?.caps || windowFor(row.slug, row.window_days)?.caps || null,
+    parentOrderId: row.parent_order_id || null, windowDays: [3,7,14,30].includes(Number(row.window_days)) ? Number(row.window_days) : 7, inputPackStatus: briefCompleteness(row).complete ? "complete" : "missing", missingInputPack: briefCompleteness(row).missing, inputPack: briefCompleteness(row).pack, caps: orderScopeSnapshot(row)?.caps || windowFor(row.slug, row.window_days)?.caps || null,
     status: row.status,
     statusLabel: (() => { const st = orderStates(row);
       return st.payment.verified && !st.brief.complete ? "Brief incomplete"
@@ -1377,7 +1377,7 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
       const snapshot = orderScopeSnapshot(row);
       const startsAt = parseOrderDate(row.execution_started_at) || (!snapshot ? parseOrderDate(row.paid_at) : null);
       const startMs = startsAt ? Date.parse(startsAt) : NaN;
-      const days = [7,14,30].includes(Number(row.window_days)) ? Number(row.window_days) : 7;
+      const days = [3,7,14,30].includes(Number(row.window_days)) ? Number(row.window_days) : 7;
       const endsAt = parseOrderDate(row.due_at) || (Number.isNaN(startMs) ? null : new Date(startMs + days * 86400000).toISOString());
       const now = Date.now();
       const paid = ["Successful", "Free"].includes(row.payment_status);
@@ -2244,7 +2244,7 @@ async function createCheckout(env, order, origin, statusToken, returnTo = "publi
   await env.DB.prepare("UPDATE outcome_checkout_sessions SET provider_reference = ?, checkout_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
     .bind(checkoutId || null, checkoutUrl, sessionId).run().catch(() => {});
   await ensureMetricsSchema(env); const moved = await env.DB.prepare("UPDATE outcome_orders SET payment_reference = ?, provider_reference = ?, payment_environment = ?, is_test = ?, payment_status = 'Pending', status = 'awaiting_payment', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status NOT IN ('Successful', 'Free')")
-    .bind(reference, checkoutId || null, bachs.environment, isTestEmail(order.email) ? 1 : 0, order.id).run();
+    .bind(reference, checkoutId || null, bachs.environment, (isTestEmail(order.email) || resolveBachsConfig(env).environment === 'sandbox') ? 1 : 0, order.id).run();
   if (!moved?.meta?.changes) return { error: "This order is already paid. Open your dashboard.", code: "already-paid", status: 409 };
   return { checkout_url: checkoutUrl, checkout_id: checkoutId };
 }
@@ -2340,18 +2340,24 @@ export async function executionsPaymentEvent(env, body, event) {
   }
   if (["collection.refunded", "refund.succeeded", "collection.refund_succeeded"].includes(body.type) || event.status === "REFUNDED") {
     await ensureMetricsSchema(env);
+    if (body.id) {
+      const seen = await env.DB.prepare("SELECT id FROM payment_events WHERE provider_event_id = ?").bind(body.id).first().catch(() => null);
+      if (seen) return { matched: true, applied: true, reason: "refund_already_recorded" };
+    }
+    if (!["Successful", "Refunded"].includes(order.payment_status)) return { matched: true, applied: false, reason: "refund_order_not_paid" };
     const refundCurrency = String(event.currency || expectedCurrency || "").toUpperCase();
     if (refundCurrency && expectedCurrency && refundCurrency !== String(expectedCurrency).toUpperCase())
       return { matched: true, applied: false, reason: "refund_currency_mismatch" };
     const collected = Number(order.deposit_minor || 0);
-    const thisRefund = minorOf(event.amount) || collected;
+    const thisRefund = minorOf(event.amount); if (!thisRefund) return { matched: true, applied: false, reason: "refund_amount_missing" };
     const totalRefunded = Math.min(collected, Number(order.refunded_minor || 0) + thisRefund);
     const full = totalRefunded >= collected && collected > 0;
     if (full) {
       if (session) await env.DB.prepare("UPDATE outcome_checkout_sessions SET status = 'Refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(session.id).run().catch(() => {});
       await releaseCapacity(env, order.id).catch(() => {});
-      await env.DB.prepare("UPDATE outcome_orders SET payment_status = 'Refunded', status = 'refunded', refunded_minor = ?, refunded_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+      await env.DB.prepare("UPDATE outcome_orders SET payment_status = 'Refunded', status = 'refunded', refunded_minor = ?, refunded_at = CURRENT_TIMESTAMP, assigned_agent_id = NULL, assigned_agent_name = NULL, claimed_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(totalRefunded, order.id).run();
+      await env.DB.prepare("UPDATE outcome_batches SET status = 'cancelled' WHERE order_id = ? AND status IN ('awaiting_approval','approved','in_delivery')").bind(order.id).run().catch(() => {});
     } else {
       // Partial refund accumulates and the window stays active.
       await env.DB.prepare("UPDATE outcome_orders SET refunded_minor = ?, refunded_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
@@ -2363,7 +2369,7 @@ export async function executionsPaymentEvent(env, body, event) {
   if (["collection.chargeback", "chargeback.created", "dispute.created", "collection.disputed"].includes(body.type) || event.status === "CHARGEBACK") {
     await ensureMetricsSchema(env);
     await releaseCapacity(env, order.id).catch(() => {});
-    await env.DB.prepare(`UPDATE outcome_orders SET status = 'needs_info',
+    await env.DB.prepare(`UPDATE outcome_orders SET status = 'needs_info', payment_status = 'Refunded',
       refunded_minor = deposit_minor, refunded_at = CURRENT_TIMESTAMP,
       operator_note = 'Chargeback or dispute received. Work paused and operator settlement held until resolved.',
       updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(order.id).run();
@@ -2440,7 +2446,7 @@ function windowEndMs(row) {
   if (orderScopeSnapshot(row) && !row?.execution_started_at) return null;
   const start = parseSeenAt(row?.execution_started_at || row?.paid_at);
   if (!start) return null;
-  const days = [7,14,30].includes(Number(row.window_days)) ? Number(row.window_days) : 7;
+  const days = [3,7,14,30].includes(Number(row.window_days)) ? Number(row.window_days) : 7;
   return start + days * 86400000;
 }
 function preparedCapFor(row) {

@@ -219,7 +219,7 @@ export async function deskMetrics(env, now = new Date()) {
     paidOrders += 1;
     paidBuyers.add(String(order.email || "").toLowerCase());
     const paidAt = Date.parse(order.paid_at);
-    const days = [7, 14, 30].includes(Number(order.window_days)) ? Number(order.window_days) : 7;
+    const days = [3, 7, 14, 30].includes(Number(order.window_days)) ? Number(order.window_days) : 7;
     if (order.payment_status === "Successful" && Number.isFinite(paidAt)
       && paidAt <= now.getTime() && now.getTime() < paidAt + days * 86400000
       && !["cancelled", "completed", "refunded"].includes(String(order.status || "").toLowerCase())) {
