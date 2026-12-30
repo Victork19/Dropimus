@@ -16,6 +16,7 @@ import { StatusPill } from './status-pill'
 import { EXECUTION_NAMES, executionName } from './names'
 import { CATEGORY_POSITIONING, DROPIMUS_PRINCIPLE, DROPIMUS_PROMISE, DROPIMUS_PROMISE_DETAIL, HOW_DROPIMUS_WORKS, PUBLIC_VOLUME_VALUE, WORK_STATES } from './positioning'
 import './positioning.css'
+import './landing.css'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
@@ -182,8 +183,14 @@ function useMotion(hash: string) {
 function ExecutionShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [mastheadScrolled, setMastheadScrolled] = useState(false)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && menuOpen) {
+        setMenuOpen(false)
+        menuButtonRef.current?.focus()
+      }
+    }
     let frame = 0
     const onScroll = () => {
       if (frame) return
@@ -200,7 +207,7 @@ function ExecutionShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('scroll', onScroll)
     }
-  }, [])
+  }, [menuOpen])
   // Cross-domain navigation (Victor, 28 Dec 2026): on app.dropimus.com
   // relative links stay trapped in dashboard mode, because the app host
   // renders the dashboard for every path. Marketing links must be
@@ -227,7 +234,7 @@ function ExecutionShell({ children }: { children: React.ReactNode }) {
         <a href={`${app}/`}>Dashboard</a>
       </nav>
       <div className="masthead-actions">
-        <button className="nav-menu-btn" aria-expanded={menuOpen} aria-controls="masthead-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}><span className="menu-word">{menuOpen ? 'CLOSE' : 'MENU'}</span><span className="menu-divider" aria-hidden="true" /><span className="menu-lines" aria-hidden="true"><i /><i /></span></button>
+        <button ref={menuButtonRef} className="nav-menu-btn" aria-expanded={menuOpen} aria-controls="masthead-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}><span className="menu-word">{menuOpen ? 'CLOSE' : 'MENU'}</span><span className="menu-divider" aria-hidden="true" /><span className="menu-lines" aria-hidden="true"><i /><i /></span></button>
       </div>
       <nav className="nav-links" id="masthead-menu" aria-label="Main navigation" aria-hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
         {item(`${site}/`, '01', 'Home')}
@@ -543,7 +550,7 @@ function DashboardPromise() {
 }
 
 function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
-  return <main>
+  return <main className="landing-page">
     <section className="execution-hero">
       <GrainientBackground className="hero-section-grainient" />
       <div className="hero-flow-dissolve" aria-hidden="true" />
@@ -620,7 +627,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       <div className="final-copy scroll-reveal">
         <h2>{DROPIMUS_PRINCIPLE}</h2>
         <p><strong>{DROPIMUS_PROMISE}</strong></p>
-        <a className="button button-dark" href="mailto:contact@dropimus.com">contact@dropimus.com</a>
+        <a className="button button-dark" href="/executions/">Choose an execution</a>
       </div>
     </section>
     </div>
