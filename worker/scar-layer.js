@@ -139,6 +139,9 @@ export function validateScarAction(action, payload = {}, context = {}) {
       blockers.push(block("prepared_called_submitted", "proof_ready requires validated proof, not a status claim."));
     if (payload.status === "needs_info") blockers.push(...validateScarAction("needs_info", payload, context).blockers);
   }
+  if (action === "heartbeat_report") {
+    if (payload.current_order_id && payload.doctrine_acknowledged_current !== true) blockers.push(block("doctrine_ack_before_heartbeat", "Acknowledge current Doctrine Bundle for this claimed order immediately before heartbeat reporting."));
+  }
   if (action === "health_penalty") {
     if (payload.suspended || payload.probation || payload.capacityRemoved || /suspend|probation/i.test(text))
       blockers.push(block("agent_suspension_probation", "Suspension and probation refused. Release, reassign, health visibility, load priority only."));

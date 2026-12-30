@@ -25,6 +25,8 @@ test("deterministic scar gates block repeat mistakes", () => {
   assert.equal(validateScarAction("operator_report", { text: "buyer email: person@example.com" }).ok, false);
   assert.equal(validateScarAction("public_copy", { text: "Built from Owerri, Nigeria" }).ok, false);
   assert.equal(validateScarAction("agent_output", { text: "Guaranteed job outcome" }).ok, false);
+  assert.equal(validateScarAction("heartbeat_report", { current_order_id: "drp_1" }).ok, false);
+  assert.equal(validateScarAction("heartbeat_report", { current_order_id: "drp_1", doctrine_acknowledged_current: true }).ok, true);
 });
 
 test("groq missing key is explicit and deterministic only", async () => {
@@ -81,6 +83,9 @@ test("doctrine desk brand and ui scar wiring", () => {
   assert.match(doctrine, /groqReviewer: groqReviewerStatus\(env\)/);
   assert.match(executions, /scar_layer_acknowledged/);
   assert.match(executions, /reviewWithGroq/);
+  assert.match(executions, /same breath as the claim itself/);
+  assert.match(executions, /scar_doctrine_ack_before_heartbeat/);
+  assert.match(doctrine, /requiredImmediately: true/);
   assert.match(desk, /SCAR Layer/);
   assert.match(desk, /Groq not configured/);
   assert.match(desk, /desk-executions-view/);
