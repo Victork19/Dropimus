@@ -57,21 +57,22 @@
 }
 .buyer-app .cmd-submitted-list{list-style:none;margin:0;padding:0}
 .buyer-app .cmd-submitted-list li{
-  display:grid;grid-template-columns:minmax(0,1.5fr) minmax(150px,.7fr) auto;
-  gap:22px;align-items:center;padding:20px 0;
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,190px) auto;
+  gap:24px;align-items:center;padding:20px 0;
   border-bottom:1px solid rgba(9,10,13,.12);
 }
 .buyer-app .cmd-submitted-main{min-width:0}
 .buyer-app .cmd-submitted-main p{
   margin:0 0 4px;color:#4055E8;font-size:13px;font-weight:600;
+  overflow-wrap:break-word;
 }
 .buyer-app .cmd-submitted-main h3{
   margin:0;font-size:20px;line-height:1.2;font-weight:550;letter-spacing:-.025em;
-  overflow-wrap:anywhere;
+  overflow-wrap:break-word;text-wrap:balance;
 }
 .buyer-app .cmd-submitted-main span{
   display:block;margin-top:4px;color:rgba(9,10,13,.58);font-size:14px;
-  overflow-wrap:anywhere;
+  overflow-wrap:break-word;
 }
 .buyer-app .cmd-submitted-meta{display:grid;gap:4px;color:rgba(9,10,13,.62);font-size:14px}
 .buyer-app .cmd-submitted-meta b{color:#090A0D;font-weight:600}
@@ -85,8 +86,9 @@
 }
 .buyer-app .cmd-submitted-proof>span{color:rgba(9,10,13,.58);font-size:14px}
 .buyer-app .cmd-submitted-proof small{
-  max-width:190px;color:rgba(9,10,13,.5);font-size:12px;text-align:right;
-  overflow-wrap:anywhere;
+  max-width:220px;color:rgba(9,10,13,.5);font-size:11.5px;line-height:1.45;
+  font-family:'Geist Mono',ui-monospace,monospace;text-align:right;
+  overflow-wrap:anywhere;min-width:0;
 }
 .buyer-app .cmd-submitted-empty{
   display:flex;align-items:center;justify-content:space-between;gap:18px;
@@ -106,11 +108,25 @@
   .buyer-app .cmd-evidence-states>div:first-child{padding-left:0}
   .buyer-app .cmd-evidence-states dd{font-size:28px}
   .buyer-app .cmd-evidence-states span{font-size:12px}
+  /* Mobile: one column. Title takes the full card width and wraps
+     naturally, proof sits below the content and never squeezes it.
+     Victor, 30 Dec 2026: word-per-line vertical titles rejected. */
   .buyer-app .cmd-submitted-list li{
-    grid-template-columns:minmax(0,1fr) auto;gap:14px 16px;padding:18px 0;
+    grid-template-columns:minmax(0,1fr);gap:10px;padding:20px 0;
   }
-  .buyer-app .cmd-submitted-meta{grid-column:1}
-  .buyer-app .cmd-submitted-proof{grid-column:2;grid-row:1/span 2}
+  .buyer-app .cmd-submitted-main h3{font-size:21px;line-height:1.18}
+  .buyer-app .cmd-submitted-meta{
+    display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;
+  }
+  .buyer-app .cmd-submitted-proof{
+    display:flex;align-items:center;gap:14px;justify-items:stretch;
+    margin-top:2px;
+  }
+  .buyer-app .cmd-submitted-proof a,
+  .buyer-app .cmd-submitted-proof button{flex:none;min-width:132px}
+  .buyer-app .cmd-submitted-proof small{
+    flex:1;max-width:none;text-align:left;
+  }
   .buyer-app .cmd-submitted-empty{align-items:flex-start;flex-direction:column}
   .buyer-app .cmd-submitted-empty .cmd-approve{width:100%;justify-content:center;text-align:center}
 }
