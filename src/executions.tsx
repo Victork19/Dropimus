@@ -530,17 +530,6 @@ const HOW_OUTPUTS = ['Objective set', 'Context locked', 'Public volume moves', '
 
 function HowItWorks() {
   const [active, setActive] = useState(2)
-  const rowRefs = useRef<Array<HTMLButtonElement | null>>([])
-  useEffect(() => {
-    const rows = rowRefs.current.filter(Boolean) as HTMLButtonElement[]
-    if (!rows.length || typeof IntersectionObserver === 'undefined') return
-    const observer = new IntersectionObserver((entries) => {
-      const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0]
-      if (visible) setActive(Number((visible.target as HTMLElement).dataset.index || 2))
-    }, { rootMargin: '-38% 0px -48% 0px', threshold: [0, .35, .7] })
-    rows.forEach((row) => observer.observe(row))
-    return () => observer.disconnect()
-  }, [])
   return <section className="landing-section landing-how" id="how" aria-labelledby="how-title">
     <div className="how-editorial">
       <header className="how-intro">
@@ -548,14 +537,25 @@ function HowItWorks() {
         <h2 id="how-title">How it works.</h2>
         <p className="how-statement">One brief.<br />Then movement.</p>
         <p className="how-volume">{PUBLIC_VOLUME_VALUE}</p>
-        <div className="how-stage" aria-hidden="true"><span>{String(active + 1).padStart(2, '0')} / 05</span><strong key={HOW_STAGE_WORDS[active]}>{HOW_STAGE_WORDS[active]}</strong></div>
+        <div className="how-stage" aria-hidden="true">
+          <span>{String(active + 1).padStart(2, '0')} / 05</span>
+          <strong key={HOW_STAGE_WORDS[active]}>{HOW_STAGE_WORDS[active]}</strong>
+        </div>
       </header>
       <ol className="how-sequence">
         {HOW_DROPIMUS_WORKS.map(([title, detail], index) => {
           const isActive = active === index
           const isPublic = index === 2
           return <li key={title} className={`${isActive ? 'is-active' : ''}${isPublic ? ' is-public' : ''}`}>
-            <button ref={(node) => { rowRefs.current[index] = node }} type="button" data-index={index} aria-pressed={isActive} aria-label={`${title}. ${detail}`} onClick={() => setActive(index)} onFocus={() => setActive(index)} onMouseEnter={() => setActive(index)}>
+            <button
+              type="button"
+              data-index={index}
+              aria-pressed={isActive}
+              aria-label={`${title}. ${detail}`}
+              onClick={() => setActive(index)}
+              onFocus={() => setActive(index)}
+              onMouseEnter={() => setActive(index)}
+            >
               <span className="how-index">{String(index + 1).padStart(2, '0')}</span>
               <span className="how-copy"><strong>{title}</strong><small>{detail}</small></span>
               <span className="how-output">{HOW_OUTPUTS[index]}</span>

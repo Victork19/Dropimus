@@ -1,0 +1,66 @@
+/* How it works, 30 Dec 2026: editorial operating sequence, not SaaS cards.
+   React Bits principles studied: Animated List gliding selection, Stepper
+   indicator, Scroll Reveal word emphasis. Scroll Stack rejected because
+   Victor rejected stacked cards and blur. No library code copied.
+   Dashboard Overview remains visual par: Geist, black #090A0D, white,
+   ultramarine #4055E8 held back, acid citron #D7E64B for public volume. */
+.landing-how{width:min(1240px,calc(100% - 40px));padding-top:clamp(72px,9vw,118px)}
+.how-editorial{display:grid;grid-template-columns:minmax(300px,.82fr) minmax(0,1.18fr);gap:clamp(44px,7vw,104px);align-items:start}
+.how-intro{position:sticky;top:112px;padding-top:8px}
+.how-kicker{margin:0 0 18px;font-family:'Geist Mono',monospace;font-size:11px;font-weight:650;letter-spacing:.16em;text-transform:uppercase;color:rgba(9,10,13,.54)}
+.landing-how .how-intro h2{font-size:clamp(52px,6.4vw,88px);line-height:.92;letter-spacing:-.065em}
+.how-statement{margin:28px 0 0;font-size:clamp(25px,2.6vw,38px);line-height:1.04;letter-spacing:-.045em;font-weight:560;color:#090A0D}
+.how-volume{margin:20px 0 0;max-width:390px;color:rgba(9,10,13,.66);font-size:16px;line-height:1.55}
+.how-stage{margin-top:34px;min-height:104px}
+.how-stage span{display:block;font-family:'Geist Mono',monospace;font-size:11px;letter-spacing:.14em;color:rgba(9,10,13,.48)}
+.how-stage strong{display:block;margin-top:8px;font-size:clamp(58px,6vw,84px);line-height:.9;letter-spacing:-.07em;font-weight:680;color:transparent;-webkit-text-stroke:1.5px rgba(9,10,13,.72);animation:how-word-in .48s cubic-bezier(.22,1,.36,1) both}
+@keyframes how-word-in{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+.how-sequence{list-style:none;margin:0;padding:0;border-top:1px solid rgba(9,10,13,.22)}
+.how-sequence li{border-bottom:1px solid rgba(9,10,13,.18)}
+.how-sequence button{appearance:none;width:100%;min-height:104px;display:grid;grid-template-columns:54px minmax(0,1fr) minmax(128px,auto);gap:20px;align-items:center;padding:24px 22px;border:0;background:transparent;color:#090A0D;text-align:left;cursor:pointer;font:inherit;transition:background .38s cubic-bezier(.22,1,.36,1),color .38s cubic-bezier(.22,1,.36,1),padding .38s cubic-bezier(.22,1,.36,1)}
+.how-sequence button:focus-visible{outline:3px solid #4055E8;outline-offset:-3px}
+.how-index{display:inline-grid;place-items:center;width:38px;height:28px;border-radius:999px;border:1px solid rgba(9,10,13,.24);font-family:'Geist Mono',monospace;font-size:11px;font-weight:650;transition:background .3s,color .3s,border-color .3s}
+.how-copy{min-width:0}
+.how-copy strong{display:block;font-size:clamp(25px,3vw,40px);line-height:1;letter-spacing:-.045em;font-weight:620;transition:transform .38s cubic-bezier(.22,1,.36,1)}
+.how-copy small{display:block;margin-top:9px;color:rgba(9,10,13,.62);font-size:15px;line-height:1.45;transition:color .3s}
+.how-output{justify-self:end;text-align:right;font-family:'Geist Mono',monospace;font-size:11px;line-height:1.45;letter-spacing:.08em;text-transform:uppercase;color:rgba(9,10,13,.52);transition:color .3s}
+.how-sequence li.is-public .how-index{background:#D7E64B;border-color:#D7E64B;color:#090A0D}
+.how-sequence li.is-active button{min-height:148px;padding-top:34px;padding-bottom:34px;background:#090A0D;color:#FFFFFF}
+.how-sequence li.is-active .how-copy strong{transform:translateX(8px)}
+.how-sequence li.is-active .how-copy small{color:rgba(255,255,255,.72)}
+.how-sequence li.is-active .how-output{color:#D7E64B}
+.how-sequence li.is-active .how-index{border-color:rgba(255,255,255,.34);color:#FFFFFF}
+.how-sequence li.is-public.is-active .how-index{background:#D7E64B;border-color:#D7E64B;color:#090A0D}
+.how-sequence li.is-public.is-active .how-copy strong{color:#D7E64B}
+@media(max-width:900px){
+ .landing-how{width:calc(100% - 32px);padding-top:64px}
+ .how-editorial{grid-template-columns:1fr;gap:34px}
+ .how-intro{position:relative;top:auto;padding-top:0}
+ .landing-how .how-intro h2{font-size:clamp(48px,14vw,68px)}
+ .how-statement{margin-top:20px;font-size:29px}
+ .how-volume{max-width:560px}
+ .how-stage{margin-top:30px;min-height:92px}
+ .how-stage strong{font-size:clamp(54px,16vw,78px)}
+ .how-sequence button{grid-template-columns:44px minmax(0,1fr);gap:14px;min-height:96px;padding:22px 16px}
+ .how-output{grid-column:2;justify-self:start;text-align:left;margin-top:-4px}
+ .how-sequence li.is-active button{min-height:132px;padding-top:28px;padding-bottom:28px}
+ .how-copy strong{font-size:28px}
+}
+@media(max-width:420px){
+ .how-sequence button{grid-template-columns:40px minmax(0,1fr);padding-left:12px;padding-right:12px}
+ .how-index{width:34px}
+ .how-copy strong{font-size:25px}
+ .how-copy small{font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){
+ .how-stage strong{animation:none}
+ .how-sequence button,.how-copy strong,.how-index,.how-copy small,.how-output{transition:none}
+}
+/* Legacy v97 five-column rules must not leak into editorial sequence. */
+.landing-how .how-intro{display:block;margin:0}
+.landing-how .how-sequence{display:block;border-top:1px solid rgba(9,10,13,.22)}
+.landing-how .how-sequence>li{display:block;padding:0;border-left:0;border-bottom:1px solid rgba(9,10,13,.18)}
+.landing-how .how-sequence>li+li{padding-left:0;border-left:0}
+.landing-how .how-sequence .how-index{font-family:'Geist Mono',monospace}
+.landing-how .how-sequence .how-copy strong{margin:0}
+.landing-how .how-sequence .how-copy small{margin-top:9px}

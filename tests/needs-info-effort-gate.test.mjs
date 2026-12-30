@@ -25,6 +25,6 @@ test("server UI doctrine gates wired",()=>{
  assert.match(readFileSync("src/executions.tsx","utf8"),/suppressDerivableNeedsFields/);
  assert.match(readFileSync("src/executions.tsx","utf8"),/genuineNeedsInfo/);
  assert.match(readFileSync("worker/doctrine.js","utf8"),/Buyer effort gate/);
- assert.match(readFileSync("worker/doctrine-identity.js","utf8"),/1\.18\.0/);
+ assert.match(readFileSync("worker/doctrine-identity.js","utf8"),/1\.19\.0/);
  assert.equal(readFileSync("src/needs-info-policy.js","utf8"),readFileSync("worker/needs-info-policy.js","utf8"));
 });
