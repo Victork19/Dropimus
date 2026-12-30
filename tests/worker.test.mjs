@@ -1455,7 +1455,8 @@ test("dashboard proof home: standing delivery activity, proof email only notifie
     });
     assert.equal(prepared.ok, true, JSON.stringify(prepared));
     assert.equal(prepared.notification.sent, false);
-    assert.equal(prepared.notification.reason, "dashboard-activity-standing-authorization");
+    assert.equal(prepared.notification.reason, "daily-digest");
+    assert.equal(prepared.notification.queued, true);
     assert.equal(sent.length, 0, "no immediate email for standing public work");
     assert.equal(prepared.entry.status, "in_delivery");
     const proof = await tool("upload_proof", {
@@ -1465,7 +1466,7 @@ test("dashboard proof home: standing delivery activity, proof email only notifie
     assert.equal(proof.ok, true, JSON.stringify(proof));
     assert.equal(proof.notification.sent, true);
     assert.equal(sent.length, 1);
-    assert.match(sent[0].subject, /new evidence in your dashboard/);
+    assert.match(sent[0].subject, /execution complete/i, "completion is immediate, partial proof digests");
     assert.match(sent[0].textContent, /https:\/\/app\.dropimus\.com\//);
     assert.doesNotMatch(sent[0].textContent + sent[0].htmlContent, /Secret proof|secret-proof-file/);
     assert.equal(sent[0].attachment, undefined); assert.equal(sent[0].sender.email, "hello@dropimus.com");
@@ -1800,7 +1801,7 @@ test("renewal: exact price, pending child reused, webhook exactly once, existing
     assert.equal(replay.paid_at, paid.paid_at, "webhook replay changes nothing");
     assert.equal(db.prepare("SELECT count(*) AS count FROM buyer_setup_tokens").get().count, setupBefore,
       "existing buyer account gets dashboard notice, not a new password link");
-    assert.ok(sent.some((mail) => /renewal confirmed/i.test(mail.subject || "")));
+    assert.ok(sent.some((mail) => /payment confirmed/i.test(mail.subject || "")), "renewal payment receipt is immediate");
   } finally {
     globalThis.fetch = originalFetch;
     delete env.BREVO_API_KEY;

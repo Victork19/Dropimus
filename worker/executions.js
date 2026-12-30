@@ -3042,7 +3042,7 @@ async function markOrderPaid(env, order, { session = null, amountMinor = null, c
     await ensureBuyerTables(env);
     const account = await env.DB.prepare("SELECT id FROM buyer_accounts WHERE email = ?")
       .bind(String(order.email || "").toLowerCase()).first().catch(() => null);
-    if (account) await sendDashboardNotification(env, order, order.parent_order_id ? "renewal" : "proof");
+    if (account) await sendDashboardNotification(env, order, "payment", { dedupeKey: `payment:${order.id}` });
     else await issueSetupLink(env, order, env.FRONTEND_ORIGIN || env.PUBLIC_ORIGIN || "https://dropimus.com");
   } catch { /* payment return page explains email-code login */ }
   try {
@@ -3187,6 +3187,7 @@ export async function executionsPaymentEvent(env, body, event) {
         refunded_at = COALESCE(refunded_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP
       WHERE execution_order_id = ?`).bind(full ? 1 : 0, order.id).run().catch(() => {});
     await deliveryEventForOrder(env, order, "refund_recorded", { environment: session?.environment || order.payment_environment || null, idempotencyKey: `${order.id}:refund_recorded:${totalRefunded}`, metadata: { refundMinor: totalRefunded, currency: refundCurrency, full, clawbackMinor: clawback }, measurement: { refundMinor: totalRefunded, refundDueMinor: Math.max(totalRefunded, Number(order.refund_due_minor || 0)) } });
+    await sendDashboardNotification(env, order, "refund", { dedupeKey: `refund:${order.id}:${totalRefunded}` }).catch(() => null);
     return { matched: true, applied: true, reason: full ? "refunded" : "partially_refunded" };
   }
   if (["collection.chargeback", "chargeback.created", "dispute.created", "collection.disputed"].includes(body.type) || event.status === "CHARGEBACK") {
@@ -3801,9 +3802,15 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
   if (next === "needs_info") needsInfoHistoryId = await recordNeedsInfoAsk(env, fresh, update, identity);
   else if (row.status === "needs_info") await resolveNeedsInfoHistory(env, id, `status_${next || fresh.status}`);
   let notification = null;
-  if (newBatch || proving) {
-    try { notification = newBatch ? { sent: false, reason: newBatch.authorization?.authorized ? "dashboard-activity-standing-authorization" : "approval-digest-end-of-day" } : await sendDashboardNotification(env, fresh, "proof"); }
-    catch { notification = { sent: false, reason: "notification-failed" }; }
+  if (newBatch || proving || next === "needs_info") {
+    try {
+      if (next === "needs_info") notification = await sendDashboardNotification(env, fresh, "buyer_action", { dedupeKey: `buyer-action:${id}:${needsInfoHistoryId || await sha256Hex(String(expectedNote || ""))}` });
+      else if (newBatch) notification = newBatch.authorization?.authorized
+        ? await queueEmailDigest(env, fresh, "prepared", { title: newBatch.title || "Prepared work", detail: `${newBatch.count || newBatch.items?.length || 0} item(s) prepared`, dedupeKey: `prepared:${newBatch.id}` })
+        : { sent: false, queued: true, reason: "approval-digest-end-of-day" };
+      else if (next === "proof_ready") notification = await sendDashboardNotification(env, fresh, "completion", { dedupeKey: `completion:${id}:${proofRecord?.id || "window"}` });
+      else notification = await queueEmailDigest(env, fresh, "proof", { title: "New evidence recorded", detail: `${proofRecord?.itemIds?.length || 0} item(s) with evidence`, dedupeKey: `proof:${proofRecord?.id || id}` });
+    } catch { notification = { sent: false, reason: "notification-failed" }; }
   }
   if (identity) await recordDecision(env, { orderId: id, slug: fresh.slug, agentId: identity.id,
     gate: newBatch ? "approval" : proving ? "proof" : "execution",
@@ -4918,8 +4925,19 @@ function emailConfigured(env) {
 
 const BREVO_DAILY_LIMIT = 300;
 const BREVO_MONTHLY_LIMIT = 9000;
-const BREVO_REMINDER_DAILY_CAP = 240;
-const BREVO_REMINDER_MONTHLY_CAP = 7200;
+const BREVO_REMINDER_DAILY_CAP = 200;
+const BREVO_REMINDER_MONTHLY_CAP = 6000;
+// Victor, 31 Dec 2026: Brevo free tier is conserved. Immediate email
+// only for payment receipt, buyer action required, completion and
+// refund (plus auth codes). Evidence, proof and prepared work are
+// dashboard-first and batched into one daily digest per user.
+export const EMAIL_POLICY = {
+  immediateKinds: ["payment", "buyer_action", "completion", "refund", "auth", "transactional"],
+  digestKinds: ["proof", "prepared", "approval_reminder", "daily_digest"],
+  perUserDailyCap: 4,
+  authPerUserDailyCap: 6,
+  digestHourLagos: 20,
+};
 const emailQuotaReady = new WeakMap();
 async function ensureEmailQuotaSchema(env) {
   if (!env?.DB) return false;
@@ -4928,6 +4946,9 @@ async function ensureEmailQuotaSchema(env) {
   try {
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS email_quota_counters (bucket TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS email_digest_log (id TEXT PRIMARY KEY, email TEXT NOT NULL, digest_date TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'claimed', detail TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(email, digest_date, kind))`).run();
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS email_digest_queue (id TEXT PRIMARY KEY, email TEXT NOT NULL, order_id TEXT, kind TEXT NOT NULL, title TEXT, detail TEXT, dedupe_key TEXT NOT NULL UNIQUE, digest_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, sent_at TEXT)`).run();
+    await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_email_digest_queue_due ON email_digest_queue(status, digest_date, email)`).run();
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS email_send_log (dedupe_key TEXT PRIMARY KEY, email TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'claimed', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
     return true;
   } catch { return false; }
   })();
@@ -4940,10 +4961,11 @@ function lagosParts(now = new Date()) {
 }
 async function reserveEmailQuota(env, kind, now = new Date()) {
   const ready = await ensureEmailQuotaSchema(env);
-  if (!ready) return kind !== "approval_reminder";
+  if (!ready) return !EMAIL_POLICY.digestKinds.includes(kind);
   const { date, month } = lagosParts(now);
-  const dailyCap = kind === "approval_reminder" ? BREVO_REMINDER_DAILY_CAP : BREVO_DAILY_LIMIT - 10;
-  const monthlyCap = kind === "approval_reminder" ? BREVO_REMINDER_MONTHLY_CAP : BREVO_MONTHLY_LIMIT - 100;
+  const isDigest = EMAIL_POLICY.digestKinds.includes(kind);
+  const dailyCap = isDigest ? BREVO_REMINDER_DAILY_CAP : BREVO_DAILY_LIMIT - 10;
+  const monthlyCap = isDigest ? BREVO_REMINDER_MONTHLY_CAP : BREVO_MONTHLY_LIMIT - 100;
   const reserve = async (bucket, cap) => {
     await env.DB.prepare("INSERT OR IGNORE INTO email_quota_counters (bucket, count) VALUES (?, 0)").bind(bucket).run();
     const row = await env.DB.prepare("UPDATE email_quota_counters SET count = count + 1, updated_at = CURRENT_TIMESTAMP WHERE bucket = ? AND count < ? RETURNING count").bind(bucket, cap).first();
@@ -4957,13 +4979,32 @@ async function reserveEmailQuota(env, kind, now = new Date()) {
   }
   return true;
 }
-async function sendTransactionalEmail(env, { toEmail, toName, subject, text, html, kind = "transactional", now }) {
+async function sendTransactionalEmail(env, { toEmail, toName, subject, text, html, kind = "transactional", now, dedupeKey = null }) {
   if (!emailConfigured(env)) return { sent: false, reason: "email-not-configured" };
   const senderEmail = String(env.BREVO_SENDER_EMAIL).trim();
-  const recipientEmail = String(toEmail || "").trim();
+  const recipientEmail = String(toEmail || "").trim().toLowerCase();
   if (!senderEmail.includes("@") || !recipientEmail.includes("@"))
     return { sent: false, reason: "brevo-invalid-address" };
-  if (!(await reserveEmailQuota(env, kind, now))) return { sent: false, reason: "brevo-quota-guard" };
+  const schemaReady = await ensureEmailQuotaSchema(env);
+  if (dedupeKey && schemaReady) {
+    const claim = await env.DB.prepare("INSERT OR IGNORE INTO email_send_log (dedupe_key, email, kind) VALUES (?, ?, ?)")
+      .bind(String(dedupeKey).slice(0, 240), recipientEmail, kind).run().catch(() => null);
+    if (!claim?.meta?.changes) return { sent: false, duplicate: true, reason: "email-duplicate-suppressed" };
+  }
+  const releaseClaim = async () => {
+    if (dedupeKey && schemaReady) await env.DB.prepare("DELETE FROM email_send_log WHERE dedupe_key = ? AND status = 'claimed'")
+      .bind(String(dedupeKey).slice(0, 240)).run().catch(() => {});
+  };
+  if (schemaReady) {
+    const { date } = lagosParts(now);
+    const cap = kind === "auth" ? EMAIL_POLICY.authPerUserDailyCap : EMAIL_POLICY.perUserDailyCap;
+    const bucket = `brevo:user:${date}:${recipientEmail}`;
+    await env.DB.prepare("INSERT OR IGNORE INTO email_quota_counters (bucket, count) VALUES (?, 0)").bind(bucket).run().catch(() => {});
+    const row = await env.DB.prepare("UPDATE email_quota_counters SET count = count + 1, updated_at = CURRENT_TIMESTAMP WHERE bucket = ? AND count < ? RETURNING count")
+      .bind(bucket, cap).first().catch(() => null);
+    if (!row) { await releaseClaim(); return { sent: false, reason: "brevo-per-user-daily-cap" }; }
+  }
+  if (!(await reserveEmailQuota(env, kind, now))) { await releaseClaim(); return { sent: false, reason: "brevo-quota-guard" }; }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {
@@ -4983,9 +5024,12 @@ async function sendTransactionalEmail(env, { toEmail, toName, subject, text, htm
         htmlContent: html,
       }),
     });
-    if (!response.ok) return { sent: false, reason: `brevo-${response.status}` };
+    if (!response.ok) { await releaseClaim(); return { sent: false, reason: `brevo-${response.status}` }; }
+    if (dedupeKey && schemaReady) await env.DB.prepare("UPDATE email_send_log SET status = 'sent' WHERE dedupe_key = ?")
+      .bind(String(dedupeKey).slice(0, 240)).run().catch(() => {});
     return { sent: true, reason: "sent" };
   } catch (error) {
+    await releaseClaim();
     return { sent: false, reason: error?.name === "AbortError" ? "brevo-timeout" : "brevo-unreachable" };
   } finally {
     clearTimeout(timer);
@@ -4993,7 +5037,7 @@ async function sendTransactionalEmail(env, { toEmail, toName, subject, text, htm
 }
 async function sendConfirmationEmail(env, order, setupUrl) {
   const mail = confirmationEmail(order, setupUrl);
-  return sendTransactionalEmail(env, { toEmail: order.email, toName: order.name, ...mail });
+  return sendTransactionalEmail(env, { toEmail: order.email, toName: order.name, ...mail, kind: "payment", dedupeKey: `payment:${order.id}` });
 }
 function dashboardUrl(env) {
   // Canonical buyer dashboard host (Victor, 28 Dec 2026). Never derive
@@ -5002,65 +5046,103 @@ function dashboardUrl(env) {
 }
 function dashboardNotificationEmail(order, kind, url) {
   const offerName = canonicalOfferName(order.slug, order.offer_name);
-  const approval = kind === "approval";
-  const renewal = kind === "renewal";
-  const subject = approval ? "Dropimus: your approval is needed" : renewal ? "Dropimus: renewal confirmed" : "Dropimus: new evidence in your dashboard";
-  const line = approval
-    ? "A restricted step needs your decision. Public no-login work inside your brief proceeds automatically."
-    : renewal
-      ? "Your renewal payment is confirmed and your next 7-day operating window is queued."
-      : "Your AI agent has added new evidence from the work done for you.";
+  const copy = {
+    payment: ["Dropimus: payment confirmed", "Payment confirmed.", "Your payment is confirmed and your execution is queued in your dashboard."],
+    buyer_action: ["Dropimus: your action is needed", "Your action is needed.", "One step needs you before work can continue. Open your dashboard for the exact ask."],
+    completion: ["Dropimus: execution complete", "Execution complete.", "Your execution window is complete. Evidence and files are in your dashboard."],
+    refund: ["Dropimus: refund recorded", "Refund recorded.", "A refund for this order has been recorded. Status and amount are in your dashboard."],
+    approval: ["Dropimus: your approval is needed", "Your approval is needed.", "A restricted step needs your decision."],
+  }[kind] || ["Dropimus: update in your dashboard", "Update ready.", "Open your dashboard to see the latest."];
+  const [subject, heading, line] = copy;
   const text = [
     `Hello ${order.name || "there"},`, "", line, "",
-    `Open your dashboard to see everything, download your files and track your AI agent:`,
-    url, "",
-    `Execution: ${offerName}`,
-    `Order: ${order.id}`, "",
-    `Proof and files live in your dashboard, not in email.`,
-    "", `Dropimus`,
+    `Open your dashboard:`, url, "",
+    `Execution: ${offerName}`, `Order: ${order.id}`, "",
+    `Proof and files live in your dashboard, not in email.`, "", `Dropimus`,
   ].join("\n");
   const esc = (v) => String(v || "").replace(/[<>&"]/g, "");
-  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#FFFFFF;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">${approval ? "Your approval is needed." : renewal ? "Renewal confirmed." : "New evidence is ready."}</h1><p>Hello ${esc(order.name || "there")}, ${line}</p><p><b>Execution:</b> ${esc(offerName)}<br><b>Order:</b> ${esc(order.id)}</p><p><a href="${url}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Open your dashboard</a></p><p style="color:rgba(9,10,13,0.667)">Proof, evidence and downloadable files live in your dashboard, not in email.</p></div></div>`;
+  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#FFFFFF;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">${heading}</h1><p>Hello ${esc(order.name || "there")}, ${line}</p><p><b>Execution:</b> ${esc(offerName)}<br><b>Order:</b> ${esc(order.id)}</p><p><a href="${url}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Open your dashboard</a></p><p style="color:rgba(9,10,13,0.667)">Proof, evidence and downloadable files live in your dashboard, not in email.</p></div></div>`;
   return { subject, text, html };
 }
-async function sendDashboardNotification(env, order, kind) {
+// Evidence, proof and prepared work never email immediately. They
+// queue here, deduped, and ride the one daily digest per user.
+export async function queueEmailDigest(env, order, kind, { title = "", detail = "", dedupeKey, now = new Date() } = {}) {
+  if (!order?.email) return { sent: false, queued: false, reason: "no-email" };
+  if (!(await ensureEmailQuotaSchema(env))) return { sent: false, queued: false, reason: "digest-db-not-configured" };
+  const email = String(order.email).trim().toLowerCase();
+  const key = String(dedupeKey || `${kind}:${order.id}:${title}`).slice(0, 240);
+  const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO email_digest_queue
+      (id, email, order_id, kind, title, detail, dedupe_key, digest_date)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind("edq_" + randomHex(12), email, order.id || null, kind,
+      String(title || "").slice(0, 200), String(detail || "").slice(0, 300), key, lagosParts(now).date)
+    .run().catch(() => null);
+  return inserted?.meta?.changes
+    ? { sent: false, queued: true, reason: "daily-digest" }
+    : { sent: false, queued: false, duplicate: true, reason: "email-duplicate-suppressed" };
+}
+export async function sendDashboardNotification(env, order, kind, { dedupeKey = null, now } = {}) {
   if (!order?.email) return { sent: false, reason: "no-email" };
+  if (EMAIL_POLICY.digestKinds.includes(kind) || kind === "proof" || kind === "prepared")
+    return queueEmailDigest(env, order, kind, { dedupeKey: dedupeKey || `${kind}:${order.id}`, now });
   const mail = dashboardNotificationEmail(order, kind, dashboardUrl(env));
-  return sendTransactionalEmail(env, { toEmail: order.email, toName: order.name, ...mail });
+  return sendTransactionalEmail(env, { toEmail: order.email, toName: order.name, ...mail, kind, dedupeKey, now });
 }
 
-export async function sendDailyApprovalReminders(env, now = new Date()) {
+// One digest per user per day at 20:00 Lagos: waiting approvals plus
+// queued evidence, proof and prepared updates, combined. This is the
+// only non-immediate email Dropimus sends.
+export async function sendDailyEmailDigests(env, now = new Date()) {
   const lagos = lagosParts(now);
-  if (lagos.hour !== 20 || lagos.minute >= 16) return { sent: 0, skipped: "outside-end-of-day-window" };
+  if (lagos.hour !== EMAIL_POLICY.digestHourLagos || lagos.minute >= 16) return { sent: 0, skipped: "outside-end-of-day-window" };
   if (!emailConfigured(env) || !(await ensureEmailQuotaSchema(env))) return { sent: 0, skipped: "email-or-db-not-configured" };
-  const rows = await env.DB.prepare(`SELECT o.id, o.email, o.name, o.slug, o.offer_name, b.title AS batch_title
+  const approvals = await env.DB.prepare(`SELECT o.id, o.email, o.name, o.slug, o.offer_name, b.title AS batch_title
     FROM outcome_orders o JOIN outcome_batches b ON b.order_id = o.id
     WHERE o.status = 'awaiting_approval' AND b.status = 'awaiting_approval'
       AND (b.approval_expires_at IS NULL OR b.approval_expires_at > ?)
       AND o.email IS NOT NULL AND o.email <> ''
     ORDER BY lower(o.email), o.created_at`).bind(now.toISOString()).all().catch(() => ({ results: [] }));
+  const queued = await env.DB.prepare(`SELECT * FROM email_digest_queue
+    WHERE status = 'queued' AND digest_date <= ? ORDER BY lower(email), created_at LIMIT 2000`)
+    .bind(lagos.date).all().catch(() => ({ results: [] }));
   const byEmail = new Map();
-  for (const row of rows.results || []) {
-    const email = String(row.email).trim().toLowerCase();
-    if (!byEmail.has(email)) byEmail.set(email, []);
-    byEmail.get(email).push(row);
-  }
+  const bucketFor = (email, name) => {
+    if (!byEmail.has(email)) byEmail.set(email, { name: name || "there", approvals: [], updates: [] });
+    return byEmail.get(email);
+  };
+  for (const row of approvals.results || [])
+    bucketFor(String(row.email).trim().toLowerCase(), row.name).approvals.push(row);
+  for (const row of queued.results || [])
+    bucketFor(String(row.email).trim().toLowerCase(), null).updates.push(row);
   let sent = 0;
-  for (const [email, items] of byEmail) {
+  for (const [email, bucket] of byEmail) {
     const claim = await env.DB.prepare(`INSERT OR IGNORE INTO email_digest_log (id, email, digest_date, kind, status)
-      VALUES (?, ?, ?, 'approval_reminder', 'claimed')`).bind("digest_" + randomHex(12), email, lagos.date).run().catch(() => null);
+      VALUES (?, ?, ?, 'daily_digest', 'claimed')`).bind("digest_" + randomHex(12), email, lagos.date).run().catch(() => null);
     if (!claim?.meta?.changes) continue;
-    const lines = items.map((item) => `- ${canonicalOfferName(item.slug, item.offer_name)}: ${item.batch_title || "Prepared batch"} (${item.id})`);
-    const text = [`Hello ${items[0].name || "there"},`, "", `${items.length} decision${items.length === 1 ? " is" : "s are"} still waiting in your Dropimus dashboard for restricted steps.`, "", ...lines, "", "Review and decide:", dashboardUrl(env), "", "This is your only decision reminder today. Proof and files live in your dashboard, not in email.", "", "Dropimus"].join("\n");
+    const lines = [
+      ...bucket.approvals.map((item) => `- Decision waiting: ${canonicalOfferName(item.slug, item.offer_name)}: ${item.batch_title || "Prepared batch"} (${item.id})`),
+      ...bucket.updates.map((item) => `- ${item.title || item.kind}${item.detail ? `: ${item.detail}` : ""}${item.order_id ? ` (${item.order_id})` : ""}`),
+    ];
+    const total = lines.length;
+    const text = [`Hello ${bucket.name},`, "", `${total} update${total === 1 ? "" : "s"} in your Dropimus dashboard today.`, "", ...lines, "", "Open your dashboard:", dashboardUrl(env), "", "This is your only daily digest. Proof and files live in your dashboard, not in email.", "", "Dropimus"].join("\n");
     const esc = (v) => String(v || "").replace(/[<>&"]/g, "");
-    const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#FFFFFF;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="color:#090A0D">Decision still waiting.</h1><p>Hello ${esc(items[0].name || "there")}, ${items.length} decision${items.length === 1 ? " is" : "s are"} still waiting for restricted steps.</p><ul>${items.map((item) => `<li><b>${esc(canonicalOfferName(item.slug, item.offer_name))}</b>: ${esc(item.batch_title || "Prepared batch")}</li>`).join("")}</ul><p><a href="${dashboardUrl(env)}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Review decisions</a></p><p style="color:rgba(9,10,13,0.667)">This is your only decision reminder today.</p></div></div>`;
-    const result = await sendTransactionalEmail(env, { toEmail: email, toName: items[0].name, subject: `Dropimus: ${items.length} approval${items.length === 1 ? "" : "s"} still waiting`, text, html, kind: "approval_reminder", now });
-    await env.DB.prepare("UPDATE email_digest_log SET status = ?, detail = ? WHERE email = ? AND digest_date = ? AND kind = 'approval_reminder'")
-      .bind(result.sent ? "sent" : "not_sent", result.reason, email, lagos.date).run().catch(() => {});
-    if (result.sent) sent += 1;
+    const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#FFFFFF;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="color:#090A0D">Your daily Dropimus digest.</h1><p>Hello ${esc(bucket.name)}, ${total} update${total === 1 ? "" : "s"} today.</p><ul>${lines.map((line) => `<li>${esc(line.slice(2))}</li>`).join("")}</ul><p><a href="${dashboardUrl(env)}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Open your dashboard</a></p><p style="color:rgba(9,10,13,0.667)">This is your only daily digest. Proof and files live in your dashboard, not in email.</p></div></div>`;
+    const result = await sendTransactionalEmail(env, { toEmail: email, toName: bucket.name, subject: `Dropimus daily digest: ${total} update${total === 1 ? "" : "s"}`, text, html, kind: "daily_digest", now });
+    if (result.sent) {
+      sent += 1;
+      await env.DB.prepare("UPDATE email_digest_log SET status = 'sent', detail = ? WHERE email = ? AND digest_date = ? AND kind = 'daily_digest'")
+        .bind(result.reason, email, lagos.date).run().catch(() => {});
+      for (const item of bucket.updates)
+        await env.DB.prepare("UPDATE email_digest_queue SET status = 'sent', sent_at = CURRENT_TIMESTAMP WHERE id = ?").bind(item.id).run().catch(() => {});
+    } else {
+      // Release the claim so a later window can retry; queued items stay queued.
+      await env.DB.prepare("DELETE FROM email_digest_log WHERE email = ? AND digest_date = ? AND kind = 'daily_digest' AND status = 'claimed'")
+        .bind(email, lagos.date).run().catch(() => {});
+    }
   }
   return { sent, users: byEmail.size, digestDate: lagos.date };
 }
+export const sendDailyApprovalReminders = sendDailyEmailDigests;
 async function issueSetupLink(env, order, origin) {
   await ensureBuyerTables(env);
   const token = randomToken(32);
@@ -5359,7 +5441,7 @@ async function setupAccount(env, email, name, password, attribution = null) {
 }
 
 async function sendLoginCodeEmail(env, email, code) {
-  return sendTransactionalEmail(env, { toEmail: email,
+  return sendTransactionalEmail(env, { toEmail: email, kind: "auth",
     subject: "Your Dropimus login code",
     text: `Your Dropimus login code is ${code}. It expires in 10 minutes and works once. If you did not ask for it, ignore this email.`,
     html: `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:480px;margin:auto;background:#FFFFFF;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="color:#090A0D">Your login code</h1><p style="font-size:36px;letter-spacing:8px;font-weight:bold;color:#090A0D">${code}</p><p style="color:rgba(9,10,13,0.733)">Expires in 10 minutes. Works once. If you did not ask for it, ignore this email.</p></div></div>` });
@@ -5408,7 +5490,7 @@ async function issueApprovalReauthToken(env, account, binding, method) {
   return token;
 }
 async function sendApprovalCodeEmail(env, email, code) {
-  return sendTransactionalEmail(env, { toEmail: email,
+  return sendTransactionalEmail(env, { toEmail: email, kind: "auth",
     subject: "Your Dropimus approval code",
     text: `Your Dropimus approval code is ${code}. It expires in 10 minutes and works once for the exact batch you are approving. If you did not ask for it, ignore this email and do not approve anything.`,
     html: `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:480px;margin:auto;background:#FFFFFF;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="color:#090A0D">Confirm approval</h1><p style="font-size:36px;letter-spacing:8px;font-weight:bold;color:#090A0D">${code}</p><p style="color:rgba(9,10,13,0.733)">Expires in 10 minutes. Works once for the exact batch you reviewed. If you did not ask for it, ignore this email.</p></div></div>` });
@@ -6490,7 +6572,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           await startExecutionClock(env, child).catch(() => null);
           child = await getOrder(env, child.id) || child;
           await autoAssign(env, child.id);
-          try { await sendDashboardNotification(env, child, "renewal"); } catch { /* dashboard remains proof home */ }
+          try { await sendDashboardNotification(env, child, "payment", { dedupeKey: `payment:${child.id}` }); } catch { /* dashboard remains proof home */ }
           return json({ ok: true, id: child.id, parentOrderId: parent.id, renewal: price, checkout_url: null, returnTo: "app",
             next: `Renewal confirmed. Your next ${price.days}-day window is queued in your dashboard. Unused time and cap do not roll over.` }, 200, cors);
         }
