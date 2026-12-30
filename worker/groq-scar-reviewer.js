@@ -121,7 +121,7 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
         ],
       }),
     });
-    if (!response?.ok) { const e = new Error(`Groq HTTP ${response?.status || "unavailable"}`); e.classification = response?.status === 429 ? "rate_limited" : response?.status >= 500 ? "provider_unavailable" : "provider_rejected"; e.httpStatus = response?.status || null; throw e; }
+    if (!response?.ok) { let detail = ""; try { const body = await response.json(); detail = scrub(`${body?.error?.code || ""} ${body?.error?.message || ""}`, 240); } catch {} const e = new Error(`Groq HTTP ${response?.status || "unavailable"} ${detail}`.trim()); e.classification = response?.status === 429 ? "rate_limited" : response?.status >= 500 ? "provider_unavailable" : "provider_rejected"; e.httpStatus = response?.status || null; throw e; }
     let data; try { data = await response.json(); } catch { const e = new Error("Groq response malformed JSON"); e.classification = "malformed_response"; throw e; }
     const content = data?.choices?.[0]?.message?.content;
     let parsed; try { parsed = typeof content === "string" ? JSON.parse(content) : content; } catch { const e = new Error("Groq verdict malformed JSON"); e.classification = "malformed_verdict"; throw e; }
