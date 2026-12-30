@@ -4509,9 +4509,17 @@ function renewalPrice(offer, currency, days = 7, scopeId = null) {
       amountMinor: currency === "NGN" ? scope.ngn * 100 : Math.round(scope.usd * 100), display: displayFor(scope) })) };
 }
 async function accountOrders(env, account) {
+  // Dashboard load path (Victor, 30 Dec 2026: "dashboard could not
+  // load" while other sites worked). This used to shape every order
+  // strictly sequentially: healers, then per order proof, batches,
+  // documents, operator state, two ensure-schema passes, linkable
+  // docs, ledger, needs-info, inbox and facts, each a separate D1
+  // round trip. With several orders that exceeded the frontend
+  // timeout and the buyer saw a connection error. Orders now shape
+  // in parallel, independent per-order reads run together, schemas
+  // ensure once, and payment reconciliation runs concurrently.
   await linkOrdersToAccount(env, account);
   await healPublicDefaultItems(env, { accountId: account.id }).catch(() => 0);
-  await healSandboxSimulations(env, { accountId: account.id }).catch(() => 0);
   await healStandingAuthorization(env, { accountId: account.id }).catch(() => 0);
   await healStandingCounts(env, { accountId: account.id }).catch(() => 0);
   await healStaleNeedsInfo(env, { accountId: account.id }).catch(() => 0);
@@ -4519,14 +4527,14 @@ async function accountOrders(env, account) {
   const foundRaw = await env.DB.prepare("SELECT * FROM outcome_orders WHERE account_id = ? ORDER BY created_at DESC").bind(account.id).all();
   const found = { results: await healBriefStatuses(env, foundRaw.results || []) };
   // Heal lost webhooks on sight, bounded: newest unpaid orders first.
-  const healed = [];
   let reconcileBudget = 5;
-  for (const row of found.results || []) {
+  const healed = await Promise.all((found.results || []).map((row) => {
     if (reconcileBudget > 0 && !["Successful", "Free", "Refunded"].includes(row.payment_status)) {
       reconcileBudget -= 1;
-      healed.push(await reconcileOrderPayment(env, row).catch(() => row));
-    } else healed.push(row);
-  }
+      return reconcileOrderPayment(env, row).catch(() => row);
+    }
+    return row;
+  }));
   // Paid work outranks unpaid duplicates: a newer unpaid checkout must
   // never shadow the pursuit the buyer actually paid for.
   const rank = (row) => row.status === "awaiting_approval" ? 0
@@ -4534,18 +4542,29 @@ async function accountOrders(env, account) {
     : ["Successful", "Free"].includes(row.payment_status) && !briefCompleteness(row).complete ? 2
     : ["Successful", "Free"].includes(row.payment_status) ? 3
     : row.payment_status === "Pending" ? 4 : 5;
-  const rows = { results: [...healed].sort((a, b) => rank(a) - rank(b) || String(b.created_at).localeCompare(String(a.created_at))) };
-  const offers = await catalogOffers(env).catch(() => []);
-  const orders = [];
-  for (const row of rows.results || []) {
-    const shaped = shapeOrder(row, await proofFor(env, row.id), false, await batchesFor(env, row.id), await inputDocumentsFor(env, row));
+  const sorted = [...healed].sort((a, b) => rank(a) - rank(b) || String(b.created_at).localeCompare(String(a.created_at)));
+  const [offers] = await Promise.all([
+    catalogOffers(env).catch(() => []),
+    ensureSecuritySchema(env).catch(() => {}),
+    ensureOrchestrationSchema(env).catch(() => {}),
+  ]);
+  const orders = await Promise.all(sorted.map(async (row) => {
+    const [proof, batches, inputDocuments, linkable, workLedger, needsInfoHistory, inbox, facts] = await Promise.all([
+      proofFor(env, row.id),
+      batchesFor(env, row.id),
+      inputDocumentsFor(env, row),
+      env.DB.prepare(`SELECT d.id, d.file_name, d.mime_type, d.scan_status, d.content_sha256, d.file_size_bytes FROM buyer_document_uploads d
+        JOIN outcome_orders o ON o.id = d.order_id
+        WHERE o.account_id = ? AND d.status = 'confirmed' AND d.order_id != ?
+          AND NOT EXISTS (SELECT 1 FROM document_order_links l WHERE l.document_id = d.id AND l.order_id = ? AND l.revoked_at IS NULL)
+        ORDER BY d.created_at DESC LIMIT 20`).bind(account.id, row.id, row.id).all().catch(() => ({ results: [] })),
+      workLedgerFor(env, row.id).catch(() => ({ items: [], counts: {}, funnel: {} })),
+      needsInfoHistoryFor(env, row.id),
+      env.DB.prepare("SELECT id, channel, sender, subject, classification, status, received_at FROM inbox_events WHERE order_id = ? ORDER BY created_at DESC LIMIT 50").bind(row.id).all().catch(() => ({ results: [] })),
+      env.DB.prepare("SELECT id, fact_key, fact_value, source, status, confidence FROM buyer_profile_facts WHERE order_id = ? ORDER BY created_at ASC LIMIT 100").bind(row.id).all().catch(() => ({ results: [] })),
+    ]);
+    const shaped = shapeOrder(row, proof, false, batches, inputDocuments);
     shaped.operatorState = await operatorStateFor(env, row, shaped.currentBatch);
-    await ensureSecuritySchema(env).catch(() => {});
-    const linkable = await env.DB.prepare(`SELECT d.id, d.file_name, d.mime_type, d.scan_status, d.content_sha256, d.file_size_bytes FROM buyer_document_uploads d
-      JOIN outcome_orders o ON o.id = d.order_id
-      WHERE o.account_id = ? AND d.status = 'confirmed' AND d.order_id != ?
-        AND NOT EXISTS (SELECT 1 FROM document_order_links l WHERE l.document_id = d.id AND l.order_id = ? AND l.revoked_at IS NULL)
-      ORDER BY d.created_at DESC LIMIT 20`).bind(account.id, row.id, row.id).all().catch(() => ({ results: [] }));
     const attachedIdentities = new Set();
     for (const doc of shaped.inputDocuments || []) {
       if (doc.contentSha256) attachedIdentities.add(String(doc.contentSha256).toLowerCase());
@@ -4562,13 +4581,10 @@ async function accountOrders(env, account) {
         seenLinkable.add(identity); seenLinkable.add(nameKey); return true;
       })
       .map((d) => ({ id: d.id, fileName: d.file_name, mimeType: d.mime_type, scanStatus: d.scan_status || "not_scanned", contentSha256: d.content_sha256 || null, fileSizeBytes: Number(d.file_size_bytes || 0) }));
-    shaped.workLedger = await workLedgerFor(env, row.id).catch(() => ({ items: [], counts: {}, funnel: {} }));
-    if ((shaped.proof || []).length) await deliveryEventForOrder(env, row, "evidence_viewed", { metadata: { proofCount: shaped.proof.length } });
-    shaped.needsInfoHistory = await needsInfoHistoryFor(env, row.id);
-    await ensureOrchestrationSchema(env).catch(() => {});
-    const inbox = await env.DB.prepare("SELECT id, channel, sender, subject, classification, status, received_at FROM inbox_events WHERE order_id = ? ORDER BY created_at DESC LIMIT 50").bind(row.id).all().catch(() => ({ results: [] }));
+    shaped.workLedger = workLedger;
+    if ((shaped.proof || []).length) await deliveryEventForOrder(env, row, "evidence_viewed", { metadata: { proofCount: shaped.proof.length } }).catch(() => {});
+    shaped.needsInfoHistory = needsInfoHistory;
     shaped.inboxEvents = (inbox.results || []).map((e) => ({ id: e.id, channel: e.channel, sender: e.sender, subject: e.subject, classification: e.classification, status: e.status, receivedAt: e.received_at }));
-    const facts = await env.DB.prepare("SELECT id, fact_key, fact_value, source, status, confidence FROM buyer_profile_facts WHERE order_id = ? ORDER BY created_at ASC LIMIT 100").bind(row.id).all().catch(() => ({ results: [] }));
     shaped.profileFacts = (facts.results || []).map((f) => ({ id: f.id, factKey: f.fact_key, factValue: f.fact_value, source: f.source, status: f.status, confidence: f.confidence }));
     const offer = offers.find((o) => o.slug === row.slug);
     const renewable = Boolean(orderScopeSnapshot(row)?.renewable || (!row.scope_id && row.slug === "airdrop-hunting-operator"));
@@ -4576,8 +4592,8 @@ async function accountOrders(env, account) {
     shaped.renewal = ["Successful", "Free"].includes(row.payment_status) && renewal
       ? { eligible: true, ...renewal }
       : { eligible: false, days: row.window_days || 7, reason: "Discovery and preparation are repeat purchases or upsells, not renewals." };
-    orders.push(shaped);
-  }
+    return shaped;
+  }));
   return orders;
 }
 async function setupAccount(env, email, name, password, attribution = null) {

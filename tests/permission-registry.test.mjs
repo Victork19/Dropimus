@@ -135,15 +135,16 @@ test("migration seeds the same routes and enforces launchable and ledger checks"
   db.prepare(`INSERT INTO supply_ledger (id, route_id, event_type, counted_as_submitted, receipt_ref, idempotency_key)
     VALUES ('l2','locin-growth-engineer','receipt_verified',1,'conf-1','k2')`).run();
   assert.throws(() => db.prepare("UPDATE supply_ledger SET event_type='staged' WHERE id='l2'").run(), /append-only/);
-  // 0051: public-default schema. Public unknown launchable is allowed,
-  // prohibited and unevidenced account launchable still refuse, seed
-  // access scenarios land, ledger rows survive the table rebuild.
+  // 0051: additive access_scenario only. D1 always enforces foreign
+  // keys, so rebuilding permission_routes with DROP TABLE failed
+  // every deploy; seed access scenarios land and ledger rows survive.
+  // Public-default policy is enforced in code, DB checks stay strict.
   db.exec(readFileSync(new URL("../migrations/0051_public_default_sandbox_simulation.sql", import.meta.url), "utf8"));
   const healed = db.prepare("SELECT id, access_scenario, status FROM permission_routes ORDER BY id").all();
   assert.equal(healed.length, 3);
   assert.ok(healed.every((r) => r.access_scenario === "public_no_login" && r.status === "restricted"));
-  db.prepare(`INSERT INTO permission_routes (id, category, employer_name, role_title, channel_type, status, terms_status, permission_basis, buyer_action_required, access_scenario)
-    VALUES ('pub-unknown','job-application-operator','X','Y','form','launchable','unknown','unknown',0,'public_no_login')`).run();
+  assert.throws(() => db.prepare(`INSERT INTO permission_routes (id, category, employer_name, role_title, channel_type, status, terms_status, permission_basis, buyer_action_required, access_scenario)
+    VALUES ('pub-unknown','job-application-operator','X','Y','form','launchable','unknown','unknown',0,'public_no_login')`).run());
   assert.throws(() => db.prepare(`INSERT INTO permission_routes (id, category, employer_name, role_title, channel_type, status, terms_status, permission_basis, buyer_action_required, access_scenario)
     VALUES ('pub-prohibited','job-application-operator','X','Y','form','launchable','prohibited','prohibited',0,'public_no_login')`).run());
   assert.throws(() => db.prepare(`INSERT INTO permission_routes (id, category, employer_name, role_title, channel_type, status, terms_status, permission_basis, buyer_action_required, access_scenario)

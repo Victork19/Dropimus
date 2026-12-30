@@ -11,7 +11,11 @@ test('dashboard content is visible on first load without lazy motion', () => {
   assert.match(main, /v95\.css/)
 })
 test('dashboard account load cannot hang blank forever', () => {
-  assert.match(src, /account\/me'\), \{ credentials: 'include', signal: AbortSignal\.timeout\(12000\) \}/)
+  assert.match(src, /account\/me'\), \{ credentials: 'include', signal: AbortSignal\.timeout\(30000\) \}/)
+  // Silent poll failure must never replace a loaded dashboard with
+  // the connection error (Victor, 30 Dec 2026).
+  assert.match(src, /else if \(!silent\) setLoadError/)
+  assert.match(src, /attempt < 1/)
   assert.match(src, /if \(loading && !account\) return <DashboardSkeleton page=\{page\} \/>/)
   assert.match(src, /loadError && !account/)
 })
