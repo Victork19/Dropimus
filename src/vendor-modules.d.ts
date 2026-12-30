@@ -6,6 +6,7 @@ declare module 'lucide-react' {
   type Icon = import('react').ComponentType<import('react').SVGProps<SVGSVGElement> & { strokeWidth?: number }>
   export const Activity: Icon
   export const Check: Icon
+  export const Copy: Icon
   export const CircleCheck: Icon
   export const CircleHelp: Icon
   export const CircleUserRound: Icon

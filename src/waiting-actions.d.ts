@@ -12,6 +12,7 @@ export type WaitingAction = {
   link: string
   linkLabel: string
   prepared: string
+  preparedSections: { label: string; text: string }[]
   after: string
   estimate: string
   deadline: string | null
@@ -22,3 +23,4 @@ export type WaitingAction = {
 }
 export function waitingActionFor(item: any): Omit<WaitingAction, 'key' | 'orderId' | 'pursuitName' | 'batchId' | 'itemId' | 'title' | 'status'>
 export function waitingActionsFromOrders(orders?: any[]): WaitingAction[]
+export function parsePreparedSections(value: unknown): { label: string; text: string }[]

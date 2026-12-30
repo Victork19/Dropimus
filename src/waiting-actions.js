@@ -16,6 +16,70 @@ const clean = (v) => String(v || '').trim()
 // Rendered buyer text never carries em/en dashes (Victor rule).
 export const displayText = (v) => clean(v).replace(/\s*[\u2014\u2013]\s*/g, ', ')
 
+// Prepared answers are pasted field by field on the destination site,
+// so one text wall forces manual selection. Parse the structure the
+// agent already wrote (labelled fields, questions, headings, MATCH /
+// DRAFT / RISK blocks, JSON) into copyable sections. Unstructured text
+// falls back to paragraphs, then to a single section. Section text is
+// the answer only, ready to paste into that field.
+const SECTION_LABEL = /^([A-Za-z][A-Za-z0-9 /&()'’.-]{0,58}?):[ \t]*(.*)$/
+const isSectionLabel = (label) => {
+  const words = label.trim().split(/\s+/)
+  return words.length <= 7 && !/[.!?]$/.test(label.trim()) && !/^https?$/i.test(label.trim())
+}
+const titleCaseLabel = (label) => label.trim().replace(/\s+/g, ' ')
+  .replace(/^MATCH$/i, 'Why this fits').replace(/^DRAFT$/i, 'Application answer')
+  .replace(/^RISK$/i, 'Check before submitting').replace(/^COVER( LETTER)?$/i, 'Cover letter')
+
+export function parsePreparedSections(value) {
+  const text = displayText(value).replace(/\r\n?/g, '\n').trim()
+  if (!text) return []
+  try {
+    const parsed = JSON.parse(text)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const rows = Object.entries(parsed).filter(([, v]) => clean(v))
+        .map(([label, v]) => ({ label: titleCaseLabel(label.replaceAll('_', ' ')), text: clean(Array.isArray(v) ? v.join(', ') : v) }))
+      if (rows.length) return rows
+    }
+  } catch { /* not JSON, parse as text below */ }
+  const sections = []
+  const push = (label, body) => {
+    const cleanBody = clean(body)
+    if (cleanBody) sections.push({ label: titleCaseLabel(label), text: cleanBody })
+  }
+  for (const block of text.split(/\n\s*\n/)) {
+    const lines = block.split('\n').map((line) => line.trim()).filter(Boolean)
+    if (!lines.length) continue
+    let current = null
+    const flush = () => { if (current) push(current.label, current.lines.join('\n')); current = null }
+    for (const line of lines) {
+      const heading = line.match(/^#{1,4}\s+(.+)$/) || line.match(/^\*\*(.+?)\*\*:?[ \t]*(.*)$/)
+      const numbered = line.match(/^(?:Q\s*)?(\d{1,2})[.)]\s+(.{3,140}?\?)[ \t]*(.*)$/)
+      const labelled = line.match(SECTION_LABEL)
+      if (heading && isSectionLabel(heading[1])) {
+        flush(); current = { label: heading[1], lines: heading[2] ? [heading[2]] : [] }
+      } else if (numbered) {
+        flush(); current = { label: numbered[2], lines: numbered[3] ? [numbered[3]] : [] }
+      } else if (labelled && isSectionLabel(labelled[1]) && (labelled[2] || lines.length > 1)) {
+        flush(); current = { label: labelled[1], lines: labelled[2] ? [labelled[2]] : [] }
+      } else if (line.endsWith('?') && line.length <= 160) {
+        flush(); current = { label: line, lines: [] }
+      } else if (current) {
+        current.lines.push(line)
+      } else {
+        current = { label: '', lines: [line] }
+      }
+    }
+    flush()
+  }
+  if (!sections.length) return [{ label: 'Prepared answer', text }]
+  if (sections.length === 1 && !sections[0].label) return [{ label: 'Prepared answer', text: sections[0].text }]
+  return sections.map((section, index) => ({
+    label: section.label || `Answer ${index + 1}`,
+    text: section.text,
+  }))
+}
+
 export function waitingActionFor(item) {
   const status = clean(item?.status || item?.item_status)
   const actionText = clean(item?.customerAction || item?.customer_action || item?.nextAction || item?.next_action)
@@ -37,6 +101,7 @@ export function waitingActionFor(item) {
     link: /^https?:\/\//.test(destination) ? destination : '',
     linkLabel: kind === 'sign_in' ? 'Open and complete' : 'Open application',
     prepared: displayText(item?.detail) || 'Your agent already prepared this application from your brief and documents.',
+    preparedSections: parsePreparedSections(displayText(item?.detail) || 'Your agent already prepared this application from your brief and documents.'),
     after: kind === 'sign_in'
       ? 'Tap Done, I submitted here. It records as customer submitted in Evidence, and your agent moves to the next item without resubmitting this one.'
       : 'Agent picks this up first within about 8 minutes, then submits or returns the exact next step.',

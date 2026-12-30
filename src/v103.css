@@ -108,3 +108,22 @@
 .buyer-app .cmd-waiting-copy:focus-visible,.buyer-app .cmd-waiting-confirm input:focus-visible{outline:3px solid #4055E8;outline-offset:2px}
 .buyer-app .cmd-waiting-confirm{display:grid;gap:6px;margin-top:12px;font-size:13px;font-weight:600;color:rgba(9,10,13,.72)}
 .buyer-app .cmd-waiting-confirm input{box-sizing:border-box;width:100%;min-height:46px;padding:0 12px;border:1px solid rgba(9,10,13,.22);border-radius:10px;background:#FFFFFF;color:#090A0D;font:400 15px/1.3 Geist,system-ui,sans-serif}
+
+/* Prepared answers as copyable sections, Victor 30 Dec 20:59 WAT.
+   Each field or question is its own card with a copy icon top right,
+   copied state in citron, copy all in the head row. Same tokens. */
+.buyer-app .cmd-waiting-prepared summary span{margin-left:8px;font-size:12px;font-weight:550;color:rgba(9,10,13,.55)}
+.buyer-app .cmd-waiting-prepared summary::after{margin-left:auto}
+.buyer-app .cmd-prepared-head{display:flex;align-items:center;gap:12px;margin:2px 0 10px}
+.buyer-app .cmd-prepared-head p{flex:1;min-width:0;margin:0;padding:0;max-height:none;overflow:visible;border:0;background:transparent;font-size:13px;line-height:1.45;color:rgba(9,10,13,.62)}
+.buyer-app .cmd-prepared-copy-all{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border:1.5px solid #4055E8;border-radius:10px;background:#FFFFFF;color:#4055E8;font:600 13px/1.2 Geist,system-ui,sans-serif;cursor:pointer}
+.buyer-app .cmd-prepared-copy-all svg{width:16px;height:16px}
+.buyer-app .cmd-prepared-sections{display:grid;gap:10px}
+.buyer-app .cmd-prepared-section{box-sizing:border-box;min-width:0;padding:12px;border:1px solid rgba(9,10,13,.1);border-radius:12px;background:rgba(9,10,13,.03)}
+.buyer-app .cmd-prepared-section header{display:flex;align-items:flex-start;gap:10px}
+.buyer-app .cmd-prepared-section h4{flex:1;min-width:0;margin:2px 0 0;font-size:13px;line-height:1.4;font-weight:650;letter-spacing:-.01em;color:#090A0D;overflow-wrap:anywhere}
+.buyer-app .cmd-prepared-copy{flex:none;display:inline-flex;align-items:center;gap:5px;min-width:44px;min-height:36px;justify-content:center;padding:0 10px;border:1px solid #4055E8;border-radius:9px;background:#FFFFFF;color:#4055E8;font:600 12px/1.2 Geist,system-ui,sans-serif;cursor:pointer}
+.buyer-app .cmd-prepared-copy svg{width:15px;height:15px}
+.buyer-app .cmd-prepared-copy.is-copied{border-color:#D7E64B;background:#D7E64B;color:#090A0D}
+.buyer-app .cmd-prepared-copy:focus-visible,.buyer-app .cmd-prepared-copy-all:focus-visible{outline:3px solid #4055E8;outline-offset:2px}
+.buyer-app .cmd-prepared-section p{margin:8px 0 0;padding:0;max-height:220px;overflow:auto;border:0;background:transparent;font-size:14px;line-height:1.55;color:rgba(9,10,13,.8);white-space:pre-wrap;overflow-wrap:anywhere}

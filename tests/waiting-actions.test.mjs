@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { waitingActionsFromOrders, waitingActionFor, displayText } from '../src/waiting-actions.js'
+import { waitingActionsFromOrders, waitingActionFor, displayText, parsePreparedSections } from '../src/waiting-actions.js'
 import { validateStructuredNeedsInfo, assessNeedsInfoAsk } from '../src/needs-info-policy.js'
 import { customerSubmittedItem, customerAttestedSubmissionId, isCustomerAttestedItem, recordingWarnings } from '../worker/executions.js'
 import { evidenceSummary } from '../src/evidence-summary.js'
@@ -75,7 +75,7 @@ test('waiting card markup is compact, collapsed, single citron primary', () => {
   const tsx = readFileSync(new URL('../src/executions.tsx', import.meta.url), 'utf8')
   const css = readFileSync(new URL('../src/v103.css', import.meta.url), 'utf8')
   const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
-  assert.match(tsx, /<details className="cmd-waiting-prepared"><summary>View prepared answers<\/summary>/)
+  assert.match(tsx, /<details className="cmd-waiting-prepared"><summary>View prepared answers<span>/)
   assert.doesNotMatch(tsx, /cmd-waiting-meta"><div>/)
   assert.match(tsx, /className="cmd-waiting-primary"/)
   assert.match(tsx, /className=\{card\.link \? 'cmd-waiting-done'/)
@@ -84,8 +84,36 @@ test('waiting card markup is compact, collapsed, single citron primary', () => {
   assert.match(css, /\.cmd-waiting-card\{[^}]*background:#FFFFFF/)
   assert.match(css, /\.cmd-waiting-skip\{[^}]*color:rgba\(9,10,13,\.66\)/)
   assert.match(css, /padding-bottom:148px/)
-  assert.match(tsx, /Copy prepared answers/)
+  assert.match(tsx, /Copy all prepared answers/)
+  assert.match(tsx, /aria-label=\{`Copy \$\{section\.label\}`\}/, 'each section has an accessible copy icon')
+  assert.match(tsx, /cmd-prepared-section/, 'prepared answers render as sections, not one text wall')
+  assert.match(tsx, /is-copied/, 'copied state feedback')
+  assert.match(tsx, /execCommand\('copy'\)/, 'clipboard fallback')
+  assert.match(css, /\.cmd-prepared-copy\.is-copied\{[^}]*background:#D7E64B/)
   assert.match(tsx, /Confirmation text or reference \(optional\)/)
   assert.match(tsx, /waitingItemAction\(card, card\.action\)/)
   assert.doesNotMatch(tsx, /Done, I signed in|Open and sign in|Agent rechecking/)
+})
+
+test('prepared answers parse into copyable sections', () => {
+  assert.deepEqual(
+    parsePreparedSections('MATCH: React and Python fit.\n\nDRAFT: I build end to end.\nCV attached.\n\nRISK: Confirm salary if asked.'),
+    [
+      { label: 'Why this fits', text: 'React and Python fit.' },
+      { label: 'Application answer', text: 'I build end to end.\nCV attached.' },
+      { label: 'Check before submitting', text: 'Confirm salary if asked.' },
+    ])
+  assert.deepEqual(
+    parsePreparedSections('Full name: Ada Lovelace\nEmail: ada@example.com\n\nWhy this role?\nBecause systems.'),
+    [
+      { label: 'Full name', text: 'Ada Lovelace' },
+      { label: 'Email', text: 'ada@example.com' },
+      { label: 'Why this role?', text: 'Because systems.' },
+    ])
+  assert.deepEqual(parsePreparedSections('Just one paragraph answer.'),
+    [{ label: 'Prepared answer', text: 'Just one paragraph answer.' }])
+  assert.deepEqual(parsePreparedSections('{"full_name":"Ada","cover_letter":"Hello"}'),
+    [{ label: 'full name', text: 'Ada' }, { label: 'Cover letter', text: 'Hello' }])
+  const card = waitingActionFor({ status: 'awaiting_customer_auth', destination: 'https://example.com', detail: 'Name: Ada\n\nAnswer: Ready.' })
+  assert.equal(card.preparedSections.length, 2)
 })
