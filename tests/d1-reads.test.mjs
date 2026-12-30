@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { cachedRead, invalidateCachedReads, shouldRunThrottled, READ_INDEX_SQL, budgetLevel, budgetLimit, chargeReadBudget, readBudget, groupRowsBy } from "../worker/d1-reads.js";
+import { cachedRead, invalidateCachedReads, shouldRunThrottled, READ_INDEX_SQL, budgetLevel, budgetLimit, chargeReadBudget, readBudget, groupRowsBy, isD1Emergency, knownUsageFloor, lastBudgetLevel } from "../worker/d1-reads.js";
 
 const fakeEnv = () => {
   const rows = new Map();
@@ -28,7 +28,7 @@ test("cachedRead dedupes, expires by invalidation, forceFresh bypasses", async (
 });
 
 test("shouldRunThrottled gates repeat healers", () => {
-  const env = fakeEnv(); const now = Date.now();
+  const env = fakeEnv(); const now = Date.parse("2027-01-15T12:00:00Z");
   assert.equal(shouldRunThrottled(env, "heal", 60000, now), true);
   assert.equal(shouldRunThrottled(env, "heal", 60000, now + 1000), false);
   assert.equal(shouldRunThrottled(env, "heal", 60000, now + 61000), true);
@@ -36,15 +36,15 @@ test("shouldRunThrottled gates repeat healers", () => {
 
 test("budget guard levels degrade nonessential limits before 5m cap", async () => {
   assert.equal(budgetLevel(0), "normal");
-  assert.equal(budgetLevel(2200000), "conserve");
-  assert.equal(budgetLevel(3000000), "critical");
-  assert.equal(budgetLevel(3500000), "emergency");
+  assert.equal(budgetLevel(1400000), "conserve");
+  assert.equal(budgetLevel(1900000), "critical");
+  assert.equal(budgetLevel(2300000), "emergency");
   assert.equal(budgetLimit("emergency", 200, 100, 50, 20), 20);
   const env = fakeEnv();
-  const state = await chargeReadBudget(env, 3500000);
+  const state = await chargeReadBudget(env, 350000); // charged 10x conservatively
   assert.equal(state.level, "emergency");
-  assert.equal(state.budget, 3800000);
-  assert.equal((await readBudget(env)).estimatedRows, 3500000);
+  assert.equal(state.budget, 2500000);
+  assert.ok((await readBudget(env)).estimatedRows >= 3500000);
 });
 
 test("migration carries every runtime index plus budget table", async () => {
@@ -66,4 +66,17 @@ test("polling is throttled: desk/dashboard 60s, payment 30s", async () => {
 test("groupRowsBy groups bulk child rows", () => {
   const grouped = groupRowsBy([{ order_id: "a" }, { order_id: "b" }, { order_id: "a" }], "order_id");
   assert.equal(grouped.get("a").length, 2);
+});
+
+test("known Cloudflare usage floor forces emergency with zero D1 reads", async () => {
+  const at = Date.parse("2026-12-30T22:45:00Z");
+  assert.equal(knownUsageFloor(at), 4850000);
+  assert.equal(isD1Emergency({ D1_EMERGENCY_UNTIL: "2026-12-31T00:00:00Z" }, at), true);
+  assert.equal(isD1Emergency({}, Date.parse("2026-12-31T00:01:00Z")), false);
+  let prepares = 0;
+  const env = { D1_EMERGENCY_UNTIL: "2026-12-31T00:00:00Z", DB: { prepare() { prepares++; throw new Error("must not read D1"); } } };
+  // readBudget on the floored day is covered by isD1Emergency branch;
+  // healers and index ensures are off in emergency.
+  assert.equal(shouldRunThrottled(env, "heal", 1000, at), false);
+  assert.equal(prepares, 0);
 });

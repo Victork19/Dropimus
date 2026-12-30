@@ -1,3 +1,4 @@
+import { isD1Emergency } from "./d1-reads.js";
 // Verified Desk metrics. Revenue counts only live Bachs payments recorded
 // by signed webhook. Sandbox, test, unpaid, free and legacy rows without a
 // recorded live environment are excluded and reported as exclusions.
@@ -25,7 +26,7 @@ async function addColumn(env, table, name, definition) {
 // (Victor queue watcher, 29 Dec 2026).
 const metricsSchemaReady = new WeakMap();
 export async function ensureMetricsSchema(env) {
-  if (!env.DB) return;
+  if (!env.DB || isD1Emergency(env)) return;
   if (metricsSchemaReady.has(env.DB)) return metricsSchemaReady.get(env.DB);
   const ready = ensureMetricsSchemaInner(env).catch((e) => { metricsSchemaReady.delete(env.DB); throw e; });
   metricsSchemaReady.set(env.DB, ready);

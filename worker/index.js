@@ -5,6 +5,7 @@ import { runWatchdog } from './orchestration.js'
 import { handlePermissionRegistry } from './permission-registry.js'
 import { handleSiteApprovals } from './site-approval-registry.js'
 import { handleScholarships, scholarshipPaymentEvent } from './scholarships.js'
+import { isD1Emergency, d1EmergencyAlert, knownUsageFloor } from './d1-reads.js'
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...extra } })
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.r2.cloudflarestorage.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' mailto:",
@@ -91,7 +92,7 @@ async function sessionFor(request, env) {
     let data
     try { data = JSON.parse(new TextDecoder().decode(unb64(payload))) } catch { continue }
     if (!(data.exp > Date.now())) continue
-    if (env.DB) {
+    if (env.DB && !isD1Emergency(env)) {
       try {
         const row = data.jti
           ? await env.DB.prepare('SELECT revoked_at, expires_at FROM admin_sessions WHERE jti = ?').bind(data.jti).first()
@@ -398,7 +399,7 @@ export default {
   // Ops watchdog: record internal Desk alerts only. Victor removed email
   // alerts on 29 Dec 2026: lease noise must never reach his inbox.
   async scheduled(event, env, ctx) {
-    await runWatchdog(env).catch(() => []); await sendDailyApprovalReminders(env).catch(() => null)
+    if (isD1Emergency(env)) { d1EmergencyAlert(env); return; } await runWatchdog(env).catch(() => []); await sendDailyApprovalReminders(env).catch(() => null)
   }
 }
 
@@ -459,7 +460,20 @@ async function handleRequest(request, env) {
       const requestOrigin = request.headers.get('Origin') || ''
       if (requestOrigin && !allowedOrigins.has(requestOrigin)) return json({ error: 'Cross-site request blocked.' }, 403, cors)
     }
-    if (url.pathname === '/api/health' && request.method === 'GET') { const detail = { worker: 'ok', version: buildVersion, database: 'missing', ...bachsHealth(env) }; if (env.DB) { try { const result = await env.DB.prepare("SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('invoices','payments','payment_events')").first(); detail.database = Number(result?.count || 0) === 3 ? 'connected' : 'incomplete' } catch { detail.database = 'error' } } const healthy = detail.database === 'connected' && detail.bachs === 'configured-unverified'; const isAdmin = Boolean(await sessionFor(request, env)); return json(isAdmin ? { ok: healthy, ...detail } : { ok: healthy, version: buildVersion }, healthy ? 200 : 503, cors) }
+    // D1 emergency (97% rows_read 30 Dec 23:40 WAT): buyer auth, payment
+    // and download only. MCP, Desk, metrics, presence, queue, doctrine,
+    // operators, analytics and admin lists stop before any D1 read.
+    if (isD1Emergency(env) && (url.pathname.startsWith('/api/') || url.pathname === '/mcp')) {
+      d1EmergencyAlert(env)
+      const p = url.pathname
+      const allowed = p === '/api/health' || p === '/api/auth/status' || p === '/api/auth/login' || p === '/api/auth/logout' || p === '/api/auth/me'
+        || p === '/api/webhooks/bachs' || p === '/api/payments/checkout' || p.startsWith('/api/public/invoices/')
+        || ['/api/executions/offers','/api/executions/locale','/api/executions/health','/api/executions/checkout','/api/executions/checkout/resume','/api/executions/status','/api/executions/approve','/api/executions/account/setup','/api/executions/account/setup-from-status','/api/executions/account/login','/api/executions/account/code/request','/api/executions/account/code/verify','/api/executions/account/logout','/api/executions/account/me','/api/executions/account/decide','/api/executions/account/document-download','/api/outcomes/offers','/api/outcomes/locale','/api/outcomes/health','/api/outcomes/checkout','/api/outcomes/checkout/resume','/api/outcomes/status','/api/outcomes/approve','/api/outcomes/account/setup','/api/outcomes/account/setup-from-status','/api/outcomes/account/login','/api/outcomes/account/code/request','/api/outcomes/account/code/verify','/api/outcomes/account/logout','/api/outcomes/account/me','/api/outcomes/account/decide','/api/outcomes/account/document-download'].includes(p)
+        || p.startsWith('/api/executions/executions/') || p.startsWith('/api/outcomes/executions/')
+        || ['/api/scholarships/offer','/api/scholarships/demo','/api/scholarships/feasibility','/api/scholarships/checkout','/api/scholarships/me','/api/scholarships/download-link','/api/scholarships/download.csv','/api/scholarships/search'].includes(p)
+      if (!allowed) return json({ ok: false, error: 'Dropimus is in D1 emergency degrade until the daily reset. Buyer sign-in, payment and downloads stay open; operator and agent reads are paused.', code: 'd1_emergency_degrade', degraded: true, retryAfterUtc: '2026-12-31T00:00:00Z' }, 503, { ...cors, 'Retry-After': '1200', 'X-Dropimus-Degraded': 'd1-emergency' })
+    }
+    if (url.pathname === '/api/health' && request.method === 'GET') { const detail = { worker: 'ok', version: buildVersion, database: 'missing', ...bachsHealth(env) }; if (env.DB && !isD1Emergency(env)) { try { const result = await env.DB.prepare("SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('invoices','payments','payment_events')").first(); detail.database = Number(result?.count || 0) === 3 ? 'connected' : 'incomplete' } catch { detail.database = 'error' } } const healthy = detail.database === 'connected' || detail.database === 'degraded-static' && detail.bachs === 'configured-unverified'; const isAdmin = Boolean(await sessionFor(request, env)); return json(isAdmin ? { ok: healthy, ...detail } : { ok: healthy, version: buildVersion }, healthy ? 200 : 503, cors) }
     if (url.pathname === '/api/auth/status' && request.method === 'GET') return json({ ok: true, configured: Boolean(configuredValue(env.ADMIN_EMAIL) && configuredValue(env.SESSION_SECRET) && adminPasswordConfigured(env)) }, 200, cors)
     if (url.pathname === '/api/auth/login' && request.method === 'POST') {
       const body = await request.json().catch(() => ({}))

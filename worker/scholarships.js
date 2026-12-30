@@ -1,5 +1,5 @@
 import { SCHOLARSHIP_COUNT, SCHOLARSHIP_DATA_GZIP_BASE64, SCHOLARSHIP_SNAPSHOT } from './scholarship-data.js'
-import { cachedRead, shouldRunThrottled, ensureReadIndexes, chargeReadBudget, lastBudgetLevel } from './d1-reads.js'
+import { cachedRead, shouldRunThrottled, ensureReadIndexes, chargeReadBudget, lastBudgetLevel, isD1Emergency } from './d1-reads.js'
 import { resolveBachsConfig } from './bachs.js'
 import { scopeSnapshot, validateInputPack, SCHOLARSHIP_BUNDLE_CONTRACT } from './pricing.js'
 
@@ -568,6 +568,7 @@ async function sha256Hex(value) {
 const scholarshipTablesReady = new WeakMap()
 export async function ensureScholarshipTables(env) {
   if (!env.DB) return false
+  if (isD1Emergency(env)) return true // tables exist in prod; DDL+PRAGMA per isolate is nonessential
   if (scholarshipTablesReady.has(env.DB)) return scholarshipTablesReady.get(env.DB)
   const ready = ensureScholarshipTablesInner(env).catch((e) => { scholarshipTablesReady.delete(env.DB); throw e })
   scholarshipTablesReady.set(env.DB, ready)
@@ -666,6 +667,7 @@ async function partnerForCode(env, code) {
   return env.DB.prepare('SELECT * FROM scholarship_partner_codes WHERE code = ? AND active = 1').bind(cleanCode).first().catch(() => null)
 }
 async function capacity(env, { forceFresh = false } = {}) {
+  if (isD1Emergency(env) && !forceFresh) return { capacity: BUNDLE.capacity, used: null, remaining: null, degraded: true }
   if (!env.DB) return { capacity: BUNDLE.capacity, used: 0, remaining: BUNDLE.capacity }
   return cachedRead(env, 'scholarship-capacity', 30000, () => capacityFresh(env), { forceFresh, budgetAware: true })
 }
@@ -697,7 +699,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     const csv = scholarshipCsv(records, { email: tokenData.email, orderId: tokenData.orderId })
     return new Response(csv, { status: 200, headers: { ...cors, 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="dropimus-scholarships-${records.length}.csv"`, 'cache-control': 'private, no-store', 'x-dropimus-record-count': String(records.length) } })
   }
-  if (path === '/api/scholarships/offer' && request.method === 'GET') { await chargeReadBudget(env, 5).catch(() => {}) // static dataset, capacity count cached, ~5 D1 rows
+  if (path === '/api/scholarships/offer' && request.method === 'GET') { if (!isD1Emergency(env)) await chargeReadBudget(env, 5).catch(() => {}) // static dataset, capacity count cached, ~5 D1 rows
     const dataMetrics = cachedScholarshipMetrics(records)
     return json({ ok: true, database: publicDatabase(dataMetrics.totalRoutes), bundle: publicBundle(dataMetrics.totalRoutes),
       offers: [publicDatabase(dataMetrics.totalRoutes), publicBundle(dataMetrics.totalRoutes)],

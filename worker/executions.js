@@ -53,7 +53,7 @@ import { partitionBySiteApproval, listSiteApprovals, recordSiteApproval, deskSit
 import { isSandboxOrder, isSimulatedItem, isSimulatedProof, isSimulatedText, SANDBOX_LABEL } from "./sandbox-simulation.js";
 import { BUNDLE as SCHOLARSHIP_BUNDLE, deadlineAlerts as scholarshipDeadlineAlerts, publicRecord as scholarshipPublicRecord, scholarshipRecords } from "./scholarships.js";
 import { AGENT_HEALTH_POLICY, enforceAgentHealthGates, agentHealthSummary, orderCooldown, healthGateForOrder, healthGatesForOrders, recordStaleTakeover, clearAgentHealthPenalty } from "./agent-health.js";
-import { cachedRead, invalidateCachedReads, shouldRunThrottled, ensureReadIndexes, placeholders, groupRowsBy, readBudget, chargeReadBudget, budgetLimit } from "./d1-reads.js";
+import { cachedRead, invalidateCachedReads, shouldRunThrottled, ensureReadIndexes, placeholders, groupRowsBy, readBudget, chargeReadBudget, budgetLimit, isD1Emergency, d1EmergencyAlert } from "./d1-reads.js";
 
 /* Victor 28 Dec 2026: exactly five marketed executions. A live execution can
    never be deleted directly. It must be hidden first; a hidden row may then
@@ -165,7 +165,7 @@ async function ensureCatalog(env) {
   await catalogReady;
 }
 async function catalogOffers(env, includeInactive = false, { forceFresh = false } = {}) {
-  if (!env.DB) return OFFERS.map(canonicalOffer);
+  if (!env.DB || isD1Emergency(env)) return OFFERS.map(canonicalOffer); // static catalog, 0 D1 rows
   return cachedRead(env, `catalog:${includeInactive ? "all" : "active"}`, 60000, () => catalogOffersFresh(env, includeInactive), { forceFresh, budgetAware: true });
 }
 async function catalogOffersFresh(env, includeInactive = false) {
@@ -4840,7 +4840,7 @@ async function handleMcp(request, env, cors) {
 // tokens: random, only SHA-256 hashes stored, expiry enforced on read.
 let buyerTablesReady; let buyerTablesFor;
 async function ensureBuyerTables(env) {
-  if (!env.DB) return;
+  if (!env.DB || isD1Emergency(env)) return;
   if (!buyerTablesReady || buyerTablesFor !== env.DB) { buyerTablesFor = env.DB;
     buyerTablesReady = (async () => {
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS buyer_accounts (
@@ -5436,8 +5436,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
     if (path === "/mcp") return handleMcp(request, env, cors);
 
     if (path === "/api/outcomes/health" && request.method === "GET") {
-      let database = "missing";
-      if (env.DB) {
+      let database = isD1Emergency(env) ? "degraded-static" : "missing";
+      if (env.DB && !isD1Emergency(env)) {
         try {
           const r = await env.DB.prepare("SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('outcome_orders','outcome_proof')").first();
           database = Number(r && r.count) === 2 ? "connected" : "migration-pending";
@@ -5445,7 +5445,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       }
       const bachs = bachsHealth(env);
       const isOperator = isTop(await authenticateOperator(request, env, controlRoomAdmin));
-      if (!isOperator) return json({ ok: database === "connected", service: "dropimus-executions" }, database === "connected" ? 200 : 503, cors);
+      if (!isOperator) return json({ ok: database === "connected" || database === "degraded-static", service: "dropimus-executions", degraded: database === "degraded-static" }, database === "connected" || database === "degraded-static" ? 200 : 503, cors);
       return json({
         ok: database === "connected", service: "dropimus-executions", database,
         executions: (await catalogOffers(env)).length,
@@ -5473,12 +5473,13 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
     if (path === "/api/outcomes/offers" && request.method === "GET") {
       const offers = await catalogOffers(env);
       const p = await pricing(request, env);
-      const capacity = await capacityState(env).catch(() => null);
-      const { activeRows, admission } = await poolAdmission(env);
+      const emergency = isD1Emergency(env); if (emergency) d1EmergencyAlert(env);
+      const capacity = emergency ? { state: "degraded", purchasable: false, queueEtaLabel: "checkout reopens after daily reset" } : await capacityState(env).catch(() => null);
+      const { activeRows, admission } = emergency ? { activeRows: [], admission: { admitted: false, activeSprints: 2, maxActiveSprints: 2, waitlist: true } } : await poolAdmission(env);
       const activeWeight = activeRows.reduce((sum,row)=>sum+(WORKLOAD_WEIGHTS[row.slug]||1),0);
-      const settings = await capacitySettings(env).catch(() => null);
-      const economics = await economicsGateState(env, { clearedAt: settings?.economicsGateClearedAt || null }).catch(() => null);
-      await chargeReadBudget(env, 120).catch(() => {});
+      const settings = emergency ? null : await capacitySettings(env).catch(() => null);
+      const economics = emergency ? null : await economicsGateState(env, { clearedAt: settings?.economicsGateClearedAt || null }).catch(() => null);
+      if (!emergency) await chargeReadBudget(env, 120).catch(() => {});
       return json({ ok: true, currency: p.currency, note: p.note, capacity: publicCapacity(capacity, admission, Boolean(economics?.salesPaused)), saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, sprintAdmission: admission, offers: offers.map((o, i) => { const offerAdmission = sprintAdmission(activeRows.length, activeWeight, o.slug); return { ...o, ...p.offers[i], sprintAdmission: offerAdmission, availability: executionAvailability(o, capacity, offerAdmission, Boolean(economics?.pausedSlugs?.includes(o.slug))) }; }) }, 200, cors);
     }
     if ((path === "/api/outcomes/event" || path === "/api/outcomes/executions/event") && request.method === "POST") {
@@ -5502,9 +5503,10 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       if (!offer || !MARKETED_SLUGS.includes(slug)) return json({ ok: false, error: "Execution not found.", availability: { state: "unavailable", label: "Unavailable" } }, 404, cors);
       const p = await pricing(request, env);
       const priced = p.offers.find((o) => o.slug === slug) || {};
-      const capacity = await capacityState(env, null, slug).catch(() => null);
-      const { admission } = await poolAdmission(env, slug);
-      const economics = await economicsPausedFor(env, slug);
+      const emergency = isD1Emergency(env);
+      const capacity = emergency ? { state: "degraded", purchasable: false, queueEtaLabel: "checkout reopens after daily reset" } : await capacityState(env, null, slug).catch(() => null);
+      const { admission } = emergency ? { admission: { admitted: false, activeSprints: 2, maxActiveSprints: 2, waitlist: true } } : await poolAdmission(env, slug);
+      const economics = emergency ? { paused: false } : await economicsPausedFor(env, slug);
       const browsingRef = cleanAttributionRef(url.searchParams.get("ref"));
       return json({ ok: true, currency: p.currency, note: p.note, capacity: publicCapacity(capacity, admission, economics.paused), sprintAdmission: admission, offer: { ...offer, ...priced, sprintAdmission: admission, availability: executionAvailability(offer, capacity, admission, economics.paused) } }, 200,
         browsingRef ? { ...cors, "Set-Cookie": attributionCookie(browsingRef) } : cors);

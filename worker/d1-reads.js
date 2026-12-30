@@ -13,7 +13,7 @@ export async function cachedRead(env, key, ttlMs, loader, { forceFresh = false, 
   // Budget-aware caches stay fresh in normal operation and only serve
   // stale-able reads once the guard reaches conserve, so catalog,
   // capacity, allocation and presence truth never lags without need.
-  if (budgetAware && typeof lastBudgetLevel === "function" && lastBudgetLevel(env) === "normal") return loader();
+  if (budgetAware && lastBudgetLevel(env) === "normal" && !isD1Emergency(env)) return loader();
   let cache = caches.get(env.DB);
   if (!cache) { cache = new Map(); caches.set(env.DB, cache); }
   const now = Date.now();
@@ -41,11 +41,12 @@ export function invalidateCachedReads(env, prefix = "") {
 // healers and enforcement sweeps whose next scheduled or claim path still
 // runs; never for buyer-visible writes or payment state.
 export function shouldRunThrottled(env, key, intervalMs, now = Date.now()) {
+  if (isD1Emergency(env, now)) return false; // healers/enforcement off in emergency
   if (!env?.DB) return true;
   let map = gates.get(env.DB);
   if (!map) { map = new Map(); gates.set(env.DB, map); }
   const last = map.get(key) || 0;
-  const level = typeof lastBudgetLevel === "function" ? lastBudgetLevel(env) : "normal";
+  const level = isD1Emergency(env, now) ? "emergency" : (env?.DB && budgetStateCache.get(env.DB)?.day === budgetDay(now) ? budgetStateCache.get(env.DB).state.level : "normal");
   const stretch = level === "emergency" ? 8 : level === "critical" ? 4 : level === "conserve" ? 2 : 1;
   if (now - last < intervalMs * stretch) return false;
   map.set(key, now);
@@ -94,7 +95,7 @@ export const READ_INDEX_SQL = [
 // same indexes once per isolate. Missing optional tables are ignored;
 // migration 0054 carries the durable schema for fresh databases.
 export async function ensureReadIndexes(env) {
-  if (!env?.DB) return false;
+  if (!env?.DB || isD1Emergency(env)) return false; // 32 DDL per isolate is nonessential
   if (indexReady.has(env.DB)) return indexReady.get(env.DB);
   const ready = (async () => {
     const results = await Promise.allSettled(READ_INDEX_SQL.map((sql) => env.DB.prepare(sql).run()));
@@ -125,7 +126,7 @@ export function groupRowsBy(rows, key) {
 const budgetReady = new WeakMap();
 const budgetStateCache = new WeakMap();
 export const D1_FREE_ROWS_PER_DAY = 5000000;
-export function budgetLevel(estimatedRows, budget = 3800000) {
+export function budgetLevel(estimatedRows, budget = 2500000) {
   const ratio = budget > 0 ? estimatedRows / budget : 0;
   if (ratio >= 0.9) return "emergency";
   if (ratio >= 0.75) return "critical";
@@ -136,7 +137,27 @@ export function budgetLimit(level, normal, conserve, critical, emergency) {
   return level === "emergency" ? emergency : level === "critical" ? critical : level === "conserve" ? conserve : normal;
 }
 const budgetDay = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
-const guardBudget = (env) => Math.min(D1_FREE_ROWS_PER_DAY, Math.max(100000, Number(env?.D1_READ_GUARD_BUDGET) || 3800000));
+// Cloudflare reported 97% of 5m at 23:40 WAT 30 Dec 2026 while the
+// estimate-only guard still read normal in fresh isolates: only a few
+// paths charged, hundreds of prepares (MCP, Desk, metrics, doctrine,
+// sessions, rate limits, schema ensures) were uncounted. Seed the known
+// actual as a floor for that UTC day so every isolate starts emergency
+// until reset, with no D1 read needed to learn it.
+export const KNOWN_USAGE_FLOORS = Object.freeze({ "2026-12-30": 4850000 });
+export const knownUsageFloor = (now = Date.now()) => KNOWN_USAGE_FLOORS[budgetDay(now)] || 0;
+export function isD1Emergency(env, now = Date.now()) {
+  const until = Date.parse(env?.D1_EMERGENCY_UNTIL || "");
+  if (knownUsageFloor(now) >= 4500000 && Number.isFinite(until) && now < until) return true;
+  if (Number.isFinite(until) && now < until) return true;
+  return false; // estimated emergency degrades limits; hard gate is known actual only
+}
+const alertedDays = new Set();
+export function d1EmergencyAlert(env, now = Date.now()) {
+  const day = budgetDay(now);
+  if (isD1Emergency(env, now) && !alertedDays.has(day)) { alertedDays.add(day); console.warn(JSON.stringify({ alert: "d1_emergency_degrade", day, knownFloor: knownUsageFloor(now), resetUtc: `${day}T24:00:00Z`, mode: "buyer_auth_payment_download_only" })); }
+  return isD1Emergency(env, now);
+}
+const guardBudget = (env) => Math.min(D1_FREE_ROWS_PER_DAY, Math.max(100000, Number(env?.D1_READ_GUARD_BUDGET) || 2500000));
 async function ensureBudgetTable(env) {
   if (!env?.DB) return false;
   if (!budgetReady.has(env.DB)) {
@@ -149,7 +170,8 @@ export async function readBudget(env) {
   const day = budgetDay();
   const cached = env?.DB ? budgetStateCache.get(env.DB) : null;
   if (cached && cached.day === day && cached.expiresAt > Date.now()) return cached.state;
-  let estimatedRows = cached?.day === day ? cached.state.estimatedRows : 0;
+  let estimatedRows = Math.max(knownUsageFloor(), cached?.day === day ? cached.state.estimatedRows : 0);
+  if (isD1Emergency(env)) { const state = { day, estimatedRows, budget, freeCap: D1_FREE_ROWS_PER_DAY, level: "emergency", estimated: true, knownFloor: knownUsageFloor(), degraded: true }; if (env?.DB) budgetStateCache.set(env.DB, { day, expiresAt: Date.now() + 60000, state }); d1EmergencyAlert(env); return state; }
   try {
     if (await ensureBudgetTable(env)) {
       const row = await env.DB.prepare("SELECT estimated_rows FROM d1_read_budget WHERE day = ?").bind(day).first();
@@ -161,7 +183,10 @@ export async function readBudget(env) {
   return state;
 }
 export async function chargeReadBudget(env, estimatedRows) {
-  const rows = Math.max(0, Math.ceil(Number(estimatedRows) || 0));
+  // Conservative: uncounted prepares dominate, so charge 10x the nominal
+  // estimate. Guard budget is 2.5m (50% of cap), not 3.8m.
+  const rows = Math.max(0, Math.ceil((Number(estimatedRows) || 0) * 10));
+  if (isD1Emergency(env)) { const state = { day: budgetDay(), estimatedRows: knownUsageFloor() + rows, budget: guardBudget(env), freeCap: D1_FREE_ROWS_PER_DAY, level: "emergency", estimated: true, knownFloor: knownUsageFloor(), degraded: true }; d1EmergencyAlert(env); return state; }
   const budget = guardBudget(env);
   const day = budgetDay();
   let total = null;
@@ -178,6 +203,7 @@ export async function chargeReadBudget(env, estimatedRows) {
   return state;
 }
 export function lastBudgetLevel(env) {
+  if (isD1Emergency(env)) return "emergency";
   const cached = env?.DB ? budgetStateCache.get(env.DB) : null;
   return cached && cached.day === budgetDay() ? cached.state.level : "normal";
 }

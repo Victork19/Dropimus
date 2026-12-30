@@ -1,3 +1,4 @@
+import { isD1Emergency } from "./d1-reads.js";
 // Dropimus Phase 0 security controls. Preparation-first pilot only:
 // no customer credential vault, no assisted-login secret plane.
 export const SECURITY_POLICY_VERSION = "phase0-2026-12-30-public-default";
@@ -51,7 +52,7 @@ export function redactAuditMetadata(value, depth = 0) {
 
 const readyByDb = new WeakMap();
 export async function ensureSecuritySchema(env) {
-  if (!env?.DB) return;
+  if (!env?.DB || isD1Emergency(env)) return;
   if (readyByDb.has(env.DB)) return readyByDb.get(env.DB);
   const ready = (async () => {
     await env.DB.batch([

@@ -1,5 +1,5 @@
 import { enforceAgentHealthGates } from "./agent-health.js";
-import { placeholders, groupRowsBy, shouldRunThrottled } from "./d1-reads.js";
+import { placeholders, groupRowsBy, shouldRunThrottled, isD1Emergency } from "./d1-reads.js";
 // Orchestration layers 3-9 (Victor, 29 Dec 2026): item-level work
 // ledger, ops watchdog alerts, inbox loop, buyer-confirmed profile
 // facts. Migration 0029 creates the tables; ensureOrchestrationSchema
@@ -8,6 +8,7 @@ import { placeholders, groupRowsBy, shouldRunThrottled } from "./d1-reads.js";
 let ready; let readyFor;
 export async function ensureOrchestrationSchema(env) {
   if (!env?.DB) return false;
+  if (isD1Emergency(env)) return true;
   if (ready && readyFor === env.DB) return ready;
   readyFor = env.DB;
   ready = (async () => {
