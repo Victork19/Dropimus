@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { DeskRouter } from './desk'
 import { ExecutionsPage } from './executions'
+import { ScholarshipsPage } from './scholarships'
 import { Mark } from './logo'
 import { CustomSelect } from './custom-select'
 import { EXECUTION_NAME_LIST } from './names'
@@ -9,6 +10,7 @@ import { DROPIMUS_PROMISE, PUBLIC_VOLUME_VALUE } from './positioning'
 function App() {
   const path = window.location.pathname
   const host = window.location.hostname
+  if (path === '/scholarships' || path.startsWith('/scholarships/')) { document.title = 'Scholarship Full Access · Dropimus'; return <ScholarshipsPage /> }
   if (host === 'desk.dropimus.com') { document.title = 'Dropimus Desk'; return <DeskRouter /> }
   if (host === 'app.dropimus.com') {
     document.title = 'Dropimus Dashboard'

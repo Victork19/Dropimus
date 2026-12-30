@@ -1,0 +1,53 @@
+.scholarships-shell{min-height:100vh;background:#090A0D;color:#fff;font-family:Geist,system-ui,sans-serif}
+.scholarships-shell *{box-sizing:border-box}
+.scholarships-bar{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;padding:16px clamp(18px,5vw,72px);background:rgba(9,10,13,.72);backdrop-filter:blur(18px);border-bottom:1px solid rgba(255,255,255,.12)}
+.scholarships-brand{display:flex;gap:10px;align-items:center;color:#fff;text-decoration:none;font-weight:700}
+.scholarships-bar nav{display:flex;gap:22px}.scholarships-bar nav a{color:#fff;text-decoration:none;font-size:14px}
+.scholarships-shell main{max-width:1240px;margin:0 auto;padding:0 clamp(18px,5vw,72px) 96px}
+.scholarships-hero{padding:clamp(56px,9vw,118px) 0 52px;max-width:980px}
+.scholarships-kicker{color:#D7E64B;font:600 12px "Geist Mono",monospace;letter-spacing:.14em;text-transform:uppercase}
+.scholarships-hero h1{font-size:clamp(44px,7vw,92px);line-height:.96;letter-spacing:-.045em;margin:18px 0 24px}
+.scholarships-hero h1 em{color:#4055E8;font-style:normal}
+.scholarships-lede{font-size:clamp(19px,2.4vw,27px);line-height:1.35;color:rgba(255,255,255,.78);max-width:820px}
+.scholarships-price{display:flex;flex-wrap:wrap;gap:14px;align-items:baseline;margin:34px 0 22px}
+.scholarships-price strong{font-size:42px;color:#D7E64B}.scholarships-price span{color:rgba(255,255,255,.72)}
+.scholarships-proof{display:flex;flex-wrap:wrap;gap:12px}.scholarships-proof span{display:inline-flex;gap:8px;align-items:center;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:10px 14px;color:rgba(255,255,255,.86);font-size:14px}
+.scholarships-access{color:#D7E64B;font-weight:700}
+.scholarships-panel{background:#fff;color:#090A0D;border-radius:28px;padding:clamp(22px,4vw,42px);margin:28px 0;box-shadow:0 28px 80px rgba(0,0,0,.28)}
+.scholarships-panel-head{display:flex;justify-content:space-between;gap:18px;align-items:start}
+.scholarships-panel h2,.scholarships-terms h2{font-size:clamp(30px,4vw,48px);letter-spacing:-.035em;margin:0 0 10px}
+.scholarships-panel p{color:rgba(9,10,13,.68)}
+.sch-chip,.scholarship-card-actions button,.scholarship-detail-actions button{border:1px solid rgba(9,10,13,.18);background:#fff;border-radius:999px;padding:10px 16px;font:600 14px Geist,sans-serif;cursor:pointer;display:inline-flex;gap:8px;align-items:center}
+.sch-chip.active{background:#4055E8;color:#fff;border-color:#4055E8}
+.scholarships-filters{display:grid;grid-template-columns:2fr repeat(3,1fr);gap:12px;margin:26px 0}
+.scholarships-filters select,.scholarships-feasibility input,.scholarships-feasibility select,.scholarships-feasibility textarea{width:100%;border:1px solid rgba(9,10,13,.18);border-radius:14px;padding:14px 15px;font:500 15px Geist,sans-serif;background:#fff;color:#090A0D}
+.sch-search{display:flex;gap:10px;align-items:center;color:#4055E8;border:1px solid rgba(9,10,13,.18);border-radius:14px;padding:0 15px}
+.sch-search input{border:0;outline:0;width:100%;padding:15px 0;font:500 15px Geist,sans-serif}
+.sch-primary{display:inline-flex;justify-content:center;align-items:center;gap:8px;border:0;border-radius:999px;background:#4055E8;color:#fff;padding:15px 24px;font:700 15px Geist,sans-serif;cursor:pointer;text-decoration:none}
+.sch-primary:disabled{opacity:.55;cursor:wait}
+.scholarships-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.scholarship-card{border:1px solid rgba(9,10,13,.12);border-radius:22px;padding:22px;display:flex;flex-direction:column;min-height:300px}
+.scholarship-card-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#4055E8;font:600 11px "Geist Mono",monospace;text-transform:uppercase;letter-spacing:.06em}
+.scholarship-card h3{font-size:23px;line-height:1.12;letter-spacing:-.025em;margin:18px 0 8px}
+.scholarship-institution{font-weight:700;color:#090A0D!important}
+.scholarship-tags{display:flex;flex-wrap:wrap;gap:7px;margin:auto 0 20px}
+.scholarship-tags span{background:#4055E8;color:#fff;border-radius:999px;padding:6px 9px;font-size:12px;font-weight:650}
+.scholarship-card-actions{display:flex;justify-content:space-between;gap:10px}
+.scholarships-skeleton{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.scholarships-skeleton span{height:280px;border-radius:22px;background:linear-gradient(100deg,#eee 40%,#f8f8f8 50%,#eee 60%);background-size:200% 100%;animation:sch-shimmer 1.2s infinite}
+@keyframes sch-shimmer{to{background-position:-200% 0}}
+.scholarships-error{background:#D7E64B;border-radius:14px;padding:14px 16px;color:#090A0D!important;font-weight:650}
+.scholarships-feasibility form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:24px}
+.scholarships-feasibility textarea{grid-column:1/-1;min-height:96px;resize:vertical}
+.sch-check{display:flex;gap:10px;align-items:center;font-weight:650}.sch-check input{width:auto}
+.scholarships-result{margin-top:24px;border-top:1px solid rgba(9,10,13,.14);padding-top:22px}
+.scholarships-terms{max-width:860px;padding:44px 0}.scholarships-terms p{color:rgba(255,255,255,.74);font-size:17px}
+.scholarship-detail-backdrop{position:fixed;inset:0;z-index:50;background:rgba(9,10,13,.72);backdrop-filter:blur(10px);display:grid;place-items:end center;padding:18px}
+.scholarship-detail{position:relative;background:#fff;color:#090A0D;width:min(760px,100%);max-height:92vh;overflow:auto;border-radius:28px;padding:clamp(24px,5vw,46px)}
+.scholarship-detail h2{font-size:clamp(32px,5vw,54px);line-height:1;letter-spacing:-.04em;margin:12px 44px 12px 0}
+.scholarship-close{position:absolute;right:18px;top:14px;border:0;background:#090A0D;color:#fff;width:42px;height:42px;border-radius:50%;font-size:26px;cursor:pointer}
+.scholarship-detail dl{display:grid;gap:0;margin:28px 0}.scholarship-detail dl div{display:grid;grid-template-columns:150px 1fr;gap:18px;padding:16px 0;border-top:1px solid rgba(9,10,13,.12)}
+.scholarship-detail dt{font-weight:800}.scholarship-detail dd{margin:0;color:rgba(9,10,13,.72);overflow-wrap:anywhere}
+.scholarship-flags{background:#D7E64B;padding:14px;border-radius:14px}
+.scholarship-detail-actions{display:flex;flex-wrap:wrap;gap:10px}
+@media(max-width:900px){.scholarships-grid{grid-template-columns:1fr 1fr}.scholarships-filters{grid-template-columns:1fr 1fr}.sch-search{grid-column:1/-1}}
+@media(max-width:620px){.scholarships-bar nav a:first-child{display:none}.scholarships-grid,.scholarships-feasibility form{grid-template-columns:1fr}.scholarships-filters{grid-template-columns:1fr}.scholarship-detail dl div{grid-template-columns:1fr;gap:5px}.scholarships-hero{padding-top:48px}.scholarships-price strong{font-size:36px}}
