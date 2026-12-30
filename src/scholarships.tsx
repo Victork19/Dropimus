@@ -333,7 +333,6 @@ export function ScholarshipsPage() {
           {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
         </section>
       </main>
-      {!entitled && <a className="sch-sticky-cta" href="#feasibility">Check my routes, NGN 14,900</a>}
       {selected && (
         <div className="scholarship-detail-backdrop" role="presentation" onClick={() => setSelected(null)}>
           <article className="scholarship-detail" role="dialog" aria-modal="true" aria-label={selected.title} onClick={(e) => e.stopPropagation()}>
