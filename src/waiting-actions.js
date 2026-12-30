@@ -14,6 +14,8 @@
 // returns as one final-submit step with a copy-paste pack, never as
 // idle waiting and never asking for a password or OTP.
 const clean = (v) => String(v || '').trim()
+// Rendered buyer text never carries em/en dashes (Victor rule).
+export const displayText = (v) => clean(v).replace(/\s*[\u2014\u2013]\s*/g, ', ')
 
 export function waitingActionFor(item) {
   const status = clean(item?.status || item?.item_status)
@@ -25,7 +27,7 @@ export function waitingActionFor(item) {
   const isAuth = status === 'awaiting_customer_auth' || /sign in|log in|create (an )?account|sign up|register|account/.test(hay)
   const isConfirm = /confirm|travel|overlap|own words|why /.test(hay) && !isAuth
   const kind = isAuth ? 'sign_in' : isConfirm ? 'confirm' : 'action'
-  const step = actionText
+  const step = displayText(actionText)
     || (kind === 'sign_in' ? `Sign in or create your account on ${host}.`
       : kind === 'confirm' ? 'Confirm this one detail.'
       : 'Complete this one step.')
@@ -35,10 +37,10 @@ export function waitingActionFor(item) {
     host,
     link: /^https?:\/\//.test(destination) ? destination : '',
     linkLabel: kind === 'sign_in' ? 'Open and sign in' : 'Open application',
-    prepared: clean(item?.detail) || 'Your agent already prepared this application from your brief and documents.',
+    prepared: displayText(item?.detail) || 'Your agent already prepared this application from your brief and documents.',
     after: kind === 'sign_in'
-      ? 'Tap "Done, I signed in" here. Your agent rechecks within about 8 minutes. Signing in on your phone does not share your session or password with the agent: if the application is now reachable, the agent submits and records the receipt. If the site still needs your own session, you get one final-submit pack with every answer ready to paste.'
-      : 'Tap Done here. Your agent picks this item up first on its next run, within about 8 minutes, and submits or returns the exact next step. It never sits idle.',
+      ? 'Your session stays yours, never shared. Agent rechecks in about 8 minutes, submits if reachable, else sends a final-submit pack.'
+      : 'Agent picks this up first within about 8 minutes, then submits or returns the exact next step.',
     estimate: kind === 'sign_in' ? 'About 2 minutes' : 'About 1 minute',
     deadline: clean(item?.deadlineAt || item?.deadline_at) || null,
     doneLabel: kind === 'sign_in' ? 'Done, I signed in' : 'Done',
@@ -66,7 +68,7 @@ export function waitingActionsFromOrders(orders = []) {
           pursuitName: order.offerName || 'Pursuit',
           batchId: batch?.id || null,
           itemId: item?.id || null,
-          title: clean(item?.title) || 'Application',
+          title: displayText(item?.title) || 'Application',
           status,
           ...waitingActionFor(item),
         })

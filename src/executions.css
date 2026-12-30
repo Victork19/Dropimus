@@ -584,20 +584,4 @@ h1,h2,h3,.brand,.execution-card h3,.work-name{font-family:var(--display);letter-
 .executions-footer .brand{display:flex;align-items:center;gap:10px}.executions-footer .mark{height:24px!important;width:auto!important;flex:none}
 .cmd-volume-card{border-top:4px solid #D7E64B}.cmd-volume-card h3{font-size:28px;letter-spacing:-.04em}.cmd-volume-card p{line-height:1.55}
 
-/* Actionable waiting-on-you steps, Victor 30 Dec 2026 */
-.cmd-waiting{margin:0 0 28px;padding:22px;border:1px solid #090A0D;border-radius:18px;background:#fff}
-.cmd-waiting header p{margin:0;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#4055E8}
-.cmd-waiting header h2{margin:6px 0 4px;font-size:26px;letter-spacing:-.03em;color:#090A0D}
-.cmd-waiting header span{color:#444;font-size:14px}
-.cmd-waiting-list{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:14px}
-.cmd-waiting-card{border:1px solid #e3e3e3;border-left:5px solid #D7E64B;border-radius:14px;padding:18px;background:#fff}
-.cmd-waiting-pursuit{margin:0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#666}
-.cmd-waiting-card h3{margin:6px 0 8px;font-size:20px;letter-spacing:-.02em;color:#090A0D;overflow-wrap:anywhere}
-.cmd-waiting-step{margin:0 0 12px;font-size:16px;line-height:1.5;color:#090A0D}
-.cmd-waiting-meta{display:grid;gap:10px;margin:0 0 16px}
-.cmd-waiting-meta dt{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#4055E8}
-.cmd-waiting-meta dd{margin:3px 0 0;font-size:14px;line-height:1.55;color:#333;overflow-wrap:anywhere}
-.cmd-waiting-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.cmd-waiting-actions .cmd-approve,.cmd-waiting-actions .cmd-reject{min-height:44px}
-.cmd-waiting-note{margin:12px 0 0;font-size:13px;color:#666}
-@media(max-width:620px){.cmd-waiting{padding:16px}.cmd-waiting-actions>*{flex:1 1 100%;text-align:center;justify-content:center}}
+/* Waiting-on-you card styles live in v103.css, imported last in main.tsx. executions.css is not imported. */

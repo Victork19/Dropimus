@@ -1647,22 +1647,20 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       </ol> : <div className="cmd-submitted-empty"><p>Submitted destinations will be listed here with date and proof.</p><a className="cmd-approve" href="#/dashboard/pursuit">Open Pursuit</a></div>}
     </section>}
     {page === 'approvals' && waitingCards.length > 0 && <section className="cmd-waiting" aria-label="Waiting on you, actionable steps">
-      <header><p>Waiting on you</p><h2>{waitingCards.length} quick {waitingCards.length === 1 ? 'step' : 'steps'} only you can do.</h2><span>Your agent prepared everything else. Each step takes about 1 to 2 minutes, then the agent resumes.</span></header>
+      <header><h2>Waiting on you: {waitingCards.length} quick {waitingCards.length === 1 ? 'step' : 'steps'}</h2><span>Only you can do these. Everything else is prepared.</span></header>
       <ol className="cmd-waiting-list">{waitingCards.map((card) => <li key={card.key} className="cmd-waiting-card">
         <p className="cmd-waiting-pursuit">{card.pursuitName} · {card.host}</p>
         <h3>{card.title}</h3>
-        <p className="cmd-waiting-step"><b>Your one step:</b> {card.step}</p>
-        <dl className="cmd-waiting-meta">
-          <div><dt>Agent already prepared</dt><dd>{card.prepared}</dd></div>
-          <div><dt>After you tap Done</dt><dd>{card.after}</dd></div>
-          <div><dt>Time</dt><dd>{card.estimate}{card.deadline ? ` · Deadline ${fmtDate(card.deadline)}` : ''}</dd></div>
-        </dl>
+        <div className="cmd-waiting-step"><span>Your one step</span><p>{card.step}</p></div>
+        <details className="cmd-waiting-prepared"><summary>View prepared answers</summary><p>{card.prepared}</p></details>
+        <p className="cmd-waiting-after"><b>After Done:</b> {card.after}</p>
+        <p className="cmd-waiting-meta">{card.estimate}{card.deadline ? ` · Deadline ${fmtDate(card.deadline)}` : ''}</p>
         <div className="cmd-waiting-actions">
-          {card.link && <a className="cmd-approve" href={card.link} target="_blank" rel="noreferrer">{card.linkLabel}</a>}
-          <button type="button" className="cmd-approve" disabled={Boolean(deciding)} onClick={() => void waitingItemAction(card, 'done')}>{deciding === card.key + 'done' ? 'Sending' : card.doneLabel}</button>
-          <button type="button" className="cmd-reject" disabled={Boolean(deciding)} onClick={() => void waitingItemAction(card, 'skip')}>{card.skipLabel}</button>
+          {card.link && <a className="cmd-waiting-primary" href={card.link} target="_blank" rel="noreferrer">{card.linkLabel}</a>}
+          <button type="button" className={card.link ? 'cmd-waiting-done' : 'cmd-waiting-primary'} disabled={Boolean(deciding)} onClick={() => void waitingItemAction(card, 'done')}>{deciding === card.key + 'done' ? 'Sending' : card.doneLabel}</button>
+          <button type="button" className="cmd-waiting-skip" disabled={Boolean(deciding)} onClick={() => void waitingItemAction(card, 'skip')}>{card.skipLabel}</button>
         </div>
-        <p className="cmd-waiting-note">Never share your password or OTP with Dropimus. You sign in on the site itself.</p>
+        <p className="cmd-waiting-note">Never share your password or OTP. Sign in on the site itself.</p>
       </li>)}</ol>
     </section>}
     {page === 'approvals' && orders.length > 0 && approvalFilter === 'pending' && !approvalQuery && pendingActionCount === 0 && <section className="cmd-approvals-clear" aria-label="Nothing waiting"><small>All clear</small><h3>Nothing waiting.</h3><p>Old decisions are in history.</p></section>}

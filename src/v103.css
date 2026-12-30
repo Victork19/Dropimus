@@ -1,0 +1,105 @@
+/* Waiting-on-you card, Victor phone rejection 30 Dec 20:01 WAT.
+   Root cause: prior styles sat in executions.css, which nothing imports,
+   so the card rendered as an unstyled text wall. These rules live in the
+   last imported sheet and are scoped to the buyer app. Palette: existing
+   Dropimus tokens only, citron #D7E64B single primary action, ultramarine
+   #4055E8 focus and disclosure, ink #090A0D, white surface on the liked
+   Grainient ground. No new colour, no dots, no eyebrow. */
+.buyer-app .cmd-page{padding-bottom:132px!important}
+.buyer-app .cmd-waiting{
+  box-sizing:border-box;margin:0 0 20px;padding:18px;
+  background:rgba(255,255,255,.94);border:1px solid rgba(9,10,13,.12);
+  border-radius:16px;box-shadow:0 18px 48px rgba(9,10,13,.07);
+  color:#090A0D;font-family:Geist,system-ui,sans-serif;
+}
+.buyer-app .cmd-waiting>header h2{
+  margin:0;font-size:20px;line-height:1.2;font-weight:600;letter-spacing:-.02em;color:#090A0D;
+}
+.buyer-app .cmd-waiting>header span{
+  display:block;margin-top:4px;font-size:14px;line-height:1.45;color:rgba(9,10,13,.62);
+}
+.buyer-app .cmd-waiting-list{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px}
+.buyer-app .cmd-waiting-card{
+  box-sizing:border-box;min-width:0;padding:16px;background:#FFFFFF;
+  border:1px solid rgba(9,10,13,.14);border-radius:14px;color:#090A0D;
+}
+.buyer-app .cmd-waiting-pursuit{
+  margin:0;font-size:12px;line-height:1.4;font-weight:550;color:rgba(9,10,13,.58);
+  overflow-wrap:anywhere;
+}
+.buyer-app .cmd-waiting-card h3{
+  margin:5px 0 12px;font-size:17px;line-height:1.3;font-weight:600;
+  letter-spacing:-.015em;color:#090A0D;overflow-wrap:anywhere;
+}
+.buyer-app .cmd-waiting-step{
+  padding:12px;border-radius:10px;background:#FFFFFF;
+  border:1px solid rgba(9,10,13,.12);border-left:4px solid #D7E64B;
+}
+.buyer-app .cmd-waiting-step span{
+  display:block;font-size:11px;line-height:1.3;font-weight:650;
+  letter-spacing:.05em;text-transform:uppercase;color:rgba(9,10,13,.62);
+}
+.buyer-app .cmd-waiting-step p{
+  margin:4px 0 0;font-size:15px;line-height:1.45;font-weight:550;color:#090A0D;
+  overflow-wrap:anywhere;
+}
+.buyer-app .cmd-waiting-prepared{margin:12px 0 0}
+.buyer-app .cmd-waiting-prepared summary{
+  min-height:40px;display:flex;align-items:center;cursor:pointer;
+  font-size:14px;font-weight:600;color:#4055E8;list-style:none;
+}
+.buyer-app .cmd-waiting-prepared summary::-webkit-details-marker{display:none}
+.buyer-app .cmd-waiting-prepared summary::after{content:"+";margin-left:auto;font-size:18px;line-height:1;color:#4055E8}
+.buyer-app .cmd-waiting-prepared[open ] summary::after{content:"-"}
+.buyer-app .cmd-waiting-prepared summary:focus-visible{outline:3px solid #4055E8;outline-offset:2px;border-radius:6px}
+.buyer-app .cmd-waiting-prepared p{
+  margin:2px 0 0;padding:12px;max-height:240px;overflow:auto;
+  border-radius:10px;background:rgba(9,10,13,.04);border:1px solid rgba(9,10,13,.08);
+  font-size:14px;line-height:1.55;color:rgba(9,10,13,.78);
+  white-space:pre-wrap;overflow-wrap:anywhere;
+}
+.buyer-app .cmd-waiting-after{
+  margin:12px 0 0;font-size:14px;line-height:1.5;color:rgba(9,10,13,.72);
+}
+.buyer-app .cmd-waiting-after b{color:#090A0D;font-weight:650}
+.buyer-app .cmd-waiting-meta{
+  margin:8px 0 0;font-size:13px;line-height:1.4;font-weight:550;color:rgba(9,10,13,.58);
+}
+.buyer-app .cmd-waiting-actions{display:grid;gap:10px;margin-top:14px}
+.buyer-app .cmd-waiting-primary,
+.buyer-app .cmd-waiting-done{
+  box-sizing:border-box;width:100%;min-height:48px;padding:0 18px;
+  display:inline-flex;align-items:center;justify-content:center;text-align:center;
+  border-radius:12px;font:600 15px/1.2 Geist,system-ui,sans-serif;
+  text-decoration:none;cursor:pointer;
+}
+.buyer-app .cmd-waiting-primary{background:#D7E64B;border:1px solid #D7E64B;color:#090A0D}
+.buyer-app .cmd-waiting-done{background:#FFFFFF;border:1.5px solid #090A0D;color:#090A0D}
+.buyer-app .cmd-waiting-primary:disabled,
+.buyer-app .cmd-waiting-done:disabled,
+.buyer-app .cmd-waiting-skip:disabled{opacity:.55;cursor:wait}
+.buyer-app .cmd-waiting-primary:focus-visible,
+.buyer-app .cmd-waiting-done:focus-visible,
+.buyer-app .cmd-waiting-skip:focus-visible{outline:3px solid #4055E8;outline-offset:2px}
+.buyer-app .cmd-waiting-skip{
+  box-sizing:border-box;width:100%;min-height:40px;padding:0 12px;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:transparent;border:0;border-radius:10px;cursor:pointer;
+  font:550 14px/1.2 Geist,system-ui,sans-serif;color:rgba(9,10,13,.66);
+  text-decoration:underline;text-underline-offset:3px;
+}
+.buyer-app .cmd-waiting-note{
+  margin:8px 0 0;font-size:12px;line-height:1.45;color:rgba(9,10,13,.56);text-align:center;
+}
+@media(min-width:720px){
+  .buyer-app .cmd-waiting{padding:22px}
+  .buyer-app .cmd-waiting-card{padding:20px}
+  .buyer-app .cmd-waiting-actions{grid-template-columns:1fr 1fr}
+  .buyer-app .cmd-waiting-skip{grid-column:1/-1;width:auto;justify-self:center}
+}
+@media(max-width:620px){
+  .buyer-app .cmd-page{padding-bottom:148px!important}
+  .buyer-app .cmd-waiting{padding:14px;border-radius:14px}
+  .buyer-app .cmd-waiting-card{padding:14px}
+  .buyer-app .cmd-waiting>header h2{font-size:19px}
+}
