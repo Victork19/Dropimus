@@ -3,10 +3,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { waitingActionsFromOrders, waitingActionFor, displayText } from '../src/waiting-actions.js'
 import { validateStructuredNeedsInfo, assessNeedsInfoAsk } from '../src/needs-info-policy.js'
+import { customerSubmittedItem, customerAttestedSubmissionId, isCustomerAttestedItem, recordingWarnings } from '../worker/executions.js'
+import { evidenceSummary } from '../src/evidence-summary.js'
 
 const order = (items) => ({ id: 'drp_test1', offerName: 'Job Search & Applications', batches: [{ id: 'b1', seq: 1, items }] })
 
-test('sign-in items become actionable cards with honest session truth', () => {
+test('sign-in items: buyer completes there, no agent-recheck promise', () => {
   const cards = waitingActionsFromOrders([order([
     { id: 'i1', title: 'SoftBee role', destination: 'https://djinni.co/jobs/1', detail: 'Prepared answers from CV.', item_status: 'awaiting_customer_auth', customer_action: 'Sign in to Djinni to apply.', deadline_at: '2027-01-10' },
     { id: 'i2', title: 'Public role', destination: 'https://example.com', item_status: 'prepared' },
@@ -14,14 +16,38 @@ test('sign-in items become actionable cards with honest session truth', () => {
   ])])
   assert.equal(cards.length, 2)
   assert.equal(cards[0].kind, 'sign_in')
-  assert.equal(cards[0].linkLabel, 'Open and sign in')
-  assert.equal(cards[0].doneLabel, 'Done, I signed in')
-  assert.match(cards[0].after, /session stays yours, never shared/)
-  assert.match(cards[0].after, /8 minutes/)
-  assert.match(cards[0].after, /final-submit pack/)
-  assert.ok(cards[0].after.length < 160, 'after text stays two short lines')
+  assert.equal(cards[0].step, 'Open djinni.co, sign in, paste the prepared answers, and submit it there.')
+  assert.equal(cards[0].linkLabel, 'Open and complete')
+  assert.equal(cards[0].doneLabel, 'Done, I submitted')
+  assert.equal(cards[0].action, 'customer_submitted')
+  assert.equal(cards[0].needsConfirmation, true)
+  assert.match(cards[0].after, /customer submitted in Evidence/)
+  assert.match(cards[0].after, /without resubmitting/)
+  assert.doesNotMatch(cards[0].after, /8 minutes|recheck|final-submit/)
   assert.equal(cards[0].skipLabel, 'Skip, replace this one')
-  assert.match(cards[1].step, /Sign in or create your account/)
+})
+
+test('customer_submitted records attested, idempotent, warnings clean, evidence labelled', () => {
+  const at = '2026-12-30T19:40:00.000Z'
+  const submissionId = customerAttestedSubmissionId('b1', 'i1')
+  const item = customerSubmittedItem(
+    { id: 'i1', title: 'SoftBee role', destination: 'https://djinni.co/jobs/1', item_status: 'awaiting_customer_auth' },
+    { at, confirmation: 'REF-123', submissionId })
+  assert.equal(item.item_status, 'submitted')
+  assert.notEqual(item.item_status, 'prepared', 'never flips agent-ready')
+  assert.equal(item.submission_source, 'customer_attested')
+  assert.equal(item.submission_actor, 'customer')
+  assert.equal(item.agent_submit_allowed, false)
+  assert.equal(item.customer_confirmation_reference, 'REF-123')
+  assert.equal(isCustomerAttestedItem(item), true)
+  const proof = [{ id: 'p1', batchId: 'b1', itemIds: ['i1'], submissionId, sourceLabel: 'Customer submitted', verificationState: 'customer_attested', title: 'Customer submitted: SoftBee role', detail: 'Customer submitted and attested in Dropimus.' }]
+  assert.deepEqual(recordingWarnings([{ id: 'b1', seq: 1, items: [item] }], proof), [])
+  const summary = evidenceSummary([{ id: 'drp_test1', offerName: 'Job Search & Applications', proof, batches: [{ id: 'b1', seq: 1, items: [item] }] }])
+  assert.equal(summary.submittedCount, 1)
+  assert.equal(summary.submitted[0].submissionSource, 'customer_attested')
+  const worker = readFileSync(new URL('../worker/executions.js', import.meta.url), 'utf8')
+  assert.match(worker, /action === "customer_submitted" && isCustomerAttestedItem\(existing\)[\s\S]*?duplicate: true/, 'double tap idempotent')
+  assert.match(worker, /Sign-in items are completed by you on that site/, 'old done flip refused for auth')
 })
 
 test('confirmation step is one minute and resumes agent', () => {
@@ -58,4 +84,8 @@ test('waiting card markup is compact, collapsed, single citron primary', () => {
   assert.match(css, /\.cmd-waiting-card\{[^}]*background:#FFFFFF/)
   assert.match(css, /\.cmd-waiting-skip\{[^}]*color:rgba\(9,10,13,\.66\)/)
   assert.match(css, /padding-bottom:148px/)
+  assert.match(tsx, /Copy prepared answers/)
+  assert.match(tsx, /Confirmation text or reference \(optional\)/)
+  assert.match(tsx, /waitingItemAction\(card, card\.action\)/)
+  assert.doesNotMatch(tsx, /Done, I signed in|Open and sign in|Agent rechecking/)
 })

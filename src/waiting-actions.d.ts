@@ -16,6 +16,8 @@ export type WaitingAction = {
   estimate: string
   deadline: string | null
   doneLabel: string
+  action: 'customer_submitted' | 'done'
+  needsConfirmation: boolean
   skipLabel: string
 }
 export function waitingActionFor(item: any): Omit<WaitingAction, 'key' | 'orderId' | 'pursuitName' | 'batchId' | 'itemId' | 'title' | 'status'>

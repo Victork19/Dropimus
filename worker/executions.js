@@ -1382,6 +1382,32 @@ function sanitizeBuyerBatch(batch) {
 // SCAR external_submission_unrecorded (Victor 30 Dec 2026, never again):
 // receipt-shaped proof or confirmation-claiming items with no submitted
 // item are recording failures, surfaced instead of silently counting 0.
+
+// Customer-attested submission (Victor, 30 Dec 20:36 WAT). Sign-in
+// items are completed by the buyer on the destination site because
+// the agent cannot access that session. Their attestation records
+// the item submitted in the same slice, labelled customer submitted,
+// never agent proof, and the agent must not resubmit it.
+export function customerAttestedSubmissionId(batchId, itemId) {
+  return `customer_attested:${batchId}:${itemId}`.slice(0, 200);
+}
+export function customerSubmittedItem(item, { at, confirmation = "", submissionId } = {}) {
+  const cleanConfirmation = String(confirmation || "").trim().slice(0, 1000);
+  return { ...item, item_status: "submitted", status_after_approval: "submitted",
+    customer_action: null, agent_submit_allowed: false,
+    submission_recorded: true, submission_id: submissionId,
+    submission_source: "customer_attested", submission_actor: "customer",
+    customer_confirmation_text: cleanConfirmation || null,
+    customer_confirmation_reference: cleanConfirmation || null,
+    submitted_at: at, outcome_at: at,
+    outcome_reason: "Customer submitted this application themselves on the destination site and attested in Dropimus. Recorded as customer submitted, not agent proof. Agent must not resubmit this item; move to the next item.",
+    next_action: "Move to the next item. Do not resubmit this customer-submitted item." };
+}
+export function isCustomerAttestedItem(item) {
+  return String(item?.submission_source || "") === "customer_attested"
+    && ["submitted", "replied"].includes(String(item?.item_status || item?.status || ""));
+}
+
 export function recordingWarnings(batches, proof = []) {
   const warnings = [];
   const submittedItemIds = new Set();
@@ -5538,11 +5564,11 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       }
       if (path === "/api/outcomes/account/item-action" && request.method === "POST") {
         // Buyer completes (or skips) one actionable waiting step.
-        // Done: item awaiting_customer_* -> prepared (agent-ready),
-        // order requeued at priority so the queue watcher claims it
-        // within about 8 minutes and the agent rechecks the route.
-        // Sign-in on the buyer phone does not transfer a session:
-        // if still blocked the agent returns one final-submit pack.
+        // Sign-in items: the agent cannot access the buyer session and
+        // the site does not pass it to Dropimus, so the buyer signs in,
+        // pastes prepared answers and submits there themselves, then
+        // customer_submitted records it attested in the same slice.
+        // Confirmation items keep the agent-resume done flow.
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
         const account = await buyerFromRequest(request, env);
         if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
@@ -5551,31 +5577,66 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         const row = await getOrder(env, parsed.body.id);
         if (!row || row.account_id !== account.id) return json({ ok: false, error: "Order not found." }, 404, cors);
         const action = String(parsed.body.action || "");
-        if (!["done", "skip"].includes(action)) return json({ ok: false, error: "Action must be done or skip." }, 400, cors);
+        if (!["done", "skip", "customer_submitted"].includes(action)) return json({ ok: false, error: "Action must be done, skip or customer_submitted." }, 400, cors);
+        const confirmation = String(parsed.body.confirmation || "").trim().slice(0, 1000);
+        if (confirmation && containsSecretMaterial(confirmation)) return json({ ok: false, error: "Never put a password, OTP or secret in Dropimus. Paste only the confirmation text or reference." }, 400, cors);
         if (!(await checkRateLimit(env, "buyer-item-action", account.id, 60, 3600))) return rateLimited(cors);
         const batches = await batchesFor(env, row.id);
         const batch = batches.find((b) => b.id === parsed.body.batchId);
         if (!batch) return json({ ok: false, error: "Batch not found." }, 404, cors);
+        const existing = (batch.items || []).find((i) => i.id === parsed.body.itemId);
+        if (!existing) return json({ ok: false, error: "That step is no longer waiting on you." }, 409, cors);
+        // Idempotent double tap: already attested, return current truth
+        // with no second proof record and no count change.
+        if (action === "customer_submitted" && isCustomerAttestedItem(existing))
+          return json({ ok: true, duplicate: true, orders: await accountOrders(env, account) }, 200, cors);
+        const existingStatus = existing.item_status || existing.status;
+        if (!["awaiting_customer_auth", "awaiting_customer_action"].includes(existingStatus))
+          return json({ ok: false, error: "That step is no longer waiting on you." }, 409, cors);
+        if (action === "done" && existingStatus === "awaiting_customer_auth")
+          return json({ ok: false, error: "Sign-in items are completed by you on that site. Submit there, then tap Done, I submitted." }, 409, cors);
+        if (action === "customer_submitted" && existingStatus !== "awaiting_customer_auth")
+          return json({ ok: false, error: "Only sign-in items record as customer submitted." }, 409, cors);
         const at = new Date().toISOString();
-        let found = false;
+        const submissionId = action === "customer_submitted" ? customerAttestedSubmissionId(batch.id, existing.id) : null;
         const items = (batch.items || []).map((i) => {
           if (i.id !== parsed.body.itemId) return i;
-          if (!["awaiting_customer_auth", "awaiting_customer_action"].includes(i.item_status || i.status)) return i;
-          found = true;
+          if (action === "customer_submitted") return customerSubmittedItem(i, { at, confirmation, submissionId });
           return action === "done"
-            ? { ...i, item_status: "prepared", status_after_approval: "prepared", customer_action: null, agent_submit_allowed: true, outcome_reason: "Buyer completed the waiting step in Dropimus. Agent recheck priority: open the application route, submit prepared answers if reachable and record receipt same slice; if the site still needs the buyer session, return one final-submit pack with copy-paste answers. Never ask for password or OTP.", next_action: "Agent recheck within about 8 minutes of queue claim.", outcome_at: at }
+            ? { ...i, item_status: "prepared", status_after_approval: "prepared", customer_action: null, agent_submit_allowed: true, outcome_reason: "Buyer confirmed this detail in Dropimus. Agent resume priority: submit prepared answers and record receipt same slice, or return the exact next step. Never ask for password or OTP.", next_action: "Agent resume within about 8 minutes of queue claim.", outcome_at: at }
             : { ...i, item_status: "replaced", status_after_approval: "replaced", customer_action: null, agent_submit_allowed: false, outcome_reason: "Buyer skipped this item in Dropimus and asked for a replacement.", next_action: "Prepare a replacement route.", outcome_at: at };
         });
-        if (!found) return json({ ok: false, error: "That step is no longer waiting on you." }, 409, cors);
-        await env.DB.prepare("UPDATE outcome_batches SET items_json = ? WHERE id = ?").bind(JSON.stringify(items), batch.id).run();
         const item = items.find((i) => i.id === parsed.body.itemId);
-        await recordWorkItem(env, { orderId: row.id, batchId: batch.id, item, stage: item.item_status, actorAgentId: "buyer-dashboard", reason: item.outcome_reason }).catch(() => {});
-        await env.DB.prepare(`UPDATE outcome_orders SET status = CASE WHEN status IN ('needs_info','approved','in_delivery','proof_ready','agent_working') THEN 'queued' ELSE status END,
-          operator_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
-          .bind(action === "done" ? `Priority recheck: buyer completed waiting step for ${item.title}. Agent rechecks route, submits if reachable, else returns final-submit pack.` : `Buyer skipped ${item.title}. Prepare a replacement.`, row.id).run();
-        await auditEvent(env, { actorType: "customer", actorId: account.id, action: `waiting_item.${action}`, orderId: row.id, accountId: account.id, metadata: { batchId: batch.id, itemId: item.id } }).catch(() => {});
+        let proofId = null;
+        if (action === "customer_submitted") {
+          await ensureAgentRegistry(env).catch(() => {});
+          await ensureOrchestrationSchema(env).catch(() => {});
+          const priorProof = await env.DB.prepare("SELECT id FROM outcome_proof WHERE order_id = ? AND submission_id = ? LIMIT 1")
+            .bind(row.id, submissionId).first().catch(() => null);
+          proofId = priorProof?.id || crypto.randomUUID();
+          const detail = `Customer submitted this application themselves on the destination site and attested in Dropimus at ${at}. Source: customer submitted, not agent proof.${confirmation ? ` Confirmation supplied by customer: ${confirmation}` : " No confirmation text supplied."}`;
+          const statements = [];
+          if (!priorProof) statements.push(env.DB.prepare(`INSERT INTO outcome_proof
+            (id, order_id, title, detail, link, source_label, source_captured_at, batch_id, verification_state, submission_id, item_ids_json)
+            VALUES (?, ?, ?, ?, ?, 'Customer submitted', ?, ?, 'customer_attested', ?, ?)`)
+            .bind(proofId, row.id, `Customer submitted: ${item.title}`, detail,
+              /^https?:\/\//.test(String(item.destination || "")) ? item.destination : "",
+              at, batch.id, submissionId, JSON.stringify([item.id])));
+          statements.push(env.DB.prepare("UPDATE outcome_batches SET items_json = ? WHERE id = ?").bind(JSON.stringify(items), batch.id));
+          statements.push(env.DB.prepare(`UPDATE outcome_orders SET status = CASE WHEN status IN ('needs_info','approved','in_delivery','proof_ready','agent_working') THEN 'queued' ELSE status END,
+            operator_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+            .bind(`Customer submitted ${item.title} themselves, attested in Dropimus. Do not resubmit it. Agent moves to the next item.`, row.id));
+          await env.DB.batch(statements);
+        } else {
+          await env.DB.prepare("UPDATE outcome_batches SET items_json = ? WHERE id = ?").bind(JSON.stringify(items), batch.id).run();
+          await env.DB.prepare(`UPDATE outcome_orders SET status = CASE WHEN status IN ('needs_info','approved','in_delivery','proof_ready','agent_working') THEN 'queued' ELSE status END,
+            operator_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+            .bind(action === "done" ? `Priority resume: buyer confirmed waiting step for ${item.title}. Agent submits or returns exact next step.` : `Buyer skipped ${item.title}. Prepare a replacement.`, row.id).run();
+        }
+        await recordWorkItem(env, { orderId: row.id, batchId: batch.id, item, stage: item.item_status, actorAgentId: "buyer-dashboard", reason: item.outcome_reason, proofId, submissionId }).catch(() => {});
+        await auditEvent(env, { actorType: "customer", actorId: account.id, action: `waiting_item.${action}`, orderId: row.id, accountId: account.id, metadata: { batchId: batch.id, itemId: item.id, source: action === "customer_submitted" ? "customer_attested" : null, proofId } }).catch(() => {});
         await autoAssign(env, row.id).catch(() => null);
-        return json({ ok: true, orders: await accountOrders(env, account) }, 200, cors);
+        return json({ ok: true, proofId, submissionSource: action === "customer_submitted" ? "customer_attested" : null, orders: await accountOrders(env, account) }, 200, cors);
       }
       if (path === "/api/outcomes/account/message" && request.method === "POST") {
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);

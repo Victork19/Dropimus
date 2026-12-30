@@ -91,7 +91,7 @@ test("Evidence page leads with submitted volume and keeps states distinct", () =
   for (const phrase of [
     "Applications submitted for you",
     "applications submitted",
-    "Work you did not have to do yourself.",
+    "Submitted work, recorded honestly.",
     "Prepared",
     "Submitted",
     "Completed",

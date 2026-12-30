@@ -12,6 +12,9 @@ export type EvidenceSubmittedItem = {
   submitted: boolean
   completed: boolean
   accessScenario: string
+  submissionSource: string
+  submissionActor: string
+  customerConfirmation: string
   destinationTermsStatus: string
   submittedAt: string | null
   proof: any | null

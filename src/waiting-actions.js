@@ -3,16 +3,15 @@
 // "waiting" count. It becomes one exact step the buyer can do in
 // minutes, with the prepared work shown and an honest resume path.
 //
-// Honest session truth: signing in on the buyer's phone does NOT
-// transfer that session to the agent. Tapping "Done, I signed in"
-// moves the item back to agent-ready and requeues the order at
-// priority; the queue watcher claims it within about 8 minutes and
-// the agent rechecks the route. If the application is now reachable
-// (account created, public application ID unlocked) the agent fills
-// the prepared answers, submits and records the receipt in the same
-// slice. If the site still needs the buyer's own session, the item
-// returns as one final-submit step with a copy-paste pack, never as
-// idle waiting and never asking for a password or OTP.
+// Honest session truth (Victor, 30 Dec 20:36 WAT): the agent cannot
+// access the buyer's session and the site does not pass it to
+// Dropimus, so for sign-in items the buyer completes the application
+// themselves on that site with the prepared answers, then taps
+// "Done, I submitted". That records a customer-attested submission
+// in Evidence in the same slice and the agent moves to the next
+// item, never resubmitting this one. No fake agent-recheck promise.
+// A local build with an included Chromium browser is a later build,
+// not now. Never ask for a password or OTP.
 const clean = (v) => String(v || '').trim()
 // Rendered buyer text never carries em/en dashes (Victor rule).
 export const displayText = (v) => clean(v).replace(/\s*[\u2014\u2013]\s*/g, ', ')
@@ -27,23 +26,25 @@ export function waitingActionFor(item) {
   const isAuth = status === 'awaiting_customer_auth' || /sign in|log in|create (an )?account|sign up|register|account/.test(hay)
   const isConfirm = /confirm|travel|overlap|own words|why /.test(hay) && !isAuth
   const kind = isAuth ? 'sign_in' : isConfirm ? 'confirm' : 'action'
-  const step = displayText(actionText)
-    || (kind === 'sign_in' ? `Sign in or create your account on ${host}.`
-      : kind === 'confirm' ? 'Confirm this one detail.'
-      : 'Complete this one step.')
+  const step = kind === 'sign_in'
+    ? `Open ${host}, sign in, paste the prepared answers, and submit it there.`
+    : displayText(actionText)
+      || (kind === 'confirm' ? 'Confirm this one detail.' : 'Complete this one step.')
   return {
     kind,
     step,
     host,
     link: /^https?:\/\//.test(destination) ? destination : '',
-    linkLabel: kind === 'sign_in' ? 'Open and sign in' : 'Open application',
+    linkLabel: kind === 'sign_in' ? 'Open and complete' : 'Open application',
     prepared: displayText(item?.detail) || 'Your agent already prepared this application from your brief and documents.',
     after: kind === 'sign_in'
-      ? 'Your session stays yours, never shared. Agent rechecks in about 8 minutes, submits if reachable, else sends a final-submit pack.'
+      ? 'Tap Done, I submitted here. It records as customer submitted in Evidence, and your agent moves to the next item without resubmitting this one.'
       : 'Agent picks this up first within about 8 minutes, then submits or returns the exact next step.',
-    estimate: kind === 'sign_in' ? 'About 2 minutes' : 'About 1 minute',
+    estimate: kind === 'sign_in' ? 'About 3 minutes' : 'About 1 minute',
     deadline: clean(item?.deadlineAt || item?.deadline_at) || null,
-    doneLabel: kind === 'sign_in' ? 'Done, I signed in' : 'Done',
+    doneLabel: kind === 'sign_in' ? 'Done, I submitted' : 'Done',
+    action: kind === 'sign_in' ? 'customer_submitted' : 'done',
+    needsConfirmation: kind === 'sign_in',
     skipLabel: 'Skip, replace this one',
   }
 }

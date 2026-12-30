@@ -154,6 +154,10 @@ export function evidenceSummary(orders = []) {
           submitted: itemIsSubmitted(item, proof),
           completed: status === "replied" || (itemIsSubmitted(item, proof) && Boolean(proof)),
           accessScenario: clean(item?.access_scenario || item?.accessScenario),
+          submissionSource: clean(item?.submission_source || item?.submissionSource)
+            || (clean(proof?.sourceLabel) === "Customer submitted" ? "customer_attested" : ""),
+          submissionActor: clean(item?.submission_actor || item?.submissionActor),
+          customerConfirmation: clean(item?.customer_confirmation_reference || item?.customer_confirmation_text),
           destinationTermsStatus: clean(item?.destination_terms_status || item?.destinationTermsStatus),
           submittedAt,
           proof,
