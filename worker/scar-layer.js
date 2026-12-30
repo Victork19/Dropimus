@@ -5,7 +5,7 @@
 import { validateNeedsInfo } from "./needs-info-policy.js";
 import { validatePublicFirstItems } from "./public-first.js";
 
-export const SCAR_LAYER_VERSION = "1.9.0";
+export const SCAR_LAYER_VERSION = "1.10.0";
 export const SCAR_CATEGORIES = [
   "buyer_effort", "product_ux", "agent_execution", "privacy", "proof",
   "approval", "deployment", "taste_design", "credits_spend",
@@ -101,6 +101,7 @@ const ROWS = [
   ["desk_orchestration_blindness","operations","Desk hid flow, blockers and aging","Desk flow map shows orders, agents, Doctrine, SCAR, Groq, public and account lanes, submissions, proof and blockers with live counts, click drilldown, blocked reasons and aging.","Desk orchestration source test and live screenshot audit","integration","high"],
   ["permission_hunt_public_default","agent_execution","Public no-login work parked for permission or terms check","Victor explicit policy: public no-login routes are permitted by default. Agents submit through the browser cursor without a permission hunt, unknown terms included. Only explicit prohibition, CAPTCHA, legal declaration, signing, spend or restricted identity/account steps stop that item. Existing awaiting-terms public items heal to ready.","classifier, standingItemState, permission-registry submission gate, healer and prepare_batch scar gate","runtime","critical"],
   ["sandbox_simulated_as_real_proof","proof","Sandbox simulated receipt presented as real paid proof","Simulated receipts never appear on any buyer surface or count on any order. Production has no simulated-receipt builder or creation path, legacy simulated rows are stripped from buyer payloads including mixed batches, prepare_batch and upload_proof refuse simulated work always, and evidence_recorded alone never counts submitted or completed.","buyer payload sanitizer, evidence summary real-only counts and upload_proof scar gate","runtime","critical"],
+  ["external_submission_unrecorded","proof","Real external submission existed outside Dropimus while dashboard showed zero","Victor 30 Dec 2026: this should never ever happen again. Any agent that submits externally for an order records it into that order in the same work slice, before reporting submitted to anyone: prepare_batch item carries submission_id, then upload_proof binds batch_id, item_ids and submission_id with confirmation detail. A submission receipt without a Dropimus proof record is incomplete work. Dashboard and Evidence truth is recorded items, so unrecorded equals not done. Scale Army, Supabase and 7layers were really submitted while Job showed 0 because recording was skipped, not because D1 lost data.","prepare_batch and upload_proof scar gates refuse submission claims without submission_id binding, completion_report refuses submitted claims without a Dropimus proof or batch record reference, recordingWarnings surfaces receipt-shaped proof or confirmation-claiming items with no submitted item","runtime","critical"],
 
 ];
 
@@ -157,6 +158,11 @@ export function validateScarAction(action, payload = {}, context = {}) {
       if (item.access_scenario === "public_no_login" && item.destination_terms_status !== "prohibited"
         && (item.item_status === "awaiting_terms_check" || /terms (check|being checked)|check(ing)? (destination )?terms|permission (hunt|needed|required)/i.test(String(item.outcome_reason || item.next_action || ""))))
         blockers.push(block("permission_hunt_public_default", `Public no-login item parked for permission: ${item.title || "untitled"}. Public routes are permitted by default; submit through the browser cursor. Only explicit prohibition, CAPTCHA, legal declaration, signing, spend or restricted identity/account steps stop it.`));
+      const submissionId = String(item.submission_id || item.submissionId || "").trim();
+      const claimsSubmitted = ["submitted", "replied"].includes(String(item.item_status || item.status || ""))
+        || /\b(application submitted|message sent|confirmation received|submitted externally|acknowledgement received|acknowledgment received|real external submission)\b/i.test(`${item.title || ""} ${item.detail || ""}`);
+      if (claimsSubmitted && submissionId.length < 4)
+        blockers.push(block("external_submission_unrecorded", `External submission claim without recording binding refused: ${item.title || "untitled"}. Record it into this order in the same work slice: item submission_id plus upload_proof binding batch_id, item_ids and submission_id, before reporting submitted to anyone. Unrecorded equals not done.`));
     }
     if (context.publicFirst) {
       const check = validatePublicFirstItems(items, { slug: context.slug, publicLane: payload.public_lane || payload.publicLane, phase: "prepare_batch" });
@@ -185,6 +191,11 @@ export function validateScarAction(action, payload = {}, context = {}) {
       blockers.push(block("fake_or_placeholder_proof", "Placeholder proof refused. Specific detail plus verifiable artifact required."));
     if (/sandbox[ -]simulated|simulated (submission|receipt)|sandbox\.example\.org|SANDBOX-SIM-/i.test(`${payload.title || ""} ${detail} ${payload.submission_id || ""} ${payload.link || ""} ${payload.source_label || ""}`))
       blockers.push(block("sandbox_simulated_as_real_proof", "Simulated receipts are refused on every order, sandbox included. Buyer Evidence shows real submissions only."));
+    const claimsSubmissionProof = payload.proof_kind === "submission"
+      || /\b(application submitted|message sent|confirmation received|submitted externally|acknowledgement received|acknowledgment received|submission confirmation)\b/i.test(`${payload.title || ""} ${detail}`);
+    if (claimsSubmissionProof && !(String(payload.submission_id || "").trim().length >= 4 && payload.batch_id
+      && Array.isArray(payload.item_ids) && payload.item_ids.length))
+      blockers.push(block("external_submission_unrecorded", "Submission proof must bind submission_id, batch_id and item_ids in the same work slice. A receipt without a Dropimus proof record is incomplete work, unrecorded equals not done."));
     blockers.push(...scanScarText(payload, context));
   }
   if (action === "set_status") {
@@ -206,9 +217,16 @@ export function validateScarAction(action, payload = {}, context = {}) {
     if (!context.exactApproval || !context.cap || (!context.heroProofPassed && !context.heroProof))
       blockers.push(block("credits_are_money", "Spend refused without exact approval, exact cap and one hero proof first."));
   }
+  if (action === "record_item_outcome") {
+    if (["submitted", "replied"].includes(String(payload.outcome || "")))
+      blockers.push(block("external_submission_unrecorded", "Submitted is not an item outcome. Record the external submission with upload_proof binding batch_id, item_ids and submission_id in the same work slice, before reporting submitted to anyone."));
+  }
   if (action === "completion_report") {
+    if (/\b(submitted|applied)\b/i.test(text)
+      && !/(proof\s*(id|record)|batch\s*(id)?\s*[:#]?\s*[0-9a-f-]{8,}|recorded (into|in) (dropimus|the order|this order)|evidence (lists|shows)|submission_id)/i.test(text))
+      blockers.push(block("external_submission_unrecorded", "Submitted claim refused without a Dropimus proof or batch record reference. Record the external submission into its order in the same work slice first. Unrecorded equals not done."));
     const claimsDone = /\b(done|fixed|live|submitted|sent|applied|complete[d]?)\b/i.test(text);
-    const evidence = /(https?:\/\/|commit|asset|sha256|read back|verified|observed|tests? \d+ of \d+|message id|transaction id)/i.test(text);
+    const evidence = /(https?:\/\/|commit|asset|sha256|read back|verified|observed|tests? \d+ of \d+|message id|transaction id|proof\s*(id|record)|recorded (into|in) (dropimus|the order))/i.test(text);
     if (claimsDone && !evidence)
       blockers.push(block("completion_without_proof", "Completion claim refused without evidence on the claim. Say unverified plainly."));
   }
