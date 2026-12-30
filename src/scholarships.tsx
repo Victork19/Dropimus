@@ -10,7 +10,9 @@ type RecordItem = {
   deadlineRaw?: string; deadlineDate?: string; applicationState: string; stateLabel: string
   funding?: string; coverage: string[]; eligibility?: string; dependencyLabel: string
   officialUrl?: string; lastChecked?: string; qualityFlags?: string[]; verificationStrength?: string; masked?: boolean; fitScore?: number
+  fundingTier?: string; fundingTierLabel?: string; verification?: string; verificationLabel?: string; strictCore?: boolean; deadlineLabel?: string
   completenessScore: number; saved?: boolean; watermark?: string; daysLeft?: number
+  eligibilityGate?: string
 }
 type Facet = { value: string; count: number }
 type Facets = Record<string, Facet[]>
@@ -27,7 +29,7 @@ export function ScholarshipsPage() {
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<RecordItem | null>(null)
   const [savedOnly, setSavedOnly] = useState(false)
-  const [filters, setFilters] = useState({ q: '', level: '', field: '', country: '', state: '', dependency: '', funding: '' })
+  const [filters, setFilters] = useState({ q: '', level: '', field: '', country: '', state: '', dependency: '', funding: '', tier: '', verification: '', nigerian: '', strict: '' })
   const [feasibility, setFeasibility] = useState<any>(null)
   const [checking, setChecking] = useState(false)
   const [paying, setPaying] = useState(false)
@@ -40,6 +42,9 @@ export function ScholarshipsPage() {
   const [feasibilityField, setFeasibilityField] = useState('')
   const partnerCode = useMemo(() => new URLSearchParams(window.location.search).get('partner') || new URLSearchParams(window.location.search).get('ref') || '', [])
   const entitled = Boolean(me?.entitlement)
+  const productId = me?.entitlement?.productId || (entitled ? 'bundle' : null)
+  const upgradeAvailable = Boolean(me?.entitlement?.upgradeAvailable)
+  const [databaseName, setDatabaseName] = useState('')
 
   const loadRecords = async (nextFilters = filters, nextSavedOnly = savedOnly, isEntitled = entitled) => {
     setLoading(true)
@@ -116,22 +121,29 @@ export function ScholarshipsPage() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Feasibility screen failed.') }
     finally { setChecking(false) }
   }
-  const checkout = async () => {
-    if (!feasibility?.feasibilityId) return
+  const checkout = async (product: 'database' | 'bundle' | 'upgrade' = 'bundle') => {
+    if (product !== 'database' && !feasibility?.feasibilityId) return
     setPaying(true); setError('')
     try {
       const response = await fetch(api('/api/scholarships/checkout'), {
         method: 'POST', credentials: 'include',
         headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' },
-        body: JSON.stringify({ feasibilityId: feasibility.feasibilityId }),
+        body: JSON.stringify({ product, feasibilityId: feasibility?.feasibilityId, partnerCode, name: databaseName }),
       })
       const data = await response.json().catch(() => ({}))
       if (data.code === 'login_required') throw new Error('Create your account with the email code below first. No payment was taken.')
       if (!response.ok || !data.ok) throw new Error(data.error || 'Checkout could not start. Nothing was charged.')
       if (data.checkout_url) window.location.href = data.checkout_url
-      else if (data.alreadyPaid) window.location.href = 'https://app.dropimus.com/#/dashboard/overview'
+      else if (data.alreadyPaid) window.location.reload()
     } catch (e) { setError(e instanceof Error ? e.message : 'Checkout could not start.') }
     finally { setPaying(false) }
+  }
+  const downloadCsv = async () => {
+    setError('')
+    const response = await fetch(api('/api/scholarships/download-link'), { credentials: 'include' })
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok || !data.ok) { setError(data.error || 'Download link could not be created.'); return }
+    window.location.href = data.downloadUrl
   }
   const requestGuestCode = async () => {
     if (!guestEmail) return
@@ -184,20 +196,23 @@ export function ScholarshipsPage() {
      fallback is the 30 Dec 2026 audit count of the shipped snapshot,
      labelled as such, never presented as a live recount. */
   const metrics = offer?.dataMetrics || offer?.metrics || offer?.bundle?.dataMetrics || null
-  const buyerCount = Number(metrics?.buyerRecordCount || 1434)
-  const shippedCount = Number(metrics?.shippedRecords || 1465)
+  const buyerCount = Number(metrics?.totalRoutes || 15204)
+  const verifiedCount = Number(metrics?.shippedVerifiedCount || metrics?.verifiedCount || 6004)
+  const strictCoreCount = Number(metrics?.strictCoreCount || 1434)
+  const shippedCount = Number(metrics?.shippedRecords || 15204)
   const claimRows: [string, string][] = metrics ? [
-    ['Buyer records', `${buyerCount.toLocaleString()} (${shippedCount.toLocaleString()} shipped minus ${Number(metrics.pastExactDeadlinesExcluded || 0)} past exact deadlines excluded)`],
-    ['Future exact deadline', `${Number(metrics.deadline?.futureExact || 0).toLocaleString()} · ${Number(metrics.deadline?.noExactDate || 0).toLocaleString()} with no exact date`],
-    ['Level and field', `${Number(metrics.level?.empty || 0).toLocaleString()} with no level · ${Number(metrics.field?.empty || 0).toLocaleString()} with no field · ${Number(metrics.bothLevelAndFieldClassified || 0).toLocaleString()} with both classified`],
-    ['Sign-in dependency', `${Number(metrics.dependency?.accountOrPortal || 0).toLocaleString()} account-or-portal dependent · ${Number(metrics.dependency?.noAccountStated || 0).toLocaleString()} stating no account`],
+    ['Non-closed routes', `${buyerCount.toLocaleString()} from 16,498 inventory, 1,294 closed-flagged excluded`],
+    ['Verified and strict core', `${verifiedCount.toLocaleString()} verified · ${strictCoreCount.toLocaleString()} strict core`],
+    ['Strict core deadline', `${Number(metrics.deadline?.futureExact || 0).toLocaleString()} future exact · ${Number(metrics.deadline?.noExactDate || 0).toLocaleString()} with no exact date`],
+    ['Nigerian eligibility', `${Number(metrics.nigerianCounts?.explicit_nigerian || 0).toLocaleString()} explicit Nigerian · ${Number(metrics.nigerianCounts?.open_international || 0).toLocaleString()} open international · ${Number(metrics.nigerianCounts?.unknown_check_official || 0).toLocaleString()} check official page`],
+    ['Strict core sign-in', `${Number(metrics.dependency?.accountOrPortal || 0).toLocaleString()} account-or-portal dependent · ${Number(metrics.dependency?.noAccountStated || 0).toLocaleString()} stating no account`],
     ['Classified and ready', `${Number(metrics.qualifyingClassifiedReady || 0).toLocaleString()} classified routes passing the ready screen before your deciding facts`],
   ] : [
-    ['Buyer records', '1,434 in the 30 Dec 2026 audit count (1,465 shipped minus 31 past exact deadlines). Live recount not in this response.'],
-    ['Future exact deadline', '54 · 1,380 with no exact date'],
-    ['Level and field', '413 with no level · 1,034 with no field · 242 with both classified'],
-    ['Sign-in dependency', '1,197 account-or-portal dependent · 27 stating no account'],
-    ['Classified and ready', '212 classified routes passing the ready screen before your deciding facts'],
+    ['Non-closed routes', '15,204 from 16,498 inventory, 1,294 closed-flagged excluded. Live recount not in this response.'],
+    ['Verified and strict core', '6,004 verified · 1,434 strict core'],
+    ['Strict core deadline', '54 future exact · 1,380 with no exact date'],
+    ['Nigerian eligibility', '7,871 explicit Nigerian · 2,120 open international · 5,196 check official page'],
+    ['Labels', '1,315 conditional unverified · 537 partial unverified · 186 strict-signalled unverified'],
   ]
   return (
     <div className="scholarships-shell">
@@ -210,12 +225,12 @@ export function ScholarshipsPage() {
           <div className="sch-hero-copy">
             <p className="scholarships-kicker">Scholarship Pursuit</p>
             <h1>Stop guessing.<br/>Start applying.</h1>
-            <p className="scholarships-lede">We check if you qualify before you pay. Then we prepare your 10 strongest scholarship applications, with proof at every step.</p>
+            <p className="scholarships-lede">Download the labelled CSV yourself, or let Dropimus prepare 10 applications.</p>
             <div className="sch-hero-action">
-              <a className="sch-cta" href="#feasibility">Check my routes</a>
-              <div className="scholarships-price"><strong>NGN 14,900</strong><span>Christmas price until 5 Jan 2027{typeof remaining === 'number' ? `, ${remaining} of 10 places left` : ''}</span></div>
+              <a className="sch-cta" href="#choose">Choose access</a>
+              <div className="scholarships-price"><strong>From NGN 4,900</strong><span>Christmas price until 5 Jan 2027</span></div>
             </div>
-            <p className="sch-hero-truth">{buyerCount.toLocaleString()} buyer records. Minimum 10 prepared. Submitted minimum 0, public routes submitted with receipt where permitted. No guaranteed award.</p>
+            <p className="sch-hero-truth">{buyerCount.toLocaleString()} routes · {verifiedCount.toLocaleString()} verified · {strictCoreCount.toLocaleString()} strict core</p>
             {entitled && <p className="scholarships-access">Access active until {new Date(me.entitlement.expiresAt).toLocaleDateString('en-NG', { dateStyle: 'long' })}.</p>}
           </div>
           <aside className="sch-artefact" aria-label="Sample masked matches and preparation pack">
@@ -236,19 +251,65 @@ export function ScholarshipsPage() {
           </details>
         </section>
 
+        <section className="sch-choices" id="choose" aria-label="Choose scholarship access">
+          <article className="sch-choice">
+            <p className="scholarships-kicker">Database only</p>
+            <h2>NGN 4,900</h2>
+            <ul><li>{buyerCount.toLocaleString()} non-closed routes, watermarked CSV download</li><li>Fresh signed download links for 90 days</li><li>{verifiedCount.toLocaleString()} verified · {strictCoreCount.toLocaleString()} strict core</li><li>Broader, partial, conditional labelled</li><li>No dashboard search or applications prepared</li></ul>
+            {entitled
+              ? <p className="sch-choice-state">{upgradeAvailable ? 'Active. Download your CSV, or upgrade below.' : 'Included in your access.'}</p>
+              : <a className="sch-primary" href="#database-checkout">Get database</a>}
+          </article>
+          <article className="sch-choice sch-choice-featured">
+            <p className="scholarships-kicker">Full Access + Preparation</p>
+            <h2>NGN 14,900</h2>
+            <ul><li>Same database</li><li>Feasibility first, top 10 prepared</li><li>Checklist, receipts, replacement</li><li>Refund terms in disclosure</li></ul>
+            {productId === 'bundle' || productId === 'upgrade'
+              ? <p className="sch-choice-state">Active.</p>
+              : <a className="sch-cta" href="#feasibility">{upgradeAvailable ? 'Upgrade for NGN 10,000' : 'Check my routes'}</a>}
+            {typeof remaining === 'number' && <p className="sch-choice-note">{remaining} of 10 preparation places left</p>}
+          </article>
+        </section>
+
+        {!entitled && (
+          <section className="scholarships-panel scholarships-feasibility" id="database-checkout">
+            <div><h2>Database only</h2><p>NGN 4,900. No feasibility screen needed.</p></div>
+            {!me?.account ? (
+              <div className="scholarships-guest">
+                <input value={databaseName} onChange={(e) => setDatabaseName(e.target.value)} placeholder="Full name" autoComplete="name" />
+                <input value={guestEmail} onChange={(e) => setGuestEmail(e.target.value.trim().toLowerCase())} placeholder="Email" type="email" autoComplete="email" />
+                {!codeSent
+                  ? <button type="button" className="sch-primary" disabled={authBusy || !guestEmail || !databaseName} onClick={() => void requestGuestCode()}>{authBusy ? 'Sending code...' : 'Email me a code'}</button>
+                  : <div className="scholarships-guest-row">
+                      <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={guestCode} onChange={(e) => setGuestCode(e.target.value.replace(/\D/g, ''))} placeholder="6-digit code" aria-label="Email login code" />
+                      <button type="button" className="sch-primary" disabled={authBusy} onClick={() => void verifyGuestCode()}>{authBusy ? 'Checking...' : 'Create account'}</button>
+                      <button type="button" className="sch-chip" disabled={authBusy} onClick={() => void requestGuestCode()}>Resend</button>
+                    </div>}
+              </div>
+            ) : <button className="sch-primary" disabled={paying} onClick={() => void checkout('database')}>{paying ? 'Opening checkout...' : 'Pay NGN 4,900'}</button>}
+          </section>
+        )}
+
+        {entitled && (
+          <section className="scholarships-panel" aria-label="CSV download">
+            <div><h2>Your scholarship CSV</h2><p>{buyerCount.toLocaleString()} labelled routes. Signed link, personal watermark.</p></div>
+            <button type="button" className="sch-primary" onClick={() => void downloadCsv()}>Download CSV</button>
+          </section>
+        )}
+        {productId !== 'database' && (
         <section className="scholarships-panel" aria-label="Scholarship search">
           <div className="scholarships-panel-head">
-            <div><h2>{entitled ? 'Scholarship Pursuit database' : 'Demo records'}</h2><p>{entitled ? `${total.toLocaleString()} matching records` : 'A masked 12-record sample, no official URLs before payment. Full search opens inside your Scholarship Pursuit execution.'}</p></div>
+            <div><h2>{entitled ? 'Scholarship Pursuit database' : 'Demo records'}</h2><p>{entitled ? `${total.toLocaleString()} matching records` : '12 masked demo records. Full access after payment.'}</p></div>
             {entitled && <button type="button" className={savedOnly ? 'sch-chip active' : 'sch-chip'} onClick={() => { const next = !savedOnly; setSavedOnly(next); void loadRecords(filters, next, true) }}><FileText /> Saved</button>}
           </div>
           <form className="scholarships-filters" onSubmit={search}>
             <label className="sch-search"><Target /><input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder="Search programme, university, country" /></label>
-            {(['level', 'field', 'country', 'state', 'dependency', 'funding'] as const).map((key) => (
-              <CustomSelect key={key} label={label(key === 'state' ? 'application state' : key)} value={filters[key]}
+            {(['level', 'field', 'country', 'state', 'dependency', 'funding', 'tier', 'verification', 'nigerian', 'strict'] as const).map((key) => (
+              <CustomSelect key={key} label={label(key === 'state' ? 'application state' : key === 'tier' ? 'funding tier' : key === 'strict' ? 'strict core' : key)} value={filters[key]}
                 onChange={(value) => setFilters({ ...filters, [key]: value })}
-                options={[{ value: '', label: `All ${label(key === 'state' ? 'application states' : key)}` },
-                  ...(facets[key === 'level' ? 'levels' : key === 'field' ? 'fields' : key === 'country' ? 'countries' : key === 'state' ? 'states' : key === 'dependency' ? 'dependencies' : 'funding'] || []).slice(0, 80)
-                    .map((facet) => ({ value: facet.value, label: `${label(facet.value)} (${facet.count})` }))]} />
+                options={[{ value: '', label: key === 'strict' ? 'All routes' : `All ${label(key === 'state' ? 'application states' : key === 'tier' ? 'funding tiers' : key)}` },
+                  ...(facets[key === 'level' ? 'levels' : key === 'field' ? 'fields' : key === 'country' ? 'countries' : key === 'state' ? 'states' : key === 'dependency' ? 'dependencies' : key === 'tier' ? 'tiers' : key === 'verification' ? 'verifications' : key === 'nigerian' ? 'nigerian' : key === 'strict' ? 'strictCore' : 'funding'] || []).slice(0, 80)
+                    .map((facet) => ({ value: facet.value, label: key === 'strict' ? `Strict clean core (${facet.count})` : `${label(facet.value)} (${facet.count})` }))]} />
             ))}
             <button className="sch-primary" type="submit">Search</button>
           </form>
@@ -257,10 +318,11 @@ export function ScholarshipsPage() {
             <div className="scholarships-grid">
               {records.map((record) => (
                 <article className="scholarship-card" key={record.id}>
-                  <div className="scholarship-card-top"><span>{record.country || 'Country to confirm'}</span><span>{record.stateLabel}</span></div>
+                  <div className="scholarship-card-top"><span>{record.country || 'Country to confirm'}</span><span>{record.strictCore ? 'Strict core' : record.fundingTierLabel || label(record.fundingTier || '')}</span></div>
+                  <p className="scholarship-labels">{record.verificationLabel || label(record.verification || '')} · {record.deadlineLabel || record.stateLabel}</p>
                   <h3>{record.title}</h3><p className="scholarship-institution">{record.institution}</p>
                   <p>{record.deadlineRaw || 'Deadline to confirm on official page'}</p>
-                  <div className="scholarship-tags">{[...record.levels, ...record.fields, ...record.coverage].slice(0, 5).map((tag) => <span key={tag}>{label(tag)}</span>)}</div>
+                  <div className="scholarship-tags">{[record.strictCore ? 'Strict core' : record.fundingTierLabel || record.fundingTier, record.verificationLabel || record.verification, record.eligibilityGate, ...record.levels, ...record.fields].filter(Boolean).slice(0, 5).map((tag) => <span key={String(tag)}>{label(String(tag))}</span>)}</div>
                   <div className="scholarship-card-actions">
                     <button type="button" onClick={() => setSelected(record)}>{(record as any).masked ? 'View masked record' : 'View record'}</button>
                     {entitled && <button type="button" aria-label={record.saved ? 'Remove saved route' : 'Save route'} onClick={() => void toggleSaved(record)}><FileText /></button>}
@@ -272,7 +334,8 @@ export function ScholarshipsPage() {
           )}
         </section>
 
-        {entitled && alerts.length > 0 && (
+        )}
+        {entitled && productId !== 'database' && alerts.length > 0 && (
           <section className="scholarships-panel scholarships-alerts" aria-label="Deadline alerts">
             <h2>Deadline alerts</h2>
             <p>Saved routes with an exact deadline in the next 30 days.</p>
@@ -280,9 +343,9 @@ export function ScholarshipsPage() {
           </section>
         )}
 
-        {!entitled && (
+        {(!entitled || upgradeAvailable) && (
           <section className="scholarships-panel scholarships-feasibility" id="feasibility">
-            <div><h2>Check feasibility before payment</h2><p>We only open checkout if at least 10 qualifying preparation workflows survive the hard gates for your profile. Citizenship, English status, documents and constraints are deciding facts, not optional notes. These answers carry into your Scholarship Pursuit brief after payment, so the 14-day clock does not restart with a second intake. The clock starts after payment, complete intake and documents. New here? Your account is created with an email code after the screen, no password needed.</p></div>
+            <div><h2>{upgradeAvailable ? 'Upgrade to preparation' : 'Check my routes'}</h2><p>{upgradeAvailable ? 'Pay NGN 10,000 more only if 10 routes qualify.' : 'Preparation checkout opens only if 10 routes qualify.'}</p></div>
             <form onSubmit={checkFeasibility}>
               <input name="name" required placeholder="Full name" autoComplete="name" />
               <input name="email" required type="email" placeholder="Email" autoComplete="email" />
@@ -299,18 +362,17 @@ export function ScholarshipsPage() {
               <textarea name="constraints" required placeholder="Hard constraints, or write none. Example: fully funded only, no portal, cannot pay application fees" />
               <label className="sch-check"><input name="documentsReady" type="checkbox" /> Core documents are ready, deciding fact</label>
               <label className="sch-check"><input name="ownWordsReady" type="checkbox" /> I can supply own-words answers when a route requires them</label>
-              <p className="scholarships-intake-note">Intake continuity: level, field, countries, citizenship, English status, documents status, constraints and current qualification carry into the paid brief under the same facts. Grade, budget, deadline window and missing documents stay with this intake on this device and in the feasibility request.</p>
               <button className="sch-primary" disabled={checking}>{checking ? 'Checking routes...' : 'Check my routes'}</button>
             </form>
             {feasibility && (
               <div className="scholarships-result">
                 <h3>{feasibility.feasible ? `${feasibility.applicationReadyCount} qualifying routes after hard gates` : 'Not enough qualifying routes yet'}</h3>
-                <p>{feasibility.feasible ? 'Guaranteed floors first: minimum 10 preparation workflows, submitted minimum 0. Top matches stay masked before payment, with no official URLs or full names. They are ranked and named after payment and complete intake. Create your account with an email code, then pay NGN 14,900.' : feasibility.widening?.join(' ')}</p>
+                <p>{feasibility.feasible ? '10 applications prepared. Submitted minimum 0. Matches unlock after payment.' : feasibility.widening?.join(' ')}</p>
                 {feasibility.missingDecidingFacts?.length > 0 && <p>Missing deciding facts: {feasibility.missingDecidingFacts.join(', ')}.</p>}
                 {feasibility.topMatches?.slice(0, 3).map((record: any) => <p key={record.id}><strong>{record.title}</strong> · {record.institution}{record.fitScore !== undefined ? ` · fit ${record.fitScore}` : ''}</p>)}
                 {feasibility.feasible && !me?.account && (
                   <div className="scholarships-guest">
-                    <p><strong>Create your account to pay.</strong> We email a 6-digit code to {guestEmail || 'your feasibility email'}. No password needed.</p>
+                    <p><strong>Create account.</strong> Code sent to {guestEmail || 'your email'}.</p>
                     {!codeSent
                       ? <button type="button" className="sch-primary" disabled={authBusy || !guestEmail} onClick={() => void requestGuestCode()}>{authBusy ? 'Sending code...' : 'Email me a code'}</button>
                       : <div className="scholarships-guest-row">
@@ -320,18 +382,21 @@ export function ScholarshipsPage() {
                         </div>}
                   </div>
                 )}
-                {feasibility.feasible && me?.account && <button className="sch-primary" disabled={paying} onClick={() => void checkout()}>{paying ? 'Opening checkout...' : 'Pay NGN 14,900'}</button>}
+                {feasibility.feasible && me?.account && <button className="sch-primary" disabled={paying} onClick={() => void checkout(upgradeAvailable ? 'upgrade' : 'bundle')}>{paying ? 'Opening checkout...' : upgradeAvailable ? 'Pay NGN 10,000 upgrade' : 'Pay NGN 14,900'}</button>}
               </div>
             )}
           </section>
         )}
 
         <SampleProof />
-        <section className="scholarships-terms">
-          <h2>Exact execution scope terms</h2>
-          <p>Guaranteed floors first: minimum 10 researched, 10 screened and 10 preparation workflows. Submitted cap 10 ceiling, minimum explicitly 0. Database access is a ceiling on records you can search, not research done for you.</p>
-          {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
-        </section>
+        <details className="scholarships-terms terms-disclosure">
+          <summary>Terms, clock and refunds</summary>
+          <div>
+            <p><strong>Database only, NGN 4,900:</strong> watermarked CSV download after payment, fresh signed links for 90 days. No dashboard search or preparation workflows. Full refund if download access cannot be activated or a material access error is not corrected within 48 hours. No change-of-mind refund after download. Personal watermark on every row.</p>
+            <p><strong>Full Access + Preparation, NGN 14,900:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. Database buyers upgrade for NGN 10,000 during the Christmas window after a feasible screen.</p>
+            {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
+          </div>
+        </details>
       </main>
       {selected && (
         <div className="scholarship-detail-backdrop" role="presentation" onClick={() => setSelected(null)}>
@@ -341,9 +406,14 @@ export function ScholarshipsPage() {
             <h2>{selected.title}</h2><p className="scholarship-institution">{selected.institution}</p>
             <dl>
               <div><dt>Deadline</dt><dd>{selected.deadlineRaw || 'Confirm on official page'}{selected.deadlineDate ? ` (${selected.deadlineDate})` : ''}</dd></div>
+              <div><dt>Funding tier</dt><dd>{selected.strictCore ? 'Strict clean core' : selected.fundingTierLabel || label(selected.fundingTier || '')}</dd></div>
+              <div><dt>Verification</dt><dd>{selected.verificationLabel || label(selected.verification || '')}</dd></div>
               <div><dt>Funding</dt><dd>{selected.funding || 'Confirm on official page'}</dd></div>
               <div><dt>Coverage</dt><dd>{selected.coverage.map(label).join(', ') || 'Confirm on official page'}</dd></div>
               <div><dt>Eligibility</dt><dd>{selected.eligibility || 'Confirm on official page'}</dd></div>
+              <div><dt>Funding tier</dt><dd>{selected.fundingTierLabel || label(selected.fundingTier || 'unclassified')}{selected.strictCore ? ' · Strict core' : ''}</dd></div>
+              <div><dt>Verification</dt><dd>{selected.verificationLabel || label(selected.verification || 'unverified')}</dd></div>
+              <div><dt>Nigerian eligibility</dt><dd>{label(selected.eligibilityGate || 'unknown check official')}</dd></div>
               <div><dt>Dependency</dt><dd>{selected.dependencyLabel}</dd></div>
               <div><dt>Last checked</dt><dd>{selected.lastChecked ? `${selected.lastChecked} · ${label(selected.verificationStrength || 'checked')}` : 'Revealed and rechecked after payment'}</dd></div>
             </dl>

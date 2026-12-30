@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
-  BUNDLE, accessExpiry, assessFeasibility, cleanFulfilmentMinutes, commissionFor,
+  BUNDLE, DATABASE_ACCESS, accessExpiry, assessFeasibility, cleanFulfilmentMinutes, commissionFor,
   deadlineAlerts, facetsFor, filterRecords, fulfilmentTotal, handleScholarships,
   isAccessActive, personalWatermark, scholarshipPaymentEvent, scholarshipRecords,
 } from '../worker/scholarships.js'
@@ -16,12 +16,12 @@ test('bundle maths and 90 day access', () => {
   assert.equal(isAccessActive({ status: 'active', expires_at: '2027-03-30T00:00:00.000Z' }, new Date('2027-03-31T00:00:00Z')), false)
 })
 
-test('embedded database ships 1465 records, buyer count 1434 after past deadlines, with facets', async () => {
+test('embedded database ships 15204 non-closed routes, strict core 1434, with facets', async () => {
   const records = await scholarshipRecords()
-  assert.equal(records.length, 1465)
+  assert.equal(records.length, 15204)
   assert.equal(BUNDLE.recordCount, 1434)
-  assert.equal(BUNDLE.shippedRecordCount, 1465)
-  assert.equal(new Set(records.map((r) => r.id)).size, 1465)
+  assert.equal(BUNDLE.shippedRecordCount, 15204)
+  assert.equal(new Set(records.map((r) => r.id)).size, 15204)
   const heldStrengths = ['official_source_gathered_url_check_stopped', 'listing_seen_not_individually_checked', 'historical_closed_flag']
   const heldFlags = ['verification_url_check_stopped', 'detail_url_not_individually_checked', 'historical_closed_evidence_but_live_flag']
   assert.ok(records.every((r) => !heldStrengths.includes(r.verificationStrength)))
@@ -36,7 +36,7 @@ test('embedded database ships 1465 records, buyer count 1434 after past deadline
 test('search filters and feasibility gate', async () => {
   const records = await scholarshipRecords()
   const masters = filterRecords(records, { level: 'masters' })
-  assert.equal(masters.length, 576)
+  assert.equal(masters.length, 4640)
   assert.ok(masters.every((r) => r.levels.includes('masters')))
   const generic = assessFeasibility(records, { level: 'masters' })
   assert.equal(generic.feasible, false, 'deciding facts are hard gates')
@@ -80,7 +80,9 @@ test('listing, migration and webhook wiring are present', async () => {
   assert.match(worker, /api\/scholarships/)
   assert.match(migration, /scholarship_entitlements/)
   assert.match(page, /NGN 14,900/)
-  assert.match(page, /Feasibility before payment|Check feasibility before payment/)
+  assert.match(page, /Database only/)
+  assert.match(page, /NGN 4,900/)
+  assert.match(page, /Feasibility first|Check my routes/)
   assert.doesNotMatch(page, /1,565|10,216 fully funded/)
 })
 
@@ -108,9 +110,9 @@ test('guest email-code account creation is wired for feasible scholarship guests
   ])
   assert.match(worker, /scholarship_feasibility WHERE lower\(email\) = \? AND feasible = 1/)
   assert.match(worker, /scholarship_orders WHERE lower\(email\) = \? AND status = 'paid'/)
-  assert.match(page, /Create your account to pay/)
+  assert.match(page, /Create account/)
   assert.match(page, /api\/executions\/account\/code\/verify/)
-  assert.match(page, /1,434 in the 30 Dec 2026 audit count/)
+  assert.match(page, /15,204/)
   assert.doesNotMatch(page, /1,465 live|strict-classified, verified/)
   assert.doesNotMatch(page, /1,548|deadline alerts by email|email alerts/i)
 })
@@ -128,7 +130,9 @@ function fakeDb(seed = {}) {
       const a = this.args
       if (/PRAGMA table_info\(scholarship_partner_codes\)/.test(sql)) return null
       if (/FROM buyer_sessions/.test(sql)) return tables.sessionHash === a[0] ? tables.account : null
-      if (/COUNT\(\*\).*scholarship_orders/s.test(sql)) return { count: tables.orders.filter((o) => o.status === 'paid').length }
+      if (/COUNT\(\*\).*scholarship_orders/s.test(sql)) return { count: tables.orders.filter((o) => ['bundle','upgrade'].includes(o.product_id || 'bundle') && o.status === 'paid').length }
+      if (/JOIN scholarship_entitlements/.test(sql)) return tables.orders.find((o) => o.product_id === 'database' && o.status === 'paid' && tables.entitlements.some((e) => e.order_id === o.id && e.status === 'active')) || null
+      if (/FROM scholarship_orders\s+WHERE COALESCE\(product_id/.test(sql)) return tables.orders.find((o) => (o.product_id || 'bundle') === a[0] && (o.account_id === a[1] || o.email === a[2]) && (o.status === 'paid' || o.status === 'awaiting_payment')) || null
       if (/FROM scholarship_partner_codes WHERE code/.test(sql)) return tables.partners.find((r) => r.code === a[0] && r.active === 1) || null
       if (/FROM scholarship_feasibility WHERE id/.test(sql)) return tables.feasibility.find((r) => r.id === a[0] && r.feasible === 1) || null
       if (/FROM scholarship_orders WHERE feasibility_id/.test(sql)) return tables.orders.find((o) => o.feasibility_id === a[0]) || null
@@ -148,7 +152,9 @@ function fakeDb(seed = {}) {
     },
     async run() {
       const a = this.args
-      if (/INSERT INTO scholarship_feasibility/.test(sql)) tables.feasibility.push({ id: a[0], email: a[1], name: a[2], profile_json: a[3], feasible: a[4], ready_count: a[5], partner_code: a[6], expires_at: a[7], top_match_ids_json: a[8] })
+      if (/INSERT INTO scholarship_feasibility/.test(sql)) tables.feasibility.push(sql.includes(',0,0,')
+        ? { id: a[0], email: a[1], name: a[2], profile_json: a[3], feasible: 0, ready_count: 0, partner_code: a[4], expires_at: a[5], top_match_ids_json: '[]' }
+        : { id: a[0], email: a[1], name: a[2], profile_json: a[3], feasible: a[4], ready_count: a[5], partner_code: a[6], expires_at: a[7], top_match_ids_json: a[8] })
       else if (/INSERT INTO outcome_orders/.test(sql)) tables.executionOrders.push({ id: a[0], slug: a[1], offer_name: a[2], email: a[4], deposit_minor: a[10], status: 'awaiting_payment', payment_status: 'Unpaid', account_id: a[15], scope_id: a[16], attribution_ref: a[19] })
       else if (/UPDATE outcome_orders SET payment_status='Successful'/.test(sql)) { const o = tables.executionOrders.find((x) => x.id === a[2]); if (o) { o.payment_status = 'Successful'; o.status = 'queued' } }
       else if (/UPDATE outcome_orders SET payment_status='Refunded'/.test(sql)) { const o = tables.executionOrders.find((x) => x.id === a[0]); if (o) { o.payment_status = 'Refunded'; o.status = 'refunded' } }
@@ -158,10 +164,10 @@ function fakeDb(seed = {}) {
         if (existing) Object.assign(existing, row); else tables.partners.push(row)
       }
       else if (/UPDATE scholarship_partner_codes SET active = 0/.test(sql)) { const r = tables.partners.find((x) => x.code === a[0]); if (r) r.active = 0; return { meta: { changes: r ? 1 : 0 } } }
-      else if (/INSERT INTO scholarship_orders/.test(sql)) tables.orders.push({ id: a[0], feasibility_id: a[1], email: a[2], name: a[3], amount_minor: a[4], currency: a[5], status: 'awaiting_payment', account_id: a[6], environment: a[7], payment_reference: a[8], partner_code: a[9], commission_minor: a[10], commission_status: a[11], execution_order_id: a[13], top_match_ids_json: a[14] })
+      else if (/INSERT INTO scholarship_orders/.test(sql)) tables.orders.push({ id: a[0], feasibility_id: a[1], email: a[2], name: a[3], amount_minor: a[4], currency: a[5], status: 'awaiting_payment', account_id: a[6], environment: a[7], payment_reference: a[8], partner_code: a[9], commission_minor: a[10], commission_status: a[11], execution_order_id: a[13], top_match_ids_json: a[14], product_id: a[15], base_order_id: a[16] })
       else if (/UPDATE scholarship_orders SET provider_reference/.test(sql)) { const o = tables.orders.find((x) => x.id === a[2]); o.provider_reference = a[0]; o.checkout_url = a[1] }
       else if (/UPDATE scholarship_orders SET status='paid'/.test(sql)) { const o = tables.orders.find((x) => x.id === a[2]); o.status = 'paid'; o.commission_status = o.partner_code ? 'pending_delivery_refund_window' : 'not_earned'; o.commission_due_at = a[1]; return { meta: { changes: 1 } } }
-      else if (/INSERT INTO scholarship_entitlements/.test(sql)) tables.entitlements.push({ id: a[0], order_id: a[1], account_id: a[2], email: a[3], status: 'active', activated_at: a[4], expires_at: a[5], execution_order_id: a[6] })
+      else if (/INSERT INTO scholarship_entitlements/.test(sql)) tables.entitlements.push({ id: a[0], order_id: a[1], account_id: a[2], email: a[3], status: 'active', activated_at: a[4], expires_at: a[5], execution_order_id: a[6], product_id: a[7] })
       else if (/UPDATE scholarship_orders SET status='refunded'/.test(sql)) { const o = tables.orders.find((x) => x.id === a[0]); o.status = 'refunded'; o.commission_status = 'clawed_back' }
       else if (/UPDATE scholarship_entitlements SET status='revoked'/.test(sql)) { const e = tables.entitlements.find((x) => x.order_id === a[0]); if (e) e.status = 'revoked' }
       else if (/INSERT INTO scholarship_fulfilment_minutes/.test(sql)) tables.fulfilment.push({ order_id: a[0], total_minutes: a[9] })
@@ -248,4 +254,92 @@ test('buyer journey: internal test partner, sandbox checkout, webhook entitlemen
   })).json()
   assert.equal(disabled.active, false)
   assert.equal(db.tables.partners[0].active, 0)
+})
+
+
+test('database standalone checkout, entitlement, partner commission and NGN 10,000 upgrade', async () => {
+  assert.equal(DATABASE_ACCESS.priceMinor, 490000)
+  assert.equal(DATABASE_ACCESS.upgradePriceMinor, 1000000)
+  assert.equal(commissionFor(DATABASE_ACCESS.priceMinor), 196000)
+  assert.equal(commissionFor(DATABASE_ACCESS.upgradePriceMinor), 400000)
+  const account = { id: 'buyer_db', email: 'db@example.com', name: 'Database Buyer' }
+  const db = fakeDb({ account, sessionHash: await sha256('db-session-token') })
+  db.tables.partners.push({ code: 'PARTNER40', partner_name: 'Partner', rate_bps: 4000, active: 1, kind: 'partner' })
+  const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test', SESSION_SECRET: 'unit-test-secret' }
+  const cookie = 'dropimus_buyer=db-session-token'
+  const offer = await (await callScholarships(env, '/api/scholarships/offer')).json()
+  assert.equal(offer.database.priceMinor, 490000)
+  assert.equal(offer.bundle.priceMinor, 1490000)
+  assert.equal(offer.offers.length, 2)
+  assert.equal(offer.database.partnerRateBps, undefined)
+
+  const realFetch = globalThis.fetch
+  const bachsBodies = []
+  globalThis.fetch = async (_url, init) => {
+    bachsBodies.push(JSON.parse(init.body))
+    return Response.json({ data: { checkout_id: `chk_${bachsBodies.length}`, checkout_url: `https://sandbox.bachs.io/checkout/chk_${bachsBodies.length}` } })
+  }
+  try {
+    const checkout = await (await callScholarships(env, '/api/scholarships/checkout', {
+      method: 'POST', cookie, body: { product: 'database', partnerCode: 'PARTNER40', name: 'Database Buyer' },
+    })).json()
+    assert.equal(checkout.ok, true)
+    assert.equal(checkout.amountMinor, 490000)
+    assert.equal(bachsBodies[0].pricing.amount, '4900.00')
+    assert.equal(bachsBodies[0].metadata.product_id, 'database')
+    assert.equal(db.tables.executionOrders.length, 0, 'database creates no preparation execution')
+    const databaseOrder = db.tables.orders[0]
+    assert.equal(databaseOrder.product_id, 'database')
+    assert.equal(databaseOrder.commission_minor, 196000)
+    assert.equal(db.tables.feasibility[0].feasible, 0, 'feasibility optional and not run')
+
+    const paid = await scholarshipPaymentEvent(env, { type: 'collection.succeeded' },
+      { status: 'SUCCEEDED', amount: '4900.00', currency: 'NGN', reference: databaseOrder.payment_reference, metadata: { scholarship_order_id: databaseOrder.id } })
+    assert.equal(paid.applied, true)
+    assert.equal(db.tables.entitlements[0].product_id, 'database')
+    const me = await (await callScholarships(env, '/api/scholarships/me', { cookie })).json()
+    assert.equal(me.entitlement.productId, 'database')
+    assert.equal(me.entitlement.upgradeAvailable, true)
+    assert.equal(me.entitlement.upgradePriceMinor, 1000000)
+    const searchResponse = await callScholarships(env, '/api/scholarships/search?pageSize=2', { cookie })
+    assert.equal(searchResponse.status, 403, 'database only is CSV, no dashboard search')
+    assert.equal((await searchResponse.json()).code, 'csv_only')
+    const link = await (await callScholarships(env, '/api/scholarships/download-link', { cookie })).json()
+    assert.equal(link.ok, true); assert.equal(link.recordCount, 15204); assert.equal(link.watermarked, true)
+    const csvResponse = await callScholarships(env, link.downloadUrl, {})
+    assert.equal(csvResponse.status, 200)
+    assert.match(csvResponse.headers.get('content-type'), /text\/csv/)
+    const csv = await csvResponse.text()
+    assert.equal(csv.trim().split('\n').length, 15206, 'header plus 15204 routes plus watermark footer')
+    assert.match(csv, /funding_tier_label/); assert.match(csv, /db@example\.com/); assert.match(csv, /conditional_unverified/)
+    const tampered = await callScholarships(env, link.downloadUrl + 'x', {})
+    assert.equal(tampered.status, 401)
+
+    const blockedBundle = await callScholarships(env, '/api/scholarships/checkout', {
+      method: 'POST', cookie, body: { product: 'bundle' },
+    })
+    assert.equal(blockedBundle.status, 409)
+    assert.equal((await blockedBundle.json()).code, 'upgrade_required')
+
+    const feasibility = await (await callScholarships(env, '/api/scholarships/feasibility', {
+      method: 'POST', body: { name: 'Database Buyer', email: 'db@example.com', level: 'masters', field: 'engineering_technology', countries: [], citizenship: 'Nigeria', englishTest: 'IELTS 6.5', documentsReady: true, constraints: 'none', currentQualification: 'BSc Engineering', partnerCode: 'PARTNER40' },
+    })).json()
+    assert.equal(feasibility.feasible, true)
+    const upgrade = await (await callScholarships(env, '/api/scholarships/checkout', {
+      method: 'POST', cookie, body: { product: 'upgrade', feasibilityId: feasibility.feasibilityId },
+    })).json()
+    assert.equal(upgrade.ok, true)
+    assert.equal(upgrade.amountMinor, 1000000)
+    assert.equal(bachsBodies[1].pricing.amount, '10000.00')
+    const upgradeOrder = db.tables.orders.find((o) => o.product_id === 'upgrade')
+    assert.equal(upgradeOrder.base_order_id, databaseOrder.id)
+    assert.equal(upgradeOrder.commission_minor, 400000)
+    assert.equal(db.tables.executionOrders.length, 1)
+    assert.equal(db.tables.executionOrders[0].deposit_minor, 1000000)
+    const upgradePaid = await scholarshipPaymentEvent(env, { type: 'collection.succeeded' },
+      { status: 'SUCCEEDED', amount: '10000.00', currency: 'NGN', reference: upgradeOrder.payment_reference, metadata: { scholarship_order_id: upgradeOrder.id } })
+    assert.equal(upgradePaid.applied, true)
+    assert.equal(db.tables.executionOrders[0].status, 'queued')
+    assert.ok(db.tables.entitlements.some((e) => e.product_id === 'upgrade' && e.status === 'active'))
+  } finally { globalThis.fetch = realFetch }
 })
