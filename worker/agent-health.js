@@ -165,7 +165,7 @@ async function claimedRows(env, orderIds = null) {
       c.id AS claim_id, c.state AS claim_state, c.loaded_at AS claim_loaded_at,
       c.acknowledged_at, a.acknowledged_at AS ack_persisted_at, a.bundle_hash AS ack_bundle_hash, a.scar_layer_version AS ack_scar_layer_version, a.confidentiality_nda_version AS ack_nda_version,
       c.doctrine_version, c.doctrine_hash, c.bundle_exposed_at, c.expected_bundle_hash,
-      b.status AS batch_status, b.decided_at AS batch_decided_at, b.prepared_at AS batch_prepared_at,
+      b.status AS batch_status, b.decided_at AS batch_decided_at, b.prepared_at AS batch_prepared_at, b.items_json AS batch_items_json,
       (SELECT MAX(w.created_at) FROM agent_work_events w
         WHERE w.agent_id = o.assigned_agent_id AND w.order_id = o.id
           AND w.signal_type = 'meaningful_tool') AS last_meaningful_at,
@@ -218,7 +218,9 @@ function evaluateRow(row, nowMs, policyStartMs, focusRank = 0) {
     ? AGENT_HEALTH_POLICY.approvedMeaningfulDeadlineMinutes
     : AGENT_HEALTH_POLICY.generalMeaningfulDeadlineMinutes;
   const extension = urgent ? 0 : focusRank * AGENT_HEALTH_POLICY.focusSliceExtensionMinutes;
-  const meaningfulDeadlineMs = ACTIONABLE.has(row.status) && ackCurrent
+  let batchItems = []; try { batchItems = JSON.parse(row.batch_items_json || "[]"); } catch {}
+  const allAwaitingCustomer = batchItems.length > 0 && batchItems.every((i) => ["awaiting_customer_auth", "awaiting_customer_action"].includes(i.item_status || i.status_after_approval));
+  const meaningfulDeadlineMs = ACTIONABLE.has(row.status) && ackCurrent && !allAwaitingCustomer
     ? meaningfulBaseline + (baseMinutes + extension) * 60000 : null;
   let violation = null;
   if (!ackCurrent && ackDeadlineMs !== null && nowMs >= ackDeadlineMs
@@ -240,7 +242,7 @@ function evaluateRow(row, nowMs, policyStartMs, focusRank = 0) {
     ackDeadlineAt: ackDeadlineMs ? iso(ackDeadlineMs) : null,
     meaningfulDeadlineAt: meaningfulDeadlineMs ? iso(meaningfulDeadlineMs) : null,
     lastMeaningfulAt: lastMeaningfulMs ? iso(lastMeaningfulMs) : null,
-    buyerWaitingExempt: BUYER_WAITING.has(row.status),
+    buyerWaitingExempt: BUYER_WAITING.has(row.status) || allAwaitingCustomer,
     violation: violation ? { ...violation, deadlineAt: iso(violation.deadlineMs) } : null,
     row,
   };

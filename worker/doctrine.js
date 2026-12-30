@@ -485,7 +485,8 @@ export async function claimGate(env, order, identity) {
 export async function registerClaim(env, order, identity) {
   await ensureDoctrine(env);
   const existing = await activeClaim(env, order.id, identity.id);
-  const existingCurrent = existing && existing.doctrine_version === DOCTRINE_VERSION
+  const loadedStale = existing?.state === "loaded" && Date.now() - Date.parse(existing.loaded_at || "") > 16 * 60000;
+  const existingCurrent = existing && !loadedStale && existing.doctrine_version === DOCTRINE_VERSION
     && existing.doctrine_hash === DOCTRINE_HASH
     && (existing.state !== "acknowledged" || await isCurrentAcknowledgement(existing, order.slug));
   if (existingCurrent) return { claim: existing, bundle: await doctrineBundle(env, order, identity, existing.id, existing.loaded_at, { includeSkillBodies: existing.state === "acknowledged" }) };
@@ -498,11 +499,21 @@ export async function registerClaim(env, order, identity) {
       WHERE id=? AND state IN ('loaded','acknowledged')`)
       .bind(new Date().toISOString(), existing.id).run();
   }
-  const claimId = "claim_" + crypto.randomUUID().replaceAll("-", "").slice(0, 24);
+  // Deterministic claim id per order, agent and exact bundle: a second
+  // concurrent claim returns the same claim instead of racing a new
+  // claim_id whose acknowledgement arguments mismatch the first.
+  const claimId = "claim_" + (await sha256Text(`${order.id}|${identity.id}|${DOCTRINE_VERSION}|${DOCTRINE_HASH}|${await bundleHashFor(order.slug)}`)).slice(0, 24);
   const loadedAt = new Date().toISOString();
   const bundle = await doctrineBundle(env, order, identity, claimId, loadedAt);
   await env.DB.prepare(`INSERT INTO doctrine_claims (id, order_id, operator_slug, agent_id, agent_name, doctrine_version, doctrine_hash, pack_hash, state, loaded_at, bundle_exposed_at, expected_bundle_hash)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'loaded', ?, ?, ?)`).bind(claimId, order.id, order.slug, identity.id, identity.name, DOCTRINE_VERSION, DOCTRINE_HASH, bundle.operator.hash, loadedAt, loadedAt, await bundleHashFor(order.slug)).run();
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'loaded', ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET state='loaded', loaded_at=excluded.loaded_at, bundle_exposed_at=excluded.bundle_exposed_at,
+      expected_bundle_hash=excluded.expected_bundle_hash, released_at=NULL, release_reason=NULL
+      WHERE doctrine_claims.order_id = excluded.order_id AND doctrine_claims.agent_id = excluded.agent_id`)
+    .bind(claimId, order.id, order.slug, identity.id, identity.name, DOCTRINE_VERSION, DOCTRINE_HASH, bundle.operator.hash, loadedAt, loadedAt, await bundleHashFor(order.slug)).run();
+  const raced = await activeClaim(env, order.id, identity.id);
+  if (raced && raced.id !== claimId && raced.state === "acknowledged" && await isCurrentAcknowledgement(raced, order.slug))
+    return { claim: raced, bundle: await doctrineBundle(env, order, identity, raced.id, raced.loaded_at, { includeSkillBodies: true }) };
   await recordDecision(env, { claimId, orderId: order.id, slug: order.slug, agentId: identity.id, gate: "authority", result: "loaded", reason: "Doctrine Bundle loaded on MCP claim." });
   return { claim: await activeClaim(env, order.id, identity.id), bundle };
 }

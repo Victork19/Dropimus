@@ -45,7 +45,7 @@ import { needsInfoCategories, validateNeedsInfo, validateStructuredNeedsInfo, st
 import { validateScarAction, scarGateMessage, SCAR_LAYER_VERSION } from "./scar-layer.js";
 import { reviewWithGroq } from "./groq-scar-reviewer.js";
 import { extractDocumentText } from "./document-text.js";
-import { PUBLIC_FIRST_SLUGS, PUBLIC_FIRST_POLICY, sortPublicFirst, publicFirstSummary, cleanPublicLaneDeclaration, validatePublicFirstItems, isPublicPermitted } from "./public-first.js";
+import { PUBLIC_FIRST_SLUGS, PUBLIC_FIRST_POLICY, sortPublicFirst, publicFirstSummary, cleanPublicLaneDeclaration, validatePublicFirstItems, isPublicPermitted, buyerWaitingState } from "./public-first.js";
 import { AGENT_HEALTH_POLICY, enforceAgentHealthGates, agentHealthSummary, orderCooldown, healthGateForOrder, healthGatesForOrders, recordStaleTakeover, clearAgentHealthPenalty } from "./agent-health.js";
 
 /* Victor 28 Dec 2026: exactly five marketed executions. A live execution can
@@ -1760,6 +1760,15 @@ async function claimNext(env, args, identity) {
       return { httpStatus: 200, payload: { ok: true, claimed: false, assignment: null, entry: null, message: "No claimable orders are waiting." } };
     }
     attempted.push(candidate.id);
+    const candidateRow = await getOrder(env, candidate.id).catch(() => null);
+    if (candidateRow && ["approved", "in_delivery"].includes(candidateRow.status)) {
+      const candidateBatches = await batchesFor(env, candidate.id).catch(() => []);
+      const latest = candidateBatches[candidateBatches.length - 1];
+      let declaration = null;
+      try { declaration = JSON.parse(candidateRow.prepared_batch_json || "{}")?.publicLane || null; } catch {}
+      const waiting = buyerWaitingState(latest?.items || [], declaration);
+      if (waiting.buyerWaiting) continue; // buyer-waiting is never reclaimable agent work
+    }
     const result = await claimOrder(env, candidate.id, identity);
     if (result.httpStatus !== 409) return result;
     // A 409 here can mean race loss, incomplete input pack, capacity or
@@ -2410,7 +2419,7 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
     // replaced and the buyer faced it forever.
     agent_working: ["queued", "rejected_by_user", "needs_info", "proof_ready", "agent_working"],
     needs_info: ["queued", "agent_working", "approved", "in_delivery", "rejected_by_user", "proof_ready", "needs_info"],
-    awaiting_approval: ["queued", "agent_working", "rejected_by_user", "needs_info", "proof_ready", "in_delivery", "approved"],
+    awaiting_approval: ["queued", "agent_working", "rejected_by_user", "needs_info", "proof_ready", "in_delivery", "approved", "awaiting_approval"],
     in_delivery: ["approved", "in_delivery"],
     proof_ready: ["approved", "in_delivery", "proof_ready"],
   };
@@ -2474,8 +2483,21 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
   if (preparing && ["approved", "in_delivery"].includes(row.status)) {
     const terminal = new Set(["submitted", "evidence_recorded", "blocked", "replaced", "parked", "awaiting_customer_auth", "awaiting_customer_action"]);
     const openItems = (currentBatch?.items || []).filter((i) => !(currentBatch.excludedItemIds || []).includes(i.id) && !terminal.has(i.item_status));
-    if (!currentBatch || openItems.length) return { httpStatus: 409, payload: { ok: false, error: `Current batch is not closed: ${openItems.length} approved item(s) still need submitted, blocked, replaced or awaiting-customer outcome with exact reason and next action. Record each with record_item_outcome or upload_proof first.` } };
-    await env.DB.prepare("UPDATE outcome_batches SET status = 'closed' WHERE id = ? AND status IN ('approved','in_delivery')").bind(currentBatch.id).run();
+    const newItems = update.preparedBatch.items || [];
+    const publicCorrection = currentBatch && openItems.length > 0
+      && openItems.every((i) => ["account_based", "restricted_identity"].includes(i.access_scenario))
+      && newItems.length > 0 && newItems.every((i) => isPublicPermitted(i));
+    if (!currentBatch || (openItems.length && !publicCorrection)) return { httpStatus: 409, payload: { ok: false, error: `Current batch is not closed: ${openItems.length} approved item(s) still need submitted, blocked, replaced or awaiting-customer outcome with exact reason and next action. Record each with record_item_outcome or upload_proof first. FirstSeen exception: an all-account approved batch may be superseded by a public no-account replacement batch.` } };
+    if (publicCorrection) {
+      const parkedItems = (currentBatch.items || []).map((i) => ({ ...i, item_status: ["account_based", "restricted_identity"].includes(i.access_scenario) ? "awaiting_customer_auth" : i.item_status,
+        outcome_reason: i.outcome_reason || "Parked awaiting buyer authentication. Public no-account work goes first under FirstSeen.",
+        next_action: i.next_action || "Buyer authenticates only after public lane is exhausted." }));
+      await env.DB.prepare("UPDATE outcome_batches SET status = 'superseded', items_json = ?, decision_source = 'agent_public_first_correction', decision_reason = ? WHERE id = ? AND status IN ('approved','in_delivery')")
+        .bind(JSON.stringify(parkedItems), "Approved account-only batch superseded by public no-account replacement. Account items parked awaiting buyer authentication.", currentBatch.id).run();
+      for (const item of parkedItems) await recordWorkItem(env, { orderId: id, batchId: currentBatch.id, item, stage: "awaiting_customer_auth", actorAgentId: identity?.id || null, reason: "Parked awaiting buyer authentication, public-first correction." }).catch(() => {});
+    } else {
+      await env.DB.prepare("UPDATE outcome_batches SET status = 'closed' WHERE id = ? AND status IN ('approved','in_delivery')").bind(currentBatch.id).run();
+    }
   }
   if (preparing) {
     const title = String(update.preparedBatch.title || "").trim().slice(0, 200);

@@ -124,3 +124,25 @@ export function validatePublicFirstItems(items = [], { slug = null, publicLane =
   }
   return { ok: errors.length === 0, errors, declaration, summary: publicFirstSummary(items, declaration) };
 }
+
+export function buyerWaitingState(items = [], declaration = null) {
+  const active = (items || []).filter((i) => i && i.item_status !== "excluded");
+  const awaiting = active.filter((i) => ["awaiting_customer_auth", "awaiting_customer_action"].includes(i.item_status || i.status_after_approval));
+  const publicPermitted = active.filter(isPublicPermitted).length;
+  const allAwaitingCustomer = active.length > 0 && awaiting.length === active.length;
+  const publicLaneExhausted = declaration?.exhausted === true;
+  return {
+    allAwaitingCustomer,
+    awaitingCustomer: awaiting.length,
+    publicPermitted,
+    publicLaneExhausted,
+    // Legit account lane after public exhaustion waits on buyer and is
+    // never reclaimable agent work. Account-only without exhaustion is
+    // a FirstSeen violation: agent work is public replacement, once.
+    buyerWaiting: allAwaitingCustomer && (publicPermitted > 0 || publicLaneExhausted),
+    publicFirstViolation: allAwaitingCustomer && publicPermitted === 0 && !publicLaneExhausted,
+    nextAction: allAwaitingCustomer && publicPermitted === 0 && !publicLaneExhausted
+      ? "Prepare a public no-account replacement batch first. Account items stay parked awaiting buyer authentication and never block public volume."
+      : null,
+  };
+}
