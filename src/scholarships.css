@@ -106,3 +106,9 @@
 .sch-choice-note{color:rgba(255,255,255,.76);font-size:14px}
 #database-checkout .scholarships-guest input{width:100%;border:1px solid rgba(9,10,13,.18);border-radius:14px;padding:14px 15px;font:500 15px Geist,sans-serif;background:#fff;color:#090A0D}
 @media(max-width:760px){.sch-choices{grid-template-columns:1fr}.sch-choice{border-radius:24px}}
+
+/* Email-first database flow, no demo wall */
+#database-checkout form{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+#database-checkout input{width:100%;border:1px solid rgba(9,10,13,.18);border-radius:14px;padding:15px;font:500 16px Geist,sans-serif;background:#fff;color:#090A0D}
+.scholarships-filter-details{margin:18px 0}.scholarships-filter-details summary{cursor:pointer;font-weight:800;color:#4055E8}
+@media(max-width:620px){#database-checkout form{grid-template-columns:1fr}#database-checkout .sch-primary{width:100%}}

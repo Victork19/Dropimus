@@ -3,6 +3,7 @@ import { cachedRead, shouldRunThrottled, ensureReadIndexes, chargeReadBudget, la
 import { resolveBachsConfig } from './bachs.js'
 import { scopeSnapshot, validateInputPack, SCHOLARSHIP_BUNDLE_CONTRACT } from './pricing.js'
 import { priceForCountry, pricingContext } from './currency.js'
+import { sendTransactionalEmail } from './executions.js'
 
 // Scholarship Full Access + Preparation Workflows bundle MVP.
 // Compact row schema:
@@ -98,10 +99,10 @@ export function databaseTerms(metrics = null, country = 'NG') {
   return {
     headline: `Database only: watermarked CSV of ${buyerCount.toLocaleString('en-NG')} scholarship routes, labelled by funding tier and verification`,
     price: `${price.chargeDisplay} Christmas price until 5 January 2027.${price.indicative ? ` Shown as ${price.display} indicative; checkout charges ${price.chargeDisplay} USD.` : ''}`,
-    access: 'After payment, download a personal watermarked CSV through a signed link that expires in 15 minutes. Fresh signed links are available for 90 days. Labels separate verified, strict core, broader, partial, conditional and unverified routes. Database only does not include dashboard search.',
+    access: 'Enter your email, pay at checkout, and one email sends your personal watermarked CSV as a compressed attachment plus a signed direct-download link for 90 days. No account code before checkout. Labels separate verified, strict core, broader, partial, conditional and unverified routes. Database only does not include dashboard search.',
     preparation: `No preparation workflows, application drafting or submission are included. Upgrade to Full Access + Preparation Workflows for ${upgrade.chargeDisplay} more during the Christmas window, after a feasible screen.`,
     refund: 'Full refund if paid access cannot be activated, or if a material access error is not corrected within 48 hours of notice. Change-of-mind refunds are not offered after database access has been used. Partner commission is clawed back on refund.',
-    licence: 'Personal use only. No resale, public posting, login sharing or republishing as a competing list. Every CSV row carries a personal watermark tied to your account email and order.',
+    licence: 'Personal use only. No resale, public posting, login sharing or republishing as a competing list. Every CSV row carries a personal watermark tied to your buyer email and order.',
     noGuarantee: 'No guaranteed admission, scholarship award, visa or funding. Confirm eligibility and deadlines on the official page.',
   }
 }
@@ -686,6 +687,14 @@ async function entitlementFor(env, account) {
     ORDER BY CASE WHEN COALESCE(product_id,'bundle') IN ('bundle','upgrade') THEN 0 ELSE 1 END, expires_at DESC LIMIT 1`)
     .bind(account.id, String(account.email).toLowerCase(), new Date().toISOString()).first().catch(() => null)
 }
+async function entitlementForEmail(env, email) {
+  if (!env.DB || !emailOk(email)) return null
+  await ensureScholarshipTables(env)
+  return env.DB.prepare(`SELECT * FROM scholarship_entitlements
+    WHERE lower(email) = ? AND status = 'active' AND expires_at > ?
+    ORDER BY CASE WHEN COALESCE(product_id,'bundle') IN ('bundle','upgrade') THEN 0 ELSE 1 END, expires_at DESC LIMIT 1`)
+    .bind(String(email).toLowerCase(), new Date().toISOString()).first().catch(() => null)
+}
 async function readBody(request) {
   try { return await request.json() } catch { return {} }
 }
@@ -773,18 +782,26 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
   if (path === '/api/scholarships/checkout' && request.method === 'POST') {
     const body = await readBody(request)
     const account = await buyerFromRequest(request, env)
-    if (!account) return json({ ok: false, error: 'Create your account with the email code on this page first, then pay. No payment was taken.', code: 'login_required' }, 401, cors)
+    const product = ['database', 'bundle', 'upgrade'].includes(body.product) ? body.product : 'bundle'
+    // Database only is email-first (Victor, 31 Dec 2026): email, then
+    // Bachs checkout, then the CSV is emailed. No name, no account and
+    // no login code before checkout. Bundle and upgrade keep the
+    // feasibility plus account flow unchanged.
+    const databaseEmail = clean(body.email, 200).toLowerCase()
+    if (product === 'database' && !account && !emailOk(databaseEmail)) {
+      return json({ ok: false, error: 'Enter the email where your CSV should be sent. No payment was taken.', code: 'email_required' }, 400, cors)
+    }
+    if (product !== 'database' && !account) return json({ ok: false, error: 'Create your account with the email code on this page first, then pay. No payment was taken.', code: 'login_required' }, 401, cors)
     if (!env.DB) return json({ ok: false, error: 'Database is not configured. Nothing was charged.' }, 503, cors)
     await ensureScholarshipTables(env)
     if (new Date() > new Date(BUNDLE.windowEndsAt)) return json({ ok: false, error: 'The Christmas window has closed. No payment was taken.' }, 400, cors)
-    const product = ['database', 'bundle', 'upgrade'].includes(body.product) ? body.product : 'bundle'
     let price = scholarshipPrice(product, pricingContext(request).country)
     let amountMinor = price.amountMinor
     let priceLabel = price.chargeDisplay
-    const activeEntitlement = await entitlementFor(env, account)
+    const activeEntitlement = account ? await entitlementFor(env, account) : await entitlementForEmail(env, databaseEmail)
     const activeProduct = activeEntitlement?.product_id || (activeEntitlement ? 'bundle' : null)
     if (product === 'database' && activeEntitlement) {
-      return json({ ok: true, alreadyPaid: true, product: activeProduct, next: 'Database access is already active on this account.' }, 200, cors)
+      return json({ ok: true, alreadyPaid: true, product: activeProduct, next: 'Database access is already active for this email. Your CSV email and signed link remain valid.' }, 200, cors)
     }
     if (product === 'bundle' && activeProduct === 'database') {
       return json({ ok: false, code: 'upgrade_required', upgradePriceMinor: DATABASE_ACCESS.upgradePriceMinor,
@@ -798,7 +815,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if (body.feasibilityId || product !== 'database') {
       feasibility = await env.DB.prepare('SELECT * FROM scholarship_feasibility WHERE id = ? AND feasible = 1 AND expires_at > ?')
         .bind(clean(body.feasibilityId, 80), new Date().toISOString()).first().catch(() => null)
-      if (feasibility && String(feasibility.email).toLowerCase() !== String(account.email).toLowerCase()) {
+      if (feasibility && account && String(feasibility.email).toLowerCase() !== String(account.email).toLowerCase()) {
         return json({ ok: false, error: 'Feasibility email must match your signed-in Dropimus account. Run the screen again with that email. No payment was taken.' }, 400, cors)
       }
       if (!feasibility && product !== 'database') return json({ ok: false, error: 'Complete a feasible screen first. No payment was taken.' }, 400, cors)
@@ -817,8 +834,10 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       price = scholarshipPrice('upgrade', baseOrder.currency === 'NGN' ? 'NG' : 'US')
       amountMinor = price.amountMinor; priceLabel = price.chargeDisplay
     }
-    const buyerName = clean(feasibility?.name || body.name || account.name || 'Dropimus buyer', 120)
-    const buyerEmail = String(account.email).toLowerCase()
+    const buyerEmail = product === 'database'
+      ? (databaseEmail || String(account.email).toLowerCase())
+      : String(account.email).toLowerCase()
+    const buyerName = clean(feasibility?.name || body.name || account?.name || buyerEmail.split('@')[0] || 'Dropimus buyer', 120)
     if (!feasibility) {
       // Database access does not require feasibility. This row only
       // satisfies the legacy order reference and is marked not run.
@@ -842,7 +861,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       WHERE COALESCE(product_id,'bundle') = ? AND (account_id = ? OR lower(email) = ?)
         AND (status = 'paid' OR (status = 'awaiting_payment' AND reservation_expires_at > ?))
       ORDER BY created_at DESC LIMIT 1`)
-      .bind(product, account.id, buyerEmail, new Date().toISOString()).first().catch(() => null)
+      .bind(product, account?.id || '', buyerEmail, new Date().toISOString()).first().catch(() => null)
     let reusableExisting = existing
     if (existing?.status === 'awaiting_payment'
       && (Number(existing.amount_minor) !== amountMinor || existing.currency !== price.currency)) {
@@ -893,7 +912,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
         (id,feasibility_id,email,name,amount_minor,currency,status,account_id,environment,payment_reference,partner_code,commission_minor,commission_status,reservation_expires_at,execution_order_id,top_match_ids_json,product_id,base_order_id)
         VALUES (?,?,?,?,?,?,'awaiting_payment',?,?,?,?,?,?,?,?,?,?,?)`)
         .bind(orderId, feasibility.id, buyerEmail, buyerName, amountMinor, price.currency,
-          account.id, bachs.environment, reference, partner?.code || null, commission, partner ? 'pending_payment' : 'not_earned',
+          account?.id || null, bachs.environment, reference, partner?.code || null, commission, partner ? 'pending_payment' : 'not_earned',
           new Date(Date.now() + 30 * 60000).toISOString(), executionOrderId, feasibility.top_match_ids_json || '[]', product, baseOrder?.id || null).run()
     } else if (reusableExisting.checkout_url) {
       return json({ ok: true, product, orderId, amountMinor, currency: price.currency, display: price.display, chargeDisplay: price.chargeDisplay, checkout_url: reusableExisting.checkout_url, reusedPendingSession: true, environment: reusableExisting.environment || bachs.environment }, 200, cors)
@@ -909,7 +928,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
           metadata: { scholarship_order_id: orderId, feasibility_id: feasibility.id, partner_code: partner?.code || '',
             product_id: product, base_order_id: baseOrder?.id || '', execution_slug: BUNDLE.executionSlug,
             scope_id: product === 'database' ? DATABASE_ACCESS.slug : BUNDLE.scopeId },
-          success_url: product === 'database' ? 'https://app.dropimus.com/scholarships?payment=return' : 'https://app.dropimus.com/#/dashboard/overview?payment=return',
+          success_url: product === 'database' ? 'https://dropimus.com/scholarships?payment=database-return#database-checkout' : 'https://app.dropimus.com/#/dashboard/overview?payment=return',
           cancel_url: 'https://dropimus.com/scholarships?payment=cancelled',
         }),
       })
@@ -1068,6 +1087,45 @@ async function savedIds(env, accountId) {
   const rows = await env.DB.prepare('SELECT scholarship_id FROM scholarship_saved_routes WHERE account_id = ?').bind(accountId).all().catch(() => ({ results: [] }))
   return new Set((rows.results || []).map((row) => row.scholarship_id))
 }
+
+const DATABASE_CSV_ATTACHMENT_MAX_BYTES = 8 * 1024 * 1024
+function base64Bytes(bytes) {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768))
+  return btoa(binary)
+}
+export async function databaseCsvEmail(env, order) {
+  const records = await scholarshipRecords()
+  const csv = scholarshipCsv(records, { email: order.email, orderId: order.id })
+  const expiresAt = Date.now() + DATABASE_ACCESS.accessDays * 86400000
+  const token = await signedDownloadToken(env, { accountId: order.account_id || null, email: order.email, orderId: order.id, productId: 'database', expiresAt })
+  const downloadUrl = token ? `https://app.dropimus.com/api/scholarships/download.csv?token=${encodeURIComponent(token)}` : null
+  let attachment = null
+  try {
+    const gz = new Uint8Array(await new Response(new Blob([csv]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
+    if (gz.byteLength <= DATABASE_CSV_ATTACHMENT_MAX_BYTES) {
+      attachment = { name: `dropimus-scholarships-${records.length}.csv.gz`, content: base64Bytes(gz) }
+    }
+  } catch { attachment = null }
+  const count = records.length.toLocaleString('en-NG')
+  const text = [
+    `Your Dropimus scholarship database is ready.`, '',
+    `${count} labelled scholarship routes, personal watermarked CSV.`,
+    attachment ? `Attached: dropimus-scholarships-${records.length}.csv.gz. Unzip it to open the CSV.` : 'The CSV was too large to attach safely, use the signed download link below.',
+    downloadUrl ? `Direct CSV download, signed for 90 days: ${downloadUrl}` : 'Open Dropimus scholarships and request a fresh download link if the attachment does not open.',
+    '', `Order: ${order.id}`,
+    'Personal use only. Every row is watermarked to this email and order. No resale or republication.',
+    'Confirm eligibility and deadlines on the official page. No award is guaranteed.', '', 'Dropimus',
+  ].join('\n')
+  const esc = (v) => String(v || '').replace(/[<>&"]/g, '')
+  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;border-top:6px solid #4055E8;padding-top:24px"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Your scholarship database is ready</h1><p>${count} labelled scholarship routes, personal watermarked CSV.</p><p>${attachment ? `Attached as <b>dropimus-scholarships-${records.length}.csv.gz</b>. Unzip it to open the CSV.` : 'Use the signed download link below.'}</p>${downloadUrl ? `<p><a href="${esc(downloadUrl)}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Download CSV</a></p><p style="color:rgba(9,10,13,.67)">Signed link valid for 90 days while access is active.</p>` : ''}<p><b>Order:</b> ${esc(order.id)}</p><p style="color:rgba(9,10,13,.67)">Personal use only. Every row is watermarked to this email and order. Confirm eligibility and deadlines on the official page.</p></div></div>`
+  const result = await sendTransactionalEmail(env, {
+    toEmail: order.email, toName: order.name,
+    subject: `Dropimus: your ${count} scholarship routes CSV`,
+    text, html, kind: 'payment', dedupeKey: `database-csv:${order.id}`, attachment,
+  })
+  return { ...result, attachment: Boolean(attachment), downloadLink: Boolean(downloadUrl), recordCount: records.length }
+}
 export async function scholarshipPaymentEvent(env, body, event) {
   if (!env.DB) return { matched: false, applied: false }
   await ensureScholarshipTables(env)
@@ -1101,7 +1159,10 @@ export async function scholarshipPaymentEvent(env, body, event) {
         paid_at=COALESCE(paid_at,?), account_id=COALESCE(account_id,?), updated_at=CURRENT_TIMESTAMP WHERE id=?`)
         .bind(now, account?.id || null, order.execution_order_id).run().catch(() => {})
     }
-    return { matched: true, applied: true, changed: Boolean(moved?.meta?.changes) }
+    const email = (order.product_id || 'bundle') === 'database'
+      ? await databaseCsvEmail(env, order).catch((error) => ({ sent: false, reason: error?.name || 'database-email-failed' }))
+      : null
+    return { matched: true, applied: true, changed: Boolean(moved?.meta?.changes), ...(email ? { email } : {}) }
   }
   if (['collection.refunded', 'refund.succeeded', 'collection.refund_succeeded'].includes(body.type) || event.status === 'REFUNDED') {
     await env.DB.batch([

@@ -4979,7 +4979,7 @@ async function reserveEmailQuota(env, kind, now = new Date()) {
   }
   return true;
 }
-async function sendTransactionalEmail(env, { toEmail, toName, subject, text, html, kind = "transactional", now, dedupeKey = null }) {
+export async function sendTransactionalEmail(env, { toEmail, toName, subject, text, html, kind = "transactional", now, dedupeKey = null, attachment = null }) {
   if (!emailConfigured(env)) return { sent: false, reason: "email-not-configured" };
   const senderEmail = String(env.BREVO_SENDER_EMAIL).trim();
   const recipientEmail = String(toEmail || "").trim().toLowerCase();
@@ -5022,6 +5022,7 @@ async function sendTransactionalEmail(env, { toEmail, toName, subject, text, htm
         subject,
         textContent: text,
         htmlContent: html,
+        ...(attachment ? { attachment: [attachment] } : {}),
       }),
     });
     if (!response.ok) { await releaseClaim(); return { sent: false, reason: `brevo-${response.status}` }; }

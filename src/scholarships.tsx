@@ -42,10 +42,10 @@ export function ScholarshipsPage() {
   const [alerts, setAlerts] = useState<RecordItem[]>([])
   const [feasibilityField, setFeasibilityField] = useState('')
   const partnerCode = useMemo(() => new URLSearchParams(window.location.search).get('partner') || new URLSearchParams(window.location.search).get('ref') || '', [])
+  const paymentReturn = useMemo(() => new URLSearchParams(window.location.search).get('payment') || '', [])
   const entitled = Boolean(me?.entitlement)
   const productId = me?.entitlement?.productId || (entitled ? 'bundle' : null)
   const upgradeAvailable = Boolean(me?.entitlement?.upgradeAvailable)
-  const [databaseName, setDatabaseName] = useState('')
 
   const loadRecords = async (nextFilters = filters, nextSavedOnly = savedOnly, isEntitled = entitled) => {
     setLoading(true)
@@ -73,7 +73,8 @@ export function ScholarshipsPage() {
       const offerData = await offerResponse.json().catch(() => ({}))
       const meData = await meResponse.json().catch(() => ({}))
       setOffer(offerData); setMe(meData); setFacets(offerData.facets || {})
-      await loadRecords(filters, false, Boolean(meData.entitlement))
+      if (meData.entitlement && (meData.entitlement.productId || 'bundle') !== 'database') await loadRecords(filters, false, true)
+      else setLoading(false)
       if (meData.entitlement) {
         const alertsResponse = await fetch(api('/api/scholarships/alerts'), { credentials: 'include' })
         const alertsData = await alertsResponse.json().catch(() => ({}))
@@ -129,10 +130,11 @@ export function ScholarshipsPage() {
       const response = await fetch(api('/api/scholarships/checkout'), {
         method: 'POST', credentials: 'include',
         headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' },
-        body: JSON.stringify({ product, feasibilityId: feasibility?.feasibilityId, partnerCode, name: databaseName }),
+        body: JSON.stringify({ product, feasibilityId: feasibility?.feasibilityId, partnerCode, email: product === 'database' ? guestEmail.trim().toLowerCase() : undefined }),
       })
       const data = await response.json().catch(() => ({}))
       if (data.code === 'login_required') throw new Error('Create your account with the email code below first. No payment was taken.')
+      if (data.code === 'email_required') throw new Error('Enter the email where your CSV should be sent. No payment was taken.')
       if (!response.ok || !data.ok) throw new Error(data.error || 'Checkout could not start. Nothing was charged.')
       if (data.checkout_url) window.location.href = data.checkout_url
       else if (data.alreadyPaid) window.location.reload()
@@ -265,7 +267,7 @@ export function ScholarshipsPage() {
           <article className="sch-choice">
             <p className="scholarships-kicker">Database only</p>
             <h2>{dbPrice}</h2>
-            <ul><li>{buyerCount.toLocaleString()} non-closed routes, watermarked CSV download</li><li>Fresh signed download links for 90 days</li><li>{verifiedCount.toLocaleString()} verified · {strictCoreCount.toLocaleString()} strict core</li><li>Broader, partial, conditional labelled</li><li>No dashboard search or applications prepared</li></ul>
+            <ul><li>{buyerCount.toLocaleString()} non-closed routes, watermarked CSV emailed after payment</li><li>Email only. No account code before checkout</li><li>Signed download link for 90 days</li><li>{verifiedCount.toLocaleString()} verified · {strictCoreCount.toLocaleString()} strict core</li><li>Broader, partial, conditional labelled</li><li>No dashboard search or applications prepared</li></ul>
             {entitled
               ? <p className="sch-choice-state">{upgradeAvailable ? 'Active. Download your CSV, or upgrade below.' : 'Included in your access.'}</p>
               : <a className="sch-primary" href="#database-checkout">Get database</a>}
@@ -283,36 +285,28 @@ export function ScholarshipsPage() {
 
         {!entitled && (
           <section className="scholarships-panel scholarships-feasibility" id="database-checkout">
-            <div><h2>Database only</h2><p>{dbPrice}. No feasibility screen needed.</p></div>
-            {!me?.account ? (
-              <div className="scholarships-guest">
-                <input value={databaseName} onChange={(e) => setDatabaseName(e.target.value)} placeholder="Full name" autoComplete="name" />
-                <input value={guestEmail} onChange={(e) => setGuestEmail(e.target.value.trim().toLowerCase())} placeholder="Email" type="email" autoComplete="email" />
-                {!codeSent
-                  ? <button type="button" className="sch-primary" disabled={authBusy || !guestEmail || !databaseName} onClick={() => void requestGuestCode()}>{authBusy ? 'Sending code...' : 'Email me a code'}</button>
-                  : <div className="scholarships-guest-row">
-                      <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={guestCode} onChange={(e) => setGuestCode(e.target.value.replace(/\D/g, ''))} placeholder="6-digit code" aria-label="Email login code" />
-                      <button type="button" className="sch-primary" disabled={authBusy} onClick={() => void verifyGuestCode()}>{authBusy ? 'Checking...' : 'Create account'}</button>
-                      <button type="button" className="sch-chip" disabled={authBusy} onClick={() => void requestGuestCode()}>Resend</button>
-                    </div>}
-              </div>
-            ) : <button className="sch-primary" disabled={paying} onClick={() => void checkout('database')}>{paying ? 'Opening checkout...' : `Pay ${dbCharge}`}</button>}
+            <div><h2>Get database</h2><p>{dbPrice}. Enter your email, continue to checkout, and the CSV is emailed to you after payment.</p>
+            {paymentReturn === 'database-return' && <p className="scholarships-access">Payment received check: if Bachs confirmed it, one email with your CSV is on its way. Check spam if needed.</p>}
+            {error && <p className="scholarships-error" role="status">{error}</p>}</div>
+            <form onSubmit={(event) => { event.preventDefault(); void checkout('database') }}>
+              <input value={guestEmail} onChange={(e) => setGuestEmail(e.target.value)} placeholder="Email for your CSV" type="email" autoComplete="email" required aria-label="Email for your CSV" />
+              <button type="submit" className="sch-primary" disabled={paying || !guestEmail.trim()}>{paying ? 'Opening checkout...' : `Continue to checkout · ${dbCharge}`}</button>
+            </form>
           </section>
         )}
-
         {entitled && (
           <section className="scholarships-panel" aria-label="CSV download">
             <div><h2>Your scholarship CSV</h2><p>{buyerCount.toLocaleString()} labelled routes. Signed link, personal watermark.</p></div>
             <button type="button" className="sch-primary" onClick={() => void downloadCsv()}>Download CSV</button>
           </section>
         )}
-        {productId !== 'database' && (
+        {entitled && productId !== 'database' && (
         <section className="scholarships-panel" aria-label="Scholarship search">
           <div className="scholarships-panel-head">
-            <div><h2>{entitled ? 'Scholarship Pursuit database' : 'Demo records'}</h2><p>{entitled ? `${total.toLocaleString()} matching records` : '12 masked demo records. Full access after payment.'}</p></div>
-            {entitled && <button type="button" className={savedOnly ? 'sch-chip active' : 'sch-chip'} onClick={() => { const next = !savedOnly; setSavedOnly(next); void loadRecords(filters, next, true) }}><FileText /> Saved</button>}
+            <div><h2>Scholarship Pursuit database</h2><p>{total.toLocaleString()} matching records</p></div>
+            <button type="button" className={savedOnly ? 'sch-chip active' : 'sch-chip'} onClick={() => { const next = !savedOnly; setSavedOnly(next); void loadRecords(filters, next, true) }}><FileText /> Saved</button>
           </div>
-          <form className="scholarships-filters" onSubmit={search}>
+          <details className="scholarships-filter-details"><summary>Search and filters</summary><form className="scholarships-filters" onSubmit={search}>
             <label className="sch-search"><Target /><input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder="Search programme, university, country" /></label>
             {(['level', 'field', 'country', 'state', 'dependency', 'funding', 'tier', 'verification', 'nigerian', 'strict'] as const).map((key) => (
               <CustomSelect key={key} label={label(key === 'state' ? 'application state' : key === 'tier' ? 'funding tier' : key === 'strict' ? 'strict core' : key)} value={filters[key]}
@@ -322,7 +316,7 @@ export function ScholarshipsPage() {
                     .map((facet) => ({ value: facet.value, label: key === 'strict' ? `Strict clean core (${facet.count})` : `${label(facet.value)} (${facet.count})` }))]} />
             ))}
             <button className="sch-primary" type="submit">Search</button>
-          </form>
+          </form></details>
           {error && <p className="scholarships-error" role="status">{error}</p>}
           {loading ? <div className="scholarships-skeleton" aria-label="Loading scholarships">{[1,2,3,4].map((n) => <span key={n} />)}</div> : (
             <div className="scholarships-grid">
@@ -402,7 +396,7 @@ export function ScholarshipsPage() {
         <details className="scholarships-terms terms-disclosure">
           <summary>Terms, clock and refunds</summary>
           <div>
-            <p><strong>Database only, {dbPrice}:</strong> watermarked CSV download after payment, fresh signed links for 90 days. No dashboard search or preparation workflows. Full refund if download access cannot be activated or a material access error is not corrected within 48 hours. No change-of-mind refund after download. Personal watermark on every row.</p>
+            <p><strong>Database only, {dbPrice}:</strong> email only, checkout, then watermarked CSV emailed once with a signed download link for 90 days. No dashboard search or preparation workflows. Full refund if download access cannot be activated or a material access error is not corrected within 48 hours. No change-of-mind refund after download. Personal watermark on every row.</p>
             <p><strong>Full Access + Preparation, {bundlePrice}:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. Database buyers upgrade for {upgradePrice} during the Christmas window after a feasible screen.</p>
             {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
           </div>
