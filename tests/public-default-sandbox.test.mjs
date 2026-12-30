@@ -142,6 +142,56 @@ test("legacy simulated rows are stripped from buyer dashboard payload", async ()
   assert.equal(order.proof.length, 0);
   assert.equal(order.records.evidence, 0);
   assert.notEqual(order.status, "proof_ready");
+  assert.deepEqual(order.volumeCounts, { submitted: 0, prepared: 0, completed: 0, proofRecords: 0 });
+  assert.notEqual(order.operatorState.label, "Evidence ready");
+});
+
+test("stale proof_ready with real batches but zero counts never reads Evidence ready", async () => {
+  const { env, db } = makeEnv("sk_live_test");
+  const created = await checkoutAndPay(env, db);
+  // Victor job order shape, 30 Dec 2026: earlier real batches exist,
+  // every item replaced or blocked, a proof record exists, stored
+  // status proof_ready, yet submitted, prepared and completed are 0.
+  const items = [
+    { id: "r1", title: "Role One", destination: "https://a.example/apply", item_status: "replaced" },
+    { id: "r2", title: "Role Two", destination: "https://b.example/apply", item_status: "blocked" },
+  ];
+  db.prepare(`INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, items_json)
+    VALUES ('real-batch-zero', ?, 1, 'Batch 1', 'Summary', 2, 'closed', CURRENT_TIMESTAMP, ?)`)
+    .run(created.json.id, JSON.stringify(items));
+  db.prepare(`INSERT INTO outcome_proof (id, order_id, title, detail, link, batch_id, verification_state, item_ids_json)
+    VALUES ('real-proof-zero', ?, 'Terms check record', 'Route checked, nothing submitted.', 'https://a.example/terms', 'real-batch-zero', 'asserted_link', '[]')`)
+    .run(created.json.id);
+  db.prepare("UPDATE outcome_orders SET status = 'proof_ready' WHERE id = ?").run(created.json.id);
+  const raw = "stale-proof-ready-token";
+  db.prepare("INSERT INTO buyer_setup_tokens (token_hash, order_id, email, expires_at) VALUES (?, ?, 'buyer@example.com', ?)")
+    .run(await sha256Hex(raw), created.json.id, new Date(Date.now() + 3600e3).toISOString());
+  const setup = await call(env, "/api/outcomes/account/setup", { method: "POST",
+    headers: { "x-dropimus-buyer": "1" }, body: { token: raw, password: "correct-horse-9" } });
+  assert.equal(setup.status, 200, setup.text);
+  const cookie = setup.headers.get("set-cookie").split(";")[0];
+  const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
+  const order = me.json.orders.find((o) => o.id === created.json.id);
+  assert.deepEqual(order.volumeCounts, { submitted: 0, prepared: 0, completed: 0, proofRecords: 1 });
+  assert.notEqual(order.status, "proof_ready");
+  assert.notEqual(order.statusLabel, "Proof uploaded");
+  assert.notEqual(order.operatorState.label, "Evidence ready");
+  assert.notEqual(order.operatorActivity.doing, "Evidence uploaded");
+  const summary = evidenceSummary([order]);
+  assert.equal(summary.byOrder[order.id].submittedCount, 0);
+  assert.equal(summary.byOrder[order.id].preparedCount, 0);
+  assert.equal(summary.byOrder[order.id].completedCount, 0);
+  // Positive control: one real submitted item earns Evidence ready.
+  const submittedItems = [{ id: "s1", title: "Role Sent", destination: "https://c.example/apply", item_status: "evidence_recorded" }];
+  db.prepare(`INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, items_json)
+    VALUES ('real-batch-sent', ?, 2, 'Batch 2', 'Summary', 1, 'proof_ready', CURRENT_TIMESTAMP, ?)`)
+    .run(created.json.id, JSON.stringify(submittedItems));
+  const me2 = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
+  const sent = me2.json.orders.find((o) => o.id === created.json.id);
+  assert.equal(sent.volumeCounts.submitted, 1);
+  assert.equal(sent.volumeCounts.completed, 1);
+  assert.equal(sent.status, "proof_ready");
+  assert.equal(sent.operatorState.label, "Evidence ready");
 });
 
 test("live paid order never simulates, test email alone never simulates", async () => {

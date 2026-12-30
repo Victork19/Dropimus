@@ -46,7 +46,10 @@ export function approvalCategoryLabel(category, batch) {
   if (category === 'expired') return 'Expired, agent must re-prepare'
   if (category === 'superseded') return 'Superseded'
   if (batch?.status === 'rejected_by_user') return 'Rejected by you'
-  if (batch?.status === 'proof_ready') return 'Evidence ready'
+  if (batch?.status === 'proof_ready') {
+    const submitted = (batch.items || []).filter((item) => ['submitted', 'evidence_recorded', 'replied'].includes(item?.item_status || item?.status)).length
+    return submitted > 0 ? 'Evidence ready' : 'Closed, no submissions'
+  }
   if (batch?.status === 'in_delivery') return 'In delivery'
   return batch?.decisionSource === 'standing_authorization' ? 'Standing authorization' : 'Approved'
 }

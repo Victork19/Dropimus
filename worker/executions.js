@@ -1356,6 +1356,48 @@ function isSimulatedBatch(batch) {
     || batch?.decisionSource === "sandbox_simulation"
     || ((batch?.items || []).length > 0 && (batch.items || []).every((item) => isSimulatedItem(item)));
 }
+function realWorkCounts(batches, proof = []) {
+  // Same latest-item truth as src/evidence-summary.js: prepared,
+  // submitted and completed are derived from real item states, never
+  // from a stored order status. A stale proof_ready row (for example
+  // left behind by a stripped simulated batch, or by replaced items)
+  // must not read "Evidence ready" beside 0 submitted, 0 prepared,
+  // 0 completed.
+  const rank = { researched: 1, screened: 2, prepared: 3, approved: 4,
+    awaiting_terms_check: 4, awaiting_customer_auth: 4,
+    awaiting_customer_action: 4, blocked: 5, parked: 5, replaced: 5,
+    failed: 5, submitted: 6, evidence_recorded: 7, replied: 8 };
+  const latest = new Map();
+  for (const batch of [...(batches || [])].sort((a, b) => Number(a?.seq || 0) - Number(b?.seq || 0))) {
+    if (isSimulatedBatch(batch)) continue;
+    const excluded = new Set((batch?.excludedItemIds || []).map(String));
+    for (const item of batch?.items || []) {
+      if (excluded.has(String(item?.id)) || isSimulatedItem(item)) continue;
+      const status = String(item?.item_status || item?.status || "prepared").trim();
+      const key = item?.id ? `id:${item.id}`
+        : `destination:${String(item?.destination || "").toLowerCase()}|${String(item?.title || "").toLowerCase()}`;
+      const previous = latest.get(key);
+      if (previous && (rank[previous] || 0) > (rank[status] || 0)) continue;
+      latest.set(key, status);
+    }
+  }
+  const statuses = [...latest.values()];
+  const count = (set) => statuses.filter((status) => set.includes(status)).length;
+  return {
+    submitted: count(["submitted", "evidence_recorded", "replied"]),
+    prepared: count(["prepared", "approved", "awaiting_terms_check", "awaiting_customer_auth", "awaiting_customer_action"]),
+    completed: count(["evidence_recorded", "replied"]),
+    proofRecords: (proof || []).filter((entry) => !isSimulatedProof(entry)).length,
+  };
+}
+function effectiveBuyerStatus(row, batches, counts) {
+  if (row.status !== "proof_ready") return row.status;
+  if (counts.submitted > 0 || counts.completed > 0) return "proof_ready";
+  const latest = [...(batches || [])].sort((a, b) => Number(a?.seq || 0) - Number(b?.seq || 0)).at(-1);
+  if (latest?.status === "awaiting_approval") return "awaiting_approval";
+  if (["approved", "in_delivery"].includes(latest?.status)) return "in_delivery";
+  return "agent_working";
+}
 function shapeOrder(row, proof, full, batches, inputDocuments = []) {
   if (!row) return null;
   if (!full) {
@@ -1372,11 +1414,13 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
       || String(prepared.title || "").startsWith(SANDBOX_LABEL)
       || ((prepared.items || []).length > 0 && (prepared.items || []).every((item) => isSimulatedItem(item))));
     const noteSimulated = String(row.operator_note || "").startsWith(SANDBOX_LABEL);
-    const onlySimulatedProofReady = row.status === "proof_ready" && !proof.length && !batches.length;
+    const counts = realWorkCounts(batches, proof);
     row = { ...row,
       prepared_batch_json: preparedSimulated ? null : row.prepared_batch_json,
       operator_note: noteSimulated ? "" : row.operator_note,
-      status: onlySimulatedProofReady ? "agent_working" : row.status };
+      // Stored status is not evidence. proof_ready survives only when
+      // real submitted or completed work backs it.
+      status: effectiveBuyerStatus(row, batches, counts) };
   }
   const out = {
     id: row.id, slug: row.slug, offerName: orderDisplayName(row), scopeId: row.scope_id || orderScopeSnapshot(row)?.scopeId || null, scopeName: row.scope_name || orderScopeSnapshot(row)?.scopeName || null, scopeSnapshot: orderScopeSnapshot(row), accessMode: row.access_mode || orderScopeSnapshot(row)?.accessMode || null, briefCompleteAt: parseOrderDate(row.brief_complete_at), executionStartedAt: parseOrderDate(row.execution_started_at), dueAt: parseOrderDate(row.due_at), lowSupply: { state: row.low_supply_state || "not_reported", remedy: row.low_supply_remedy || null, policy: orderScopeSnapshot(row)?.lowSupplyPolicy || LOW_SUPPLY_POLICY }, name: row.name, email: row.email,
@@ -1431,6 +1475,7 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
       approved: (batches || []).filter((b) => ["approved", "in_delivery", "proof_ready"].includes(b.status)).length,
       evidence: (proof || []).length,
     },
+    volumeCounts: realWorkCounts(batches, proof),
     batches: batches || [], batchCount: (batches || []).length,
     currentBatch: (batches || []).length ? batches[batches.length - 1] : null,
   };
@@ -4441,7 +4486,7 @@ async function linkOrdersToAccount(env, account) {
   await env.DB.prepare("UPDATE outcome_orders SET account_id = ? WHERE account_id IS NULL AND lower(email) = ?")
     .bind(account.id, account.email).run();
 }
-async function operatorStateFor(env, row, shapedBatch = null) {
+async function operatorStateFor(env, row, shapedBatch = null, shapedOrder = null) {
   // Buyer-facing AI agent state (Victor, 28 Dec 2026): plain words only.
   // "AI agent working" is claimed only on a fresh heartbeat tied to this
   // order. Anything stale or unproven reads "will continue shortly".
@@ -4476,17 +4521,19 @@ async function operatorStateFor(env, row, shapedBatch = null) {
     approved: "Carrying out work in your brief",
     in_delivery: "Carrying out work in your brief",
     rejected_by_user: "Revising the batch you rejected",
-  }[row.status] || "Working your window";
+  }[shapedOrder?.status || row.status] || "Working your window";
   if (["Successful", "Free"].includes(row.payment_status) && pricingFor(row.slug) && !briefCompleteness(row).complete) {
     const missing = briefCompleteness(row).missing;
     return { state: "waiting_brief", label: "Waiting for brief", detail: "Complete brief to start.", lastActivityAt, missingInputPack: missing };
   }
-  if (row.status === "awaiting_approval") return { state: "waiting_approval", label: "Decision needed", detail: "A restricted step needs your decision. Public no-login work does not wait for a click.", lastActivityAt };
+  if ((shapedOrder?.status || row.status) === "awaiting_approval") return { state: "waiting_approval", label: "Decision needed", detail: "A restricted step needs your decision. Public no-login work does not wait for a click.", lastActivityAt };
   if (row.status === "needs_info") return { state: "waiting_approval", label: "Waiting for you", detail: "Your AI agent needs one thing from you.", lastActivityAt };
-  if (row.status === "proof_ready") return { state: "evidence_ready", label: "Evidence ready", detail: "Proof is ready.", lastActivityAt };
+  const counts = shapedOrder?.volumeCounts || realWorkCounts(shapedBatch ? [shapedBatch] : [], shapedOrder?.proof || []);
+  const effectiveStatus = shapedOrder?.status || effectiveBuyerStatus(row, shapedBatch ? [shapedBatch] : [], counts);
+  if (effectiveStatus === "proof_ready" && (counts.submitted > 0 || counts.completed > 0)) return { state: "evidence_ready", label: "Evidence ready", detail: `${counts.submitted} submitted · ${counts.completed} completed · proof is in Evidence.`, lastActivityAt };
   if (row.status === "awaiting_payment" || row.status === "payment_failed") return { state: "waiting_payment", label: "Payment pending", detail: "Pay to start.", lastActivityAt };
   const truthItems = shapedBatch?.items || [];
-  if (truthItems.length && ["approved", "in_delivery"].includes(row.status)) {
+  if (truthItems.length && ["approved", "in_delivery", "agent_working", "proof_ready"].includes(effectiveStatus)) {
     const c = (st) => truthItems.filter((i) => i.item_status === st).length;
     const submitted = c("submitted") + c("evidence_recorded");
     const publicSubmitted = truthItems.filter((i) => isPublicPermitted(i) && ["submitted", "evidence_recorded"].includes(i.item_status)).length;
@@ -4564,7 +4611,7 @@ async function accountOrders(env, account) {
       env.DB.prepare("SELECT id, fact_key, fact_value, source, status, confidence FROM buyer_profile_facts WHERE order_id = ? ORDER BY created_at ASC LIMIT 100").bind(row.id).all().catch(() => ({ results: [] })),
     ]);
     const shaped = shapeOrder(row, proof, false, batches, inputDocuments);
-    shaped.operatorState = await operatorStateFor(env, row, shaped.currentBatch);
+    shaped.operatorState = await operatorStateFor(env, row, shaped.currentBatch, shaped);
     const attachedIdentities = new Set();
     for (const doc of shaped.inputDocuments || []) {
       if (doc.contentSha256) attachedIdentities.add(String(doc.contentSha256).toLowerCase());

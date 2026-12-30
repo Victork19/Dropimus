@@ -1345,7 +1345,12 @@ test("buyer dashboard: paid order setup link, password, login session, approvals
   assert.equal(r.json.orders[0].operatorState.label, "No submissions yet", "stale heartbeat never claims working");
   db.prepare("UPDATE outcome_orders SET status = 'proof_ready' WHERE id = 'vo_abcdef0123456789'").run();
   r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
-  assert.equal(r.json.orders[0].operatorState.label, "Evidence ready");
+  // Stored proof_ready with zero submitted/completed is stale status,
+  // never Evidence ready (Victor, 30 Dec 2026).
+  assert.notEqual(r.json.orders[0].status, "proof_ready");
+  assert.equal(r.json.orders[0].volumeCounts.submitted, 0);
+  assert.equal(r.json.orders[0].volumeCounts.completed, 0);
+  assert.equal(r.json.orders[0].operatorState.label, "No submissions yet");
   // Wrong password refused, right password logs in, logout revokes.
   r = await call(env, "/api/outcomes/account/login", { method: "POST", headers: buyer, body: { email: "buyer@example.com", password: "wrong-password" } });
   assert.equal(r.status, 401);
