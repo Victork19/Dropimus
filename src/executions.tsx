@@ -1352,6 +1352,7 @@ function NeedsInfoForm({ entry, busy, onSend, onUpload }: { entry: any; busy: bo
       setUploadState({ name: file.name, percent: 100, error: '' })
     } catch (error) { setUploadState({ name: file.name, percent: 0, error: error instanceof Error ? error.message : 'Upload failed. Retry.' }) }
   }
+  if (fields.length === 0) return <div className="needs-info-flow"><div className="needs-info-attached" role="status"><span aria-hidden="true">✓</span><p><strong>Nothing needed from you.</strong> Your AI agent already has the source material and will continue without making you answer derivable questions.</p></div></div>
   return <div className="needs-info-flow">
     {why && <p className="needs-info-why-line">{why}</p>}
     <p className="needs-info-progress">{answered} of {fields.length} answered · Saved on this device</p>
