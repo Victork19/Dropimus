@@ -29,9 +29,9 @@ test("one submitted count and truthful capability across pursuits", () => {
   assert.equal(s.byOrder.o2.submittedCount, 1);
   assert.equal(s.byOrder.o1.submittedCount + s.byOrder.o2.submittedCount, s.submittedCount);
   assert.equal(s.preparedCount, 3);
-  assert.equal(s.publicReadyCount, 1); // only Role B can move now
+  assert.equal(s.publicReadyCount, 2); // Role B plus legacy Role D: public unknown heals to ready
   assert.equal(s.accountWaitingCount, 1);
-  assert.equal(s.termsCheckCount, 1);
+  assert.equal(s.termsCheckCount, 0);
   assert.equal(s.submitted.length, s.submittedCount); // hero list matches hero count
 });
 
@@ -55,7 +55,7 @@ test("catalogue fallback cannot sell stale scopes and account copy is one rule",
   assert.ok(!ui.includes("Create application accounts with my application email"));
   assert.ok(ui.includes("never sign in as you"));
   assert.ok(ui.includes("HOW_CONCRETE"));
-  assert.ok(ui.includes("Unknown terms do not move"));
+  assert.ok(ui.includes("Public no-login work is permitted by default and moves"));
   assert.ok(!ui.includes("Can move now without you"), "volume card clutter removed");
   assert.ok(ui.includes("cmd-volume-card"));
   assert.ok(!ui.includes("Same count as Overview and Evidence"));

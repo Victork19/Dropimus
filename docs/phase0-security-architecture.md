@@ -4,10 +4,12 @@ Status: safe pilot, preparation-first. No credential vault, no assisted-login
 secret plane, no customer password or OTP collection.
 
 ## Access scenarios, per application item
-- public_no_login: no customer account required. Agent may submit only after
-  exact buyer approval and only where destination terms permit third-party or
-  automated submission. Unknown or prohibited terms means prepared or awaiting
-  customer action.
+- public_no_login: no customer account required. Permitted by default under
+  the paid brief standing authorization (Victor explicit policy, 30 Dec 2026).
+  The agent submits through the browser cursor without a permission hunt,
+  unknown terms included. Only explicit prohibition, CAPTCHA, legal
+  declaration, signing, spend or a restricted identity/account step stops
+  that item; prohibited routes are replaced.
 - account_based: Dropimus prepares. Customer signs in, handles OTP or CAPTCHA,
   reviews and submits.
 - restricted_identity: identity, declaration, authorised representative or

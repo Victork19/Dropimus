@@ -1121,7 +1121,12 @@ test("adversarial: paying the first checkout session after resume still queues t
     assert.equal(hook.status, 200);
     const order = db.prepare("SELECT status, payment_status FROM outcome_orders WHERE id = ?").get(created.json.id);
     assert.equal(order.payment_status, "Successful");
-    assert.equal(order.status, "queued");
+    // Sandbox paid test with a complete brief shows labelled simulated
+    // submitted volume end to end, so the order lands proof_ready.
+    assert.equal(order.status, "proof_ready");
+    const simBatch = db.prepare("SELECT title, items_json FROM outcome_batches WHERE order_id = ?").get(created.json.id);
+    assert.match(simBatch.title, /SANDBOX SIMULATED/);
+    assert.ok(JSON.parse(simBatch.items_json).every((i) => i.item_status === "submitted" && i.simulation?.countsAsRealPaidProof === false));
   } finally { globalThis.fetch = originalFetch; }
 });
 

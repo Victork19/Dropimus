@@ -4,15 +4,15 @@ Date: 30 Dec 2026. Scope: registry, gates, ledger and Desk data contract only. N
 
 ## Rule
 
-Terms unknown = not permitted. Submitted = receipt verified. Agent capability and permitted conversion are measured separately, because agents can research, prepare and stage far more than employers currently permit to be submitted.
+Victor explicit policy, 30 Dec 2026: public no-login routes are permitted by default. Agents submit through the browser cursor without a permission hunt, unknown terms included. Only explicit prohibition, CAPTCHA, legal declaration, signing, spend or restricted identity/account steps stop an item. Submission permission is separated from the sale guarantee: guaranteed supply still needs evidenced, permitted, unexpired routes. Submitted = receipt verified. Sandbox simulated receipts are labelled SANDBOX SIMULATED, live only on sandbox-environment orders, and never count as real paid proof or supply.
 
 ## Statuses
 
-- `launchable`: evidenced employer permission, permitted terms, unexpired evidence, no buyer-only step. Agent may submit under standing buyer authorisation. Only launchable supply feeds a guaranteed submitted floor.
-- `restricted`: expressly permitted route with a named buyer step, such as exact review, a confirmation link inside a window, an own-words answer or a buyer-only assessment. Agent may prepare and stage. Nothing counts as submitted until the buyer step happens and a receipt is verified.
-- `blocked`: prohibited, unknown, expired, revoked or unevidenced. Counts zero for sale and is refused at submission.
+- `launchable`: public no-login route with no buyer-only step, permitted by default including unknown terms, or an evidenced account route. Agent submits under standing buyer authorisation through the browser cursor. Only launchable and evidenced supply feeds a guaranteed submitted floor; public-default supply without evidence feeds submission volume only.
+- `restricted`: route with a named buyer step, such as exact review, a confirmation link inside a window, an own-words answer or a buyer-only assessment. Agent may prepare and stage. Nothing counts as submitted until the buyer step happens and a receipt is verified.
+- `blocked`: explicitly prohibited, revoked, or an unevidenced account route. Counts zero for sale and is refused at submission.
 
-Effective status is computed at read time in `classifyRoute`, so expired evidence demotes a route to blocked even if its stored status was never updated. The migration also enforces the launchable and restricted evidence requirements with table checks.
+Effective status is computed at read time in `classifyRoute`. Expired evidence removes a public route from guaranteed supply but never from default submission. Migration `0051_public_default_sandbox_simulation.sql` adds `access_scenario` and enforces: prohibited always blocked, public launchable allowed with unknown terms, account launchable still evidenced, restricted requires a buyer step or conditional terms.
 
 ## Schema
 

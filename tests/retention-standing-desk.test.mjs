@@ -10,23 +10,25 @@ import { SCAR_LAYER_VERSION, SCAR_REGISTRY, validateScarAction } from "../worker
 
 const pub = (patch = {}) => ({ id: "p1", title: "Public", destination: "https://example.org", access_scenario: "public_no_login", destination_terms_status: "permitted", eligibility_status: "eligible", ...patch });
 
-test("standing authorization classifier: permitted submits, unknown checks, prohibited replaces, exceptions wait", () => {
+test("standing authorization classifier: public submits by default, prohibited replaces, exceptions wait", () => {
   assert.equal(standingAuthorizationForBatch([pub()]).authorized, true);
   assert.equal(standingItemState(pub()).item_status, "approved");
   assert.equal(standingItemState(pub()).agent_submit_allowed, true);
-  assert.equal(standingItemState(pub({ destination_terms_status: "unknown" })).item_status, "awaiting_terms_check");
-  assert.equal(standingItemState(pub({ destination_terms_status: "unknown" })).agent_submit_allowed, false);
+  assert.equal(standingItemState(pub({ destination_terms_status: "unknown" })).item_status, "approved");
+  assert.equal(standingItemState(pub({ destination_terms_status: "unknown" })).agent_submit_allowed, true);
+  assert.match(standingItemState(pub({ destination_terms_status: "unknown" })).next_action, /browser cursor/);
   assert.equal(standingItemState(pub({ destination_terms_status: "prohibited" })).item_status, "replaced");
   for (const patch of [
     { access_scenario: "account_based" },
     { eligibility_status: "unconfirmed" },
-    { identity_documents: true },
     { risk: { level: "high" } },
   ]) assert.equal(standingAuthorizationForBatch([pub(patch)]).authorized, true, JSON.stringify(patch));
   assert.equal(standingItemState(pub({ access_scenario: "account_based" })).item_status, "awaiting_customer_auth");
-  assert.equal(standingItemState(pub({ eligibility_status: "unconfirmed" })).item_status, "awaiting_terms_check");
+  assert.equal(standingItemState(pub({ eligibility_status: "unconfirmed" })).item_status, "approved");
   for (const patch of [
     { access_scenario: "restricted_identity" },
+    { identity_documents: true },
+    { captcha: true },
     { account_creation: true },
     { signing: true },
     { spending_amount_minor: 100 },
@@ -94,11 +96,11 @@ test("Desk flow map covers orders agents Doctrine SCAR Groq lanes submissions pr
   assert.match(css, /#D7E64B/);
 });
 
-test("Doctrine 1.20 SCAR 1.7 identity and runtime buyer-copy gates", () => {
+test("Doctrine 1.22 SCAR 1.8 identity and runtime buyer-copy gates", () => {
   assert.equal(DOCTRINE_VERSION, "1.22.0");
-  assert.equal(SCAR_LAYER_VERSION, "1.7.0");
+  assert.equal(SCAR_LAYER_VERSION, "1.8.0");
   assert.match(DOCTRINE_HASH, /^[a-f0-9]{64}$/);
-  for (const id of ["internal_strategy_buyer_surface", "public_batch_approval_friction", "duplicate_contradictory_needs_cards", "retention_inconsistency", "desk_orchestration_blindness", "per_site_approval_prompt"]) {
+  for (const id of ["internal_strategy_buyer_surface", "public_batch_approval_friction", "duplicate_contradictory_needs_cards", "retention_inconsistency", "desk_orchestration_blindness", "per_site_approval_prompt", "permission_hunt_public_default", "sandbox_simulated_as_real_proof"]) {
     assert.ok(SCAR_REGISTRY.some((scar) => scar.id === id), id);
   }
   assert.equal(validateScarAction("public_copy", { text: "FirstSeen public-first" }).ok, false);

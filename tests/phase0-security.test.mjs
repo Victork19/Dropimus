@@ -41,12 +41,15 @@ async function tool(env, headers, name, args) {
   return r.json.result.structuredContent;
 }
 
-test("access scenarios: public permitted only, account and restricted await customer, mixed summary", () => {
+test("access scenarios: public permitted by default, account and restricted await customer, mixed summary", () => {
   const pub = classifyBatchItem({ access_scenario: "public_no_login", access_basis: "Public form, no account, terms allow agents", destination_terms_status: "permitted" }, "application");
   assert.equal(pub.agent_submit_allowed, true);
   const unknown = classifyBatchItem({ access_scenario: "public_no_login", access_basis: "Public form but terms not checked yet", destination_terms_status: "unknown" }, "application");
-  assert.equal(unknown.agent_submit_allowed, false);
-  assert.equal(unknown.status_after_approval, "awaiting_terms_check");
+  assert.equal(unknown.agent_submit_allowed, true);
+  assert.equal(unknown.status_after_approval, "approved");
+  const prohibited = classifyBatchItem({ access_scenario: "public_no_login", access_basis: "Destination explicitly prohibits agent submission", destination_terms_status: "prohibited" }, "application");
+  assert.equal(prohibited.agent_submit_allowed, false);
+  assert.equal(prohibited.status_after_approval, "replaced");
   const acct = classifyBatchItem({ access_scenario: "account_based", access_basis: "Portal requires customer login and OTP", destination_terms_status: "unknown" }, "application");
   assert.equal(acct.status_after_approval, "awaiting_customer_auth");
   const restricted = classifyBatchItem({ access_scenario: "restricted_identity", access_basis: "Legal declaration and identity check required", destination_terms_status: "unknown" }, "application");

@@ -4948,6 +4948,10 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         pilotDisplay: priced.pilotDisplay, depositDisplay, localDisplay: priced.localDisplay, chargeDisplay: depositDisplay, chargeCurrency: checkoutCurrency, displayCurrency: p.currency, country: p.country, scopeId: selectedWindow.id, scopeName: selectedWindow.name, windowDays: selectedWindow.days, caps: selectedWindow.caps, accessMode: inputPack.clean.access_mode || selectedWindow.accessMode, clockPolicy: CLOCK_POLICY, lowSupplyPolicy: LOW_SUPPLY_POLICY, inputPackStatus: "complete",
         promoCode: evaluated.code, promoDiscountMinor: evaluated.discountMinor, attributionRef, saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, supplySnapshot: gate.supplySnapshot, sprintAdmission: gate.admission, saleGate: { decision: gate.saleGate.decision, promisedSubmittedFloor: gate.saleGate.promisedSubmittedFloor, guaranteedSupply: gate.saleGate.guaranteedSupply, conditionalSupply: gate.saleGate.conditionalSupply, ordinaryCheckoutSupply: gate.saleGate.ordinaryCheckoutSupply, restrictedExcludedFromOrdinaryCheckout: gate.saleGate.restrictedExcludedFromOrdinaryCheckout },
         checkout_url: checkout.checkout_url || null,
+        environment: resolveBachsConfig(env).environment || "live",
+        sandbox: resolveBachsConfig(env).environment === "sandbox",
+        ...(resolveBachsConfig(env).environment === "sandbox" ? { sandboxLabel: SANDBOX_LABEL,
+          sandboxNote: "Sandbox checkout. After sandbox payment and a complete brief, simulated public form receipts show in Evidence, clearly labelled. They never count as real paid proof." } : {}),
         checkout_error: checkout.error || null,
         checkout_code: checkout.code || null,
         confirmationEmailSent: setupEmail ? setupEmail.emailSent : null,
@@ -5013,7 +5017,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       if (!reservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${reservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken.`, capacityFull: true, capacity: reservation.capacity || null }, 409, cors);
       const checkout = await createCheckout(env, row, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), statusToken, returnTo);
       if (!checkout.checkout_url) { await releaseCapacity(env, row.id); return json({ ok: false, error: checkout.error, checkout_code: checkout.code || null }, checkout.status || 502, cors); }
-      const sandboxCheckout = (env.BACHS_ENVIRONMENT || "live") === "sandbox";
+      const sandboxCheckout = resolveBachsConfig(env).environment === "sandbox";
       return json({ ok: true, checkout_url: checkout.checkout_url, returnTo,
         environment: sandboxCheckout ? "sandbox" : "live", sandbox: sandboxCheckout,
         ...(sandboxCheckout ? { sandboxLabel: SANDBOX_LABEL,

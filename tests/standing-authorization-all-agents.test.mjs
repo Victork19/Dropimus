@@ -9,7 +9,7 @@ import { CONSENT_DEFINITIONS } from "../worker/security.js";
 
 test("standing authorization covers all agents without per-site or per-batch buyer prompts", () => {
   assert.equal(DOCTRINE_VERSION, "1.22.0");
-  assert.equal(SCAR_LAYER_VERSION, "1.7.0");
+  assert.equal(SCAR_LAYER_VERSION, "1.8.0");
   assert.deepEqual(Object.keys(OPERATOR_PACKS).sort(), [
     "airdrop-hunting-operator",
     "client-acquisition-operator",
