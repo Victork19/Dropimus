@@ -1440,8 +1440,10 @@ function realWorkCounts(batches, proof = []) {
   const items = [...latest.values()];
   return {
     submitted: items.filter((i) => i.submitted).length,
-    prepared: items.filter((i) => ["prepared", "approved", "awaiting_terms_check", "awaiting_customer_auth", "awaiting_customer_action"].includes(i.status)
-      || (i.status === "evidence_recorded" && !i.submitted)).length,
+    // Prepared is agent-owned ready work only. Waiting-on-buyer and
+    // research evidence never inflate prepared volume.
+    prepared: items.filter((i) => ["prepared", "approved"].includes(i.status) && !i.submitted).length,
+    waitingOnYou: items.filter((i) => ["awaiting_customer_auth", "awaiting_customer_action"].includes(i.status) && !i.submitted).length,
     completed: items.filter((i) => i.completed).length,
     proofRecords: (proof || []).filter((entry) => !isSimulatedProof(entry)).length,
   };

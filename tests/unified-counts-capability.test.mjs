@@ -28,7 +28,7 @@ test("one submitted count and truthful capability across pursuits", () => {
   assert.equal(s.byOrder.o1.submittedCount, 1);
   assert.equal(s.byOrder.o2.submittedCount, 1);
   assert.equal(s.byOrder.o1.submittedCount + s.byOrder.o2.submittedCount, s.submittedCount);
-  assert.equal(s.preparedCount, 3);
+  assert.equal(s.preparedCount, 2); // agent-ready only, awaiting_terms_check is not prepared volume
   assert.equal(s.publicReadyCount, 2); // Role B plus legacy Role D: public unknown heals to ready
   assert.equal(s.accountWaitingCount, 1);
   assert.equal(s.termsCheckCount, 0);

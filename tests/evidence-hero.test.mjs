@@ -95,7 +95,7 @@ test("Evidence page leads with submitted volume and keeps states distinct", () =
     "Prepared",
     "Submitted",
     "Completed",
-    "Ready, not sent",
+    "Not sent yet, agent to send next",
     "Sent, receipt recorded",
     "Evidence recorded",
     "cmd-submitted-list",

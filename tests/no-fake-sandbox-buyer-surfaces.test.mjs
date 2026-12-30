@@ -53,7 +53,7 @@ test("evidence summary: simulated stripped, evidence_recorded alone never submit
   }]);
   assert.equal(summary.submittedCount, 0);
   assert.equal(summary.completedCount, 0);
-  assert.equal(summary.preparedCount, 1, "research evidence counts prepared only");
+  assert.equal(summary.preparedCount, 0, "research evidence is not prepared volume");
   assert.equal(summary.proofRecordCount, 1, "simulated proof excluded, real research proof kept");
   assert.equal(summary.submitted.length, 0);
   assert.equal(itemIsSubmitted({ item_status: "evidence_recorded" }), false);
@@ -122,7 +122,7 @@ test("external real submissions recorded increment submitted and Evidence, sim a
   }]);
   assert.equal(summary.submittedCount, 3);
   assert.equal(summary.completedCount, 3);
-  assert.equal(summary.preparedCount, 1, "research evidence stays prepared");
+  assert.equal(summary.preparedCount, 0, "research evidence never inflates prepared");
   assert.deepEqual(summary.submitted.map((i) => i.title).sort(),
     ["7layers application", "Scale Army application", "Supabase application"]);
   assert.equal(summary.byOrder["job-order"].submittedCount, 3);

@@ -2,7 +2,9 @@
 //
 // Prepared, submitted and completed are different states and must never
 // be blended into one reassuring number:
-// - prepared: ready, waiting, or research evidence recorded, not sent
+// - prepared: ready for the agent to send next, not sent yet. Items
+//   waiting on the buyer and research evidence are not prepared volume:
+//   counting them inflates capability while nothing moves.
 // - submitted: actually sent (submitted or replied, or a legacy
 //   evidence_recorded item carrying a real submission id or marker)
 // - completed: submitted work whose evidence has been recorded
@@ -13,13 +15,11 @@
 // Sandbox simulated receipts never appear in buyer Evidence or any
 // dashboard count, on any order. Only real submissions count.
 
-const PREPARED_STATUSES = new Set([
-  "prepared",
-  "approved",
-  "awaiting_terms_check",
-  "awaiting_customer_auth",
-  "awaiting_customer_action",
-]);
+// Only agent-owned ready work counts as prepared. Awaiting buyer auth
+// or action is waiting-on-you, research evidence_recorded is research,
+// neither is prepared volume and neither may inflate the count.
+const PREPARED_STATUSES = new Set(["prepared", "approved"]);
+const WAITING_STATUSES = new Set(["awaiting_customer_auth", "awaiting_customer_action"]);
 const SUBMITTED_STATUSES = new Set(["submitted", "replied"]);
 function realSubmissionId(value) {
   const id = clean(value);
@@ -170,8 +170,8 @@ export function evidenceSummary(orders = []) {
   const submitted = realItems
     .filter((item) => item.submitted)
     .sort((a, b) => String(b.submittedAt || "").localeCompare(String(a.submittedAt || "")));
-  const prepared = realItems.filter((item) => PREPARED_STATUSES.has(item.status)
-    || (item.status === "evidence_recorded" && !item.submitted));
+  const prepared = realItems.filter((item) => PREPARED_STATUSES.has(item.status) && !item.submitted);
+  const waitingOnYou = realItems.filter((item) => WAITING_STATUSES.has(item.status) && !item.submitted);
   const completed = realItems.filter((item) => item.completed);
   // Actual completion capability, from the same latest-item set as the
   // submitted count. "Can move now" is public no-login permitted by default
@@ -205,8 +205,8 @@ export function evidenceSummary(orders = []) {
       realSubmittedCount: ownSubmitted.filter((item) => !item.simulated).length,
       simulatedSubmittedCount: ownSubmitted.filter((item) => item.simulated).length,
       sandbox: order?.sandbox === true || String(order?.paymentEnvironment || order?.payment_environment || "").toLowerCase() === "sandbox",
-      preparedCount: own.filter((item) => PREPARED_STATUSES.has(item.status)
-        || (item.status === "evidence_recorded" && !item.submitted)).length,
+      preparedCount: own.filter((item) => PREPARED_STATUSES.has(item.status) && !item.submitted).length,
+      waitingOnYouCount: own.filter((item) => WAITING_STATUSES.has(item.status) && !item.submitted).length,
       completedCount: own.filter((item) => item.completed).length,
       proofRecordCount: Array.isArray(order?.proof)
         ? order.proof.filter((proof) => proof?.verificationState !== "sandbox_simulated"
@@ -224,6 +224,7 @@ export function evidenceSummary(orders = []) {
     realSubmittedCount: submitted.length,
     simulatedSubmittedCount: 0,
     preparedCount: prepared.length,
+    waitingOnYouCount: waitingOnYou.length,
     completedCount: completed.length,
     proofRecordCount: Object.values(byOrder).reduce((count, own) => count + own.proofRecordCount, 0),
     ...capabilityOf(realItems),

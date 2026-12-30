@@ -161,7 +161,7 @@ test("legacy simulated rows are stripped from buyer dashboard payload", async ()
   assert.equal(order.proof.length, 0);
   assert.equal(order.records.evidence, 0);
   assert.notEqual(order.status, "proof_ready");
-  assert.deepEqual(order.volumeCounts, { submitted: 0, prepared: 0, completed: 0, proofRecords: 0 });
+  assert.deepEqual(order.volumeCounts, { submitted: 0, prepared: 0, waitingOnYou: 0, completed: 0, proofRecords: 0 });
   assert.notEqual(order.operatorState.label, "Evidence ready");
 });
 
@@ -191,7 +191,7 @@ test("stale proof_ready with real batches but zero counts never reads Evidence r
   const cookie = setup.headers.get("set-cookie").split(";")[0];
   const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   const order = me.json.orders.find((o) => o.id === created.json.id);
-  assert.deepEqual(order.volumeCounts, { submitted: 0, prepared: 0, completed: 0, proofRecords: 1 });
+  assert.deepEqual(order.volumeCounts, { submitted: 0, prepared: 0, waitingOnYou: 0, completed: 0, proofRecords: 1 });
   assert.notEqual(order.status, "proof_ready");
   assert.notEqual(order.statusLabel, "Proof uploaded");
   assert.notEqual(order.operatorState.label, "Evidence ready");
@@ -207,7 +207,7 @@ test("stale proof_ready with real batches but zero counts never reads Evidence r
     .run(created.json.id, JSON.stringify(evidenceOnly));
   const meEvidence = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   const researched = meEvidence.json.orders.find((o) => o.id === created.json.id);
-  assert.deepEqual(researched.volumeCounts, { submitted: 0, prepared: 1, completed: 0, proofRecords: 1 });
+  assert.deepEqual(researched.volumeCounts, { submitted: 0, prepared: 0, waitingOnYou: 0, completed: 0, proofRecords: 1 }); // research evidence is not prepared volume
   assert.notEqual(researched.status, "proof_ready");
   assert.notEqual(researched.operatorState.label, "Evidence ready");
   assert.equal(researched.itemTruth.submitted, 0);
@@ -339,7 +339,7 @@ test("mixed legacy batch: simulated stripped, real item and counts survive", asy
   assert.equal(order.batches[0].count, 1);
   assert.deepEqual(order.preparedBatch.items.map((i) => i.id), ["real-1"]);
   assert.equal(order.operatorNote, "");
-  assert.deepEqual(order.volumeCounts, { submitted: 0, prepared: 1, completed: 0, proofRecords: 0 });
+  assert.deepEqual(order.volumeCounts, { submitted: 0, prepared: 1, waitingOnYou: 0, completed: 0, proofRecords: 0 });
   assert.notEqual(order.operatorState.label, "Evidence ready");
   assert.equal(order.itemTruth.submitted, 0);
 });

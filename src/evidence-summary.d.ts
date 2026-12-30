@@ -24,6 +24,7 @@ export type EvidenceCounts = {
   realSubmittedCount: number
   simulatedSubmittedCount: number
   preparedCount: number
+  waitingOnYouCount: number
   completedCount: number
   proofRecordCount: number
   publicReadyCount: number
