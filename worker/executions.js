@@ -1366,6 +1366,28 @@ async function healApprovedQueuedState(env, row) {
   }
   return row;
 }
+async function healStandingCounts(env, { accountId = null, orderId = null } = {}) {
+  if (!env?.DB) return 0;
+  const rows = await env.DB.prepare(`SELECT * FROM outcome_orders
+    WHERE status = 'in_delivery' AND operator_note LIKE '%ready to submit%terms check%replaced%'
+      ${accountId ? "AND account_id = ?" : ""} ${orderId ? "AND id = ?" : ""}
+    ORDER BY updated_at ASC LIMIT 100`)
+    .bind(...[accountId, orderId].filter(Boolean)).all().catch(() => ({ results: [] }));
+  let healed = 0;
+  for (const row of rows.results || []) {
+    const batches = await batchesFor(env, row.id);
+    const batch = batches[batches.length - 1];
+    if (!batch || batch.status !== "in_delivery") continue;
+    const items = batch.items || [];
+    const note = `${items.filter((i) => i.item_status === "approved").length} ready to submit · ${items.filter((i) => i.item_status === "awaiting_terms_check").length} terms check · ${items.filter((i) => i.item_status === "replaced").length} replaced. Public no-login work inside your brief proceeds automatically.`;
+    if (note === row.operator_note) continue;
+    const moved = await env.DB.prepare("UPDATE outcome_orders SET operator_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND operator_note = ?")
+      .bind(note, row.id, row.operator_note).run().catch(() => null);
+    if (moved?.meta?.changes) healed += 1;
+  }
+  return healed;
+}
+
 async function healStandingAuthorization(env, { accountId = null, orderId = null } = {}) {
   if (!env?.DB) return 0;
   const rows = await env.DB.prepare(`SELECT * FROM outcome_orders
@@ -1469,6 +1491,7 @@ async function allocationForAgent(env, agentId) {
 }
 async function shapedEntry(env, row, identity = null) {
   await healStandingAuthorization(env, { orderId: row.id }).catch(() => 0);
+    await healStandingCounts(env, { orderId: row.id }).catch(() => 0);
   await healStaleNeedsInfo(env, { orderId: row.id }).catch(() => 0);
   const freshRow = await getOrder(env, row.id).catch(() => row);
   const healed = await healApprovedQueuedState(env, freshRow || row);
@@ -3528,6 +3551,9 @@ acknowledged_at=excluded.acknowledged_at
       await env.DB.prepare("UPDATE outcome_orders SET status = 'agent_working', operator_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('approved','in_delivery','proof_ready')")
         .bind(`Batch closed item by item: ${approvedItems.filter((i)=>["submitted","evidence_recorded"].includes(i.item_status)).length} submitted, ${approvedItems.filter((i)=>i.item_status==="blocked").length} blocked, ${approvedItems.filter((i)=>i.item_status==="replaced").length} replaced, ${approvedItems.filter((i)=>String(i.item_status).startsWith("awaiting_customer")).length} awaiting you. Replacement batch is next.`, row.id).run();
       batchClosed = true;
+    } else {
+      const note = `${items.filter((i) => i.item_status === "approved").length} ready to submit · ${items.filter((i) => i.item_status === "awaiting_terms_check").length} terms check · ${items.filter((i) => i.item_status === "replaced").length} replaced. Public no-login work inside your brief proceeds automatically.`;
+      await env.DB.prepare("UPDATE outcome_orders SET operator_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(note, row.id).run().catch(() => null);
     }
     await heartbeat(env, identity, "tools/call:record_item_outcome", { orderId: row.id, batchStatus: batchClosed ? "closed" : row.status });
     const fresh = await getOrder(env, row.id);
@@ -4117,6 +4143,7 @@ function renewalPrice(offer, currency, days = 7, scopeId = null) {
 async function accountOrders(env, account) {
   await linkOrdersToAccount(env, account);
   await healStandingAuthorization(env, { accountId: account.id }).catch(() => 0);
+  await healStandingCounts(env, { accountId: account.id }).catch(() => 0);
   await healStaleNeedsInfo(env, { accountId: account.id }).catch(() => 0);
   await expireStaleApprovals(env, account.id).catch(() => 0);
   const foundRaw = await env.DB.prepare("SELECT * FROM outcome_orders WHERE account_id = ? ORDER BY created_at DESC").bind(account.id).all();
