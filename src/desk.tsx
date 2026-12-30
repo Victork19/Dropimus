@@ -226,10 +226,10 @@ function FlowMap({ executions, agents, doctrine, opsAlerts, onOpenExecutions, on
     { id: 'orders', label: 'Orders', value: executions.length, detail: `${claimed} claimed · ${decisions} decisions · ${needs} needs info`, action: onOpenExecutions },
     { id: 'agents', label: 'Agents', value: `${live}/${agents.length}`, detail: `${idle} idle · ${Math.max(0, agents.length - live - idle)} offline`, action: onOpenAgents },
     { id: 'doctrine', label: 'Doctrine + SCAR', value: doctrine?.doctrine?.version || 'checking', detail: `SCAR ${doctrine?.scarLayer?.version || 'checking'} · ${doctrine?.scarLayer?.count ?? 0} gates · ${ackCurrent} ack current`, action: onOpenDoctrine },
-    { id: 'groq', label: 'Groq', value: doctrine?.groqReviewer?.configured ? 'configured' : 'not configured', detail: `${doctrine?.groqReviewer?.model || 'model unknown'} · ${(doctrine?.groqReviewEvents || []).length} recent classifications`, action: onOpenDoctrine },
+    { id: 'groq', label: 'Groq', value: doctrine?.groqReviewer?.configured ? 'Ready' : 'Off', detail: `${doctrine?.groqReviewer?.model || 'model unknown'} · ${(doctrine?.groqReviewEvents || []).length} recent classifications`, action: onOpenDoctrine },
     { id: 'public', label: 'Public lane', value: publicReady, detail: `${termsCheck} terms check · ${prohibited} prohibited or replaced`, action: onOpenExecutions },
     { id: 'account', label: 'Account lane', value: accountLane, detail: 'Pauses for buyer authentication or restricted step', action: onOpenExecutions },
-    { id: 'submitted', label: 'Submissions', value: submittedKeys.size, detail: `${proofs} proof records in dashboard`, action: onOpenExecutions },
+    { id: 'submitted', label: 'Submissions', value: submittedKeys.size, detail: `${proofs} proof ${proofs === 1 ? 'record' : 'records'} in dashboard`, action: onOpenExecutions },
     { id: 'blocked', label: 'Blockers', value: blockedItems.length + decisions + needs, detail: `${opsAlerts.length} ops alerts · reasons and aging below`, action: onOpenExecutions },
   ]
   const drill = lane === 'public' ? currentItems.filter(({ item }) => item.access_scenario === 'public_no_login')
@@ -237,20 +237,44 @@ function FlowMap({ executions, agents, doctrine, opsAlerts, onOpenExecutions, on
     : lane === 'submitted' ? allItems.filter(({ item }) => ['submitted', 'evidence_recorded'].includes(item.item_status || ''))
     : lane === 'blocked' ? blockedItems
     : currentItems
+  const stages = [
+    { title: 'Intake', nodes: nodes.slice(0, 2) },
+    { title: 'Guardrails', nodes: nodes.slice(2, 4) },
+    { title: 'Lanes', nodes: nodes.slice(4, 6) },
+    { title: 'Outcome', nodes: nodes.slice(6, 8) },
+  ]
+  const waiting = blockedItems.length + decisions + needs
+  const activeNode = nodes.find((node) => node.id === lane)
   return <section className="desk-panel flow-map" aria-label="Live orchestration flow map">
-    <div className="desk-panel-head"><div><h3>Live orchestration</h3><p>Orders to agents to Doctrine, SCAR and Groq, then public or account lanes, submissions, proof and blockers. Click a node to drill down.</p></div><StatusPill tone={blockedItems.length || decisions || needs ? 'action' : 'ok'} size="compact">{blockedItems.length + decisions + needs} blocked or waiting</StatusPill></div>
-    <div className="flow-nodes">{nodes.map((node, index) => <div className="flow-node-wrap" key={node.id}>
-      <button type="button" className={lane === node.id ? 'flow-node active' : 'flow-node'} aria-pressed={lane === node.id} onClick={() => setLane(node.id)} onDoubleClick={node.action}>
-        <span>{node.label}</span><strong>{node.value}</strong><small>{node.detail}</small>
-      </button>{index < nodes.length - 1 && <span className="flow-arrow" aria-hidden="true">→</span>}
-    </div>)}</div>
+    <div className="flow-head">
+      <div><h3>Live orchestration</h3><p>What is moving, what is guarded, and what needs attention.</p></div>
+      <StatusPill tone={waiting ? 'action' : 'ok'} size="compact">{waiting} blocked or waiting</StatusPill>
+    </div>
+    <dl className="flow-summary" aria-label="Orchestration summary">
+      <div><dt>Submitted</dt><dd>{submittedKeys.size}</dd><span>{proofs} proof {proofs === 1 ? 'record' : 'records'}</span></div>
+      <div className="is-public"><dt>Public ready</dt><dd>{publicReady}</dd><span>{termsCheck} in terms check</span></div>
+      <div><dt>Agents live</dt><dd>{live}<small> / {agents.length}</small></dd><span>{claimed} orders claimed</span></div>
+      <div><dt>Blocked or waiting</dt><dd>{waiting}</dd><span>{decisions} decisions · {needs} needs info</span></div>
+    </dl>
+    <div className="flow-stages" aria-label="Click a node to drill down">
+      {stages.map((stage) => <div className="flow-stage" key={stage.title}>
+        <h4>{stage.title}</h4>
+        {stage.nodes.map((node) => <button type="button" key={node.id} className={lane === node.id ? 'flow-node active' : 'flow-node'} aria-pressed={lane === node.id} onClick={() => setLane(node.id)}>
+          <span className="flow-node-top"><span>{node.label}</span><strong>{node.value}</strong></span>
+          <small>{node.detail}</small>
+        </button>)}
+      </div>)}
+    </div>
     <div className="flow-drill">
-      <div className="flow-drill-head"><strong>{lane === 'all' ? 'Current items' : `${lane} drilldown`}</strong><span>{drill.length} shown · double-click a node to open its workspace</span></div>
-      {drill.length ? <div className="flow-drill-list">{drill.slice(0, 12).map(({ entry, item }: any, index: number) => <button key={`${entry.id}-${item.id || index}`} type="button" onClick={onOpenExecutions}>
-        <span><b>{item.title}</b><small>{entry.offerName} · {item.destination || 'destination not recorded'}</small></span>
-        <span><b>{String(item.item_status || 'prepared').replaceAll('_', ' ')}</b><small>{item.outcome_reason || item.access_basis || item.next_action || item.customer_action || 'No blocker reason recorded'} · {ageLabel(item.outcome_at || entry.currentBatch?.preparedAt || entry.updatedAt)}</small></span>
-      </button>)}</div> : <p className="flow-empty">No items in this lane right now. Counts above are live from the queue.</p>}
-      {(decisions > 0 || needs > 0) && <div className="flow-waiting">{executions.filter((entry) => ['awaiting_approval', 'needs_info'].includes(entry.status)).slice(0, 8).map((entry) => <button key={entry.id} type="button" onClick={onOpenExecutions}><b>{entry.offerName}</b><span>{entry.statusLabel} · {entry.operatorNote || 'No reason recorded'} · {ageLabel(entry.updatedAt || entry.createdAt)}</span></button>)}</div>}
+      <div className="flow-drill-head">
+        <div><strong>{lane === 'all' ? 'Current items' : `${activeNode?.label || lane} drilldown`}</strong><span>{drill.length} shown</span></div>
+        {activeNode && <button type="button" className="flow-open" onClick={activeNode.action}>Open workspace</button>}
+      </div>
+      {drill.length ? <div className="flow-drill-list">{drill.slice(0, 8).map(({ entry, item }: any, index: number) => <button key={`${entry.id}-${item.id || index}`} type="button" onClick={onOpenExecutions}>
+        <span className="flow-item-main"><b>{item.title}</b><small>{entry.offerName} · {item.destination || 'destination not recorded'}</small></span>
+        <span className="flow-item-state"><b>{String(item.item_status || 'prepared').replaceAll('_', ' ')}</b><small>{item.outcome_reason || item.access_basis || item.next_action || item.customer_action || 'No blocker reason recorded'} · {ageLabel(item.outcome_at || entry.currentBatch?.preparedAt || entry.updatedAt)}</small></span>
+      </button>)}</div> : <p className="flow-empty">No items in this lane right now.</p>}
+      {(decisions > 0 || needs > 0) && <div className="flow-waiting">{executions.filter((entry) => ['awaiting_approval', 'needs_info'].includes(entry.status)).slice(0, 5).map((entry) => <button key={entry.id} type="button" onClick={onOpenExecutions}><b>{entry.offerName}</b><span>{entry.statusLabel} · {entry.operatorNote || 'No reason recorded'} · {ageLabel(entry.updatedAt || entry.createdAt)}</span></button>)}</div>}
     </div>
   </section>
 }
@@ -263,7 +287,7 @@ function Overview({ invoices, totals, executions, agents, doctrine, opsAlerts, m
   const attention = [...executions].sort((a, b) => (STATUS_PRIORITY[a.status] ?? 10) - (STATUS_PRIORITY[b.status] ?? 10)).slice(0, 5)
   const pct = (value: number | null | undefined) => value === null || value === undefined ? 'No denominator yet' : `${(value * 100).toFixed(1)}%`
   const moneyMinor = (minor: number, currency: string) => `${currency} ${(minor / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-  return <div className="desk-content">
+  return <div className="desk-content desk-overview">
     <FlowMap executions={executions} agents={agents} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={onOpenExecutions} onOpenAgents={onOpenAgents} onOpenDoctrine={onOpenDoctrine} />
     <section className="desk-panel metrics-panel" aria-label="Verified users and revenue">
       <div className="desk-panel-head"><div><h3>Total users and generated revenue</h3><p>Verified live payments only. Sandbox, test, unpaid, free and legacy unknown-environment rows are excluded.</p></div></div>

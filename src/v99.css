@@ -1,0 +1,145 @@
+/* Desk Overview, 30 Dec 2026: dashboard Overview is exact visual par.
+   Geist, opaque white soft surfaces, black #090A0D, ultramarine #4055E8
+   held back, acid citron #D7E64B only for public volume. No top strips,
+   square node cards, arrows, colour mess or generic SaaS grid. */
+.desk-overview{gap:16px}
+.desk-overview>.desk-panel{
+  background:#FFFFFF!important;border:1px solid rgba(9,10,13,.10)!important;
+  border-radius:26px!important;box-shadow:0 14px 38px rgba(9,10,13,.06)!important;
+  overflow:hidden;color:#090A0D}
+.desk-overview .desk-panel-head{
+  padding:24px 26px 18px!important;border-bottom:1px solid rgba(9,10,13,.09)!important;
+  background:#FFFFFF!important}
+.desk-overview .desk-panel-head h3{font-size:20px!important;line-height:1.1;font-weight:620!important;letter-spacing:-.035em}
+.desk-overview .desk-panel-head p{font-size:13px!important;color:rgba(9,10,13,.60)!important}
+
+/* Live orchestration: one intentional operating surface. */
+.desk-overview .flow-map{border-top:0!important;padding:0}
+.flow-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:26px 26px 20px}
+.flow-head h3{margin:0;font-size:clamp(26px,3vw,36px);line-height:1;font-weight:650;letter-spacing:-.05em}
+.flow-head p{margin:8px 0 0;color:rgba(9,10,13,.62);font-size:14px;line-height:1.5}
+.flow-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;padding:20px 26px;
+  border-top:1px solid rgba(9,10,13,.09);border-bottom:1px solid rgba(9,10,13,.09)}
+.flow-summary>div{min-width:0;padding:0 22px}
+.flow-summary>div:first-child{padding-left:0}
+.flow-summary>div+div{border-left:1px solid rgba(9,10,13,.11)}
+.flow-summary dt{font-size:13px;font-weight:550;color:rgba(9,10,13,.58)}
+.flow-summary dd{margin:7px 0 3px;font-size:34px;line-height:1;font-weight:560;letter-spacing:-.045em;color:#090A0D}
+.flow-summary dd small{font-size:17px;color:rgba(9,10,13,.45);letter-spacing:-.02em}
+.flow-summary span{display:block;font-size:12px;line-height:1.4;color:rgba(9,10,13,.56)}
+.flow-summary .is-public dt{display:inline-block;padding:3px 8px;border-radius:999px;background:#D7E64B;color:#090A0D;font-weight:700}
+.flow-stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:8px 26px 24px}
+.flow-stage{min-width:0;padding:18px 20px 0}
+.flow-stage:first-child{padding-left:0}
+.flow-stage:last-child{padding-right:0}
+.flow-stage+.flow-stage{border-left:1px solid rgba(9,10,13,.10)}
+.flow-stage h4{margin:0 0 10px;font-family:'Geist Mono',monospace;font-size:10px;font-weight:650;
+  letter-spacing:.14em;text-transform:uppercase;color:rgba(9,10,13,.46)}
+.flow-stage .flow-node{appearance:none;display:block;width:100%;min-height:0;margin:0;padding:14px 0;
+  border:0;border-top:1px solid rgba(9,10,13,.09);border-radius:0;background:transparent;
+  color:#090A0D;text-align:left;cursor:pointer;font:inherit;box-shadow:none;
+  transition:padding .28s cubic-bezier(.22,1,.36,1),background .28s cubic-bezier(.22,1,.36,1)}
+.flow-stage .flow-node:hover{padding-left:8px}
+.flow-stage .flow-node:focus-visible{outline:3px solid #4055E8;outline-offset:-3px}
+.flow-node-top{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
+.flow-node-top>span{font-size:14px;font-weight:620;letter-spacing:-.015em}
+.flow-node-top strong{font-size:20px;line-height:1;font-weight:620;letter-spacing:-.04em;overflow-wrap:anywhere;text-align:right}
+.flow-stage .flow-node>small{display:block;margin-top:6px;font-size:12px;line-height:1.45;color:rgba(9,10,13,.56)}
+.flow-stage .flow-node.active{margin:0 -12px;padding-left:12px;padding-right:12px;width:calc(100% + 24px);
+  background:#090A0D;color:#FFFFFF;border-radius:16px;border-top-color:#090A0D}
+.flow-stage .flow-node.active>small{color:rgba(255,255,255,.68)}
+.flow-stage .flow-node.active .flow-node-top strong{color:#D7E64B}
+.flow-drill{margin:0 26px 26px;padding-top:20px;border-top:1px solid rgba(9,10,13,.11)}
+.flow-drill-head{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:6px}
+.flow-drill-head>div{display:flex;align-items:baseline;gap:10px;min-width:0}
+.flow-drill-head strong{font-size:16px;letter-spacing:-.02em}
+.flow-drill-head span{font-size:12px;color:rgba(9,10,13,.54)}
+.flow-open{appearance:none;border:0;background:transparent;color:#4055E8;font:inherit;font-size:13px;
+  font-weight:650;cursor:pointer;min-height:44px;padding:8px 2px}
+.flow-open:hover{color:#090A0D;text-decoration:underline;text-underline-offset:4px}
+.flow-drill-list,.flow-waiting{display:grid;gap:0}
+.flow-drill-list button,.flow-waiting button{appearance:none;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);
+  gap:28px;width:100%;padding:15px 2px;border:0;border-bottom:1px solid rgba(9,10,13,.09);
+  background:transparent;color:#090A0D;text-align:left;cursor:pointer;font:inherit}
+.flow-drill-list button:hover,.flow-waiting button:hover{padding-left:8px}
+.flow-drill-list button:focus-visible,.flow-waiting button:focus-visible{outline:3px solid #4055E8;outline-offset:-3px}
+.flow-item-main,.flow-item-state{min-width:0}
+.flow-item-main b,.flow-item-state b{display:block;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.flow-item-state b{text-transform:capitalize}
+.flow-item-main small,.flow-item-state small,.flow-waiting span{display:block;margin-top:4px;
+  font-size:12px;line-height:1.45;color:rgba(9,10,13,.56);overflow-wrap:anywhere}
+.flow-waiting{margin-top:8px}
+.flow-waiting button{grid-template-columns:minmax(180px,.45fr) minmax(0,1fr)}
+.flow-empty{margin:0;padding:18px 2px;color:rgba(9,10,13,.58);font-size:13px}
+
+/* Rest of Desk Overview uses the same metric and row anatomy as dashboard. */
+.desk-overview .metrics-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:0!important;padding:20px 26px 6px}
+.desk-overview .metrics-grid>*{background:transparent!important;border:0!important;border-radius:0!important;
+  box-shadow:none!important;padding:0 20px 18px!important}
+.desk-overview .metrics-grid>*:first-child{padding-left:0!important;background:transparent!important}
+.desk-overview .metrics-grid>*+*{border-left:1px solid rgba(9,10,13,.11)!important}
+.desk-overview .metrics-grid strong{font-size:30px!important;font-weight:560}
+.desk-overview .metrics-revenue{padding:8px 26px 4px}
+.desk-overview .metrics-revenue>div{background:#FFFFFF;border:1px solid rgba(9,10,13,.10);
+  border-radius:18px;padding:18px 20px}
+.desk-overview .metrics-source{padding:12px 26px 22px}
+.desk-overview .attention-list{gap:0;padding:8px 26px 18px}
+.desk-overview .attention-list>button{border:0;border-bottom:1px solid rgba(9,10,13,.09);
+  border-radius:0!important;padding:16px 2px!important;background:transparent}
+.desk-overview .attention-list>button:hover{background:transparent;padding-left:8px!important}
+.desk-overview>.summary-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0!important;
+  background:#FFFFFF;border:1px solid rgba(9,10,13,.10);border-radius:26px;
+  box-shadow:0 14px 38px rgba(9,10,13,.06);overflow:hidden}
+.desk-overview>.summary-strip>*{background:transparent!important;border:0!important;border-radius:0!important;
+  box-shadow:none!important;padding:22px 24px!important}
+.desk-overview>.summary-strip>*:first-child{background:transparent!important}
+.desk-overview>.summary-strip>*+*{border-left:1px solid rgba(9,10,13,.11)!important}
+.desk-overview>.summary-strip strong{font-size:30px!important;font-weight:560}
+.desk-overview .invoice-table th{background:#FFFFFF}
+.desk-overview .invoice-table td{padding-top:16px!important;padding-bottom:16px!important}
+
+@media(max-width:1020px){
+  .flow-stages{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+  .flow-stage{padding-left:0;padding-right:0}
+  .flow-stage+.flow-stage{border-left:0}
+  .flow-stage:nth-child(even){border-left:1px solid rgba(9,10,13,.10);padding-left:24px}
+  .desk-overview .metrics-grid,.desk-overview>.summary-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .desk-overview .metrics-grid>*{padding:0 18px 18px!important}
+  .desk-overview .metrics-grid>*:nth-child(odd){padding-left:0!important;border-left:0!important}
+  .desk-overview>.summary-strip>*{border-top:1px solid rgba(9,10,13,.09)!important}
+  .desk-overview>.summary-strip>*:nth-child(-n+2){border-top:0!important}
+  .desk-overview>.summary-strip>*:nth-child(odd){border-left:0!important}
+}
+@media(max-width:760px){
+  .desk-overview>.desk-panel,.desk-overview>.summary-strip{border-radius:24px!important}
+  .flow-head{padding:22px 20px 18px}
+  .flow-head h3{font-size:28px}
+  .flow-summary{grid-template-columns:repeat(2,minmax(0,1fr));padding:18px 20px;row-gap:20px}
+  .flow-summary>div{padding:0 16px}
+  .flow-summary>div:nth-child(odd){padding-left:0;border-left:0}
+  .flow-summary dd{font-size:30px}
+  .flow-stages{grid-template-columns:1fr;padding:4px 20px 20px}
+  .flow-stage,.flow-stage:nth-child(even){padding:18px 0 0;border-left:0}
+  .flow-stage+.flow-stage{border-top:1px solid rgba(9,10,13,.10);margin-top:6px}
+  .flow-drill{margin:0 20px 22px}
+  .flow-drill-list button,.flow-waiting button{grid-template-columns:1fr;gap:8px;padding:16px 2px}
+  .desk-overview .desk-panel-head{padding:20px!important}
+  .desk-overview .metrics-grid{padding:18px 20px 2px}
+  .desk-overview .metrics-revenue,.desk-overview .metrics-source{padding-left:20px;padding-right:20px}
+  .desk-overview .attention-list{padding:6px 20px 16px}
+  .desk-overview>.summary-strip>*{padding:20px!important}
+}
+@media(max-width:430px){
+  .flow-head{display:block}
+  .flow-head .drp-status-pill{margin-top:14px}
+  .flow-summary>div{padding:0 12px}
+  .flow-summary dd{font-size:27px}
+  .desk-overview .metrics-grid strong,.desk-overview>.summary-strip strong{font-size:25px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  .flow-stage .flow-node{transition:none}
+}
+.flow-stage .flow-node .flow-node-top{display:flex!important;align-items:baseline;justify-content:space-between;gap:14px}
+.flow-stage .flow-node .flow-node-top>span{display:inline!important;font-size:14px!important;font-weight:620;letter-spacing:-.015em!important;text-transform:none!important;color:inherit!important}
+.flow-stage .flow-node .flow-node-top strong{display:inline!important;margin:0!important;font-size:20px!important;line-height:1!important}
+.flow-stage .flow-node.active .flow-node-top>span{color:#FFFFFF!important}

@@ -77,10 +77,12 @@ test("scope reset remains one genuine buyer action after revision exhaustion", (
 
 test("Desk flow map covers orders agents Doctrine SCAR Groq lanes submissions proof blockers drilldown aging", () => {
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
-  const css = readFileSync(new URL("../src/desk.css", import.meta.url), "utf8");
-  for (const label of ["Orders", "Agents", "Doctrine + SCAR", "Groq", "Public lane", "Account lane", "Submissions", "Blockers", "Live orchestration", "Click a node to drill down"]) assert.ok(desk.includes(label), label);
+  const css = readFileSync(new URL("../src/v99.css", import.meta.url), "utf8");
+  for (const label of ["Orders", "Agents", "Doctrine + SCAR", "Groq", "Public lane", "Account lane", "Submissions", "Blockers", "Live orchestration", "Click a node to drill down", "Intake", "Guardrails", "Lanes", "Outcome", "Open workspace"]) assert.ok(desk.includes(label), label);
   assert.match(desk, /aging|ageLabel|formatAge/i);
   assert.match(css, /\.flow-map/);
+  assert.match(css, /dashboard Overview is exact visual par/);
+  assert.doesNotMatch(css, /border-top:\s*[2-9]px|flow-arrow|alternating/);
   assert.match(css, /#4055E8/);
   assert.match(css, /#D7E64B/);
 });
