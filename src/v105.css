@@ -77,3 +77,5 @@
 @media(max-width:640px){.simple-scope-top b{font-size:16px}.simple-scope-top>strong{font-size:17px}}
 .simple-catalog .catalog-intro h1{color:#090A0D!important}
 .simple-detail .simple-scopes input{appearance:none!important;-webkit-appearance:none!important;opacity:0!important;width:1px!important;height:1px!important;margin:0!important;border:0!important;background:transparent!important}
+.simple-detail .simple-scopes label>input[type="radio"]{display:none!important}
+.simple-detail .simple-scopes label:has(input:focus-visible){outline:3px solid #4055E8;outline-offset:2px}
