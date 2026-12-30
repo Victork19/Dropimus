@@ -26,7 +26,7 @@ test("deterministic scar gates block repeat mistakes", () => {
   assert.equal(validateScarAction("public_copy", { text: "Built from Owerri, Nigeria" }).ok, false);
   assert.equal(validateScarAction("agent_output", { text: "Guaranteed job outcome" }).ok, false);
   assert.equal(validateScarAction("heartbeat_report", { current_order_id: "drp_1" }).ok, false);
-  assert.equal(validateScarAction("heartbeat_report", { current_order_id: "drp_1", doctrine_acknowledged_current: true }).ok, true);
+  assert.equal(validateScarAction("heartbeat_report", { current_order_id: "drp_1", doctrine_acknowledged_current: true }).ok, false);
 });
 
 test("groq missing key fails closed on high risk", async () => {
@@ -59,10 +59,12 @@ test("groq mock pass block escalate and unavailable policy", async () => {
     const body = JSON.parse(options.body);
     assert.equal(body.model, "openai/gpt-oss-120b");
     assert.doesNotMatch(options.body, /customer@example|private draft/);
-    return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ verdict, scar_ids: ["cv_first_no_work_questions"], reason: "Repeat question" }) } }] }) };
+    return { ok: true, json: async () => ({ id: "chatcmpl-test", model: "openai/gpt-oss-120b", usage: { prompt_tokens: 10, completion_tokens: 5 }, choices: [{ message: { content: JSON.stringify({ verdict, scar_ids: verdict === "pass" ? [] : ["cv_first_no_work_questions"], reason: "Repeat question" }) } }] }) };
   };
   const payload = { title: "Batch", items: [{ title: "Role", detail: "private draft", destination: "customer@example.com" }] };
-  assert.equal((await reviewWithGroq(env, { action: "prepare_batch", payload }, mock("pass"))).decision, "pass");
+  const passed = await reviewWithGroq(env, { action: "prepare_batch", payload }, mock("pass"));
+  assert.equal(passed.decision, "pass"); assert.equal(passed.classification, "reviewed");
+  assert.equal(passed.proof.transport, "injected_fetcher"); assert.ok(passed.proof.providerResponseIdSha256);
   const blocked = await reviewWithGroq(env, { action: "prepare_batch", payload }, mock("block"));
   assert.equal(blocked.decision, "block");
   assert.deepEqual(blocked.scarIds, ["cv_first_no_work_questions"]);

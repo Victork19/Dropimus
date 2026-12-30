@@ -242,6 +242,7 @@ export const MCP_TOOL_POLICY = {
   claim_order: { roles: ["top", "worker"], order: true, claimed: false },
   release_order: { roles: ["top", "worker"], order: true, claimed: false },
   doctrine_acknowledge: { roles: ["top", "worker"], order: false },
+  groq_self_test: { roles: ["top"], order: false },
   record_decision: { roles: ["top", "worker"], order: true, claimed: true, acknowledged: true },
   flag_injection: { roles: ["top", "worker"], order: false },
   report_confidentiality_breach: { roles: ["top", "worker"], order: false },

@@ -143,9 +143,12 @@ export function validateScarAction(action, payload = {}, context = {}) {
   }
   if (action === "upload_proof") {
     const detail = String(payload.detail || "");
-    const artifact = payload.link || payload.storage_key || payload.storageKey || payload.file_name || payload.fileName;
-    if (!artifact || (typeof artifact === "string" && !/^(https:\/\/|drp_|proof_|evidence_)/i.test(artifact.trim()) && !/\.[a-z0-9]{2,5}$/i.test(artifact.trim())))
-      blockers.push(block("fake_or_placeholder_proof", "Proof artifact required: stored proof file or specific https evidence link. Description alone never closes work."));
+    const stored = Boolean((payload.storage_key || payload.storageKey) && (payload.content_sha256 || payload.contentSha256)
+      && Number(payload.file_size_bytes || payload.fileSizeBytes) > 0 && (payload.mime_type || payload.mimeType));
+    const linked = Boolean(payload.link && payload.batch_id && Array.isArray(payload.item_ids) && payload.item_ids.length
+      && String(payload.submission_id || "").trim().length >= 4);
+    if (!stored && !linked)
+      blockers.push(block("fake_or_placeholder_proof", "Proof artifact required: verified stored evidence file with hash, size and mime, or https evidence bound to exact batch_id, item_ids and submission_id. Arbitrary link or description alone never closes work."));
     if (detail.trim().length < 20 && !payload.file_name && !payload.fileName)
       blockers.push(block("fake_or_placeholder_proof", "Proof detail must state destination, result and confirmation detail in at least 20 characters."));
     if (/\b(placeholder|sample proof|illustrative|tbd|to be added)\b/i.test(`${payload.title || ""} ${detail}`))
@@ -155,12 +158,13 @@ export function validateScarAction(action, payload = {}, context = {}) {
   if (action === "set_status") {
     if (["approved", "rejected_by_user"].includes(payload.status))
       blockers.push(block("self_approval", "Agent cannot approve or reject its own batch. Buyer decision only."));
-    if (payload.status === "proof_ready" && !payload.proof)
-      blockers.push(block("prepared_called_submitted", "proof_ready requires validated proof, not a status claim."));
+    if (payload.status === "proof_ready" && !(payload.proof && typeof payload.proof === "object" && !Array.isArray(payload.proof)
+      && validateScarAction("upload_proof", payload.proof, context).ok))
+      blockers.push(block("prepared_called_submitted", "proof_ready requires a validated proof object with bound artifact, not payload truthiness or a status claim."));
     if (payload.status === "needs_info") blockers.push(...validateScarAction("needs_info", payload, context).blockers);
   }
   if (action === "heartbeat_report") {
-    if (payload.current_order_id && payload.doctrine_acknowledged_current !== true) blockers.push(block("doctrine_ack_before_heartbeat", "Acknowledge current Doctrine Bundle for this claimed order immediately before heartbeat reporting."));
+    if (payload.current_order_id && context.persistedAcknowledgement !== true) blockers.push(block("doctrine_ack_before_heartbeat", "Persisted acknowledgement is authoritative. Caller boolean is ignored. Acknowledge current Doctrine Bundle for this claimed order immediately before heartbeat reporting."));
   }
   if (action === "health_penalty") {
     if (payload.suspended || payload.probation || payload.capacityRemoved || /suspend|probation/i.test(text))

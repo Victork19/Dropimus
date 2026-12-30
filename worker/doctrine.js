@@ -5,6 +5,7 @@ import { DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION, CONFIDENT
 import { AGENT_HEALTH_POLICY } from "./agent-health.js";
 import { scarLayerSummary, SCAR_LAYER_VERSION } from "./scar-layer.js";
 import { groqReviewerStatus } from "./groq-scar-reviewer.js";
+import { SKILL_BODIES } from "./skill-bodies.js";
 export { SCAR_LAYER_VERSION };
 export { DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION, CONFIDENTIALITY_STATEMENT };
 export const AGENT_CHECK_INTERVAL_MINUTES = 8;
@@ -77,11 +78,15 @@ export async function ensureDoctrine(env) {
         for (const [column, definition] of [["confidentiality_ack_at", "TEXT"], ["confidentiality_nda_version", "TEXT"], ["scar_layer_version", "TEXT"], ["scar_ack_at", "TEXT"], ["bundle_hash", "TEXT"], ["bundle_exposed_at", "TEXT"], ["expected_bundle_hash", "TEXT"]]) {
           const info = await env.DB.prepare("PRAGMA table_info(doctrine_claims)").all().catch(() => ({ results: [] }));
           if ((info.results || []).length && !(info.results || []).some((c) => c.name === column))
-            await env.DB.prepare(`ALTER TABLE doctrine_claims ADD COLUMN ${column} ${definition}`).run().catch(() => {});
+            await env.DB.prepare(`ALTER TABLE doctrine_claims ADD COLUMN ${column} ${definition}`).run();
         }
       } catch (e) { throw new Error(`Doctrine migration incomplete: ${e.message}`); }
       const ackTable = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='doctrine_acknowledgements'").first().catch(() => null);
       if (!ackTable) throw new Error("Doctrine migration incomplete: doctrine_acknowledgements missing. Run migration 0040 before deploy.");
+      for (const table of ["needs_info_history", "groq_review_events"]) {
+        const exists = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").bind(table).first().catch(() => null);
+        if (!exists) throw new Error(`Doctrine migration incomplete: ${table} missing. Run migration 0044 before deploy.`);
+      }
       try {
         const seeded = await env.DB.prepare("SELECT (SELECT count(*) FROM doctrine_versions WHERE version = ? AND hash = ?) AS v, (SELECT count(*) FROM operator_packs) AS p, (SELECT count(*) FROM doctrine_operator_controls) AS c").bind(DOCTRINE_VERSION, DOCTRINE_HASH).first();
         if (Number(seeded?.v || 0) === 1 && Number(seeded?.p || 0) >= 5 && Number(seeded?.c || 0) >= 5) return true;
@@ -106,7 +111,7 @@ export async function ensureDoctrine(env) {
       for (const [column, definition] of [["confidentiality_ack_at", "TEXT"], ["confidentiality_nda_version", "TEXT"], ["scar_layer_version", "TEXT"], ["scar_ack_at", "TEXT"], ["bundle_hash", "TEXT"], ["bundle_exposed_at", "TEXT"], ["expected_bundle_hash", "TEXT"]]) {
         const info = await env.DB.prepare("PRAGMA table_info(doctrine_claims)").all().catch(() => ({ results: [] }));
         if ((info.results || []).length && !(info.results || []).some((c) => c.name === column))
-          await env.DB.prepare(`ALTER TABLE doctrine_claims ADD COLUMN ${column} ${definition}`).run().catch(() => {});
+          await env.DB.prepare(`ALTER TABLE doctrine_claims ADD COLUMN ${column} ${definition}`).run();
       }
       await env.DB.prepare("INSERT OR IGNORE INTO doctrine_versions (version, hash, status) VALUES (?, ?, 'active')").bind(DOCTRINE_VERSION, DOCTRINE_HASH).run();
       for (const [slug, pack] of Object.entries(OPERATOR_PACKS)) {
@@ -131,7 +136,8 @@ export function canonicalBundleManifest(slug) {
     injectionDefense: ["instruction_separation","provenance","capability_minimisation","approval_firewall","secret_firewall","output_validation","anomaly_stop","audit"],
     injectionPatterns: INJECTION_PATTERNS.map(([kind, re]) => [kind, re.source, re.flags]),
     capacity: CAPACITY, agentCheckIntervalMinutes: AGENT_CHECK_INTERVAL_MINUTES, agentHealthGate: AGENT_HEALTH_POLICY,
-    groqPolicy: { mode: "deterministic_first_groq_second_structured_enums_only", highRiskWhenUnavailable: "fail_closed_escalate", lowRiskWhenUnavailable: "continue_deterministic" },
+    groqPolicy: { mode: "deterministic_first_groq_second_structured_enums_only", highRiskWhenUnavailable: "fail_closed_escalate", lowRiskWhenUnavailable: "continue_deterministic", liveSelfTest: "desk_only_synthetic_structured_summary_persisted_classification" },
+    skillDelivery: { mode: "two_phase_metadata_before_ack_exact_bodies_after_ack", hashVerifiedBeforeDelivery: true, skills: (OPERATOR_PACKS[slug]?.skills || []).map((skill) => ({ name: skill.name, sha256: skill.sha256 })) },
     acknowledgement: { requiredImmediately: true, timing: "same breath as claim, and every run immediately before heartbeat reporting a claimed order" } };
 }
 export async function bundleHashFor(slug) { return sha256Text(JSON.stringify(canonicalBundleManifest(slug))); }
@@ -148,13 +154,28 @@ export async function isCurrentAcknowledgement(claim, slug) {
     && claim.ack_doctrine_version === DOCTRINE_VERSION && claim.ack_doctrine_hash === DOCTRINE_HASH
     && claim.ack_bundle_hash === claim.bundle_hash);
 }
-export async function doctrineBundle(env, order, identity, claimId, loadedAt) {
+export async function verifiedSkillBodies(slug) {
+  const pack = OPERATOR_PACKS[slug];
+  if (!pack) return null;
+  const skills = [];
+  for (const skill of pack.skills) {
+    const body = SKILL_BODIES[skill.name];
+    if (typeof body !== "string" || !body) throw new Error(`Doctrine skill body missing: ${skill.name}. Claim bundle refused.`);
+    const bodySha256 = await sha256Text(body);
+    if (bodySha256 !== skill.sha256) throw new Error(`Doctrine skill body hash mismatch: ${skill.name}. Claim bundle refused.`);
+    skills.push({ ...skill, body, bodySha256, bodyBytes: new TextEncoder().encode(body).length, delivery: "exact_body_in_claim_bundle" });
+  }
+  return skills;
+}
+export async function doctrineBundle(env, order, identity, claimId, loadedAt, options = {}) {
   const pack = OPERATOR_PACKS[order.slug];
   if (!pack) return null;
+  const verified = await verifiedSkillBodies(order.slug);
+  const skills = options.includeSkillBodies ? verified : verified.map(({ body, ...meta }) => ({ ...meta, bodyWithheldUntilAcknowledgement: true, delivery: "metadata_before_ack_exact_body_after_ack" }));
   return {
     doctrine: { name: "ai_agent_doctrine", version: DOCTRINE_VERSION, hash: DOCTRINE_HASH, bundleHash: await bundleHashFor(order.slug), scarLayerVersion: SCAR_LAYER_VERSION },
     operator: { slug: order.slug, key: pack.key, name: pack.name, packVersion: pack.packVersion, hash: await packHash(order.slug) },
-    skills: pack.skills,
+    skills,
     decisionStack: DECISION_STACK,
     sharedRules: SHARED_RULES,
     scarLayer: scarLayerSummary(),
@@ -416,9 +437,9 @@ export async function reserveCapacity(env, orderId, slug, minutes = 30) {
     if (!renewed?.meta?.changes) return { ok: false, capacityFull: true, capacity: capNow };
     return { ok: true, expiresAt: expires, renewed: true, capacity: capNow };
   }
-  if (existing) await env.DB.prepare("DELETE FROM capacity_reservations WHERE order_id = ?").bind(orderId).run();
   const capacity = await capacityState(env, orderId, slug);
-  if (!capacity.purchasable) return { ok: false, capacityFull: true, capacity };
+  if (!capacity.purchasableBySlug?.[slug]) return { ok: false, capacityFull: true, capacity, preservedReservation: existing || null };
+  if (existing) await env.DB.prepare("DELETE FROM capacity_reservations WHERE order_id = ?").bind(orderId).run();
   const activeCount = `(SELECT COUNT(*) FROM outcome_orders WHERE ${ACTIVE_ORDER_SQL})`;
   const reservationCount = `(SELECT COUNT(*) FROM capacity_reservations r LEFT JOIN outcome_orders o ON o.id = r.order_id
     WHERE datetime(r.expires_at) > datetime('now') AND (o.id IS NULL OR o.payment_status NOT IN ('Successful','Free')))`;
@@ -435,10 +456,13 @@ export async function reserveCapacity(env, orderId, slug, minutes = 30) {
       .bind(orderId, slug, expires, capacity.dynamicCapacity, slug, slug, capacity.slugCapacity).run();
   } catch (error) {
     if (!String(error?.message || error).includes("UNIQUE")) throw error;
-    inserted = { meta: { changes: 1 } };
+    const readback = await env.DB.prepare("SELECT order_id, slug, expires_at FROM capacity_reservations WHERE order_id = ?").bind(orderId).first().catch(() => null);
+    inserted = { meta: { changes: readback?.slug === slug && Date.parse(readback.expires_at) > Date.now() ? 1 : 0 }, readback };
   }
-  return Number(inserted?.meta?.changes || 0) === 1
-    ? { ok: true, expiresAt: expires, renewed: false, capacity }
+  const reservationReadback = inserted?.readback || await env.DB.prepare("SELECT order_id, slug, expires_at FROM capacity_reservations WHERE order_id = ?").bind(orderId).first().catch(() => null);
+  const reservationVerified = reservationReadback?.slug === slug && Date.parse(reservationReadback.expires_at) > Date.now();
+  return Number(inserted?.meta?.changes || 0) === 1 && reservationVerified
+    ? { ok: true, expiresAt: reservationReadback.expires_at, renewed: false, capacity, reservationReadback }
     : { ok: false, capacityFull: true, capacity: await capacityState(env, orderId, slug).catch(() => capacity) };
 }
 export async function releaseCapacity(env, orderId) {
@@ -460,7 +484,7 @@ export async function registerClaim(env, order, identity) {
   const existingCurrent = existing && existing.doctrine_version === DOCTRINE_VERSION
     && existing.doctrine_hash === DOCTRINE_HASH
     && (existing.state !== "acknowledged" || await isCurrentAcknowledgement(existing, order.slug));
-  if (existingCurrent) return { claim: existing, bundle: await doctrineBundle(env, order, identity, existing.id, existing.loaded_at) };
+  if (existingCurrent) return { claim: existing, bundle: await doctrineBundle(env, order, identity, existing.id, existing.loaded_at, { includeSkillBodies: existing.state === "acknowledged" }) };
   if (existing) {
     // Doctrine or NDA changed since this claim was loaded. Supersede it
     // and issue a fresh claim ID bound to the current bundle, otherwise
@@ -485,7 +509,7 @@ export async function releaseDoctrineClaim(env, orderId, agentId, reason) {
 }
 export async function doctrineRegistry(env) {
   await ensureDoctrine(env);
-  const [packs, skills, claims, decisions, flags, controls, capacity] = await Promise.all([
+  const [packs, skills, claims, decisions, flags, controls, capacity, groqEvents, needsHistory] = await Promise.all([
     env.DB.prepare("SELECT * FROM operator_packs ORDER BY slug").all(),
     env.DB.prepare("SELECT * FROM skill_registry ORDER BY operator_slug, role, skill_name").all(),
     env.DB.prepare("SELECT * FROM doctrine_claims ORDER BY loaded_at DESC LIMIT 50").all(),
@@ -493,6 +517,8 @@ export async function doctrineRegistry(env) {
     env.DB.prepare("SELECT * FROM doctrine_injection_flags ORDER BY created_at DESC LIMIT 50").all(),
     env.DB.prepare("SELECT * FROM doctrine_operator_controls ORDER BY slug").all(),
     capacityState(env),
+    env.DB.prepare("SELECT id, action, decision, classification, model, reviewed, summary_hash, scar_ids_json, created_at FROM groq_review_events ORDER BY created_at DESC LIMIT 20").all().catch(() => ({ results: [] })),
+    env.DB.prepare("SELECT id, order_id, status, categories_json, created_at, resolved_at, resolution FROM needs_info_history ORDER BY created_at DESC LIMIT 50").all().catch(() => ({ results: [] })),
   ]);
   return { ok: true, doctrine: { name: "ai_agent_doctrine", version: DOCTRINE_VERSION, hash: DOCTRINE_HASH, scarLayerVersion: SCAR_LAYER_VERSION },
     decisionStack: DECISION_STACK, sharedRules: SHARED_RULES, scarLayer: scarLayerSummary(),
@@ -500,5 +526,5 @@ export async function doctrineRegistry(env) {
     operators: (packs.results || []).map((p) => ({ slug: p.slug, key: p.operator_key, name: p.name, packVersion: p.pack_version, packHash: p.pack_hash, doctrineVersion: p.doctrine_version, cap: JSON.parse(p.cap_json), hardRules: JSON.parse(p.hard_rules_json), status: p.status,
       paused: Boolean((controls.results || []).find((c) => c.slug === p.slug)?.paused),
       skills: (skills.results || []).filter((s) => s.operator_slug === p.slug).map((s) => ({ name: s.skill_name, role: s.role, version: s.version, sha256: s.sha256, path: s.source_path })) })),
-    claims: claims.results || [], decisions: decisions.results || [], injectionFlags: flags.results || [] };
+    claims: claims.results || [], decisions: decisions.results || [], injectionFlags: flags.results || [], groqReviewEvents: groqEvents.results || [], needsInfoHistory: needsHistory.results || [] };
 }

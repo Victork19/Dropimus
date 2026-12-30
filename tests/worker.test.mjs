@@ -34,7 +34,7 @@ function makeEnv({ throughMigration = "9999" } = {}) {
   } catch { /* early-migration harness has no capacity tables yet */ }
   const env = {
     GROQ_API_KEY: "test-groq-key",
-    GROQ_FETCHER: async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ verdict: "pass", scar_ids: [], reason: "ok" }) } }] }) }),
+    GROQ_FETCHER: async () => ({ ok: true, json: async () => ({ id: "chatcmpl-test", model: "openai/gpt-oss-120b", usage: { prompt_tokens: 10, completion_tokens: 5 }, choices: [{ message: { content: JSON.stringify({ verdict: "pass", scar_ids: [], reason: "ok" }) } }] }) }),
     DB: {
       prepare: (sql) => new Statement(sql),
       batch: async (statements) => {
@@ -1735,7 +1735,7 @@ test("evidence metadata: valid receipt stored, invalid metadata refused", async 
     file_name: "receipt.exe", mime_type: "application/x-msdownload", file_size_bytes: 10,
   });
   assert.equal(invalid.ok, false);
-  assert.match(invalid.error, /mime_type/);
+  assert.match(invalid.error, /fake_or_placeholder_proof|mime_type/);
   assert.equal(db.prepare("SELECT count(*) AS count FROM outcome_proof").get().count, 0);
   const sha = "a".repeat(64);
   const valid = await tool("upload_proof", {
@@ -2100,11 +2100,13 @@ test("approval policy: three buyer rejections pause, scope reset resumes, Desk o
   assert.equal(r.json.orders[0].status, "queued");
   assert.equal(r.json.orders[0].revisionPolicy.remaining, 3);
   db.prepare("UPDATE outcome_orders SET status='awaiting_approval' WHERE id='vo_abcdef0123456789'").run();
-  db.prepare("INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch) VALUES ('b4','vo_abcdef0123456789',4,'Batch 4','Fresh',1,'awaiting_approval',CURRENT_TIMESTAMP,1)").run();
+  db.prepare("INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, revision_epoch, items_hash) VALUES ('b4','vo_abcdef0123456789',4,'Batch 4','Fresh',1,'awaiting_approval',CURRENT_TIMESTAMP,1,'hash-b4')").run();
   const desk = { Cookie: await adminCookie(env) };
   r = await call(env, "/api/outcomes/operator-decide", { method: "POST", headers: desk, body: { id: "vo_abcdef0123456789", decision: "approve" } });
   assert.equal(r.status, 400, "routine Desk approval refused");
   r = await call(env, "/api/outcomes/operator-decide", { method: "POST", headers: desk, body: { id: "vo_abcdef0123456789", decision: "approve", emergency: true, reason: "Buyer unreachable and deadline expires today" } });
+  assert.equal(r.status, 400, "Desk override without exact batch refused");
+  r = await call(env, "/api/outcomes/operator-decide", { method: "POST", headers: desk, body: { id: "vo_abcdef0123456789", decision: "approve", emergency: true, batchId: "b4", itemsHash: "hash-b4", reason: "Buyer unreachable and deadline expires today" } });
   assert.equal(r.status, 200, r.text);
   assert.equal(db.prepare("SELECT decision_source FROM outcome_batches WHERE id='b4'").get().decision_source, "desk_emergency_override");
 });

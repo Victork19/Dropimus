@@ -18,8 +18,8 @@ export function groqReviewerStatus(env = {}) {
   return {
     provider: "groq",
     configured,
-    active: configured,
-    status: configured ? "configured" : "not_configured",
+    active: false,
+    status: configured ? "configured_unverified" : "not_configured",
     model: String(env.GROQ_MODEL || GROQ_DEFAULT_MODEL).trim() || GROQ_DEFAULT_MODEL,
     secretEnv: "GROQ_API_KEY",
     modelEnv: "GROQ_MODEL",
@@ -27,7 +27,7 @@ export function groqReviewerStatus(env = {}) {
     highRiskWhenUnavailable: "fail_closed_escalate",
     lowRiskWhenUnavailable: "continue_deterministic",
     note: configured
-      ? "Groq reviewer configured. Deterministic SCAR gates still run first."
+      ? "Groq reviewer configured, unverified until a live synthetic proof is recorded. Deterministic SCAR gates still run first."
       : "Groq reviewer not configured. Deterministic SCAR gates only. Add GROQ_API_KEY as a Worker secret to activate second review.",
   };
 }
@@ -64,7 +64,12 @@ export function redactedActionSummary(action, payload = {}, context = {}) {
       hasStoredProof: Boolean(payload.storage_key || payload.storageKey),
       hasSubmissionId: Boolean(payload.submission_id),
       customerConfirmed: payload.customer_confirmed === true,
-      
+      hasBatchId: Boolean(payload.batch_id || payload.batchId),
+      proofItemCount: Array.isArray(payload.item_ids) ? payload.item_ids.length : 0,
+      needsInfoSourceCheckedCount: Array.isArray(payload.needsInfoFields) ? payload.needsInfoFields.filter((f) => f?.source_checked === true).length : 0,
+      needsInfoDuplicateCategoryCount: Array.isArray(payload.needsInfoFields) ? payload.needsInfoFields.length - new Set(payload.needsInfoFields.map((f) => f?.category)).size : 0,
+      unknownAccessScenarioCount: items.filter((i) => i.access_scenario && !["public_no_login","account_based","restricted_identity"].includes(i.access_scenario)).length,
+
     },
     // Structured enums and counts only. No free text leaves Dropimus.
     needsInfoCategories: Array.isArray(context.needsInfoCategories) ? context.needsInfoCategories.filter((c) => NEEDS_CATEGORIES.has(c)) : [],
@@ -84,20 +89,22 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
   const highRisk = summary.risk === "high";
   if (!status.configured) {
     return { ...status, reviewed: false, unavailable: true,
-      decision: highRisk ? "escalate" : "pass_low_risk_deterministic",
+      decision: highRisk ? "escalate" : "pass_low_risk_deterministic", classification: "not_configured",
       scarIds: highRisk ? ["groq_reviewer_unavailable"] : [],
       reason: highRisk ? "Groq reviewer mandatory for high-risk actions and not configured. Fail closed, escalate to Desk." : "Groq not configured. Low-risk continues deterministic.", summary };
   }
   if (!highRisk && !input.forceReview) {
-    return { ...status, decision: "pass_low_risk_deterministic", reviewed: false, summary };
+    return { ...status, decision: "pass_low_risk_deterministic", classification: "low_risk_deterministic", reviewed: false, summary };
   }
   const registry = SCAR_REGISTRY.map((s) => `${s.id}: ${s.title}. Gate: ${s.gate}`).join("\n");
+  const startedAt = Date.now();
+  const transport = fetcher !== fetch ? "injected_fetcher" : "live_fetch";
   try {
     const response = await fetcher(GROQ_ENDPOINT, {
       method: "POST", signal: AbortSignal.timeout(8000),
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${env.GROQ_API_KEY}`,
+        Authorization: `Bearer ${String(env.GROQ_API_KEY).trim()}`,
       },
       body: JSON.stringify({
         model: status.model,
@@ -113,19 +120,35 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
         ],
       }),
     });
-    if (!response?.ok) throw new Error(`Groq HTTP ${response?.status || "unavailable"}`);
-    const data = await response.json();
+    if (!response?.ok) { const e = new Error(`Groq HTTP ${response?.status || "unavailable"}`); e.classification = response?.status === 429 ? "rate_limited" : response?.status >= 500 ? "provider_unavailable" : "provider_rejected"; e.httpStatus = response?.status || null; throw e; }
+    let data; try { data = await response.json(); } catch { const e = new Error("Groq response malformed JSON"); e.classification = "malformed_response"; throw e; }
     const content = data?.choices?.[0]?.message?.content;
-    const parsed = typeof content === "string" ? JSON.parse(content) : content;
+    let parsed; try { parsed = typeof content === "string" ? JSON.parse(content) : content; } catch { const e = new Error("Groq verdict malformed JSON"); e.classification = "malformed_verdict"; throw e; }
     const verdict = ["pass", "block", "escalate"].includes(parsed?.verdict) ? parsed.verdict : null;
     if (!verdict) { const e = new Error("Groq verdict invalid"); e.classification = "invalid_verdict"; throw e; }
     const validIds = new Set(SCAR_REGISTRY.map((s) => s.id));
-    const scarIds = (Array.isArray(parsed.scar_ids) ? parsed.scar_ids : []).filter((id) => validIds.has(id));
+    const rawIds = Array.isArray(parsed.scar_ids) ? parsed.scar_ids : null;
+    if (!rawIds || rawIds.some((id) => typeof id !== "string" || !validIds.has(id))) {
+      const e = new Error("Groq returned unknown SCAR id"); e.classification = "invalid_scar_id"; throw e;
+    }
+    const scarIds = [...new Set(rawIds)];
+    if ((verdict === "pass" && scarIds.length) || (verdict !== "pass" && !scarIds.length)) {
+      const e = new Error("Groq verdict and SCAR ids inconsistent"); e.classification = "inconsistent_verdict"; throw e;
+    }
+    if (!data?.id || data?.model !== status.model) {
+      const e = new Error("Groq response identity mismatch"); e.classification = "invalid_response_identity"; throw e;
+    }
+    const providerResponseIdSha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(data.id))))].map((b) => b.toString(16).padStart(2, "0")).join("");
     return {
       ...status,
       reviewed: true,
-      scarIds: verdict === "pass" ? [] : (scarIds.length ? scarIds : ["groq_reviewer_unavailable"]), decision: verdict !== "pass" && !scarIds.length ? "escalate" : verdict,
-      reason: scrub(parsed.reason || "", 300),
+      classification: "reviewed",
+      proof: { provider: "groq", transport, requestedModel: status.model, responseModel: data.model,
+        providerResponseIdSha256, httpStatus: response.status || 200, latencyMs: Date.now() - startedAt,
+        usage: { promptTokens: Number(data.usage?.prompt_tokens || 0), completionTokens: Number(data.usage?.completion_tokens || 0) },
+        reviewedAt: new Date().toISOString() },
+      scarIds, decision: verdict,
+      reason: verdict === "pass" ? "Groq reviewed redacted summary and passed." : "Groq reviewed redacted summary and returned listed SCAR ids.", reasonCode: verdict,
       summary,
     };
   } catch (error) {
@@ -139,6 +162,8 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
         ? "Groq reviewer configured but unavailable. High-risk action fails closed and escalates to Desk."
         : "Groq reviewer unavailable. Low-risk action continues on deterministic gates.",
       classification: error?.classification || (error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "unavailable"),
+      proof: { provider: "groq", transport, requestedModel: status.model, httpStatus: error?.httpStatus || null,
+        latencyMs: Date.now() - startedAt, reviewedAt: new Date().toISOString() },
       error: scrub(error?.message || "Groq unavailable", 160),
       summary,
     };

@@ -9,7 +9,7 @@ test("safety before value and bundle hash binds content", async () => {
 });
 test("proof description alone refused, artifact passes", () => {
   assert.equal(validateScarAction("upload_proof",{title:"Submitted",detail:"Submitted to destination, confirmation received today"}).ok,false);
-  assert.equal(validateScarAction("upload_proof",{title:"Submitted",detail:"Submitted to destination, confirmation received today",link:"https://example.com/confirm/1"}).ok,true);
+  assert.equal(validateScarAction("upload_proof",{title:"Submitted",detail:"Submitted to destination, confirmation received today",link:"https://example.com/confirm/1",batch_id:"b1",item_ids:["i1"],submission_id:"sub-1234"}).ok,true);
 });
 test("groq summary structured only", () => {
   const s=redactedActionSummary("needs_info",{note:"Jane Doe born 1 Jan, employer SecretCo"},{slug:"job-application-operator",needsInfoCategories:["date_of_birth"]});

@@ -40,6 +40,7 @@ export function approvalCategory(entry, batch, now = Date.now()) {
 }
 
 export function approvalCategoryLabel(category, batch) {
+  if (batch?.decisionSource === 'desk_emergency_override') return batch.status === 'rejected_by_user' ? 'Emergency Desk override rejected, not you' : 'Emergency Desk override approved, not you'
   if (category === 'pending') return 'Waiting for your decision'
   if (category === 'expired') return 'Expired, agent must re-prepare'
   if (category === 'superseded') return 'Superseded'
