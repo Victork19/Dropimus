@@ -66,7 +66,7 @@ export function suppressDerivableNeedsFields(fields, context = {}) {
   if (!context.hasDocuments && !context.hasProfile && !context.hasBrief) return fields
   return (fields || []).filter((field) => {
     const cats = needsInfoCategories(`${field.label} ${field.question}`)
-    return !cats.some((c) => DERIVABLE.has(c) || c === 'salary' || c === 'eligibility_mismatch')
+    return cats.some((c) => BLOCKING.has(c)) || !cats.some((c) => DERIVABLE.has(c) || c === 'salary' || c === 'eligibility_mismatch')
   })
 }
 
@@ -143,7 +143,7 @@ export function assessNeedsInfoAsk(note, context = {}) {
   if (scopeReset && !/nothing needed|no action needed/i.test(text)) return { genuine: true, categories: [...categories, 'scope_reset'], blocking: [...blocking, 'scope_reset'], derivable: [], questionCount, reasons: [] }
   const reasons = []
   if (!text) reasons.push('empty_ask')
-  if (derivable.length) reasons.push(`derivable:${derivable.join(',')}`)
+  if (derivable.length && !blocking.length) reasons.push(`derivable:${derivable.join(',')}`)
   if (!blocking.length) reasons.push('no_blocking_category')
   if (questionCount > 3) reasons.push('too_many_fields')
   if (documentSatisfied) reasons.push('document_already_held')

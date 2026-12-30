@@ -61,20 +61,27 @@ export function dedupeApprovalOrders(orders) {
     const existing = byId.get(entry.id)
     if (!existing || String(entry.updatedAt || '') >= String(existing.updatedAt || '')) byId.set(entry.id, entry)
   }
-  const bySlug = new Map()
-  const rank = (entry) => entry.status === 'awaiting_approval' ? 2 : genuineNeedsInfo(entry).genuine ? 1 : 0
-  for (const entry of byId.values()) {
-    const actionable = entry.status === 'awaiting_approval' || entry.status === 'needs_info'
-    const key = actionable && entry.slug ? `slug:${entry.slug}` : entry.id
-    const existing = bySlug.get(key)
-    if (!existing || rank(entry) > rank(existing)
-      || (rank(entry) === rank(existing) && String(entry.updatedAt || '') >= String(existing.updatedAt || ''))) bySlug.set(key, entry)
+  const entries = [...byId.values()]
+  const genuineSlugs = new Set(entries.filter((entry) => entry.status === 'awaiting_approval' || genuineNeedsInfo(entry).genuine).map((entry) => entry.slug).filter(Boolean))
+  const seen = new Map()
+  for (const entry of entries) {
+    if (entry.status === 'needs_info' && genuineSlugs.has(entry.slug) && !genuineNeedsInfo(entry).genuine) continue
+    const assessment = genuineNeedsInfo(entry)
+    const key = entry.status === 'needs_info' && assessment.genuine
+      ? `needs:${entry.slug || entry.id}:${[...(assessment.blocking || [])].sort().join(',')}`
+      : entry.id
+    const existing = seen.get(key)
+    if (!existing || String(entry.updatedAt || '') >= String(existing.updatedAt || '')) seen.set(key, entry)
   }
-  return [...bySlug.values()]
+  return [...seen.values()]
 }
 
 function needsLabel(q) {
   const t = q.toLowerCase()
+  if (/date of birth|\bdob\b/.test(t)) return 'Date of birth'
+  if (/transcript/.test(t)) return 'Transcript'
+  if (/certificate/.test(t)) return 'Certificate'
+  if (/passport/.test(t)) return 'Passport'
   if (/stack|languages|frameworks/.test(t)) return 'Primary stack'
   if (/countr|region|authorised|authorized|work remotely/.test(t)) return 'Countries you can work from'
   if (/salary|contract/.test(t)) return 'Salary and contract type'
@@ -89,7 +96,7 @@ function needsLabel(q) {
   return clean.length > 42 ? clean.slice(0, 42).trim() + '...' : clean.charAt(0).toUpperCase() + clean.slice(1)
 }
 
-const isCvAsk = (text) => /\bcv\b|resume|upload/i.test(text)
+const isCvAsk = (text) => /\bcv\b|resume/i.test(text) && !/date of birth|transcript|certificate|passport|english test|reference letter/i.test(text)
 
 export function parseNeedsInfo(note, attachedNames = []) {
   const attached = [...new Set((attachedNames || []).map((name) => String(name).trim()).filter(Boolean))]
@@ -138,7 +145,7 @@ export function parseNeedsInfo(note, attachedNames = []) {
   for (const q of questions) {
     if (isCvAsk(q)) continue
     const question = q.replace(/\.$/, '') + '.'
-    pushField({ key: norm(needsLabel(q)).replaceAll(' ', '-'), label: needsLabel(q), question, kind: 'text', satisfiedBy: [] })
+    pushField({ key: norm(needsLabel(q)).replaceAll(' ', '-'), label: needsLabel(q), question, kind: /upload|attach|document|certificate|transcript|passport/i.test(q) ? 'upload' : 'text', satisfiedBy: [] })
   }
   if (!fields.length) pushField({ key: 'detail', label: 'Missing detail', question: text || 'Send the missing detail.', kind: 'text', satisfiedBy: [] })
   // An intro that merely repeats a field adds a second wall line.

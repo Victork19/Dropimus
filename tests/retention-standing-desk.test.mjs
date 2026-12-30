@@ -94,7 +94,7 @@ test("Desk flow map covers orders agents Doctrine SCAR Groq lanes submissions pr
   assert.match(css, /#D7E64B/);
 });
 
-test("Doctrine 1.19 SCAR 1.6 identity and runtime buyer-copy gates", () => {
+test("Doctrine 1.20 SCAR 1.7 identity and runtime buyer-copy gates", () => {
   assert.equal(DOCTRINE_VERSION, "1.20.0");
   assert.equal(SCAR_LAYER_VERSION, "1.7.0");
   assert.match(DOCTRINE_HASH, /^[a-f0-9]{64}$/);

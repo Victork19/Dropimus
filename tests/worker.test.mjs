@@ -423,9 +423,9 @@ test("standing authorization and batch history: public delivery, proof closes, e
   assert.equal(toolResult(first).batch.status, "in_delivery");
   assert.equal(toolResult(first).batch.decisionSource, "standing_authorization");
 
-  const overlap = await prepare("Batch two too soon");
-  assert.equal(overlap.json.result.isError, true);
-  assert.match(toolResult(overlap).error, /not closed/);
+  const overlap = await prepare("Batch two parallel slice");
+  assert.equal(toolResult(overlap).ok, true, JSON.stringify(toolResult(overlap)));
+  assert.equal(toolResult(overlap).batch.seq, 2);
 
   const earlyProof = await mcp(env, "tools/call", {
     name: "upload_proof",
@@ -450,37 +450,36 @@ test("standing authorization and batch history: public delivery, proof closes, e
   const noClickNeeded = await buyerDecide(env, db, "vo_abcdef0123456789", "approve");
   assert.equal(noClickNeeded.status, 409, "public batch already proceeds under standing authorization");
 
-  const stillOpen = await prepare("Batch two while delivering");
-  assert.equal(stillOpen.json.result.isError, true);
+  const stillOpen = await prepare("Batch three while delivering");
+  assert.equal(toolResult(stillOpen).ok, true, JSON.stringify(toolResult(stillOpen)));
+  assert.equal(toolResult(stillOpen).batch.seq, 3);
 
   const proof = await mcp(env, "tools/call", {
     name: "upload_proof",
     arguments: { id: "vo_abcdef0123456789", ...validProof("Proof pack"), batch_id: toolResult(first).batch.id, item_ids: ["batch-one-1","batch-one-2"], submission_id: "sub-proof-1", customer_confirmed: true, agent_id: "batch-agent" },
   });
   assert.equal(toolResult(proof).ok, true);
-  assert.equal(toolResult(proof).entry.status, "proof_ready");
-  assert.equal(toolResult(proof).entry.currentBatch.status, "proof_ready");
-  assert.ok(toolResult(proof).entry.currentBatch.proofAt);
+  assert.equal(toolResult(proof).entry.batches.find((b) => b.seq === 1).status, "proof_ready");
 
   const second = await mcp(env, "tools/call", { name: "prepare_batch", arguments: { id: "vo_abcdef0123456789", title: "Batch two exception", summary: "Legal declaration needs buyer decision", count: 2, items: batchItems(2, "Batch two").map((item) => ({ ...item, legal_declaration: true })), agent_id: "batch-agent", agent_name: "Batch Agent" } });
   assert.equal(toolResult(second).entry.status, "awaiting_approval");
   assert.equal(toolResult(second).ok, true);
-  assert.equal(toolResult(second).batch.seq, 2);
+  assert.equal(toolResult(second).batch.seq, 4);
 
   const rejected = await buyerDecide(env, db, "vo_abcdef0123456789", "reject");
   assert.equal(rejected.json.orders[0].status, "rejected_by_user");
 
   const third = await prepare("Batch two reworked");
   assert.equal(toolResult(third).ok, true);
-  assert.equal(toolResult(third).batch.seq, 3);
+  assert.equal(toolResult(third).batch.seq, 5);
   assert.deepEqual(toolResult(third).entry.batches.map((b) => [b.seq, b.status]), [
-    [1, "proof_ready"], [2, "rejected_by_user"], [3, "in_delivery"],
+    [1, "proof_ready"], [2, "in_delivery"], [3, "in_delivery"], [4, "rejected_by_user"], [5, "in_delivery"],
   ]);
 
   const agents = await mcp(env, "tools/call", { name: "agents_list", arguments: { agent_id: "batch-agent" } });
   const batchAgent = toolResult(agents).agents.find((agent) => agent.id === "batch-agent");
   assert.equal(batchAgent.presence, "connected");
-  assert.equal(batchAgent.batchesPrepared, 3);
+  assert.equal(batchAgent.batchesPrepared, 5);
   assert.equal(batchAgent.proofsUploaded, 1);
   assert.equal(batchAgent.currentOrderId, "vo_abcdef0123456789");
 });
