@@ -58,21 +58,23 @@ export function redactedActionSummary(action, payload = {}, context = {}) {
       hasStoredProof: Boolean(payload.storage_key || payload.storageKey),
       hasSubmissionId: Boolean(payload.submission_id),
       customerConfirmed: payload.customer_confirmed === true,
-      deterministicBlockers: context.deterministicBlockers || [],
+      
     },
-    // Agent-authored short summary only, scrubbed. No item detail,
-    // destination, customer document or customer identity fields.
-    agentSummary: scrub(payload.summary || payload.title || ""),
-    noteCategoryText: action === "needs_info" ? scrub(payload.note || "", 700) : "",
+    // Structured enums and counts only. No free text leaves Dropimus.
+    needsInfoCategories: Array.isArray(context.needsInfoCategories) ? context.needsInfoCategories.filter((c) => /^[a-z_]+$/.test(c)) : [],
+    deterministicScarIds: (context.deterministicBlockers || []).map((b) => typeof b === "string" ? b : b.scarId).filter((id) => /^[a-z_]+$/.test(id || "")),
   };
 }
 
-export async function reviewWithGroq(env = {}, input = {}, fetcher = globalThis.fetch) {
+export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FETCHER || globalThis.fetch) {
   const status = groqReviewerStatus(env);
   const summary = redactedActionSummary(input.action, input.payload || {}, input.context || {});
   const highRisk = summary.risk === "high";
   if (!status.configured) {
-    return { ...status, decision: "pass_deterministic_only", reviewed: false, summary };
+    return { ...status, reviewed: false, unavailable: true,
+      decision: highRisk ? "escalate" : "pass_low_risk_deterministic",
+      scarIds: highRisk ? ["groq_reviewer_unavailable"] : [],
+      reason: highRisk ? "Groq reviewer mandatory for high-risk actions and not configured. Fail closed, escalate to Desk." : "Groq not configured. Low-risk continues deterministic.", summary };
   }
   if (!highRisk && !input.forceReview) {
     return { ...status, decision: "pass_low_risk_deterministic", reviewed: false, summary };
@@ -110,8 +112,7 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = globalThis.
     return {
       ...status,
       reviewed: true,
-      decision: verdict,
-      scarIds: verdict === "pass" ? [] : (scarIds.length ? scarIds : ["completion_without_proof"]),
+      scarIds: verdict === "pass" ? [] : (scarIds.length ? scarIds : ["groq_reviewer_unavailable"]), decision: verdict !== "pass" && !scarIds.length ? "escalate" : verdict,
       reason: scrub(parsed.reason || "", 300),
       summary,
     };
@@ -121,7 +122,7 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = globalThis.
       reviewed: false,
       unavailable: true,
       decision: highRisk ? "escalate" : "pass_low_risk_deterministic",
-      scarIds: highRisk ? ["completion_without_proof"] : [],
+      scarIds: highRisk ? ["groq_reviewer_unavailable"] : [],
       reason: highRisk
         ? "Groq reviewer configured but unavailable. High-risk action fails closed and escalates to Desk."
         : "Groq reviewer unavailable. Low-risk action continues on deterministic gates.",

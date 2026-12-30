@@ -33,6 +33,8 @@ function makeEnv({ throughMigration = "9999" } = {}) {
     db.prepare("INSERT OR IGNORE INTO agent_allocation_settings (agent_id, daily_minutes_per_execution, slice_minutes, max_concurrent_executions) VALUES ('agent-test-capacity', 120, 25, 20)").run();
   } catch { /* early-migration harness has no capacity tables yet */ }
   const env = {
+    GROQ_API_KEY: "test-groq-key",
+    GROQ_FETCHER: async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ verdict: "pass", scar_ids: [], reason: "ok" }) } }] }) }),
     DB: {
       prepare: (sql) => new Statement(sql),
       batch: async (statements) => {
@@ -186,7 +188,7 @@ async function mcp(env, method, params, headers = {}) {
     const bundle = res.json?.result?.structuredContent?.doctrineBundle;
     if (bundle?.audit?.claimId) await rawCall({ name: "doctrine_acknowledge", arguments: {
       claim_id: bundle.audit.claimId, doctrine_version: bundle.doctrine.version,
-      doctrine_hash: bundle.doctrine.hash, confidentiality_acknowledged: true, scar_layer_acknowledged: true, scar_layer_version: "1.0.0", confidentiality_nda_version: bundle.confidentialityGate.ndaVersion, agent_id: agentId } });
+      doctrine_hash: bundle.doctrine.hash, confidentiality_acknowledged: true, scar_layer_acknowledged: true, scar_layer_version: bundle.doctrine.scarLayerVersion, bundle_hash: bundle.doctrine.bundleHash, confidentiality_nda_version: bundle.confidentialityGate.ndaVersion, agent_id: agentId } });
     return res;
   };
   if (method === "tools/call" && ["prepare_batch", "upload_proof", "set_status"].includes(params?.name) && params.arguments?.id) {

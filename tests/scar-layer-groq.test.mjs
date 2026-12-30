@@ -29,14 +29,14 @@ test("deterministic scar gates block repeat mistakes", () => {
   assert.equal(validateScarAction("heartbeat_report", { current_order_id: "drp_1", doctrine_acknowledged_current: true }).ok, true);
 });
 
-test("groq missing key is explicit and deterministic only", async () => {
+test("groq missing key fails closed on high risk", async () => {
   const status = groqReviewerStatus({});
   assert.equal(status.configured, false);
   assert.equal(status.active, false);
   assert.equal(status.secretEnv, "GROQ_API_KEY");
   assert.equal(status.model, GROQ_DEFAULT_MODEL);
   const result = await reviewWithGroq({}, { action: "prepare_batch", payload: { items: [] } });
-  assert.equal(result.decision, "pass_deterministic_only");
+  assert.equal(result.decision, "escalate"); assert.deepEqual(result.scarIds, ["groq_reviewer_unavailable"]);
   assert.equal(result.reviewed, false);
 });
 

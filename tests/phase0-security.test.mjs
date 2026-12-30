@@ -16,7 +16,7 @@ function makeEnv() {
     async all() { return { results: db.prepare(this.sql).all(...this.args) }; }
     async run() { const i = db.prepare(this.sql).run(...this.args); return { meta: { changes: Number(i.changes) } }; } }
   return { db, env: { DB: { prepare: (sql) => new Statement(sql), batch: async (ss) => { const o = []; for (const s of ss) o.push(await s.run()); return o; } },
-    ADMIN_EMAIL: "admin@example.com", ADMIN_PASSWORD: "correct-horse-battery", SESSION_SECRET: "test-session-secret",
+    GROQ_API_KEY: "test", GROQ_FETCHER: async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ verdict: "pass", scar_ids: [], reason: "ok" }) } }] }) }), ADMIN_EMAIL: "admin@example.com", ADMIN_PASSWORD: "correct-horse-battery", SESSION_SECRET: "test-session-secret",
     FRONTEND_ORIGIN: "https://app.dropimus.com", PUBLIC_ORIGIN: "https://dropimus.com", DESK_ORIGIN: "https://desk.dropimus.com",
     ASSETS: { fetch: async () => new Response("asset", { status: 404 }) } } };
 }
@@ -97,11 +97,11 @@ test("NDA gate blocks work, mixed batch prepares, breach flag audits without con
   assert.equal(claim.ok, true, JSON.stringify(claim));
   assert.match(claim.doctrineBundle.confidentialityGate.statement, /never expose customer/);
   const noNda = await tool(env, auth, "doctrine_acknowledge", { claim_id: claim.doctrineBundle.audit.claimId,
-    doctrine_version: claim.doctrineBundle.doctrine.version, doctrine_hash: claim.doctrineBundle.doctrine.hash, scar_layer_acknowledged: true, scar_layer_version: "1.0.0", agent_id: "phase-agent" });
+    doctrine_version: claim.doctrineBundle.doctrine.version, doctrine_hash: claim.doctrineBundle.doctrine.hash, scar_layer_acknowledged: true, scar_layer_version: claim.doctrineBundle.doctrine.scarLayerVersion, bundle_hash: claim.doctrineBundle.doctrine.bundleHash, agent_id: "phase-agent" });
   assert.equal(noNda.ok, false); assert.match(noNda.error, /Confidentiality NDA/);
   const ack = await tool(env, auth, "doctrine_acknowledge", { claim_id: claim.doctrineBundle.audit.claimId,
     doctrine_version: claim.doctrineBundle.doctrine.version, doctrine_hash: claim.doctrineBundle.doctrine.hash,
-    confidentiality_acknowledged: true, scar_layer_acknowledged: true, scar_layer_version: "1.0.0", confidentiality_nda_version: claim.doctrineBundle.confidentialityGate.ndaVersion, agent_id: "phase-agent" });
+    confidentiality_acknowledged: true, scar_layer_acknowledged: true, scar_layer_version: claim.doctrineBundle.doctrine.scarLayerVersion, bundle_hash: claim.doctrineBundle.doctrine.bundleHash, confidentiality_nda_version: claim.doctrineBundle.confidentialityGate.ndaVersion, agent_id: "phase-agent" });
   assert.equal(ack.ok, true, JSON.stringify(ack));
   const item = (n, scenario, terms) => ({ id: `item-${n}`, kind: "application", title: `Scholarship ${n}`,
     destination: `https://example.org/${n}`, recipient: `Fund ${n}`, source_url: `https://example.org/${n}`,

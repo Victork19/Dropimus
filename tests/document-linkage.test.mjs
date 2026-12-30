@@ -59,7 +59,7 @@ test("Legacy CV confirmed before Phase 0 stays linked on existing duplicate orde
   assert.equal(claimed.entry.inputDocuments[0].sameOrder, false);
   const bundle = claimed.doctrineBundle;
   const ack = await mcp("doctrine_acknowledge", { id: "drp_cvorder00002", agent_id: "cv-agent",
-    doctrine_version: bundle.doctrine.version, doctrine_hash: bundle.doctrine.hash, confidentiality_acknowledged: true, scar_layer_acknowledged: true, scar_layer_version: "1.0.0", confidentiality_nda_version: bundle.confidentialityGate.ndaVersion, claim_id: bundle.audit.claimId });
+    doctrine_version: bundle.doctrine.version, doctrine_hash: bundle.doctrine.hash, confidentiality_acknowledged: true, scar_layer_acknowledged: true, scar_layer_version: bundle.doctrine.scarLayerVersion, bundle_hash: bundle.doctrine.bundleHash, confidentiality_nda_version: bundle.confidentialityGate.ndaVersion, claim_id: bundle.audit.claimId });
   assert.equal(ack.json.result.structuredContent.ok, true, ack.text);
   const download = await mcp("request_input_document_download", { id: "drp_cvorder00002", storage_key: key, agent_id: "cv-agent" });
   const got = download.json.result.structuredContent;

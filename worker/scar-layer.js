@@ -4,7 +4,7 @@
 // bundle, shown in Desk, and enforced in MCP paths plus release tests.
 import { validateNeedsInfo } from "./needs-info-policy.js";
 
-export const SCAR_LAYER_VERSION = "1.0.0";
+export const SCAR_LAYER_VERSION = "1.1.0";
 export const SCAR_CATEGORIES = [
   "buyer_effort", "product_ux", "agent_execution", "privacy", "proof",
   "approval", "deployment", "taste_design", "credits_spend",
@@ -71,6 +71,20 @@ const ROWS = [
   ["security_fix_lockout","deployment","Security fix locked Victor out","Confirm account and host first. Login proof before and after auth or security change. Report lockout risk before change. Desk logged out means hand browser to Victor.","auth change login proof gate","test","critical"],
   ["capacity_hard_ceiling","operations","Hard capacity ceiling blocked real demand","Dynamic capacity from connected eligible agents, allocation, target and minimum minutes, queue ETA. Agents take multiple executions in daily slices, never idle while eligible work exists.","dynamic capacity tests","runtime","high"],
   ["names_multiple_sources","product_ux","Names drifted across surfaces","Execution names from one source everywhere. Sell execution, not AI agents or outcomes. Five pursuits available, pursuit names lead, agent is delivery mechanism lower on page.","single-source name scan","test","high"],
+  ["doctrine_ack_before_heartbeat","agent_execution","Heartbeat reported claimed order before Doctrine acknowledgement","Doctrine first every run. Acknowledge current bundle for claimed order immediately before heartbeat, newly claimed same breath as claim.","heartbeat gate checks durable current Doctrine, NDA, SCAR and bundle acknowledgement before reporting","runtime","critical"],
+  ["groq_reviewer_unavailable","operations","Groq reviewer unavailable or unconfigured on high-risk action","High-risk actions fail closed and escalate. Removing key never weakens posture. Low-risk continues deterministic.","Groq deployment mode gate fails closed on high-risk actions when missing or unavailable","runtime","high"],
+  ["send_signature_mismatch","communication","Signature did not match sending account","Exact account signature, subject separate from body, spaced paragraphs, first send read back before batch.","send gate checks signature subject paragraphs and first readback","runtime","high"],
+  ["lead_volume_over_intent","operations","Lead volume replaced buyer intent","Tier A buyer intent only, dated trigger, pain cost, budget authority, duplicate suppression. Ceiling never quota.","lead quality gate requires six gates and score threshold","review","high"],
+  ["wrong_session_route","operations","Work started in wrong signed-in route","Check existing signed-in session, correct account and host before sign-in or admin work. Pre-announce sign-in, never reset unless requested.","session preflight confirms account host and surface","review","critical"],
+  ["resource_title_only","approval","Review used title instead of exact resources","Major review receives exact files, links, script, shot list, cap and evidence, never title only.","major decision gate requires exact resource list","review","high"],
+  ["stale_schedule_or_lane","operations","Killed lane or stale schedule kept running","Halt and killed lanes stay off and visibly removed until Victor restarts them.","lane state gate checks kill list before scheduling","review","high"],
+  ["buyer_journey_dead_end","product_ux","Buyer journey dead-ended after payment or auth","Test login, checkout, payment return, brief, upload, approval, proof, renewal and buy-more end to end on live surface.","buyer journey gate asserts visible state at every step","test","critical"],
+  ["warm_reply_unanswered","operations","Warm human reply left unanswered","Clear inbound human replies before cold batches. Reply age and owner visible.","inbound-first gate before outreach batch","review","critical"],
+  ["odds_not_reconciled","data_truth","Odds quoted from unreconciled register","Reconcile submitted-only rows, dependencies, killed rows, amount distribution and shortest payer before odds or expected value.","register reconciliation gate before probability claim","review","high"],
+  ["reserved_step_confusion","approval","Reserved step taken or assigned step handed back","Name Victor-owned, agent-owned, buyer-owned and blocked steps before execution. Change only the setting Victor named.","step ownership and before-after setting check","review","high"],
+  ["bulk_channel_burned","operations","Bulk sending burned the channel","Respect channel caps, suppression, spacing and stop on warning. WhatsApp maximum 25 per day, never burst.","channel safety gate checks cap suppression and warning state","runtime","critical"],
+  ["duplicate_lead_reused","operations","Duplicate or suppressed lead reused","Duplicate suppression and one-batch audit before reuse. Research drafts only, accountable sender sends.","duplicate suppression gate before outreach","review","high"],
+  ["cv_skill_inflation","data_truth","Agent capability written as Victor personal skill","CV claims map to Victor real skills and projects. Agent delivery capacity labelled truthfully as studio capacity.","CV claim source gate maps every claim to evidence","review","critical"],
   ["legacy_css_cascade","deployment","Layered CSS caused silent regressions","New layer imported last, scoped selectors, contrast and duplicate sweep after change, old design removed from every route. Pushed code is not live truth.","CSS order and route sweep tests","test","high"],
 ];
 
@@ -127,7 +141,11 @@ export function validateScarAction(action, payload = {}, context = {}) {
   }
   if (action === "upload_proof") {
     const detail = String(payload.detail || "");
-    const artifact = payload.link || payload.storage_key || payload.storageKey;
+    const artifact = payload.link || payload.storage_key || payload.storageKey || payload.file_name || payload.fileName;
+    if (!artifact || (typeof artifact === "string" && !/^(https:\/\/|drp_|proof_|evidence_)/i.test(artifact.trim()) && !/\.[a-z0-9]{2,5}$/i.test(artifact.trim())))
+      blockers.push(block("fake_or_placeholder_proof", "Proof artifact required: stored proof file or specific https evidence link. Description alone never closes work."));
+    if (detail.trim().length < 20 && !payload.file_name && !payload.fileName)
+      blockers.push(block("fake_or_placeholder_proof", "Proof detail must state destination, result and confirmation detail in at least 20 characters."));
     if (/\b(placeholder|sample proof|illustrative|tbd|to be added)\b/i.test(`${payload.title || ""} ${detail}`))
       blockers.push(block("fake_or_placeholder_proof", "Placeholder proof refused. Specific detail plus verifiable artifact required."));
     blockers.push(...scanScarText(payload, context));

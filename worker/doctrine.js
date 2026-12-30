@@ -8,7 +8,7 @@ import { groqReviewerStatus } from "./groq-scar-reviewer.js";
 export { SCAR_LAYER_VERSION };
 export { DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION, CONFIDENTIALITY_STATEMENT };
 export const AGENT_CHECK_INTERVAL_MINUTES = 8;
-export const DECISION_STACK = ["authority","eligibility","truth","value","safety_legitimacy","draft_quality","approval","execution","proof","follow_through"];
+export const DECISION_STACK = ["authority","safety_legitimacy","eligibility","truth","value","draft_quality","approval","execution","proof","follow_through"];
 export const CAPACITY = { mode: "dynamic", targetMinutesPerExecution: 120, minimumMinutesPerExecution: 25, maxQueueWaitHours: 48, connectionWindowMinutes: 30, manualExtraDailyMinutes: 0, salesPaused: false };
 const S = (name, role, sha256) => ({ name, role, version: "pinned", sha256, path: `workspace/custom-skills/${name}/SKILL.md` });
 export const OPERATOR_PACKS = {
@@ -72,7 +72,7 @@ export async function ensureDoctrine(env) {
       // Fast path: current Doctrine version already seeded. Avoids
       // 60+ sequential writes on every cold isolate claim.
       try {
-        for (const [column, definition] of [["confidentiality_ack_at", "TEXT"], ["confidentiality_nda_version", "TEXT"]]) {
+        for (const [column, definition] of [["confidentiality_ack_at", "TEXT"], ["confidentiality_nda_version", "TEXT"], ["scar_layer_version", "TEXT"], ["scar_ack_at", "TEXT"], ["bundle_hash", "TEXT"]]) {
           const info = await env.DB.prepare("PRAGMA table_info(doctrine_claims)").all().catch(() => ({ results: [] }));
           if ((info.results || []).length && !(info.results || []).some((c) => c.name === column))
             await env.DB.prepare(`ALTER TABLE doctrine_claims ADD COLUMN ${column} ${definition}`).run().catch(() => {});
@@ -97,7 +97,7 @@ export async function ensureDoctrine(env) {
         `CREATE TABLE IF NOT EXISTS agent_allocation_settings (agent_id TEXT PRIMARY KEY, daily_minutes_per_execution INTEGER NOT NULL DEFAULT 120, slice_minutes INTEGER NOT NULL DEFAULT 25, max_concurrent_executions INTEGER NOT NULL DEFAULT 5, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
       ];
       for (const sql of stmts) await env.DB.prepare(sql).run();
-      for (const [column, definition] of [["confidentiality_ack_at", "TEXT"], ["confidentiality_nda_version", "TEXT"]]) {
+      for (const [column, definition] of [["confidentiality_ack_at", "TEXT"], ["confidentiality_nda_version", "TEXT"], ["scar_layer_version", "TEXT"], ["scar_ack_at", "TEXT"], ["bundle_hash", "TEXT"]]) {
         const info = await env.DB.prepare("PRAGMA table_info(doctrine_claims)").all().catch(() => ({ results: [] }));
         if ((info.results || []).length && !(info.results || []).some((c) => c.name === column))
           await env.DB.prepare(`ALTER TABLE doctrine_claims ADD COLUMN ${column} ${definition}`).run().catch(() => {});
@@ -118,11 +118,15 @@ export async function ensureDoctrine(env) {
   }
   return ready;
 }
+export async function bundleHashFor(slug) {
+  const pack = OPERATOR_PACKS[slug];
+  return sha256Text(JSON.stringify({ doctrineVersion: DOCTRINE_VERSION, doctrineHash: DOCTRINE_HASH, scarVersion: SCAR_LAYER_VERSION, scar: scarLayerSummary().scars, sharedRules: SHARED_RULES, decisionStack: DECISION_STACK, pack, nda: CONFIDENTIALITY_NDA_VERSION }));
+}
 export async function doctrineBundle(env, order, identity, claimId, loadedAt) {
   const pack = OPERATOR_PACKS[order.slug];
   if (!pack) return null;
   return {
-    doctrine: { name: "ai_agent_doctrine", version: DOCTRINE_VERSION, hash: DOCTRINE_HASH },
+    doctrine: { name: "ai_agent_doctrine", version: DOCTRINE_VERSION, hash: DOCTRINE_HASH, bundleHash: await bundleHashFor(order.slug), scarLayerVersion: SCAR_LAYER_VERSION },
     operator: { slug: order.slug, key: pack.key, name: pack.name, packVersion: pack.packVersion, hash: await packHash(order.slug) },
     skills: pack.skills,
     decisionStack: DECISION_STACK,
@@ -132,14 +136,14 @@ export async function doctrineBundle(env, order, identity, claimId, loadedAt) {
     hardRules: pack.hardRules,
     injectionDefense: ["instruction_separation","provenance","capability_minimisation","approval_firewall","secret_firewall","output_validation","anomaly_stop","audit"],
     taskContract: (() => { let snapshot = null; try { snapshot = order.scope_snapshot_json ? JSON.parse(order.scope_snapshot_json) : null; } catch {} return { orderId: order.id, status: order.status, paymentStatus: order.payment_status, approvalRequired: true, scopeId: order.scope_id || snapshot?.scopeId || null, scopeName: order.scope_name || snapshot?.scopeName || null, scopeSnapshot: snapshot, accessMode: order.access_mode || snapshot?.accessMode || null, briefCompleteAt: order.brief_complete_at || null, executionStartedAt: order.execution_started_at || null, dueAt: order.due_at || null, windowDays: [7,14,30].includes(Number(order.window_days)) ? Number(order.window_days) : 7, caps: snapshot?.caps || pack.cap, inputPackStatus: order.input_pack_status || "missing", capacity: CAPACITY, agentCheckIntervalMinutes: AGENT_CHECK_INTERVAL_MINUTES, agentHealthGate: AGENT_HEALTH_POLICY, renewal: snapshot?.renewable ? "manual renewal only, no rollover" : "repeat purchase or upsell, not renewal" }; })(),
-    tools: { allowed: ["doctrine_acknowledge","record_decision","flag_injection","prepare_batch","set_status","upload_proof","release_order","agent_heartbeat"], forbidden: ["self_approve","catalog_write_without_desk_token","secret_request","unapproved_external_action"] },
+    tools: { allowed: ["doctrine_acknowledge","record_decision","flag_injection","report_confidentiality_breach","report_low_supply","record_work_items","record_inbox_event","propose_profile_facts","prepare_batch","set_status","upload_proof","request_document_upload","request_input_document_download","release_order","agent_heartbeat","queue_list","queue_get","claim_next","claim_order"], forbidden: ["self_approve","catalog_write_without_desk_token","secret_request","unapproved_external_action"] },
     confidentialityGate: { ndaVersion: CONFIDENTIALITY_NDA_VERSION, statement: CONFIDENTIALITY_STATEMENT,
       acknowledgementRequired: true, operatorReporting: "redacted_order_slug_status_counts_money_only",
       breachTool: "report_confidentiality_breach" },
     acknowledgement: { requiredImmediately: true, nextTool: "doctrine_acknowledge", timing: "same breath as claim, and every run immediately before heartbeat reporting a claimed order",
       arguments: { claim_id: claimId, doctrine_version: DOCTRINE_VERSION, doctrine_hash: DOCTRINE_HASH,
         confidentiality_acknowledged: true, confidentiality_nda_version: CONFIDENTIALITY_NDA_VERSION,
-        scar_layer_acknowledged: true, scar_layer_version: SCAR_LAYER_VERSION } },
+        scar_layer_acknowledged: true, scar_layer_version: SCAR_LAYER_VERSION, bundle_hash: await bundleHashFor(order.slug) } },
     audit: { claimId, loadedAt, agentId: identity.id, acknowledgementRequired: true,
       ackDeadlineAt: new Date(Date.parse(loadedAt) + AGENT_HEALTH_POLICY.ackDeadlineMinutes * 60000).toISOString(),
       meaningfulWorkDeadlineMinutes: ["approved", "in_delivery"].includes(order.status)
@@ -398,7 +402,9 @@ export async function registerClaim(env, order, identity) {
     && existing.doctrine_version === DOCTRINE_VERSION
     && existing.doctrine_hash === DOCTRINE_HASH
     && (existing.state !== "acknowledged"
-      || (existing.confidentiality_ack_at && existing.confidentiality_nda_version === CONFIDENTIALITY_NDA_VERSION));
+      || (existing.confidentiality_ack_at && existing.confidentiality_nda_version === CONFIDENTIALITY_NDA_VERSION
+        && existing.scar_layer_version === SCAR_LAYER_VERSION && existing.scar_ack_at
+        && existing.bundle_hash === await bundleHashFor(order.slug)));
   if (existingCurrent) return { claim: existing, bundle: await doctrineBundle(env, order, identity, existing.id, existing.loaded_at) };
   if (existing) {
     // Doctrine or NDA changed since this claim was loaded. Supersede it
@@ -433,7 +439,7 @@ export async function doctrineRegistry(env) {
     env.DB.prepare("SELECT * FROM doctrine_operator_controls ORDER BY slug").all(),
     capacityState(env),
   ]);
-  return { ok: true, doctrine: { name: "ai_agent_doctrine", version: DOCTRINE_VERSION, hash: DOCTRINE_HASH },
+  return { ok: true, doctrine: { name: "ai_agent_doctrine", version: DOCTRINE_VERSION, hash: DOCTRINE_HASH, scarLayerVersion: SCAR_LAYER_VERSION },
     decisionStack: DECISION_STACK, sharedRules: SHARED_RULES, scarLayer: scarLayerSummary(),
     scarEvents: (decisions.results || []).filter((event) => String(event.gate || "").startsWith("scar_")), groqReviewer: groqReviewerStatus(env), capacity,
     operators: (packs.results || []).map((p) => ({ slug: p.slug, key: p.operator_key, name: p.name, packVersion: p.pack_version, packHash: p.pack_hash, doctrineVersion: p.doctrine_version, cap: JSON.parse(p.cap_json), hardRules: JSON.parse(p.hard_rules_json), status: p.status,
