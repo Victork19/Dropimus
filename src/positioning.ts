@@ -1,9 +1,9 @@
 export const DROPIMUS_PROMISE = 'You buy execution. We show the work.'
-export const DROPIMUS_PROMISE_DETAIL = 'Controlled cohort sprint. Conservative floors, high caps, submitted minimum 0.'
+export const DROPIMUS_PROMISE_DETAIL = 'Open while capacity lasts. Conservative floors, high caps, submitted minimum 0.'
 export const DROPIMUS_PRINCIPLE = 'Stop searching. Start pursuing.'
 export const PUBLIC_VOLUME_VALUE = 'Public volume moves first. Restricted steps stage for one relief session. Submitted counts only with receipts.'
 export const DROPIMUS_RESPONSIBILITY = 'Floors we control, or a refund. Submitted counted only with a receipt.'
-export const SPRINT_POSITIONING = 'NGN 5,000. 3 days. Controlled cohort, admission code, two active sprints at a time.'
+export const SPRINT_POSITIONING = 'NGN 5,000. 3 days. Open while capacity lasts, two active sprints at a time.'
 export const FLOOR_POSITIONING = 'Research, screening and preparation carry floors.'
 export const SUBMITTED_POSITIONING = 'Submitted minimum is explicitly 0. Caps are ceilings. Permitted routes with receipts only.'
 export const WORK_STATES = [

@@ -1170,7 +1170,7 @@ test("adversarial: deleted catalog never resurrects; desk save keeps strategy lo
       subNgn: [18000, 30000], pilotUsd: 7, subUsd: [12.6, 21], alternative: "Hiring a contractor costs more.", bundle: true, active: true } });
   assert.equal(r.status, 200, r.text);
   const row = db.prepare("SELECT alternative, bundle, active FROM outcome_catalog WHERE slug = 'job-application-operator'").get();
-  assert.match(row.alternative, /separate scopes/, "strategy copy locked in Desk");
+  assert.match(row.alternative, /Separate scopes/, "strategy copy locked in Desk");
   assert.equal(row.bundle, 0);
   assert.equal(row.active, 1);
   // Zero and float prices refused.

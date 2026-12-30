@@ -259,7 +259,7 @@ export function evaluateSaleGate({ routes = [], category = null, promisedSubmitt
   if (blocked.length) reasons.push(`${blocked.length}_routes_blocked_or_unknown_count_zero`);
   return {
     decision: floor <= guaranteed ? "allow" : "deny",
-    saleMode: "controlled_validation_no_general_sales",
+    saleMode: "open_capacity_controlled",
     ordinaryCheckoutSupply: guaranteed,
     restrictedExcludedFromOrdinaryCheckout: conditional,
     restrictedMayBePromisedOnlyInDisclosedControlledPilot: conditionalUsable,

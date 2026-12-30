@@ -97,7 +97,7 @@ test("fallback, legal and meta prices sync to the one sprint", () => {
   for (const [name, text] of [["fallback", ui], ["legal", legal], ["meta", meta]]) {
     assert.doesNotMatch(text, /₦(?:6,500|7,500|10,000|12,500|15,000|18,000|20,000|25,000|30,000)|NGN (?:6,500|7,500|10,000|12,500|15,000|18,000|20,000|25,000|30,000)/, name);
   }
-  assert.match(legal, /exactly one admitted scope, a 3-day sprint for NGN 5,000, admission code required/);
+  assert.match(legal, /exactly one scope, a 3-day sprint for NGN 5,000, no admission code required/);
   assert.match(legal, /Submitted is a separate cap with minimum explicitly 0/);
   assert.match(legal, /Refund equals price multiplied by the sum of frozen stage weight times shortfall ratio/);
   for (const id of ["job-sprint-3d", "scholarship-sprint-3d", "grant-sprint-3d", "client-sprint-3d", "airdrop-sprint-3d"])

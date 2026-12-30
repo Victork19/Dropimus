@@ -14,8 +14,8 @@ export const ACCESS_MODES = {
 export const LOW_SUPPLY_POLICY = "Floors are the minimum controllable work Dropimus must deliver or refund against. Caps are maximum ceilings, not quotas. Submitted has no floor: only permitted routes with buyer authorisation and a receipt count as submitted. Prepared, buyer-submitted and outreach sent are counted separately, never blended into submitted.";
 export const SPRINT_PRICE_NGN = 5000;
 export const SPRINT_DAYS = 3;
-export const SALE_MODE = "controlled_validation_no_general_sales";
-export const CONTRACT_VERSION = "controlled-sprint-v1";
+export const SALE_MODE = "open_capacity_controlled";
+export const CONTRACT_VERSION = "open-sprint-v1";
 export const CONTRACT_STAGES = [
   { id: "researched", label: "Researched", definition: "Found and recorded with source and date." },
   { id: "screened", label: "Screened or qualified", definition: "Assessed against the brief, eligibility and exclusions." },
@@ -24,7 +24,7 @@ export const CONTRACT_STAGES = [
   { id: "completed", label: "Completed", definition: "Window work finished and evidence recorded in Dropimus." },
 ];
 export const ZERO_SUBMITTED_ACKNOWLEDGEMENT = "I understand submitted minimum is 0. Restricted routes are not sold through ordinary checkout. Caps are ceilings agents work toward, not minimums. The conservative floors in my frozen snapshot are the refundable minimums.";
-export const SPRINT_CAPACITY = { maxActiveSprints: 2, maxWorkloadWeight: 2, admission: "controlled_cohort_waitlist_when_full", note: "Controlled validation, no general sales: admission code or sandbox test only, at most 2 active sprints and workload weight 2. Others wait; no payment is taken." };
+export const SPRINT_CAPACITY = { maxActiveSprints: 2, maxWorkloadWeight: 2, admission: "open_capacity_waitlist_when_full", note: "Open while capacity lasts: at most 2 active sprints and workload weight 2. Others wait; no payment is taken." };
 export const WORKLOAD_WEIGHTS = { "job-application-operator": 1, "scholarship-operator": 0.8, "grant-hunter-operator": 0.8, "client-acquisition-operator": 1, "airdrop-hunting-operator": 0.6 };
 export function sprintAdmission(activeSprints, activeWorkloadWeight = null, requestedSlug = null) {
   const active = Math.max(0, Math.floor(Number(activeSprints) || 0));
@@ -78,7 +78,7 @@ export const CATALOG_STRATEGY = {
       { id: "job-search-shortlist", name: "Job Search Shortlist", validationState: "hypothesis_not_sold", kind: "discovery", purchasable: false, days: 7, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 30, screened: 10, recommended: 5 }, deliverable: "Up to 30 roles researched, 10 screened and 5 recommended with fit notes and application links.", accessMode: "customer_account" },
       { id: "job-application-preparation", name: "Application Preparation", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, days: 7, ngn: 12500, usd: 10, priceLabel: "₦12,500", caps: { prepared: 3 }, deliverable: "Up to 3 selected applications with tailored CV content, cover letters and draft answers. Prepared is not submitted.", accessMode: "customer_account" },
     ],
-    capText: "3-Day Job Sprint, NGN 5,000: conservative floors 10 researched, 5 screened, 2 prepared; caps 60, 25, 10; submitted cap 20, minimum 0. Controlled cohort, max 2 active.",
+    capText: "3-Day Job Sprint, NGN 5,000: conservative floors 10 researched, 5 screened, 2 prepared; caps 60, 25, 10; submitted cap 20, minimum 0. Open capacity, max 2 active.",
     inputPack: ["target_role", "target_location", "experience_context"],
     legacyWindows: [
       { days: 7, ngn: 5000, usd: 4, caps: { researched: 100, screened: 60, prepared: 20 } },
@@ -95,7 +95,7 @@ export const CATALOG_STRATEGY = {
       { id: "scholarship-application-preparation", name: "Scholarship Application Preparation", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, days: 7, ngn: 15000, usd: 12, priceLabel: "From ₦15,000", priceType: "from", caps: { prepared: 1 }, deliverable: "One application prepared with requirements checklist, document review and tailored responses in your voice.", accessMode: "customer_account" },
       { id: "scholarship-multiple-applications", name: "Multiple Applications", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, days: 14, ngn: 25000, usd: 20, priceLabel: "From ₦25,000", priceType: "from", caps: { prepared: 3 }, deliverable: "Two or three applications prepared, subject to essay and document complexity confirmed before work starts.", accessMode: "customer_account" },
     ],
-    capText: "3-Day Scholarship Sprint, NGN 5,000: conservative floors 8 researched, 4 screened, 2 prepared; caps 30, 12, 4; submitted cap 4, minimum 0. Controlled cohort, max 2 active.",
+    capText: "3-Day Scholarship Sprint, NGN 5,000: conservative floors 8 researched, 4 screened, 2 prepared; caps 30, 12, 4; submitted cap 4, minimum 0. Open capacity, max 2 active.",
     inputPack: ["study_level", "intended_field", "destination_countries", "current_qualification"],
     legacyWindows: [
       { days: 7, ngn: 7500, usd: 6, caps: { researched: 15, screened: 5, prepared: 3 } },
@@ -112,7 +112,7 @@ export const CATALOG_STRATEGY = {
       { id: "grant-application-preparation", name: "Grant Application Preparation", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, quoteOnly: true, days: 14, ngn: 30000, usd: 24, priceLabel: "₦30,000 to ₦50,000", priceType: "range", caps: { prepared: 1 }, deliverable: "One straightforward application including narrative, required responses and basic budget preparation. Exact quote after complexity review.", accessMode: "organisation_authorised" },
       { id: "complex-grant-proposal", name: "Complex Grant Proposal", validationState: "hypothesis_not_sold", kind: "custom", purchasable: false, quoteOnly: true, days: 30, ngn: 0, usd: 0, priceLabel: "Custom quote", priceType: "custom", caps: { prepared: 1 }, deliverable: "Detailed proposal, financial model, supporting documentation and funder-specific requirements by custom quote.", accessMode: "organisation_authorised" },
     ],
-    capText: "3-Day Funding Sprint, NGN 5,000: conservative floors 5 researched, 2 screened, 1 prepared; caps 20, 8, 2; submitted cap 2, minimum 0. Controlled cohort, max 2 active.",
+    capText: "3-Day Funding Sprint, NGN 5,000: conservative floors 5 researched, 2 screened, 1 prepared; caps 20, 8, 2; submitted cap 2, minimum 0. Open capacity, max 2 active.",
     inputPack: ["applicant_type", "funding_purpose", "sector", "operating_country"],
     legacyWindows: [
       { days: 7, ngn: 10000, usd: 8, caps: { researched: 10, screened: 3, prepared: 2 } },
@@ -130,7 +130,7 @@ export const CATALOG_STRATEGY = {
       { id: "client-managed-outreach-14", name: "Managed Outreach, 14 days", validationState: "hypothesis_not_sold", kind: "managed", upsell: true, purchasable: false, renewable: true, days: 14, ngn: 20000, usd: 16, priceLabel: "From ₦20,000", priceType: "from", caps: { initialOutreach: 20, followups: 20 }, deliverable: "Approved messages sent through an authorised channel over 14 days, with delivery and response tracking.", accessMode: "organisation_authorised" },
       { id: "client-managed-outreach-30", name: "Managed Outreach, 30 days", validationState: "hypothesis_not_sold", kind: "managed", upsell: true, purchasable: false, renewable: true, days: 30, ngn: 30000, usd: 24, priceLabel: "From ₦30,000", priceType: "from", caps: { initialOutreach: 40, followups: 40 }, deliverable: "Approved messages sent through an authorised channel over 30 days, with delivery and response tracking.", accessMode: "organisation_authorised" },
     ],
-    capText: "3-Day Client Sprint, NGN 5,000: conservative floors 15 researched, 8 qualified, 5 contact-ready; caps 60, 25, 20; outreach sent cap 20, minimum 0. Controlled cohort, max 2 active.",
+    capText: "3-Day Client Sprint, NGN 5,000: conservative floors 15 researched, 8 qualified, 5 contact-ready; caps 60, 25, 20; outreach sent cap 20, minimum 0. Open capacity, max 2 active.",
     inputPack: ["service_offered", "ideal_client", "target_market"],
     legacyWindows: [
       { days: 7, ngn: 6500, usd: 5.2, caps: { researched: 25, reviewed: 10, initialOutreach: 10, followups: 10 } },
@@ -147,7 +147,7 @@ export const CATALOG_STRATEGY = {
       { id: "airdrop-monitoring-14", name: "14-day monitoring", validationState: "hypothesis_not_sold", kind: "monitoring", purchasable: false, renewable: true, days: 14, ngn: 10000, usd: 8, priceLabel: "₦10,000", caps: { publicWallets: 1, programmes: 15, monitoringBatches: 42 }, deliverable: "One public wallet, up to 15 programmes, three monitoring checks daily for 14 days.", accessMode: "public_form" },
       { id: "airdrop-monitoring-30", name: "30-day monitoring", validationState: "hypothesis_not_sold", kind: "monitoring", purchasable: false, renewable: true, days: 30, ngn: 18000, usd: 14.4, priceLabel: "₦18,000", caps: { publicWallets: 1, programmes: 20, monitoringBatches: 90 }, deliverable: "One public wallet, up to 20 programmes, three monitoring checks daily for 30 days.", accessMode: "public_form" },
     ],
-    capText: "3-Day Airdrop Sprint, NGN 5,000, one public wallet: conservative floors 10 researched, 5 eligibility-checked, 1 prepared, 3 checks; caps 25, 15, 5, 9; claims cap 5, minimum 0. Controlled cohort, max 2 active.",
+    capText: "3-Day Airdrop Sprint, NGN 5,000, one public wallet: conservative floors 10 researched, 5 eligibility-checked, 1 prepared, 3 checks; caps 25, 15, 5, 9; claims cap 5, minimum 0. Open capacity, max 2 active.",
     inputPack: ["ecosystem_preference", "participation_profile", "region_country"],
     legacyWindows: [
       { days: 7, ngn: 6500, usd: 5.2, caps: { publicWallets: 1, programmes: 10, monitoringBatches: 21 } },
@@ -174,7 +174,7 @@ export function scopeSnapshot(slug, scopeId) {
   if (!entry || !scope) return null;
   return { version: 4, contractVersion: CONTRACT_VERSION, saleMode: SALE_MODE, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, restrictedSupplyOrdinaryCheckout: false, floorsFrozenAtPurchase: true, floorBasis: "conservative_minimum_caps_are_ceilings", refundStageWeights: REFUND_STAGE_WEIGHTS, workloadWeight: WORKLOAD_WEIGHTS[slug] || 1, slug, category: entry.category, outcomeName: entry.name, scopeId: scope.id, scopeName: scope.name,
     kind: scope.kind, pilot: Boolean(scope.pilot), upsell: Boolean(scope.upsell), purchasable: Boolean(scope.purchasable),
-    validationState: scope.validationState || (scope.kind === "sprint" ? "controlled_validation" : null),
+    validationState: scope.validationState || (scope.kind === "sprint" ? "open_capacity_controlled" : null),
     quoteOnly: Boolean(scope.quoteOnly), renewable: Boolean(scope.renewable), days: scope.days, ngn: scope.ngn, usd: scope.usd,
     priceLabel: scope.priceLabel, priceType: scope.priceType || "exact", caps: scope.caps, floors: scope.floors || null,
     submittedFloor: scope.floors ? 0 : null, deliverable: scope.deliverable,

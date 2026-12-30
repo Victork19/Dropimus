@@ -79,18 +79,18 @@ test("refund formula binds floors only, submitted never counts", () => {
 
 test("new sprint snapshot carries floors, refund and capacity truth", () => {
   const snap = scopeSnapshot("scholarship-operator", "scholarship-sprint-3d");
-  assert.equal(snap.version, 4); assert.equal(snap.contractVersion, "controlled-sprint-v1"); assert.equal(snap.floorsFrozenAtPurchase, true); assert.equal(snap.ngn, 5000); assert.equal(snap.days, 3);
+  assert.equal(snap.version, 4); assert.equal(snap.contractVersion, "open-sprint-v1"); assert.equal(snap.floorsFrozenAtPurchase, true); assert.equal(snap.ngn, 5000); assert.equal(snap.days, 3);
   assert.deepEqual(snap.floors, SPRINTS["scholarship-operator"][2]);
   assert.equal(snap.submittedFloor, 0);
   assert.match(snap.refundPolicy, /frozen refund weight/);
   assert.equal(snap.sprintCapacity.maxActiveSprints, 2);
-  assert.equal(snap.validationState, "controlled_validation");
+  assert.equal(snap.validationState, "open_capacity_controlled");
 });
 
 test("positioning states sprint, floors and submitted truth without walls", () => {
   const positioning = readFileSync(new URL("../src/positioning.ts", import.meta.url), "utf8");
   for (const phrase of [
-    "NGN 5,000. 3 days. Controlled cohort, admission code, two active sprints at a time.",
+    "NGN 5,000. 3 days. Open while capacity lasts, two active sprints at a time.",
     "Research, screening and preparation carry floors.",
     "Submitted minimum is explicitly 0. Caps are ceilings. Permitted routes with receipts only.",
     "Minimum 10 roles researched",

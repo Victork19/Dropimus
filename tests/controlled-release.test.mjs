@@ -10,8 +10,8 @@ import { reviewWithGroq } from "../worker/groq-scar-reviewer.js";
 const NOW = new Date("2026-12-30T12:00:00.000Z");
 
 test("controlled release contract freezes conservative floors and zero submitted", () => {
-  assert.equal(SALE_MODE, "controlled_validation_no_general_sales");
-  assert.equal(CONTRACT_VERSION, "controlled-sprint-v1");
+  assert.equal(SALE_MODE, "open_capacity_controlled");
+  assert.equal(CONTRACT_VERSION, "open-sprint-v1");
   const snap = scopeSnapshot("job-application-operator", "job-sprint-3d");
   assert.deepEqual(snap.floors, { researched: 10, screened: 5, prepared: 2, submitted: 0 });
   assert.equal(snap.floorsFrozenAtPurchase, true);
@@ -83,13 +83,13 @@ test("migration 0048 creates append-only snapshots, admission codes and restrict
   assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='sprint_admission_codes'").get());
 });
 
-test("checkout, buyer UI and Desk wire admission, contract, delivery and measurement", () => {
+test("open checkout, buyer UI and Desk wire capacity, contract, delivery and measurement", () => {
   const worker = readFileSync(new URL("../worker/executions.js", import.meta.url), "utf8");
   const ui = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
   for (const phrase of ["admissionCodeRow", "contractAcknowledgement !== CONTRACT_VERSION", "recordSupplySnapshot", "payment_verified", "brief_accepted", "agent_claimed", "batch_prepared", "proof_recorded", "evidence_viewed", "refund_recorded", "window_completed", "renewal_paid", "/api/desk/delivery", "/api/desk/admission-codes", "/api/desk/delivery/measurement"]) assert.ok(worker.includes(phrase), phrase);
-  for (const phrase of ["Admission code", "controlled sprint contract", "submitted minimum is 0", "buyerConfirmationCapacity", "contractAcknowledgement"]) assert.ok(ui.includes(phrase), phrase);
-  for (const phrase of ["Controlled release, no general sales", "Issue admission code", "Completed paid windows", "Sandbox never counts as paid proof"]) assert.ok(desk.includes(phrase), phrase);
+  for (const phrase of ["No admission code", "open sprint contract", "submitted minimum is 0", "buyerConfirmationCapacity", "contractAcknowledgement"]) assert.ok(ui.includes(phrase), phrase);
+  for (const phrase of ["Open capacity, controlled delivery", "Issue admission code", "Completed paid windows", "Sandbox never counts as paid proof"]) assert.ok(desk.includes(phrase), phrase);
 });
 
 test("audit P0 regressions: 3-day clock, sandbox isolation, refund idempotency", () => {
