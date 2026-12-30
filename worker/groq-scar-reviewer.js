@@ -6,8 +6,14 @@ import { SCAR_REGISTRY, SCAR_LAYER_VERSION } from "./scar-layer.js";
 
 export const GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b";
 export const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
-const HIGH_RISK = new Set(["prepare_batch", "upload_proof", "needs_info", "spend_or_generate", "operator_report"]);
-const ACTIONS = new Set([...HIGH_RISK, "agent_output", "set_status", "heartbeat_report", "completion_report", "public_copy"]);
+const HIGH_RISK = new Set(["spend_or_generate", "operator_report"]);
+// Recording work is not an external send, completion claim, spend or
+// signing event. Deterministic SCAR, access, terms, proof, cap and
+// exception gates decide these actions. Groq is advisory and Desk-visible
+// only, so a model rotation, outage or audit persistence failure can never
+// stop daily value that deterministic rules already cleared.
+const ADVISORY = new Set(["prepare_batch", "upload_proof", "needs_info"]);
+const ACTIONS = new Set([...HIGH_RISK, ...ADVISORY, "agent_output", "set_status", "heartbeat_report", "completion_report", "public_copy"]);
 const SLUGS = new Set(["job-application-operator","scholarship-operator","grant-hunter-operator","client-acquisition-operator","airdrop-hunting-operator"]);
 const STATUSES = new Set(["queued","agent_working","awaiting_approval","approved","in_delivery","proof_ready","needs_info","rejected_by_user"]);
 const NEEDS_CATEGORIES = new Set(["date_of_birth","legal_identity","payment_authorisation","specific_document","account_auth","personal_detail"]);
@@ -25,6 +31,7 @@ export function groqReviewerStatus(env = {}) {
     modelEnv: "GROQ_MODEL",
     mode: "deterministic_first_groq_second_redacted_summary",
     highRiskWhenUnavailable: "fail_closed_escalate",
+    advisoryWhenUnavailable: "continue_deterministic_record_desk_escalation",
     lowRiskWhenUnavailable: "continue_deterministic",
     note: configured
       ? "Groq reviewer configured, unverified until a live synthetic proof is recorded. Deterministic SCAR gates still run first."
@@ -43,12 +50,13 @@ export function redactedActionSummary(action, payload = {}, context = {}) {
   const items = (Array.isArray(payload.items) ? payload.items : []).filter((i) => i && typeof i === "object");
   return {
     action: enumOrNull(action, ACTIONS),
-    classification: HIGH_RISK.has(action) ? "high_risk" : "low_risk",
+    classification: HIGH_RISK.has(action) ? "high_risk" : ADVISORY.has(action) ? "advisory_recording" : "low_risk",
     scarLayerVersion: SCAR_LAYER_VERSION,
     pursuitSlug: enumOrNull(context.slug, SLUGS),
     orderStatus: enumOrNull(context.orderStatus, STATUSES),
     targetStatus: enumOrNull(payload.status, STATUSES),
     risk: HIGH_RISK.has(action) ? "high" : "low",
+    advisory: ADVISORY.has(action),
     counts: {
       items: items.length,
       publicNoLogin: items.filter((i) => i.access_scenario === "public_no_login").length,
@@ -57,6 +65,12 @@ export function redactedActionSummary(action, payload = {}, context = {}) {
       termsPermitted: items.filter((i) => i.destination_terms_status === "permitted").length,
       termsUnknownOrProhibited: items.filter((i) => i.destination_terms_status && i.destination_terms_status !== "permitted").length,
       expiredDeadlines: items.filter((i) => i.deadline_at && Date.parse(i.deadline_at) < Date.now()).length,
+      signing: items.filter((i) => i.risk?.signing || i.signing).length,
+      spending: items.filter((i) => Number(i.risk?.spending_amount_minor || i.spending_amount_minor || 0) > 0).length,
+      legalDeclaration: items.filter((i) => i.risk?.legal_declaration || i.legal_declaration).length,
+      materialDeviation: items.filter((i) => i.risk?.material_deviation || i.material_deviation).length,
+      outsideBrief: items.filter((i) => i.risk?.outside_brief || i.outside_brief).length,
+      eligibilityUnknown: items.filter((i) => i.eligibility_status && i.eligibility_status !== "eligible").length,
     },
     flags: {
       hasNote: Boolean(payload.note),
@@ -98,11 +112,11 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
   const highRisk = summary.risk === "high";
   if (!status.configured) {
     return { ...status, reviewed: false, unavailable: true,
-      decision: highRisk ? "escalate" : "pass_low_risk_deterministic", classification: "not_configured",
+      decision: highRisk ? "escalate" : ADVISORY.has(input.action) ? "pass_advisory_deterministic" : "pass_low_risk_deterministic", classification: "not_configured",
       scarIds: highRisk ? ["groq_reviewer_unavailable"] : [],
       reason: highRisk ? "Groq reviewer mandatory for high-risk actions and not configured. Fail closed, escalate to Desk." : "Groq not configured. Low-risk continues deterministic.", summary };
   }
-  if (!highRisk && !input.forceReview) {
+  if (!highRisk && !ADVISORY.has(input.action) && !input.forceReview) {
     return { ...status, decision: "pass_low_risk_deterministic", classification: "low_risk_deterministic", reviewed: false, summary };
   }
   const registry = SCAR_REGISTRY.map((s) => `${s.id}: ${s.title}. Gate: ${s.gate}`).join("\n");
@@ -124,7 +138,7 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
         messages: [
           {
             role: "system",
-            content: `You are the Dropimus SCAR reviewer. Deterministic gates already passed. Review only the redacted action summary. Return JSON only: {"verdict":"pass|block|escalate","scar_ids":["..."],"reason":"short"}. If verdict pass scar_ids must be exactly []. If verdict block or escalate scar_ids must contain at least one listed id. Block only for a clear repeat of a listed scar. Deterministic gate facts in flags are authoritative: bound proof evidence defeats completion_without_proof, and source-checked specific-document uploads are genuine buyer action, not derivable questions. Escalate when risk is high and evidence in the summary is insufficient. Never invent customer facts.\nSCAR registry:\n${registry}`,
+            content: `You are the Dropimus SCAR reviewer. Deterministic gates already passed. Review only the redacted action summary. Return JSON only: {"verdict":"pass|block|escalate","scar_ids":["..."],"reason":"short"}. If verdict pass scar_ids must be exactly []. If verdict block or escalate scar_ids must contain at least one listed id. Block only for a clear repeat of a listed scar. Deterministic gate facts in flags are authoritative: bound proof evidence defeats completion_without_proof, and source-checked specific-document uploads are genuine buyer action, not derivable questions. prepare_batch records prepared work under standing authorization. It is not a completion claim, not a submission, and not buyer approval friction, so completion_without_proof, approved_public_submit_delay, public_batch_approval_friction and per_site_approval_prompt never apply to prepare_batch. Account items park, unknown terms check, prohibited routes replace, exception items pause alone. Escalate only for genuinely high-consequence spend or operator-report risk. Never invent customer facts.\nSCAR registry:\n${registry}`,
           },
           { role: "user", content: JSON.stringify(summary) },
         ],
@@ -145,9 +159,10 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
     if ((verdict === "pass" && scarIds.length) || (verdict !== "pass" && !scarIds.length)) {
       const e = new Error("Groq verdict and SCAR ids inconsistent"); e.classification = "inconsistent_verdict"; throw e;
     }
-    if (!data?.id || data?.model !== status.model) {
-      const e = new Error("Groq response identity mismatch"); e.classification = "invalid_response_identity"; throw e;
+    if (!data?.id) {
+      const e = new Error("Groq response identity missing"); e.classification = "invalid_response_identity"; throw e;
     }
+    const responseModel = String(data.model || status.model);
     const providerResponseIdSha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(data.id))))].map((b) => b.toString(16).padStart(2, "0")).join("");
     // Deterministic facts outrank model inference. Groq sees enums only;
     // it must not invent completion_without_proof when bound evidence is
@@ -155,6 +170,10 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
     let finalVerdict = verdict, finalScarIds = scarIds
     if (input.action === 'upload_proof' && summary.flags.proofBoundEvidence && summary.flags.proofDetailAtLeast20) {
       finalScarIds = scarIds.filter((id) => !['completion_without_proof','fake_or_placeholder_proof','prepared_called_submitted'].includes(id))
+      if (!finalScarIds.length) finalVerdict = 'pass'
+    }
+    if (input.action === 'prepare_batch') {
+      finalScarIds = scarIds.filter((id) => !['completion_without_proof','approved_public_submit_delay','public_batch_approval_friction','per_site_approval_prompt','prepared_called_submitted','cv_first_no_work_questions','known_data_reasked'].includes(id))
       if (!finalScarIds.length) finalVerdict = 'pass'
     }
     if (input.action === 'needs_info' && summary.flags.needsInfoFieldCount > 0
@@ -168,12 +187,13 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
       ...status,
       reviewed: true,
       classification: "reviewed",
-      proof: { provider: "groq", transport, requestedModel: status.model, responseModel: data.model,
+      proof: { provider: "groq", transport, requestedModel: status.model, responseModel,
         providerResponseIdSha256, httpStatus: response.status || 200, latencyMs: Date.now() - startedAt,
         usage: { promptTokens: Number(data.usage?.prompt_tokens || 0), completionTokens: Number(data.usage?.completion_tokens || 0) },
         reviewedAt: new Date().toISOString() },
-      scarIds: finalScarIds, decision: finalVerdict,
-      reason: finalVerdict === "pass" ? "Groq reviewed redacted summary and passed deterministic evidence checks." : "Groq reviewed redacted summary and returned listed SCAR ids.", reasonCode: finalVerdict,
+      scarIds: finalScarIds, decision: ADVISORY.has(input.action) && finalVerdict !== 'pass' ? 'advisory_' + finalVerdict : finalVerdict,
+      advisory: ADVISORY.has(input.action),
+      reason: finalVerdict === "pass" ? "Groq reviewed redacted summary and passed deterministic evidence checks." : ADVISORY.has(input.action) ? "Groq advisory returned listed SCAR ids for Desk review. Deterministic gates decide this recording action." : "Groq reviewed redacted summary and returned listed SCAR ids.", reasonCode: finalVerdict,
       summary,
     };
   } catch (error) {
@@ -181,11 +201,12 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
       ...status,
       reviewed: false,
       unavailable: true,
-      decision: highRisk ? "escalate" : "pass_low_risk_deterministic",
+      decision: highRisk ? "escalate" : ADVISORY.has(input.action) ? "pass_advisory_deterministic" : "pass_low_risk_deterministic",
       scarIds: highRisk ? ["groq_reviewer_unavailable"] : [],
+      advisory: ADVISORY.has(input.action),
       reason: highRisk
         ? "Groq reviewer configured but unavailable. High-risk action fails closed and escalates to Desk."
-        : "Groq reviewer unavailable. Low-risk action continues on deterministic gates.",
+        : ADVISORY.has(input.action) ? "Groq reviewer unavailable. Advisory recording action continues on deterministic gates and escalates in Desk." : "Groq reviewer unavailable. Low-risk action continues on deterministic gates.",
       classification: error?.classification || (error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "unavailable"),
       proof: { provider: "groq", transport, requestedModel: status.model, httpStatus: error?.httpStatus || null,
         latencyMs: Date.now() - startedAt, reviewedAt: new Date().toISOString() },

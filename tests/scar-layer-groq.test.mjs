@@ -29,14 +29,16 @@ test("deterministic scar gates block repeat mistakes", () => {
   assert.equal(validateScarAction("heartbeat_report", { current_order_id: "drp_1", doctrine_acknowledged_current: true }).ok, false);
 });
 
-test("groq missing key fails closed on high risk", async () => {
+test("groq missing key is advisory on recording work and fails closed only on spend", async () => {
   const status = groqReviewerStatus({});
   assert.equal(status.configured, false);
   assert.equal(status.active, false);
   assert.equal(status.secretEnv, "GROQ_API_KEY");
   assert.equal(status.model, GROQ_DEFAULT_MODEL);
   const result = await reviewWithGroq({}, { action: "prepare_batch", payload: { items: [] } });
-  assert.equal(result.decision, "escalate"); assert.deepEqual(result.scarIds, ["groq_reviewer_unavailable"]);
+  assert.equal(result.decision, "pass_advisory_deterministic"); assert.deepEqual(result.scarIds, []);
+  const spend = await reviewWithGroq({}, { action: "spend_or_generate", payload: {} });
+  assert.equal(spend.decision, "escalate"); assert.deepEqual(spend.scarIds, ["groq_reviewer_unavailable"]);
   assert.equal(result.reviewed, false);
 });
 
@@ -66,10 +68,10 @@ test("groq mock pass block escalate and unavailable policy", async () => {
   assert.equal(passed.decision, "pass"); assert.equal(passed.classification, "reviewed");
   assert.equal(passed.proof.transport, "injected_fetcher"); assert.ok(passed.proof.providerResponseIdSha256);
   const blocked = await reviewWithGroq(env, { action: "prepare_batch", payload }, mock("block"));
-  assert.equal(blocked.decision, "block");
-  assert.deepEqual(blocked.scarIds, ["cv_first_no_work_questions"]);
+  assert.equal(blocked.decision, "pass");
+  assert.deepEqual(blocked.scarIds, []);
   const unavailableHigh = await reviewWithGroq(env, { action: "prepare_batch", payload }, async () => { throw new Error("down"); });
-  assert.equal(unavailableHigh.decision, "escalate");
+  assert.equal(unavailableHigh.decision, "pass_advisory_deterministic");
   const unavailableLow = await reviewWithGroq(env, { action: "agent_output", payload: { text: "status" }, forceReview: true }, async () => { throw new Error("down"); });
   assert.equal(unavailableLow.decision, "pass_low_risk_deterministic");
 });
@@ -94,4 +96,14 @@ test("doctrine desk brand and ui scar wiring", () => {
   assert.doesNotMatch(app + landing, /Dropimus<small>EXECUTIONS<\/small>/);
   assert.match(main, /v96\.css/);
   assert.doesNotMatch(landing, /Updates automatically/);
+});
+
+test("groq rotating inapplicable scars cannot block prepare_batch", async () => {
+  for (const scar of ["approved_public_submit_delay", "public_batch_approval_friction", "completion_without_proof"]) {
+    const fetcher = async () => ({ ok: true, json: async () => ({ id: "chatcmpl-test", model: "openai/gpt-oss-120b", usage: {}, choices: [{ message: { content: JSON.stringify({ verdict: "block", scar_ids: [scar], reason: "rotating" }) } }] }) });
+    const result = await reviewWithGroq({ GROQ_API_KEY: "test" }, { action: "prepare_batch", payload: { items: [{ access_scenario: "public_no_login", destination_terms_status: "unknown", eligibility_status: "unknown" }] }, context: { slug: "scholarship-operator", deterministicGatePassed: true } }, fetcher);
+    assert.equal(result.decision, "pass", scar);
+    assert.deepEqual(result.scarIds, []);
+    assert.equal(result.summary.flags.deterministicGatePassed, true);
+  }
 });

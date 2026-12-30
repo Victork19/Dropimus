@@ -14,9 +14,9 @@ export const PUBLIC_FIRST_SLUGS = [
 ];
 export const PUBLIC_FIRST_POLICY = {
   id: "public_no_login_first",
-  version: "1.0.0",
+  version: "1.1.0",
   appliesTo: PUBLIC_FIRST_SLUGS,
-  rule: "Research, rank, prepare and submit public no-account no-login permitted items first in every execution under the buyer standing authorization in the paid brief. No per-site, per-item or per-batch approval prompt to the buyer for public no-login work inside scope, for any Dropimus AI agent. Runtime safeguards are preserved and are never bypassed or routed to the buyer as approval. Do not gather account-based or restricted-identity candidates in a cycle until the public lane is exhausted for that cycle and public_lane exhaustion is declared. Permitted public items submit immediately, unknown terms are checked first, prohibited routes are replaced. Account items never block public volume. Buyer approval only for account or restricted steps, material deviation, spend or signing, legal declaration, or work outside the brief.",
+  rule: "Research, rank, prepare and submit public no-account no-login permitted items first in every execution under the buyer standing authorization in the paid brief. No per-site, per-item or per-batch approval prompt to the buyer for public no-login work inside scope, for any Dropimus AI agent. Runtime safeguards are preserved and are never bypassed or routed to the buyer as approval. Public work is ordered first and moves immediately. Account candidates may be researched and prepared in parallel, then parked for buyer authentication; they never block, delay or convert public work into a buyer approval. Permitted public items submit immediately, unknown terms are checked first, prohibited routes are replaced. Buyer decision only for restricted identity, account creation, material deviation, spend or signing, legal declaration, or work outside the brief. Eligibility uncertainty and vague risk labels are agent work, never buyer prompts.",
   lanes: ["public_no_login_permitted", "public_no_login_not_permitted", "account_based", "restricted_identity"],
 };
 
@@ -111,19 +111,12 @@ export function validatePublicFirstItems(items = [], { slug = null, publicLane =
   if (slug && !PUBLIC_FIRST_SLUGS.includes(slug)) return { ok: true, errors: [], summary: publicFirstSummary(items) };
   const errors = [];
   const unclassified = items.filter((i) => !scenarioOf(i));
-  if (unclassified.length) errors.push(`Public-first gate: classify every item access_scenario before ${phase}. Unclassified items cannot be ranked or gathered.`);
-  const publicPermitted = items.filter(isPublicPermitted);
-  const nonPublic = items.filter(isAccountLane);
-  const publicLaneItems = items.filter((i) => scenarioOf(i) === "public_no_login");
-  if (publicLaneItems.length && nonPublic.length) {
-    errors.push("Public-first gate: split the batch. Public no-login items go first alone, permitted ones submit under standing authorization, and only after that public lane is terminal may account or restricted candidates be gathered. Account items never sit in front of or mixed into public volume.");
-  }
-  let declaration = null;
-  if (!publicLaneItems.length && nonPublic.length) {
-    const check = validatePublicLaneDeclaration(publicLane, { publicPermittedInBatch: 0 });
-    declaration = check.declaration;
-    errors.push(...check.errors.map((e) => `Public-first gate: ${e}`));
-  }
+  if (unclassified.length) errors.push(`Classify every item access_scenario before ${phase}. Unclassified items cannot be ranked safely.`);
+  const declaration = cleanPublicLaneDeclaration(publicLane);
+  // No lane bureaucracy: mixed work is split by item state, public first.
+  // Account research/preparation is visible value and proceeds in parallel;
+  // only its authentication step waits. A public_lane declaration remains
+  // useful evidence, never a permission slip to record or prepare work.
   return { ok: errors.length === 0, errors, declaration, summary: publicFirstSummary(items, declaration) };
 }
 
@@ -141,43 +134,61 @@ export function buyerWaitingState(items = [], declaration = null) {
     // Legit account lane after public exhaustion waits on buyer and is
     // never reclaimable agent work. Account-only without exhaustion is
     // a public-first violation: agent work is public replacement, once.
-    buyerWaiting: allAwaitingCustomer && (publicPermitted > 0 || publicLaneExhausted),
-    publicFirstViolation: allAwaitingCustomer && publicPermitted === 0 && !publicLaneExhausted,
-    nextAction: allAwaitingCustomer && publicPermitted === 0 && !publicLaneExhausted
-      ? "Prepare a public no-account replacement batch first. Account items stay parked awaiting buyer authentication and never block public volume."
+    buyerWaiting: allAwaitingCustomer,
+    publicFirstViolation: false,
+    nextAction: allAwaitingCustomer
+      ? "Account items stay parked awaiting buyer authentication. Continue researching and preparing other eligible work inside scope; never wait idle for authentication."
       : null,
   };
 }
 
 
-export function standingAuthorizationForBatch(items = []) {
+export function itemExceptionReasons(item = {}) {
+  const risk = item?.risk || {};
   const reasons = [];
-  if (!items.length) reasons.push("empty_batch");
-  for (const item of items) {
-    const risk = item?.risk || {};
-    if (scenarioOf(item) !== "public_no_login") reasons.push("account_or_restricted");
-    if (item?.eligibility_status && item.eligibility_status !== "eligible") reasons.push("eligibility_not_confirmed");
-    if (risk.account_creation || item?.account_creation) reasons.push("account_creation");
-    if (risk.identity_documents || item?.identity_documents) reasons.push("identity_documents");
-    if (risk.signing || item?.signing) reasons.push("signing");
-    if (Number(risk.spending_amount_minor || item?.spending_amount_minor || 0) > 0) reasons.push("spending");
-    if (risk.legal_declaration || item?.legal_declaration) reasons.push("legal_declaration");
-    if (risk.material_deviation || item?.material_deviation) reasons.push("material_deviation");
-    if (risk.outside_brief || item?.outside_brief) reasons.push("outside_brief");
-    if (["high"].includes(String(risk.level || "").toLowerCase())) reasons.push("high_risk");
-  }
-  const unique = [...new Set(reasons)];
+  if (scenarioOf(item) === "restricted_identity") reasons.push("restricted_identity");
+  if (risk.account_creation || item?.account_creation) reasons.push("account_creation");
+  if ((risk.identity_documents || item?.identity_documents) && scenarioOf(item) !== "public_no_login") reasons.push("identity_documents");
+  if (risk.signing || item?.signing) reasons.push("signing");
+  if (Number(risk.spending_amount_minor || item?.spending_amount_minor || 0) > 0) reasons.push("spending");
+  if (risk.legal_declaration || item?.legal_declaration) reasons.push("legal_declaration");
+  if (risk.material_deviation || item?.material_deviation) reasons.push("material_deviation");
+  if (risk.outside_brief || item?.outside_brief) reasons.push("outside_brief");
+  return [...new Set(reasons)];
+}
+
+export function standingAuthorizationForBatch(items = []) {
+  const exceptionItems = items.filter((item) => itemExceptionReasons(item).length);
+  const reasons = [...new Set(exceptionItems.flatMap(itemExceptionReasons))];
+  const movableItems = items.filter((item) => !itemExceptionReasons(item).length);
+  // A genuine exception pauses only that item. It must never convert the
+  // whole batch, especially permitted public work, into a buyer approval.
+  // Only a batch with no movable work at all waits as an exception batch.
+  const authorized = items.length > 0 && movableItems.length > 0;
   return {
-    authorized: unique.length === 0,
-    source: unique.length === 0 ? "standing_authorization" : "buyer_approval_required",
-    reasons: unique,
-    label: unique.length === 0
-      ? "Standing authorization: public no-login work inside the paid brief proceeds without a buyer click. Permitted routes submit, unknown terms are checked, prohibited routes are replaced."
-      : `Buyer decision required: ${unique.join(", ")}.`,
+    authorized,
+    source: authorized ? "standing_authorization" : "buyer_approval_required",
+    reasons: items.length ? reasons : ["empty_batch"],
+    exceptionItemIds: exceptionItems.map((item) => item.id || null),
+    movableItemCount: movableItems.length,
+    label: authorized
+      ? exceptionItems.length
+        ? "Standing authorization: movable work proceeds without a buyer click. Only the named restricted items pause."
+        : "Standing authorization: work inside the paid brief proceeds without a buyer click. Permitted routes submit, unknown terms are checked, prohibited routes are replaced, account items park for authentication."
+      : `Buyer decision required: ${(items.length ? reasons : ["empty_batch"]).join(", ")}.`,
   };
 }
 
 export function standingItemState(item) {
+  const exceptions = itemExceptionReasons(item);
+  if (exceptions.length) return { item_status: "awaiting_customer_action", status_after_approval: "awaiting_customer_action", agent_submit_allowed: false,
+    outcome_reason: `Restricted step paused: ${exceptions.join(", ")}. Other work continues.`, next_action: "Buyer decides only this restricted step. Agent continues all movable work." };
+  if (item?.eligibility_status === "ineligible") return { item_status: "replaced", status_after_approval: "replaced", agent_submit_allowed: false,
+    outcome_reason: "Eligibility check failed. Agent replaces it without asking the buyer.", next_action: "Replace with an eligible route and continue." };
+  if (item?.eligibility_status && item.eligibility_status !== "eligible") return { item_status: "awaiting_terms_check", status_after_approval: "awaiting_terms_check", agent_submit_allowed: false,
+    outcome_reason: "Eligibility is being verified by the agent before submission.", next_action: "Verify eligibility from the official source, then submit if eligible or replace if not." };
+  if (scenarioOf(item) === "account_based") return { item_status: "awaiting_customer_auth", status_after_approval: "awaiting_customer_auth", agent_submit_allowed: false,
+    outcome_reason: "Prepared and parked for buyer authentication. Other work continues.", next_action: "Buyer authenticates when ready. Agent continues other eligible work meanwhile." };
   const terms = termsOf(item);
   if (terms === "permitted") return { item_status: "approved", status_after_approval: "approved", agent_submit_allowed: true,
     outcome_reason: null, next_action: "Submit now under standing authorization and record proof." };

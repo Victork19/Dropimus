@@ -19,17 +19,24 @@ test("standing authorization classifier: permitted submits, unknown checks, proh
   assert.equal(standingItemState(pub({ destination_terms_status: "prohibited" })).item_status, "replaced");
   for (const patch of [
     { access_scenario: "account_based" },
-    { access_scenario: "restricted_identity" },
     { eligibility_status: "unconfirmed" },
-    { account_creation: true },
     { identity_documents: true },
+    { risk: { level: "high" } },
+  ]) assert.equal(standingAuthorizationForBatch([pub(patch)]).authorized, true, JSON.stringify(patch));
+  assert.equal(standingItemState(pub({ access_scenario: "account_based" })).item_status, "awaiting_customer_auth");
+  assert.equal(standingItemState(pub({ eligibility_status: "unconfirmed" })).item_status, "awaiting_terms_check");
+  for (const patch of [
+    { access_scenario: "restricted_identity" },
+    { account_creation: true },
     { signing: true },
     { spending_amount_minor: 100 },
     { legal_declaration: true },
     { material_deviation: true },
     { outside_brief: true },
-    { risk: { level: "high" } },
   ]) assert.equal(standingAuthorizationForBatch([pub(patch)]).authorized, false, JSON.stringify(patch));
+  const mixed = standingAuthorizationForBatch([pub(), pub({ id: "s1", signing: true })]);
+  assert.equal(mixed.authorized, true);
+  assert.deepEqual(mixed.exceptionItemIds, ["s1"]);
   assert.equal(standingAuthorizationForBatch([]).authorized, false);
 });
 
@@ -88,8 +95,8 @@ test("Desk flow map covers orders agents Doctrine SCAR Groq lanes submissions pr
 });
 
 test("Doctrine 1.19 SCAR 1.6 identity and runtime buyer-copy gates", () => {
-  assert.equal(DOCTRINE_VERSION, "1.19.0");
-  assert.equal(SCAR_LAYER_VERSION, "1.6.0");
+  assert.equal(DOCTRINE_VERSION, "1.20.0");
+  assert.equal(SCAR_LAYER_VERSION, "1.7.0");
   assert.match(DOCTRINE_HASH, /^[a-f0-9]{64}$/);
   for (const id of ["internal_strategy_buyer_surface", "public_batch_approval_friction", "duplicate_contradictory_needs_cards", "retention_inconsistency", "desk_orchestration_blindness", "per_site_approval_prompt"]) {
     assert.ok(SCAR_REGISTRY.some((scar) => scar.id === id), id);

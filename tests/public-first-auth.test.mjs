@@ -8,19 +8,19 @@ const pub=(id='p1')=>({id,title:'Public '+id,destination:'https://example.org/'+
 const acct=(id='a1')=>({id,title:'Account '+id,destination:'https://example.org/'+id,access_scenario:'account_based',destination_terms_status:'permitted'})
 test('FirstSeen public-first covers all five executions',()=>{
  assert.deepEqual(PUBLIC_FIRST_SLUGS,['job-application-operator','scholarship-operator','grant-hunter-operator','client-acquisition-operator','airdrop-hunting-operator'])
- for(const slug of PUBLIC_FIRST_SLUGS){const b=canonicalBundleManifest(slug);assert.match(JSON.stringify(b),/FirstSeen public-first/);assert.match(JSON.stringify(b),/Do not gather account-based/)}
- assert.equal(DOCTRINE_VERSION,'1.19.0');assert.equal(SCAR_LAYER_VERSION,'1.6.0')
+ for(const slug of PUBLIC_FIRST_SLUGS){const b=canonicalBundleManifest(slug);assert.match(JSON.stringify(b),/FirstSeen public-first/);assert.match(JSON.stringify(b),/Account candidates may be researched and prepared in parallel/)}
+ assert.equal(DOCTRINE_VERSION,'1.20.0');assert.equal(SCAR_LAYER_VERSION,'1.7.0')
  assert.ok(SCAR_REGISTRY.some(x=>x.id==='account_before_public_exhausted'))
  assert.ok(SCAR_REGISTRY.some(x=>x.id==='auth_code_trial_abuse'))
  assert.ok(SCAR_REGISTRY.some(x=>x.id==='approval_reauth_excessive'))
 })
-test('mixed public and account batch refused, account never blocks public volume',()=>{
+test('mixed public and account batch splits per item, account never blocks public volume',()=>{
  const r=validatePublicFirstItems([pub(),acct()],{slug:'job-application-operator'})
- assert.equal(r.ok,false);assert.match(r.errors.join(' '),/split the batch/)
+ assert.equal(r.ok,true,r.errors.join(' '));assert.equal(r.summary.publicNoLogin ?? r.summary.publicNotPermitted + r.summary.publicPermitted,1)
 })
-test('account-only batch requires fresh structured public lane exhaustion',()=>{
+test('account-only research and preparation records without declaration bureaucracy',()=>{
  let r=validatePublicFirstItems([acct()],{slug:'grant-hunter-operator'})
- assert.equal(r.ok,false);assert.match(r.errors.join(' '),/public_lane/)
+ assert.equal(r.ok,true,r.errors.join(' '))
  r=validatePublicFirstItems([acct()],{slug:'grant-hunter-operator',publicLane:{exhausted:true,searched_at:new Date().toISOString(),sources_checked:['A','B','C'],public_candidates_checked:12,public_permitted_found:0,reason:'Public permitted lane searched and exhausted for this batch.'}})
  assert.equal(r.ok,true,r.errors.join(' '))
 })
@@ -39,10 +39,10 @@ test('server and dashboard wire public-first, supersede, code cap, no reauth',()
  assert.doesNotMatch(ui,/approvalReauth/)
 })
 import { buyerWaitingState } from '../worker/public-first.js'
-test('buyer-waiting account lane not reclaimable, violation needs public replacement',()=>{
+test('buyer-waiting account lane parks while other work continues',()=>{
  const items=[acct('a1'),acct('a2')].map(i=>({...i,item_status:'awaiting_customer_auth'}))
  assert.equal(buyerWaitingState(items,{exhausted:true}).buyerWaiting,true)
- const v=buyerWaitingState(items,null);assert.equal(v.buyerWaiting,false);assert.equal(v.publicFirstViolation,true);assert.match(v.nextAction,/public no-account replacement/)
+ const v=buyerWaitingState(items,null);assert.equal(v.buyerWaiting,true);assert.equal(v.publicFirstViolation,false);assert.match(v.nextAction,/Continue researching/)
  const worker=readFileSync(new URL('../worker/executions.js',import.meta.url),'utf8')
  assert.match(worker,/buyer-waiting is never reclaimable/)
  assert.match(worker,/agent_public_first_correction/)

@@ -78,23 +78,41 @@ test("doctrine claim bundle, acknowledgement gate, injection block, no self-appr
   assert.equal(proof.ok, false); assert.match(proof.error, /batch_id|item_ids|proof|Proof/);
 });
 
-test("desk doctrine registry, pause, kill claim and revoke agent audit", async () => {
+test("desk doctrine registry, pursuit is not an agent, pause actual agent and order, kill claim and revoke agent audit", async () => {
   const { env, db } = makeEnv(); await seed(db); const auth = await credential(db); const cookie = await admin(env);
   const claim = await tool(env, auth, "claim_order", { id: "drp_doctrine000001", agent_id: "agent-one" });
   const registry = await call(env, "/api/doctrine", { headers: cookie });
   assert.equal(registry.status, 200, registry.text);
-  assert.equal(registry.json.operators.length, 5);
+  assert.equal(registry.json.pursuits.length, 5);
+  assert.equal(registry.json.operators, undefined);
   assert.equal(registry.json.claims[0].id, claim.doctrineBundle.audit.claimId);
-  assert.ok(registry.json.operators.find((o) => o.slug === "airdrop-hunting-operator").skills.some((s) => s.name === "web3_wallet_ux_account_abstraction"));
-  const paused = await call(env, "/api/doctrine/control", { method: "POST", headers: cookie, body: { action: "pause", slug: "grant-hunter-operator", reason: "test" } });
-  assert.equal(paused.json.registry.operators.find((o) => o.slug === "grant-hunter-operator").paused, true);
+  assert.ok(registry.json.pursuits.find((o) => o.slug === "airdrop-hunting-operator").skills.some((s) => s.name === "web3_wallet_ux_account_abstraction"));
+  const pursuitPause = await call(env, "/api/doctrine/control", { method: "POST", headers: cookie, body: { action: "pause", slug: "grant-hunter-operator", reason: "test" } });
+  assert.equal(pursuitPause.status, 400);
+  assert.match(pursuitPause.json.error, /pursuit is not an agent/);
+  const agentPaused = await call(env, "/api/doctrine/control", { method: "POST", headers: cookie, body: { action: "pause_agent", agent_id: "agent-one", reason: "test" } });
+  assert.equal(agentPaused.json.ok, true, agentPaused.text);
+  assert.equal(agentPaused.json.registry.claims[0].agentPaused, true);
+  assert.equal(agentPaused.json.registry.claims[0].orderPaused, false);
+  const blockedWork = await tool(env, auth, "record_work_items", { id: "drp_doctrine000001", agent_id: "agent-one", items: [] });
+  assert.equal(blockedWork.ok, false); assert.match(blockedWork.error, /Agent agent-one is paused/);
+  const agentResumed = await call(env, "/api/doctrine/control", { method: "POST", headers: cookie, body: { action: "resume_agent", agent_id: "agent-one", reason: "test" } });
+  assert.equal(agentResumed.json.registry.claims[0].agentPaused, false);
+  const orderPaused = await call(env, "/api/doctrine/control", { method: "POST", headers: cookie, body: { action: "pause_order", order_id: "drp_doctrine000001", reason: "test" } });
+  assert.equal(orderPaused.json.ok, true, orderPaused.text);
+  assert.equal(orderPaused.json.registry.claims[0].orderPaused, true);
+  assert.equal(orderPaused.json.registry.claims[0].agentPaused, false);
+  const blockedOrderWork = await tool(env, auth, "record_work_items", { id: "drp_doctrine000001", agent_id: "agent-one", items: [] });
+  assert.equal(blockedOrderWork.ok, false); assert.match(blockedOrderWork.error, /Order drp_doctrine000001 is paused/);
+  const orderResumed = await call(env, "/api/doctrine/control", { method: "POST", headers: cookie, body: { action: "resume_order", order_id: "drp_doctrine000001", reason: "test" } });
+  assert.equal(orderResumed.json.registry.claims[0].orderPaused, false);
   const killed = await call(env, "/api/doctrine/control", { method: "POST", headers: cookie, body: { action: "kill_claim", claim_id: claim.doctrineBundle.audit.claimId, reason: "test" } });
   assert.equal(killed.json.ok, true);
   assert.equal(db.prepare("SELECT assigned_agent_id FROM outcome_orders WHERE id='drp_doctrine000001'").get().assigned_agent_id, null);
   const revoked = await call(env, "/api/doctrine/control", { method: "POST", headers: cookie, body: { action: "revoke_agent", agent_id: "agent-one", reason: "test" } });
   assert.equal(revoked.json.ok, true);
   assert.ok(db.prepare("SELECT revoked_at FROM agent_credentials WHERE agent_id='agent-one'").get().revoked_at);
-  assert.ok(db.prepare("SELECT count(*) c FROM doctrine_decision_events WHERE result IN ('operator_paused','claim_killed','agent_revoked')").get().c >= 3);
+  assert.ok(db.prepare("SELECT count(*) c FROM doctrine_decision_events WHERE result IN ('agent_paused','order_paused','claim_killed','agent_revoked')").get().c >= 3);
 });
 
 test("dynamic capacity: sixth claim is Desk allocation slots, not a global ceiling", async () => {
@@ -109,4 +127,13 @@ test("dynamic capacity: sixth claim is Desk allocation slots, not a global ceili
   db.prepare("INSERT INTO agent_allocation_settings (agent_id, daily_minutes_per_execution, slice_minutes, max_concurrent_executions) VALUES ('agent-one', 120, 25, 10) ON CONFLICT(agent_id) DO UPDATE SET max_concurrent_executions=10").run();
   const sixthRaised = await tool(env, auth, "claim_order", { id: "drp_capacity000006", agent_id: "agent-one" });
   assert.equal(sixthRaised.ok, true, JSON.stringify(sixthRaised));
+});
+
+test("desk doctrine UI labels pursuits, agents and orders separately", () => {
+  const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
+  assert.match(desk, /Pursuit Doctrine packs/);
+  assert.match(desk, /Each pursuit is a category of work, not an agent/);
+  assert.match(desk, /Pause agent \$\{claim\.agent_id\}/);
+  assert.match(desk, /Pause order \$\{claim\.order_id\}/);
+  assert.doesNotMatch(desk, /Pause AI agent|Resume AI agent/);
 });

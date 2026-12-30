@@ -5,7 +5,7 @@
 import { validateNeedsInfo } from "./needs-info-policy.js";
 import { validatePublicFirstItems } from "./public-first.js";
 
-export const SCAR_LAYER_VERSION = "1.6.0";
+export const SCAR_LAYER_VERSION = "1.7.0";
 export const SCAR_CATEGORIES = [
   "buyer_effort", "product_ux", "agent_execution", "privacy", "proof",
   "approval", "deployment", "taste_design", "credits_spend",
@@ -97,6 +97,7 @@ const ROWS = [
   ["duplicate_contradictory_needs_cards","buyer_effort","Duplicate contradictory needs-info cards and false badge","One genuine buyer-action card maximum per pursuit. Stale, derivable, satisfied and duplicate asks heal server-side and in UI. Derivable conflicts are decided by the agent from brief, CV and documents. Badge counts genuine actions only.","needs-info healer, genuineNeedsInfo UI gate, dedupe and badge tests","runtime","critical"],
   ["retention_inconsistency","product_ux","Inconsistent buyer journey killed renewal trust","Every page, state, copy, badge, duplicate and contradiction is audited as one journey. Submitted volume, proof and renewal value stay visible and truthful. Zero submitted is stated plainly with ready, terms-check, blocked and replaced counts.","buyer journey consistency CI, live route audit and screenshot proof","integration","critical"],
   ["per_site_approval_prompt","buyer_effort","Permitted public work prompted approval per site","Standing authorization covers every Dropimus AI agent for permitted public no-login work inside paid scope. No per-site, per-item or per-batch buyer prompt. Runtime or browser safeguards are preserved, never bypassed and never routed to the buyer as approval. Account, restricted, material deviation, spend, signing, legal declaration and outside-brief steps pause.","Doctrine shared rules, task contract standingAuthorization, public-first policy, consent copy and all-agent standing authorization tests","runtime","critical"],
+  ["groq_advisory_false_block","operations","Groq rotating scars blocked deterministic-cleared recording work","prepare_batch, upload_proof and needs_info are recording actions. Deterministic SCAR, access, terms, proof, cap and exception gates decide. Groq is advisory and Desk-visible only, inapplicable completion and approval-friction scars are filtered, outage and audit persistence failure continue work.","Groq advisory classifier, inapplicable-scar filter and prepare_batch integration tests","runtime","critical"],
   ["desk_orchestration_blindness","operations","Desk hid flow, blockers and aging","Desk flow map shows orders, agents, Doctrine, SCAR, Groq, public and account lanes, submissions, proof and blockers with live counts, click drilldown, blocked reasons and aging.","Desk orchestration source test and live screenshot audit","integration","high"],
 
 ];
