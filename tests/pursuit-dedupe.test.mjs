@@ -35,8 +35,8 @@ test('dashboard metric cards: no unexplained decorative UI under the number', ()
 
 test('buy more app catalog: no repeated hero, five AI agents, one hire each', () => {
   const v55 = readFileSync(new URL('../src/v55.css', import.meta.url), 'utf8')
-  assert.match(executions, /catalog-app-account/)
-  assert.match(executions, /variant !== 'app' && <section className="catalog-intro">/)
+  assert.match(executions, /simple-catalog/)
+  assert.match(executions, /Choose one\. We do the work\./)
   assert.equal((executions.match(/className="button catalog-hire"/g) || []).length, 1)
   assert.match(v55, /#4055E8/)
   assert.match(v55, /@media\(max-width:520px\)/)

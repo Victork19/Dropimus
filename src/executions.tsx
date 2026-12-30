@@ -35,7 +35,7 @@ type Offer = {
 /* Victor 29 Dec 2026: exactly five marketed executions. Slugs and API paths stay stable. Prices API-only. */
 const OFFERS: Offer[] = [
   {"slug":"job-application-operator","rank":1,"name":"Job Search & Applications","execution":"3 days: guaranteed minimum 10 roles researched, 5 screened and 2 applications prepared; agents work toward caps of 60, 25 and 10. Submitted cap 20, minimum explicitly 0, permitted routes with receipts only.","buyer":"People pursuing matched roles without daily application fatigue","pain":"Everyone applying manually stops. Forms eat hours, deadlines pass, momentum dies.","scope":"3-Day Job Sprint, NGN 5,000, 3 days. 3 days: guaranteed minimum 10 roles researched, 5 screened and 2 applications prepared; agents work toward caps of 60, 25 and 10. Submitted cap 20, minimum explicitly 0, permitted routes with receipts only.","pilotDisplay":"₦5,000","depositDisplay":"₦5,000","subDisplay":"₦5,000","subNote":"open-capacity 3-day sprint, submitted minimum 0, clock after payment and complete accepted brief","included":["Minimum 10 researched","Minimum 5 screened","Minimum 2 prepared","Submitted cap 20, minimum 0, permitted routes with receipts only","Evidence and status in your dashboard","Max 2 active sprints across all categories"],"notIncluded":["Inventing experience or credentials","Applying outside your agreed target","Guaranteeing interviews or offers"],"proof":["Roles researched and screened","Recommended roles with fit notes","Applications prepared","Submission evidence received"],"youSupply":"Your CV or brief. Matched to ready public inventory, work starts immediately. Never password or OTP.","bundle":false,"alternative":"Open while capacity lasts, max 2 active sprints. Separate scopes are hypotheses, not sold until floors, refunds, economics and support load are measured.","windows":[{"id":"job-sprint-3d","name":"3-Day Job Sprint","kind":"sprint","pilot":true,"purchasable":true,"renewable":true,"days":3,"ngn":5000,"usd":4,"priceLabel":"₦5,000","caps":{"researched":60,"screened":25,"prepared":10,"submitted":20},"floors":{"researched":10,"screened":5,"prepared":2,"submitted":0},"deliverable":"3 days: guaranteed minimum 10 roles researched, 5 screened and 2 applications prepared; agents work toward caps of 60, 25 and 10. Submitted cap 20, minimum explicitly 0, permitted routes with receipts only.","accessMode":"customer_account","display":"₦5,000","accessModeDetail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."}],"capText":"3-Day Job Sprint, NGN 5,000: 3 days: guaranteed minimum 10 roles researched, 5 screened and 2 applications prepared; agents work toward caps of 60, 25 and 10. Submitted cap 20, minimum explicitly 0, permitted routes with receipts only. Max 2 active sprints.","inputPack":["target_role","target_location","experience_context"],"capacity":{"mode":"controlled_sprint","maxActiveSprints":2},"category":"Career applications","positioning":"Find relevant roles and prepare targeted applications.","scopes":[{"id":"job-sprint-3d","name":"3-Day Job Sprint","kind":"sprint","pilot":true,"purchasable":true,"renewable":true,"days":3,"ngn":5000,"usd":4,"priceLabel":"₦5,000","caps":{"researched":60,"screened":25,"prepared":10,"submitted":20},"floors":{"researched":10,"screened":5,"prepared":2,"submitted":0},"deliverable":"3 days: guaranteed minimum 10 roles researched, 5 screened and 2 applications prepared; agents work toward caps of 60, 25 and 10. Submitted cap 20, minimum explicitly 0, permitted routes with receipts only.","accessMode":"customer_account","display":"₦5,000","accessModeDetail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."}],"defaultScopeId":"job-sprint-3d","accessModes":[{"id":"public_form","label":"Public form","detail":"No customer login is needed. Dropimus prepares the work and may submit only where permitted and explicitly authorised."},{"id":"customer_account","label":"Customer account required","detail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."},{"id":"organisation_authorised","label":"Organisation authorised representative","detail":"An authorised representative approves declarations and restricted actions. Dropimus prepares the application and supporting documents."}],"lowSupplyPolicy":"Floors are the minimum controllable work Dropimus must deliver or refund against. Caps are maximum ceilings, not quotas. Submitted has no floor: only permitted routes with buyer authorisation and a receipt count as submitted. Prepared, buyer-submitted and outreach sent are counted separately, never blended into submitted.","clockPolicy":"The execution clock starts only after payment is confirmed, required intake is complete, required documents are supplied, authorisation is confirmed and Dropimus accepts the brief as executable. Customer delay pauses or delays the clock under this disclosed policy."},
-  {"slug":"scholarship-operator","rank":2,"name":"Scholarship Pursuit","execution":"3 days: guaranteed minimum 8 scholarships researched, 4 eligibility-screened and 2 application packs prepared; agents work toward caps of 30, 12 and 4. Submitted cap 4, minimum explicitly 0, permitted routes with receipts only.","buyer":"Students and applicants pursuing personal education funding","pain":"Scholarships reward whoever finishes every application before every deadline. Most people stop.","scope":"3-Day Scholarship Sprint, NGN 5,000, 3 days. 3 days: guaranteed minimum 8 scholarships researched, 4 eligibility-screened and 2 application packs prepared; agents work toward caps of 30, 12 and 4. Submitted cap 4, minimum explicitly 0, permitted routes with receipts only.","pilotDisplay":"₦5,000","depositDisplay":"₦5,000","subDisplay":"₦5,000","subNote":"open-capacity 3-day sprint, submitted minimum 0, clock after payment and complete accepted brief","included":["Minimum 8 researched","Minimum 4 screened","Minimum 2 prepared","Submitted cap 4, minimum 0, permitted routes with receipts only","Evidence and status in your dashboard","Max 2 active sprints across all categories"],"notIncluded":["Project or business funding, which belongs to Funding & Grant Pursuit","Ghostwriting your personal story or fabricating transcripts","Applying where you are not eligible","Guaranteeing an award"],"proof":["Scholarships researched and screened","Prioritised deadlines","Applications prepared","Submission evidence received"],"youSupply":"Your profile and brief. Matched to ready public inventory, work starts immediately. Never password or OTP.","bundle":false,"alternative":"Open while capacity lasts, max 2 active sprints. Separate scopes are hypotheses, not sold until floors, refunds, economics and support load are measured.","windows":[{"id":"scholarship-sprint-3d","name":"3-Day Scholarship Sprint","kind":"sprint","pilot":true,"purchasable":true,"renewable":true,"days":3,"ngn":5000,"usd":4,"priceLabel":"₦5,000","caps":{"researched":30,"screened":12,"prepared":4,"submitted":4},"floors":{"researched":8,"screened":4,"prepared":2,"submitted":0},"deliverable":"3 days: guaranteed minimum 8 scholarships researched, 4 eligibility-screened and 2 application packs prepared; agents work toward caps of 30, 12 and 4. Submitted cap 4, minimum explicitly 0, permitted routes with receipts only.","accessMode":"customer_account","display":"₦5,000","accessModeDetail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."},{"id":"scholarship-full-access-applications","name":"Scholarship Pursuit: Full Access + Preparation Workflows","kind":"execution_bundle","purchasable":true,"renewable":false,"days":14,"accessDays":90,"recordCount":1434,"shippedRecordCount":1465,"capacity":10,"purchasePath":"/scholarships","ngn":14900,"usd":12,"priceLabel":"₦14,900","display":"₦14,900","caps":{"researched":10,"screened":10,"prepared":10,"submitted":10},"floors":{"researched":10,"screened":10,"prepared":10,"submitted":0},"deliverable":"Inside your Scholarship Pursuit execution: 90 days access to 1,434 buyer scholarship records (1,465 shipped minus 31 past exact deadlines excluded), saved routes, plus a guaranteed minimum of 10 preparation workflows over 14 days, submitted minimum 0. Hard-gate feasibility before payment.","accessMode":"customer_account","accessModeDetail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."}],"capText":"3-Day Scholarship Sprint, NGN 5,000: 3 days: guaranteed minimum 8 scholarships researched, 4 eligibility-screened and 2 application packs prepared; agents work toward caps of 30, 12 and 4. Submitted cap 4, minimum explicitly 0, permitted routes with receipts only. Max 2 active sprints.","inputPack":["study_level","intended_field","destination_countries","current_qualification","citizenship","english_test_status","documents_ready_status","constraints_or_none"],"capacity":{"mode":"controlled_sprint","maxActiveSprints":2},"category":"Personal education funding","positioning":"Discover relevant scholarships and prepare applications.","scopes":[{"id":"scholarship-sprint-3d","name":"3-Day Scholarship Sprint","kind":"sprint","pilot":true,"purchasable":true,"renewable":true,"days":3,"ngn":5000,"usd":4,"priceLabel":"₦5,000","caps":{"researched":30,"screened":12,"prepared":4,"submitted":4},"floors":{"researched":8,"screened":4,"prepared":2,"submitted":0},"deliverable":"3 days: guaranteed minimum 8 scholarships researched, 4 eligibility-screened and 2 application packs prepared; agents work toward caps of 30, 12 and 4. Submitted cap 4, minimum explicitly 0, permitted routes with receipts only.","accessMode":"customer_account","display":"₦5,000","accessModeDetail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."},{"id":"scholarship-full-access-applications","name":"Scholarship Pursuit: Full Access + Preparation Workflows","kind":"execution_bundle","purchasable":true,"renewable":false,"days":14,"accessDays":90,"recordCount":1434,"shippedRecordCount":1465,"capacity":10,"purchasePath":"/scholarships","ngn":14900,"usd":12,"priceLabel":"₦14,900","display":"₦14,900","caps":{"researched":10,"screened":10,"prepared":10,"submitted":10},"floors":{"researched":10,"screened":10,"prepared":10,"submitted":0},"deliverable":"Inside your Scholarship Pursuit execution: 90 days access to 1,434 buyer scholarship records (1,465 shipped minus 31 past exact deadlines excluded), saved routes, plus a guaranteed minimum of 10 preparation workflows over 14 days, submitted minimum 0. Hard-gate feasibility before payment.","accessMode":"customer_account","accessModeDetail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."}],"defaultScopeId":"scholarship-sprint-3d","accessModes":[{"id":"public_form","label":"Public form","detail":"No customer login is needed. Dropimus prepares the work and may submit only where permitted and explicitly authorised."},{"id":"customer_account","label":"Customer account required","detail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."},{"id":"organisation_authorised","label":"Organisation authorised representative","detail":"An authorised representative approves declarations and restricted actions. Dropimus prepares the application and supporting documents."}],"lowSupplyPolicy":"Floors are the minimum controllable work Dropimus must deliver or refund against. Caps are maximum ceilings, not quotas. Submitted has no floor: only permitted routes with buyer authorisation and a receipt count as submitted. Prepared, buyer-submitted and outreach sent are counted separately, never blended into submitted.","clockPolicy":"The execution clock starts only after payment is confirmed, required intake is complete, required documents are supplied, authorisation is confirmed and Dropimus accepts the brief as executable. Customer delay pauses or delays the clock under this disclosed policy."},
+  {"slug":"scholarship-operator","rank":2,"name":"Scholarship Pursuit","execution":"3 days: guaranteed minimum 8 scholarships researched, 4 eligibility-screened and 2 application packs prepared; agents work toward caps of 30, 12 and 4. Submitted cap 4, minimum explicitly 0, permitted routes with receipts only.","buyer":"Students and applicants pursuing personal education funding","pain":"Scholarships reward whoever finishes every application before every deadline. Most people stop.","scope":"3-Day Scholarship Sprint, NGN 5,000, 3 days. 3 days: guaranteed minimum 8 scholarships researched, 4 eligibility-screened and 2 application packs prepared; agents work toward caps of 30, 12 and 4. Submitted cap 4, minimum explicitly 0, permitted routes with receipts only.","pilotDisplay":"₦5,000","depositDisplay":"₦5,000","subDisplay":"₦5,000","subNote":"open-capacity 3-day sprint, submitted minimum 0, clock after payment and complete accepted brief","included":["Minimum 8 researched","Minimum 4 screened","Minimum 2 prepared","Submitted cap 4, minimum 0, permitted routes with receipts only","Evidence and status in your dashboard","Max 2 active sprints across all categories"],"notIncluded":["Project or business funding, which belongs to Funding & Grant Pursuit","Ghostwriting your personal story or fabricating transcripts","Applying where you are not eligible","Guaranteeing an award"],"proof":["Scholarships researched and screened","Prioritised deadlines","Applications prepared","Submission evidence received"],"youSupply":"Your profile and brief. Matched to ready public inventory, work starts immediately. Never password or OTP.","bundle":false,"alternative":"Open while capacity lasts, max 2 active sprints. Separate scopes are hypotheses, not sold until floors, refunds, economics and support load are measured.","windows":[{"id":"scholarship-sprint-3d","name":"3-Day Scholarship Sprint","kind":"sprint","pilot":true,"purchasable":true,"renewable":true,"days":3,"ngn":5000,"usd":4,"priceLabel":"₦5,000","caps":{"researched":30,"screened":12,"prepared":4,"submitted":4},"floors":{"researched":8,"screened":4,"prepared":2,"submitted":0},"deliverable":"3 days: guaranteed minimum 8 scholarships researched, 4 eligibility-screened and 2 application packs prepared; agents work toward caps of 30, 12 and 4. Submitted cap 4, minimum explicitly 0, permitted routes with receipts only.","accessMode":"customer_account","display":"₦5,000","accessModeDetail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."},{"id":"scholarship-full-access-applications","name":"Scholarship Pursuit: Full Access + Preparation Workflows","kind":"execution_bundle","purchasable":true,"renewable":false,"days":14,"accessDays":90,"recordCount":15204,"shippedRecordCount":15204,"capacity":10,"purchasePath":"/scholarships","ngn":14900,"usd":12,"priceLabel":"₦14,900","display":"₦14,900","caps":{"researched":10,"screened":10,"prepared":10,"submitted":10},"floors":{"researched":10,"screened":10,"prepared":10,"submitted":0},"deliverable":"Inside your Scholarship Pursuit execution: 90 days access to 15,204 non-closed labelled scholarship routes (6,004 verified, 1,434 strict clean core), saved routes, plus a guaranteed minimum of 10 preparation workflows over 14 days, submitted minimum 0. Hard-gate feasibility before payment.","accessMode":"customer_account","accessModeDetail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."}],"capText":"3-Day Scholarship Sprint, NGN 5,000: 3 days: guaranteed minimum 8 scholarships researched, 4 eligibility-screened and 2 application packs prepared; agents work toward caps of 30, 12 and 4. Submitted cap 4, minimum explicitly 0, permitted routes with receipts only. Max 2 active sprints.","inputPack":["study_level","intended_field","destination_countries","current_qualification","citizenship","english_test_status","documents_ready_status","constraints_or_none"],"capacity":{"mode":"controlled_sprint","maxActiveSprints":2},"category":"Personal education funding","positioning":"Discover relevant scholarships and prepare applications.","scopes":[{"id":"scholarship-sprint-3d","name":"3-Day Scholarship Sprint","kind":"sprint","pilot":true,"purchasable":true,"renewable":true,"days":3,"ngn":5000,"usd":4,"priceLabel":"₦5,000","caps":{"researched":30,"screened":12,"prepared":4,"submitted":4},"floors":{"researched":8,"screened":4,"prepared":2,"submitted":0},"deliverable":"3 days: guaranteed minimum 8 scholarships researched, 4 eligibility-screened and 2 application packs prepared; agents work toward caps of 30, 12 and 4. Submitted cap 4, minimum explicitly 0, permitted routes with receipts only.","accessMode":"customer_account","display":"₦5,000","accessModeDetail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."},{"id":"scholarship-full-access-applications","name":"Scholarship Pursuit: Full Access + Preparation Workflows","kind":"execution_bundle","purchasable":true,"renewable":false,"days":14,"accessDays":90,"recordCount":15204,"shippedRecordCount":15204,"capacity":10,"purchasePath":"/scholarships","ngn":14900,"usd":12,"priceLabel":"₦14,900","display":"₦14,900","caps":{"researched":10,"screened":10,"prepared":10,"submitted":10},"floors":{"researched":10,"screened":10,"prepared":10,"submitted":0},"deliverable":"Inside your Scholarship Pursuit execution: 90 days access to 15,204 non-closed labelled scholarship routes (6,004 verified, 1,434 strict clean core), saved routes, plus a guaranteed minimum of 10 preparation workflows over 14 days, submitted minimum 0. Hard-gate feasibility before payment.","accessMode":"customer_account","accessModeDetail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."}],"defaultScopeId":"scholarship-sprint-3d","accessModes":[{"id":"public_form","label":"Public form","detail":"No customer login is needed. Dropimus prepares the work and may submit only where permitted and explicitly authorised."},{"id":"customer_account","label":"Customer account required","detail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."},{"id":"organisation_authorised","label":"Organisation authorised representative","detail":"An authorised representative approves declarations and restricted actions. Dropimus prepares the application and supporting documents."}],"lowSupplyPolicy":"Floors are the minimum controllable work Dropimus must deliver or refund against. Caps are maximum ceilings, not quotas. Submitted has no floor: only permitted routes with buyer authorisation and a receipt count as submitted. Prepared, buyer-submitted and outreach sent are counted separately, never blended into submitted.","clockPolicy":"The execution clock starts only after payment is confirmed, required intake is complete, required documents are supplied, authorisation is confirmed and Dropimus accepts the brief as executable. Customer delay pauses or delays the clock under this disclosed policy."},
   {"slug":"grant-hunter-operator","rank":3,"name":"Funding & Grant Pursuit","execution":"3 days: guaranteed minimum 5 funding opportunities researched, 2 eligibility-screened and 1 application draft pack prepared; agents work toward caps of 20, 8 and 2. Submitted cap 2, minimum explicitly 0, permitted routes with receipts only.","buyer":"Founders, projects, businesses and nonprofits pursuing grant funding","pain":"Grant money exists. Finding fit, proving eligibility and finishing before deadlines is the whole job.","scope":"3-Day Funding Sprint, NGN 5,000, 3 days. 3 days: guaranteed minimum 5 funding opportunities researched, 2 eligibility-screened and 1 application draft pack prepared; agents work toward caps of 20, 8 and 2. Submitted cap 2, minimum explicitly 0, permitted routes with receipts only.","pilotDisplay":"₦5,000","depositDisplay":"₦5,000","subDisplay":"₦5,000","subNote":"open-capacity 3-day sprint, submitted minimum 0, clock after payment and complete accepted brief","included":["Minimum 5 researched","Minimum 2 screened","Minimum 1 prepared","Submitted cap 2, minimum 0, permitted routes with receipts only","Evidence and status in your dashboard","Max 2 active sprints across all categories"],"notIncluded":["Personal scholarships or study funding, which belongs to Scholarship Pursuit","Inventing impact, budgets, traction or registration","Applying where you are not eligible","Guaranteeing an award"],"proof":["Grants researched and screened","Eligibility record","Applications prepared","Submission evidence received"],"youSupply":"Your project brief. Matched to ready public inventory, work starts immediately.","bundle":false,"alternative":"Open while capacity lasts, max 2 active sprints. Separate scopes are hypotheses, not sold until floors, refunds, economics and support load are measured.","windows":[{"id":"grant-sprint-3d","name":"3-Day Funding Sprint","kind":"sprint","pilot":true,"purchasable":true,"renewable":true,"days":3,"ngn":5000,"usd":4,"priceLabel":"₦5,000","caps":{"researched":20,"screened":8,"prepared":2,"submitted":2},"floors":{"researched":5,"screened":2,"prepared":1,"submitted":0},"deliverable":"3 days: guaranteed minimum 5 funding opportunities researched, 2 eligibility-screened and 1 application draft pack prepared; agents work toward caps of 20, 8 and 2. Submitted cap 2, minimum explicitly 0, permitted routes with receipts only.","accessMode":"organisation_authorised","display":"₦5,000","accessModeDetail":"An authorised representative approves declarations and restricted actions. Dropimus prepares the application and supporting documents."}],"capText":"3-Day Funding Sprint, NGN 5,000: 3 days: guaranteed minimum 5 funding opportunities researched, 2 eligibility-screened and 1 application draft pack prepared; agents work toward caps of 20, 8 and 2. Submitted cap 2, minimum explicitly 0, permitted routes with receipts only. Max 2 active sprints.","inputPack":["applicant_type","funding_purpose","sector","operating_country"],"capacity":{"mode":"controlled_sprint","maxActiveSprints":2},"category":"Project and business funding","positioning":"Find funding opportunities and prepare funding applications.","scopes":[{"id":"grant-sprint-3d","name":"3-Day Funding Sprint","kind":"sprint","pilot":true,"purchasable":true,"renewable":true,"days":3,"ngn":5000,"usd":4,"priceLabel":"₦5,000","caps":{"researched":20,"screened":8,"prepared":2,"submitted":2},"floors":{"researched":5,"screened":2,"prepared":1,"submitted":0},"deliverable":"3 days: guaranteed minimum 5 funding opportunities researched, 2 eligibility-screened and 1 application draft pack prepared; agents work toward caps of 20, 8 and 2. Submitted cap 2, minimum explicitly 0, permitted routes with receipts only.","accessMode":"organisation_authorised","display":"₦5,000","accessModeDetail":"An authorised representative approves declarations and restricted actions. Dropimus prepares the application and supporting documents."}],"defaultScopeId":"grant-sprint-3d","accessModes":[{"id":"public_form","label":"Public form","detail":"No customer login is needed. Dropimus prepares the work and may submit only where permitted and explicitly authorised."},{"id":"customer_account","label":"Customer account required","detail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."},{"id":"organisation_authorised","label":"Organisation authorised representative","detail":"An authorised representative approves declarations and restricted actions. Dropimus prepares the application and supporting documents."}],"lowSupplyPolicy":"Floors are the minimum controllable work Dropimus must deliver or refund against. Caps are maximum ceilings, not quotas. Submitted has no floor: only permitted routes with buyer authorisation and a receipt count as submitted. Prepared, buyer-submitted and outreach sent are counted separately, never blended into submitted.","clockPolicy":"The execution clock starts only after payment is confirmed, required intake is complete, required documents are supplied, authorisation is confirmed and Dropimus accepts the brief as executable. Customer delay pauses or delays the clock under this disclosed policy."},
   {"slug":"client-acquisition-operator","rank":4,"name":"Client Acquisition","execution":"3 days: guaranteed minimum 15 prospects researched, 8 qualified and 5 contact-ready messages prepared; agents work toward caps of 60, 25 and 20. Outreach sent cap 20, minimum explicitly 0, authorised channel with delivery records, never counted as applications submitted.","buyer":"Businesses and freelancers who need a worked client pipeline","pain":"Prospecting stops the moment delivery gets busy, so pipeline dies in cycles.","scope":"3-Day Client Sprint, NGN 5,000, 3 days. 3 days: guaranteed minimum 15 prospects researched, 8 qualified and 5 contact-ready messages prepared; agents work toward caps of 60, 25 and 20. Outreach sent cap 20, minimum explicitly 0, authorised channel with delivery records, never counted as applications submitted.","pilotDisplay":"₦5,000","depositDisplay":"₦5,000","subDisplay":"₦5,000","subNote":"open-capacity 3-day sprint, submitted minimum 0, clock after payment and complete accepted brief","included":["Minimum 15 researched","Minimum 8 qualified","Minimum 5 contact-ready","Outreach sent cap 20, minimum 0, permitted routes with receipts only","Evidence and status in your dashboard","Max 2 active sprints across all categories"],"notIncluded":["Spam blasts or bought lists","Promising clients or revenue","Discounting in your name without approval"],"proof":["Prospects qualified","Messages prepared and approved","Delivery record","Replies received"],"youSupply":"Required before hunting begins: service offer, ideal client, target market, proof and pricing. The only execution that needs your data first. Never email passwords.","bundle":false,"alternative":"Open while capacity lasts, max 2 active sprints. Separate scopes are hypotheses, not sold until floors, refunds, economics and support load are measured.","windows":[{"id":"client-sprint-3d","name":"3-Day Client Sprint","kind":"sprint","pilot":true,"purchasable":true,"renewable":true,"days":3,"ngn":5000,"usd":4,"priceLabel":"₦5,000","caps":{"researched":60,"qualified":25,"prepared":20,"submitted":20},"floors":{"researched":15,"qualified":8,"prepared":5,"submitted":0},"deliverable":"3 days: guaranteed minimum 15 prospects researched, 8 qualified and 5 contact-ready messages prepared; agents work toward caps of 60, 25 and 20. Outreach sent cap 20, minimum explicitly 0, authorised channel with delivery records, never counted as applications submitted.","accessMode":"organisation_authorised","display":"₦5,000","accessModeDetail":"An authorised representative approves declarations and restricted actions. Dropimus prepares the application and supporting documents."}],"capText":"3-Day Client Sprint, NGN 5,000: 3 days: guaranteed minimum 15 prospects researched, 8 qualified and 5 contact-ready messages prepared; agents work toward caps of 60, 25 and 20. Outreach sent cap 20, minimum explicitly 0, authorised channel with delivery records, never counted as applications submitted. Max 2 active sprints.","inputPack":["service_offered","ideal_client","target_market","proof_or_assets","offer_pricing"],"capacity":{"mode":"controlled_sprint","maxActiveSprints":2},"category":"Client pipeline","positioning":"Find potential customers and help businesses start conversations.","scopes":[{"id":"client-sprint-3d","name":"3-Day Client Sprint","kind":"sprint","pilot":true,"purchasable":true,"renewable":true,"days":3,"ngn":5000,"usd":4,"priceLabel":"₦5,000","caps":{"researched":60,"qualified":25,"prepared":20,"submitted":20},"floors":{"researched":15,"qualified":8,"prepared":5,"submitted":0},"deliverable":"3 days: guaranteed minimum 15 prospects researched, 8 qualified and 5 contact-ready messages prepared; agents work toward caps of 60, 25 and 20. Outreach sent cap 20, minimum explicitly 0, authorised channel with delivery records, never counted as applications submitted.","accessMode":"organisation_authorised","display":"₦5,000","accessModeDetail":"An authorised representative approves declarations and restricted actions. Dropimus prepares the application and supporting documents."}],"defaultScopeId":"client-sprint-3d","accessModes":[{"id":"public_form","label":"Public form","detail":"No customer login is needed. Dropimus prepares the work and may submit only where permitted and explicitly authorised."},{"id":"customer_account","label":"Customer account required","detail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."},{"id":"organisation_authorised","label":"Organisation authorised representative","detail":"An authorised representative approves declarations and restricted actions. Dropimus prepares the application and supporting documents."}],"lowSupplyPolicy":"Floors are the minimum controllable work Dropimus must deliver or refund against. Caps are maximum ceilings, not quotas. Submitted has no floor: only permitted routes with buyer authorisation and a receipt count as submitted. Prepared, buyer-submitted and outreach sent are counted separately, never blended into submitted.","clockPolicy":"The execution clock starts only after payment is confirmed, required intake is complete, required documents are supplied, authorisation is confirmed and Dropimus accepts the brief as executable. Customer delay pauses or delays the clock under this disclosed policy."},
   {"slug":"airdrop-hunting-operator","rank":5,"name":"Airdrop Eligibility & Monitoring","execution":"3 days, one public wallet: guaranteed minimum 10 programmes researched, 5 eligibility-checked, 1 claim pack prepared and 3 monitoring checks; agents work toward caps of 25, 15, 5 and 9 checks. Buyer-signed claims cap 5, minimum explicitly 0.","buyer":"Crypto users who want eligible programmes, tasks, deadlines and claims worked daily","pain":"Airdrops reward daily consistency. Most people miss eligibility windows, then stop.","scope":"3-Day Airdrop Sprint, NGN 5,000, 3 days. 3 days, one public wallet: guaranteed minimum 10 programmes researched, 5 eligibility-checked, 1 claim pack prepared and 3 monitoring checks; agents work toward caps of 25, 15, 5 and 9 checks. Buyer-signed claims cap 5, minimum explicitly 0.","pilotDisplay":"₦5,000","depositDisplay":"₦5,000","subDisplay":"₦5,000","subNote":"open-capacity 3-day sprint, submitted minimum 0, clock after payment and complete accepted brief","included":["Minimum 10 researched","Minimum 5 eligibility-checked","Minimum 1 prepared","Minimum 3 monitoring checks","Buyer-signed claims cap 5, minimum 0, permitted routes with receipts only","Evidence and status in your dashboard","Max 2 active sprints across all categories"],"notIncluded":["Guaranteeing any airdrop, token or reward","Treating points as money: points are worth zero until paid","Ever asking for or holding your seed phrase or private key","Signing or spending without your approval","Sybil farming or breaking programme rules"],"proof":["Programmes monitored","Eligibility checks","Deadlines and claims","Rewards received"],"youSupply":"Your brief. Matched to ready programme inventory, monitoring starts immediately. Never seed or private key.","bundle":false,"alternative":"Open while capacity lasts, max 2 active sprints. Separate scopes are hypotheses, not sold until floors, refunds, economics and support load are measured.","windows":[{"id":"airdrop-sprint-3d","name":"3-Day Airdrop Sprint","kind":"sprint","pilot":true,"purchasable":true,"renewable":true,"days":3,"ngn":5000,"usd":4,"priceLabel":"₦5,000","caps":{"researched":25,"eligibilityChecked":15,"prepared":5,"monitoringBatches":9,"submitted":5},"floors":{"researched":10,"eligibilityChecked":5,"prepared":1,"monitoringBatches":3,"submitted":0},"deliverable":"3 days, one public wallet: guaranteed minimum 10 programmes researched, 5 eligibility-checked, 1 claim pack prepared and 3 monitoring checks; agents work toward caps of 25, 15, 5 and 9 checks. Buyer-signed claims cap 5, minimum explicitly 0.","accessMode":"public_form","display":"₦5,000","accessModeDetail":"No customer login is needed. Dropimus prepares the work and may submit only where permitted and explicitly authorised."}],"capText":"3-Day Airdrop Sprint, NGN 5,000: 3 days, one public wallet: guaranteed minimum 10 programmes researched, 5 eligibility-checked, 1 claim pack prepared and 3 monitoring checks; agents work toward caps of 25, 15, 5 and 9 checks. Buyer-signed claims cap 5, minimum explicitly 0. Max 2 active sprints.","inputPack":["ecosystem_preference","participation_profile","region_country"],"capacity":{"mode":"controlled_sprint","maxActiveSprints":2},"category":"Eligible programmes and rewards","positioning":"Research programmes, check eligibility and monitor public wallet activity.","scopes":[{"id":"airdrop-sprint-3d","name":"3-Day Airdrop Sprint","kind":"sprint","pilot":true,"purchasable":true,"renewable":true,"days":3,"ngn":5000,"usd":4,"priceLabel":"₦5,000","caps":{"researched":25,"eligibilityChecked":15,"prepared":5,"monitoringBatches":9,"submitted":5},"floors":{"researched":10,"eligibilityChecked":5,"prepared":1,"monitoringBatches":3,"submitted":0},"deliverable":"3 days, one public wallet: guaranteed minimum 10 programmes researched, 5 eligibility-checked, 1 claim pack prepared and 3 monitoring checks; agents work toward caps of 25, 15, 5 and 9 checks. Buyer-signed claims cap 5, minimum explicitly 0.","accessMode":"public_form","display":"₦5,000","accessModeDetail":"No customer login is needed. Dropimus prepares the work and may submit only where permitted and explicitly authorised."}],"defaultScopeId":"airdrop-sprint-3d","accessModes":[{"id":"public_form","label":"Public form","detail":"No customer login is needed. Dropimus prepares the work and may submit only where permitted and explicitly authorised."},{"id":"customer_account","label":"Customer account required","detail":"You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP."},{"id":"organisation_authorised","label":"Organisation authorised representative","detail":"An authorised representative approves declarations and restricted actions. Dropimus prepares the application and supporting documents."}],"lowSupplyPolicy":"Floors are the minimum controllable work Dropimus must deliver or refund against. Caps are maximum ceilings, not quotas. Submitted has no floor: only permitted routes with buyer authorisation and a receipt count as submitted. Prepared, buyer-submitted and outreach sent are counted separately, never blended into submitted.","clockPolicy":"The execution clock starts only after payment is confirmed, required intake is complete, required documents are supplied, authorisation is confirmed and Dropimus accepts the brief as executable. Customer delay pauses or delays the clock under this disclosed policy."},
@@ -256,34 +256,16 @@ function ExecutionShell({ children }: { children: React.ReactNode }) {
       </nav>
     </header>
     {children}
-    <footer className="ledger-footer">
-      <div className="ledger-grid">
-        <div className="ledger-brand">
-          <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus</span></a>
-          <p className="ledger-statement">Public work moves.<br />Restricted work <em>pauses.</em></p>
-          <p className="ledger-sub">You buy execution. We show the work.</p>
-        </div>
-        <nav className="ledger-index" aria-label="Footer">
-          {[[`${site}/`, '01', 'Home'], [`${site}/executions/`, '02', 'Executions'], [`${site}/#how`, '03', 'How it works'], [`${app}/`, '04', 'Dashboard'], [`${site}/contact`, '05', 'Contact'], [`${site}/privacy`, '06', 'Privacy'], [`${site}/terms`, '07', 'Terms']].map(([href, num, label]) => (
-            <a key={label} href={href}><small>{num}</small><span>{label}</span></a>
-          ))}
-          <a href="mailto:contact@dropimus.com"><small>08</small><span>contact@dropimus.com</span></a>
-        </nav>
-        <div className="ledger-note">
-          <span className="ledger-note-label">The ledger</span>
-          <p>Work, decisions and evidence live in your dashboard.</p>
-          <a href={`${app}/`}>Open your dashboard</a>
-        </div>
-      </div>
-      <div className="ledger-colophon">
-        <span className="ledger-wordmark" aria-hidden="true">DROPIMUS</span>
-        <div className="ledger-legal">
-          <span>© 2026 Dropimus</span>
-          <a href={`${site}/privacy`}>Privacy</a>
-          <a href={`${site}/terms`}>Terms</a>
-          <a href={`${site}/contact`}>Contact</a>
-        </div>
-      </div>
+    <footer className="ledger-footer ledger-footer--simple">
+      <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus</span></a>
+      <nav aria-label="Footer">
+        <a href={`${site}/executions/`}>Executions</a>
+        <a href={`${app}/`}>Dashboard</a>
+        <a href={`${site}/privacy`}>Privacy</a>
+        <a href={`${site}/terms`}>Terms</a>
+        <a href="mailto:contact@dropimus.com">Contact</a>
+      </nav>
+      <span>© 2026 Dropimus</span>
     </footer>
   </div>
 }
@@ -520,19 +502,18 @@ function DashboardPromise() {
 }
 
 function LandingPursuits({ offers }: { offers: Offer[] }) {
-  return <div className="landing-pursuits">
-    {OPERATOR_FOCUS.map((focus, index) => {
+  return <div className="landing-pursuits simple-offers">
+    {OPERATOR_FOCUS.map((focus) => {
       const offer = offers.find((item) => item.slug === focus.slug)
       if (!offer) return null
-      const positioning = CATEGORY_POSITIONING[offer.slug]
-      return <article className={`landing-pursuit-card${offer.slug === FLAGSHIP_SLUG ? ' is-flagship' : ''}`} key={offer.slug}>
-        <div className="landing-pursuit-media">{focus.image && <img src={focus.image} alt={focus.alt} loading="lazy" />}</div>
+      const scopes = (offer.scopes?.length ? offer.scopes : offer.windows || []).filter((scope) => scope.purchasable)
+      const scope = scopes.find((item) => item.id === 'scholarship-full-access-applications') || scopes[0]
+      return <article className="landing-pursuit-card simple-offer" key={offer.slug}>
         <div className="landing-pursuit-copy">
-          <div className="landing-pursuit-meta"><span>{String(index + 1).padStart(2, '0')}</span><small>{flagshipLabel(offer.slug)} · {focus.tag.split(' · ')[1]}</small></div>
           <h3>{offer.name}</h3>
-          <p>{positioning?.intro}</p>
-          <strong>{positioning?.handle[2]}</strong>
-          <div className="landing-pursuit-foot"><span>{offer.pilotDisplay}{offer.chargeDisplay && offer.chargeDisplay !== offer.pilotDisplay ? ` · charged ${offer.chargeDisplay}` : ''}</span><a href={canonicalExecutionUrl(offer)}>View scopes</a></div>
+          <p>{SIMPLE_RELIEF[offer.slug]}</p>
+          {scope && <SimpleBullets slug={offer.slug} scope={scope} />}
+          <div className="landing-pursuit-foot"><span>{offer.slug === 'scholarship-operator' ? 'NGN 14,900' : scope?.display || offer.pilotDisplay}</span><a href={canonicalExecutionUrl(offer)}>View</a></div>
         </div>
       </article>
     })}
@@ -550,41 +531,13 @@ const HOW_CONCRETE: [string, string][] = [
 ]
 
 function HowItWorks() {
-  const [active, setActive] = useState(2)
-  return <section className="landing-section landing-how" id="how" aria-labelledby="how-title">
-    <div className="how-editorial">
-      <header className="how-intro">
-        <p className="how-kicker">Operating sequence</p>
-        <h2 id="how-title">How it works.</h2>
-        <p className="how-statement">One brief.<br />Then movement.</p>
-        <p className="how-volume">{PUBLIC_VOLUME_VALUE}</p>
-        <div className="how-stage" aria-hidden="true">
-          <span>{String(active + 1).padStart(2, '0')} / 05</span>
-          <strong key={HOW_STAGE_WORDS[active]}>{HOW_STAGE_WORDS[active]}</strong>
-        </div>
-      </header>
-      <ol className="how-sequence">
-        {HOW_CONCRETE.map(([title, detail], index) => {
-          const isActive = active === index
-          const isPublic = index === 2
-          return <li key={title} className={`${isActive ? 'is-active' : ''}${isPublic ? ' is-public' : ''}`}>
-            <button
-              type="button"
-              data-index={index}
-              aria-pressed={isActive}
-              aria-label={`${title}. ${detail}`}
-              onClick={() => setActive(index)}
-              onFocus={() => setActive(index)}
-              onMouseEnter={() => setActive(index)}
-            >
-              <span className="how-index">{String(index + 1).padStart(2, '0')}</span>
-              <span className="how-copy"><strong>{title}</strong><small>{detail}</small></span>
-              <span className="how-output">{HOW_OUTPUTS[index]}</span>
-            </button>
-          </li>
-        })}
-      </ol>
-    </div>
+  return <section className="landing-section landing-how simple-how" id="how" aria-labelledby="how-title">
+    <h2 id="how-title">How it works</h2>
+    <ol>
+      <li><strong>Brief once.</strong><span>Tell us the target.</span></li>
+      <li><strong>We work.</strong><span>Research, screening, preparation.</span></li>
+      <li><strong>You see proof.</strong><span>Every step in your dashboard.</span></li>
+    </ol>
   </section>
 }
 
@@ -618,28 +571,15 @@ function LandingPage({ offers }: { offers: Offer[] }) {
     <div className="landing-flow landing-flow--clean">
       <GrainientBackground className="flow-grainient" variant="light" />
       <section className="landing-section" id="executions">
-        <header className="landing-section-head"><h2>Start with the flagship.</h2><p>Scholarship Pursuit leads. Job Search supports it, Funding is the wedge, and every execution stays available below.</p></header>
+        <header className="landing-section-head"><h2>Choose one.</h2></header>
         <LandingPursuits offers={offers} />
-        <p className="landing-more"><a href="/executions/">Compare all five executions</a></p>
+        
       </section>
 
       <HowItWorks />
 
       <section className="landing-section landing-proof"><SampleProof /></section>
 
-      <section className="landing-section landing-faq" id="story">
-        <header className="landing-section-head"><h2>Questions.</h2></header>
-        <div className="acc-stack">
-          <Accordion title="What am I buying?" open><p>Execution in a clear scope. Prepared, submitted and completed stay distinct.</p></Accordion>
-          <Accordion title="What happens after checkout?"><p>Create your password from the email link. Work and evidence appear in your dashboard.</p></Accordion>
-          <Accordion title="Do I approve every batch?"><p>No. Public applications move. Account, signing, spending and legal steps pause.</p></Accordion>
-          <Accordion title="Is a result guaranteed?"><p>No. You buy visible execution and evidence, not a third-party decision.</p></Accordion>
-        </div>
-      </section>
-
-      <section className="landing-section landing-final" id="start">
-        <div><h2>{DROPIMUS_PRINCIPLE}</h2><p>{DROPIMUS_PROMISE}</p><a className="button button-dark" href="/executions/">Explore executions</a></div>
-      </section>
     </div>
   </main>
 }
@@ -674,7 +614,7 @@ const CAP_LABELS: Record<string, string> = {
 const capLine = (caps?: Record<string, number>) => Object.entries(caps || {})
   .filter(([, value]) => value !== null && value !== undefined)
   .map(([key, value]) => `${Number(value).toLocaleString()} ${CAP_LABELS[key] || key}`).join(' · ')
-/* Value P0 (30 Dec 2026 audit): floors first, caps are ceilings.
+/* Value P0 (30 Dec 2026 audit): minimums visible, caps in disclosure.
    Every sold scope reads its guaranteed minimum before any cap, and
    the submitted minimum 0 sits beside the submitted cap, never buried
    in deliverable prose. The scholarship bundle researched cap is
@@ -689,12 +629,41 @@ const scopeCapText = (scope: OfferScope) => scope.recordCount
   : capLine(scope.caps)
 function ScopeFloorCap({ scope }: { scope: OfferScope }) {
   return <span className="scope-floor-cap">
-    <strong>Guaranteed floors first: {floorLine(scope.floors)}</strong>
-    <span>Caps are ceilings, not quotas: {scopeCapText(scope)}</span>
+    <strong>Minimums: {floorLine(scope.floors)}</strong>
   </span>
 }
 const FLAGSHIP_SLUG = 'scholarship-operator'
-const flagshipLabel = (slug: string) => slug === FLAGSHIP_SLUG ? 'Flagship' : slug === 'job-application-operator' ? 'Quality sprint' : slug === 'grant-hunter-operator' ? 'Funding wedge' : 'Also available'
+const SIMPLE_RELIEF: Record<string, string> = {
+  'scholarship-operator': 'We match scholarships to you and prepare the applications.',
+  'job-application-operator': 'We find matched roles and prepare your applications.',
+  'grant-hunter-operator': 'We find fitting grants and prepare the application.',
+  'client-acquisition-operator': 'We research prospects and prepare outreach.',
+  'airdrop-hunting-operator': 'We monitor programmes and check your eligibility.',
+}
+const simpleBullets = (slug: string, scope: OfferScope) => {
+  if (scope.id === 'scholarship-full-access-applications') return [`${Number(scope.recordCount || 15204).toLocaleString()} records, 90 days access`, '10 applications prepared', 'Feasibility checked before payment']
+  if (slug === 'airdrop-hunting-operator') return ['10 programmes researched', '5 eligibility checked', '3 monitoring checks']
+  const labels: Record<string, string> = { researched: 'researched', screened: 'screened', prepared: slug === 'client-acquisition-operator' ? 'contact-ready' : 'prepared', qualified: 'qualified' }
+  const bullets = Object.entries(scope.floors || {}).filter(([stage, floor]) => stage !== 'submitted' && Number(floor) > 0).slice(0, 3).map(([stage, floor]) => `${Number(floor).toLocaleString()} ${labels[stage] || CAP_LABELS[stage] || stage}`)
+  if (bullets.length === 3) bullets[2] += slug === 'client-acquisition-operator' ? ', outreach sent minimum 0' : ', submitted minimum 0'
+  return bullets
+}
+function SimpleBullets({ slug, scope }: { slug: string; scope: OfferScope }) {
+  return <ul className="simple-bullets">{simpleBullets(slug, scope).map((item) => <li key={item}>{item}</li>)}</ul>
+}
+function TermsDisclosure({ offer, scope, currencyNote }: { offer: Offer; scope?: OfferScope; currencyNote?: string }) {
+  return <details className="terms-disclosure">
+    <summary>Terms, clock and refunds</summary>
+    <div>
+      <p>{offer.clockPolicy}</p>
+      <p>{offer.lowSupplyPolicy}</p>
+      {scope && <p>Minimums: {floorLine(scope.floors)}. Caps are ceilings, not quotas: {scopeCapText(scope)}.</p>}
+      <p>{offer.refundPolicy || 'Missed minimums refund against their frozen stage weights. No controllable work delivered means a full refund.'}</p>
+      <p>Public no-login work inside your brief proceeds under your standing authorisation. Account, CAPTCHA, signing, spending and legal steps pause for you. Never share a password or code.</p>
+      <p>{currencyNote} No admission code. Waitlist takes no payment and guarantees no place. No result is guaranteed.</p>
+    </div>
+  </details>
+}
 
 /* Public redacted sample proof (audit P0): the strongest buyer feature,
    prepared answers in copyable sections, shown publicly with an honest
@@ -716,9 +685,9 @@ export function SampleProof() {
   }
   return <section className="sample-proof" aria-label="Redacted sample prepared pack">
     <header>
-      <p>Sample proof · redacted</p>
-      <h2>What prepared actually looks like.</h2>
-      <span>Sample structure only, with names and answers redacted. This is not a customer pack, not traction, and no completed paid window is claimed. Your dashboard shows only work and evidence from your own window.</span>
+      <p>Sample · redacted</p>
+      <h2>Prepared, ready to copy.</h2>
+      <span>Sample only. Not a customer pack.</span>
     </header>
     <div className="sample-proof-sections">
       {SAMPLE_SECTIONS.map(([label, text]) => <article key={label}>
@@ -726,7 +695,7 @@ export function SampleProof() {
         <p>{text}</p>
       </article>)}
     </div>
-    <p className="sample-proof-note">Prepared is not submitted. Public no-login work is submitted where permitted with a receipt. Sign-in work is prepared for you to submit, then recorded as customer submitted, never as agent proof.</p>
+    <p className="sample-proof-note">Prepared is not submitted.</p>
   </section>
 }
 
@@ -750,8 +719,6 @@ function WaitlistForm({ offer, scope, accountEmail }: { offer: Offer; scope?: Of
     } catch (error) { setState('error'); setMessage(error instanceof Error ? error.message : 'Waitlist could not be saved.') }
   }
   return <form className="execution-waitlist" onSubmit={submit} aria-label={`${scope?.quoteOnly ? 'Request quote' : 'Join waitlist'} for ${scope?.name || offer.name}`}>
-    <strong>{scope?.quoteOnly ? 'Request an exact quote' : 'Join the waitlist'}</strong>
-    <p>{scope?.quoteOnly ? 'Complexity decides the exact price. No payment is taken now.' : 'Capacity is full. No payment is taken and no place is guaranteed.'}</p>
     <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required minLength={2} /></label>
     <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
     <button type="submit" className="button button-dark" disabled={state === 'busy' || state === 'done'}>{state === 'busy' ? 'Saving...' : state === 'done' ? 'Saved' : scope?.quoteOnly ? 'Request quote' : 'Join waitlist'}</button>
@@ -760,96 +727,74 @@ function WaitlistForm({ offer, scope, accountEmail }: { offer: Offer; scope?: Of
 }
 
 function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, offersError = '' }: { offers: Offer[]; onNavigate: (hash: string) => void; variant?: 'public' | 'app'; accountEmail?: string; offersError?: string }) {
-  const focusBySlug = Object.fromEntries(OPERATOR_FOCUS.map((focus) => [focus.slug, focus]))
   const five = OPERATOR_FOCUS.map((focus) => offers.find((offer) => offer.slug === focus.slug)).filter(Boolean) as Offer[]
   const Root = variant === 'app' ? 'section' : 'main'
-  return <Root className={`catalog-page catalog-v3 catalog-v4${variant === 'app' ? ' catalog-app' : ' catalog-public'}`}>
-    {variant === 'app' && <p className="catalog-app-account">Added to {accountEmail || 'your signed-in account'}. Execution details stay inside your dashboard.</p>}
+  const capacityFull = five.length > 0 && five.every((offer) => offer.availability?.purchasable === false)
+  return <Root className={`catalog-page catalog-v3 catalog-v4 simple-catalog${variant === 'app' ? ' catalog-app' : ' catalog-public'}`}>
     {offersError && <p className="catalog-note" role="alert">{offersError}</p>}
-    {variant !== 'app' && <section className="catalog-intro">
-      <div className="catalog-intro-copy">
-        <p className="catalog-kicker">Flagship first · Five categories kept</p>
-        <h1>{DROPIMUS_PROMISE}</h1>
-        <p>{DROPIMUS_PROMISE_DETAIL} Scholarship Pursuit is the flagship. Job Search and Funding support it. Client Acquisition and Airdrop stay available, quieter, until their proof earns equal weight. Prepared, submitted and completed stay distinct.</p>
-      </div>
-      <p className="catalog-rule-line">Guaranteed floors first <span>·</span> Caps are ceilings <span>·</span> Submitted minimum 0 <span>·</span> Clock after complete brief</p>
-    </section>}
-    <section className="catalog-list" id="executions" aria-label="The five Dropimus execution categories">
-      {five.map((offer, i) => <article className={`catalog-operator${offer.slug === FLAGSHIP_SLUG ? ' is-flagship' : ''}`} key={offer.slug}>
-        <div className="catalog-operator-main">
-          <span className="catalog-index">{String(i + 1).padStart(2, '0')}</span>
-          <div>
-            <p className="catalog-tag">{flagshipLabel(offer.slug)} · {offer.category || focusBySlug[offer.slug]?.tag.split('· ')[1]}</p>
-            <h2>{offer.name}</h2>
-            <p className="catalog-operator-execution">{CATEGORY_POSITIONING[offer.slug]?.headline || offer.positioning || offer.execution}</p>
-          </div>
-        </div>
-        <div className="catalog-prices catalog-scopes" aria-label={`${offer.name} scope tiers`}>
-          {(offer.scopes || offer.windows || []).map((scope) => <span key={scope.id}><small>{scope.pilot ? 'Pilot · ' : scope.upsell ? 'Upsell · ' : scope.quoteOnly ? 'Quote · ' : ''}{scope.name} · {scope.days} days</small><b>{scope.display || scope.priceLabel}</b><strong className="catalog-floors">Guaranteed floors first: {floorLine(scope.floors)}</strong><em>Caps are ceilings, not quotas: {scope.recordCount ? scopeCapText(scope) : capLine(scope.caps)}</em></span>)}
-        </div>
-        <div className="catalog-actions">
-          <a className="button catalog-hire" href={variant === 'app' ? `#/dashboard/marketplace/execution/${offer.slug}` : canonicalExecutionUrl(offer)} onClick={variant === 'app' ? (event) => { event.preventDefault(); onNavigate(`#/dashboard/marketplace/execution/${offer.slug}`) } : undefined}>{!(offer.scopes || offer.windows || []).length ? 'View execution' : offer.availability?.purchasable === false ? 'View waitlist' : 'View scopes'}</a>
-          <ShareExecution offer={offer} compact />
-          {offer.availability && <small className={offer.availability.purchasable === false && (offer.scopes || offer.windows || []).length ? 'catalog-capacity-chip' : undefined}>{!(offer.scopes || offer.windows || []).length ? offer.availability.label : offer.availability.purchasable === false ? 'Queue overloaded · waitlist open' : offer.availability.label}</small>}
-        </div>
-      </article>)}
+    <section className="catalog-intro simple-intro">
+      <h1>Choose one. We do the work.</h1>
+      {capacityFull && <p className="capacity-state" role="status">Capacity full. Waitlist open.</p>}
     </section>
-    {variant !== 'app' && <SampleProof />}
-    <PromiseBand />
-    <p className="catalog-note">Caps are maximum ceilings, not quotas. Submitted minimum is 0 in every scope until permitted supply is proven for that category.</p>
+    <section className="catalog-list simple-list" id="executions" aria-label="Dropimus executions">
+      {five.map((offer) => {
+        const scopes = (offer.scopes?.length ? offer.scopes : offer.windows || []).filter((scope) => scope.purchasable)
+        const scope = scopes.find((item) => item.id === 'scholarship-full-access-applications') || scopes[0]
+        const bundle = scopes.find((item) => item.id === 'scholarship-full-access-applications')
+        return <article className="catalog-operator simple-offer" key={offer.slug}>
+          <div className="simple-offer-copy">
+            <h2>{offer.name}</h2>
+            <p>{SIMPLE_RELIEF[offer.slug]}</p>
+            {scope && <SimpleBullets slug={offer.slug} scope={scope} />}
+            {bundle && <p className="simple-bundle-line"><strong>3-Day Scholarship Sprint</strong><span>$4.00 · 8 researched · 2 prepared</span></p>}
+          </div>
+          <div className="simple-offer-action">
+            <strong>{offer.slug === 'scholarship-operator' ? 'NGN 14,900' : scope?.display || offer.pilotDisplay}</strong>
+            <a className="button catalog-hire" href={variant === 'app' ? `#/dashboard/marketplace/execution/${offer.slug}` : canonicalExecutionUrl(offer)} onClick={variant === 'app' ? (event) => { event.preventDefault(); onNavigate(`#/dashboard/marketplace/execution/${offer.slug}`) } : undefined}>View</a>
+          </div>
+        </article>
+      })}
+    </section>
   </Root>
 }
 
 function DetailPage({ offer, currencyNote, onNavigate, variant = 'public', accountEmail }: { offer: Offer; currencyNote: string; onNavigate: (hash: string) => void; variant?: 'public' | 'app'; accountEmail?: string }) {
-  const r = RELIEF[offer.slug] || { pain: offer.pain, relief: offer.execution }
   const inApp = variant === 'app'
   const source = new URLSearchParams(window.location.search).get('source')
-  const scopes = offer.scopes?.length ? offer.scopes : offer.windows || []
-  const initialScope = new URLSearchParams(window.location.hash.split('?')[1] || window.location.search).get('scope') || offer.defaultScopeId || scopes[0]?.id || ''
+  const scopes = (offer.scopes?.length ? offer.scopes : offer.windows || []).filter((scope) => scope.purchasable).sort((a, b) => Number(b.id === 'scholarship-full-access-applications') - Number(a.id === 'scholarship-full-access-applications'))
+  const initialScope = new URLSearchParams(window.location.hash.split('?')[1] || window.location.search).get('scope') || scopes[0]?.id || ''
   const [selectedScopeId, setSelectedScopeId] = useState(initialScope)
   const selectedScope = scopes.find((scope) => scope.id === selectedScopeId) || scopes[0]
   const query = new URLSearchParams(); if (selectedScope) { query.set('scope', selectedScope.id); query.set('window', String(selectedScope.days)) } if (attributionRef()) query.set('ref', attributionRef())
   const startHash = `#/start/${offer.slug}?${query.toString()}`
   const capacityClosed = offer.availability?.purchasable === false
+  const isBundle = selectedScope?.id === 'scholarship-full-access-applications'
   const buy = !selectedScope
-    ? <div className="execution-capacity-banner" role="status" aria-label="Live catalogue checking"><p className="execution-capacity-title"><span aria-hidden="true">!</span>Live scopes are being verified</p><p className="execution-capacity-copy">Prices and checkout appear only from the live catalogue, never from a stale copy. Refresh if this stays.</p></div>
-    : selectedScope?.quoteOnly
+    ? <p className="capacity-state" role="status">Checking live prices.</p>
+    : selectedScope.quoteOnly
     ? <WaitlistForm offer={offer} scope={selectedScope} accountEmail={accountEmail} />
-    : capacityClosed
-    ? <div className="execution-capacity-banner" role="status" aria-label="Queue overloaded, waitlist open">
-        <p className="execution-capacity-title"><span aria-hidden="true">!</span>Queue overloaded right now</p>
-        <p className="execution-capacity-copy">Checkout is closed only while the connected-agent queue is overloaded. {offer.availability?.queueEtaLabel || 'Join the waitlist'}. Join the waitlist for {selectedScope?.name}. No payment will be taken and no place is guaranteed.</p>
-        <button type="button" className="button execution-buy execution-buy--disabled" disabled aria-disabled="true">Buy {selectedScope?.name} · {selectedScope?.display} · Closed</button>
-        <WaitlistForm offer={offer} scope={selectedScope} accountEmail={accountEmail} />
-        <a className="execution-capacity-alt" href={inApp ? '#/dashboard/marketplace' : '/executions/'} onClick={inApp ? (event) => { event.preventDefault(); onNavigate('#/dashboard/marketplace') } : undefined}>See other executions</a>
-      </div>
-    : <a className="button button-dark execution-buy" href={inApp || source === 'app_marketplace' ? `#/dashboard/marketplace/start/${offer.slug}?${query.toString()}` : startHash} onClick={(event) => { event.preventDefault(); onNavigate(inApp || source === 'app_marketplace' ? `#/dashboard/marketplace/start/${offer.slug}?${query.toString()}` : startHash) }}>Buy {selectedScope?.name} · {selectedScope?.display}</a>
+    : capacityClosed && !isBundle
+    ? <WaitlistForm offer={offer} scope={selectedScope} accountEmail={accountEmail} />
+    : isBundle
+    ? <a className="button button-dark execution-buy" href="/scholarships">Check my routes</a>
+    : <a className="button button-dark execution-buy" href={inApp || source === 'app_marketplace' ? `#/dashboard/marketplace/start/${offer.slug}?${query.toString()}` : startHash} onClick={(event) => { event.preventDefault(); onNavigate(inApp || source === 'app_marketplace' ? `#/dashboard/marketplace/start/${offer.slug}?${query.toString()}` : startHash) }}>Start · {selectedScope.display}</a>
   const Root = inApp ? 'section' : 'main'
-  return <Root className={`execution-detail${inApp ? ' execution-detail--app' : ''}`}><div className="execution-inner">
-    <div className="execution-top-row"><a className="execution-back" href={inApp ? '#/dashboard/marketplace' : '/executions/'} onClick={inApp ? (event) => { event.preventDefault(); onNavigate('#/dashboard/marketplace') } : undefined}>{inApp ? '← Back to Buy more' : '← All executions'}</a><ShareExecution offer={offer} /></div>
-    <header className="execution-head">
-      <p className="execution-eyebrow">{flagshipLabel(offer.slug)} · {offer.category || 'Execution'} · floors first</p>
+  return <Root className={`execution-detail simple-detail${inApp ? ' execution-detail--app' : ''}`}><div className="execution-inner">
+    <a className="execution-back" href={inApp ? '#/dashboard/marketplace' : '/executions/'} onClick={inApp ? (event) => { event.preventDefault(); onNavigate('#/dashboard/marketplace') } : undefined}>← Executions</a>
+    <header className="execution-head simple-head">
       <h1>{offer.name}</h1>
-      <p className="execution-value">{CATEGORY_POSITIONING[offer.slug]?.intro || r.relief}</p><p className="execution-for"><strong>{PUBLIC_VOLUME_VALUE}</strong></p>
+      <p>{SIMPLE_RELIEF[offer.slug]}</p>
     </header>
-    <CategoryPositioning slug={offer.slug} />
-    <section className="execution-price" aria-label="Scope and price">
-      <div className="execution-price-head"><div><span>From</span><strong>{scopes.find((scope) => scope.purchasable)?.display || offer.pilotDisplay}</strong></div>{capacityClosed ? <p className="execution-capacity-chip">Capacity full · waitlist open</p> : <p>{offer.availability?.label || 'Availability checked at checkout'}</p>}</div>
-      <div className="execution-windows execution-scopes" role="radiogroup" aria-label="Choose execution scope">{scopes.map((scope) => <label key={scope.id} className={selectedScope?.id === scope.id ? 'selected' : ''}><input type="radio" name={`scope-${offer.slug}`} value={scope.id} checked={selectedScope?.id === scope.id} onChange={() => setSelectedScopeId(scope.id)} /><b>{scope.pilot ? 'Pilot · ' : scope.upsell ? 'Upsell · ' : ''}{scope.name}</b><strong>{scope.display || scope.priceLabel}</strong><ScopeFloorCap scope={scope} /><span>{scope.deliverable}</span><span>{scope.days} day execution window</span>{selectedScope?.id === scope.id && <em>Selected</em>}{scope.purchasePath && <a href={scope.purchasePath}>Start with feasibility</a>}</label>)}</div>
-      {selectedScope && <p className="execution-selected-summary" role="status">Selected: {selectedScope.name} · {selectedScope.display}</p>}
-      <p className="execution-cap-note">{offer.clockPolicy}</p>
-      <p className="execution-cap-note">{offer.lowSupplyPolicy}</p>
+    <section className="execution-price simple-buybox" aria-label="Choose scope">
+      <div className="execution-windows execution-scopes simple-scopes" role="radiogroup" aria-label="Choose scope">{scopes.map((scope) => <label key={scope.id} className={selectedScope?.id === scope.id ? 'selected' : ''}>
+        <input type="radio" name={`scope-${offer.slug}`} value={scope.id} checked={selectedScope?.id === scope.id} onChange={() => setSelectedScopeId(scope.id)} />
+        <span className="simple-scope-top"><b>{scope.id === 'scholarship-full-access-applications' ? 'Full Access + Preparation Workflows' : scope.name}</b><strong>{scope.id === 'scholarship-full-access-applications' ? 'NGN 14,900' : scope.display || scope.priceLabel}</strong></span>
+        <SimpleBullets slug={offer.slug} scope={scope} />
+      </label>)}</div>
+      {capacityClosed && !isBundle && selectedScope && !selectedScope.quoteOnly && <p className="capacity-state" role="status">Capacity full. Waitlist open.</p>}
       <div className="execution-actions">{buy}</div>
-      <p className="execution-trust">{currencyNote} No result guaranteed.</p>
+      <TermsDisclosure offer={offer} scope={selectedScope} currencyNote={currencyNote} />
     </section>
-    <section className="execution-section execution-faq"><h2>Questions</h2><div className="acc-stack">
-      <Accordion title="When does the clock start?"><p>{offer.clockPolicy}</p></Accordion>
-      <Accordion title="What if eligible supply is low?"><p>{offer.lowSupplyPolicy}</p></Accordion>
-      <Accordion title="Do I approve everything?"><p>No. Public no-login work inside your paid brief is permitted by default and proceeds under standing authorization, with no per-site or per-batch approval. Explicit prohibition, CAPTCHA, account, signing, spending, legal declaration, material deviation and outside-brief steps pause for you.</p></Accordion>
-      <Accordion title="What happens after the sprint ends?"><p>Renewal is a new 3-day sprint, bought manually if capacity is open. Nothing auto-charges and unused time or cap does not roll over.</p></Accordion>
-    </div></section>
-    <section className="execution-final"><div><span>{selectedScope?.name} · {selectedScope?.display}</span><h2>{capacityClosed && !selectedScope?.quoteOnly ? 'Capacity is full. Waitlist is open.' : `Start ${offer.name}.`}</h2></div>{buy}</section>
-    <p className="execution-contact">Questions first? <a href="mailto:contact@dropimus.com">contact@dropimus.com</a></p>
   </div></Root>
 }
 
@@ -972,10 +917,8 @@ function GuidedInputPack({ slug, values, onChange, onComplete, completeLabel, su
     {supplied && index === 0 && !review && <p className="guided-supplied">Using {supplied}</p>}
     {!review ? <>
       <h3 className="guided-question" ref={headingRef} tabIndex={-1}>{question.label}</h3>
-      <p className="guided-why">{question.why}</p>
-      <p className="guided-example">Example: {question.example}</p>
       {question.choices && <div className="guided-choices">{question.choices.map((choice) => { const option = typeof choice === 'string' ? { value: choice, label: choice } : choice; return <button type="button" key={option.value} className={value === option.value ? 'selected' : ''} aria-pressed={value === option.value} onClick={() => setValue(question.key, option.value)}>{option.label}</button> })}</div>}
-      {question.long || question.choices ? <textarea className="guided-answer guided-answer--custom" rows={3} value={value} onChange={(e) => setValue(question.key, e.target.value)} placeholder={question.placeholder} aria-label={question.label} aria-describedby="guided-answer-help" /> : <input className="guided-answer" value={value} onChange={(e) => setValue(question.key, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && valid) { e.preventDefault(); setIndex(returnToReview ? pack.questions.length : index + 1); setReturnToReview(false) } }} placeholder={question.placeholder} aria-label={question.label} aria-describedby="guided-answer-help" autoComplete="off" />}<span id="guided-answer-help" className="guided-help">{question.choices ? 'Tap one, or type your own.' : question.optional ? 'Optional. Skip it if not ready.' : 'Short answer is fine.'}</span>
+      {question.long || question.choices ? <textarea className="guided-answer guided-answer--custom" rows={3} value={value} onChange={(e) => setValue(question.key, e.target.value)} placeholder={question.placeholder} aria-label={question.label} aria-describedby="guided-answer-help" /> : <input className="guided-answer" value={value} onChange={(e) => setValue(question.key, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && valid) { e.preventDefault(); setIndex(returnToReview ? pack.questions.length : index + 1); setReturnToReview(false) } }} placeholder={question.placeholder} aria-label={question.label} aria-describedby="guided-answer-help" autoComplete="off" />}<span id="guided-answer-help" className="guided-help">{question.optional ? 'Optional' : ''}</span>
       {question.upload && <div className="guided-upload">
         {onUpload ? <label className="guided-drop"><input className="needs-info-file-input" type="file" aria-label="Add documents" multiple accept=".pdf,.doc,.docx,.txt,.csv,.png,.jpg,.jpeg,.webp" onChange={(e) => { addFiles(e.currentTarget.files); e.currentTarget.value = '' }} /><strong>Add documents</strong><span>Tap to choose up to 10 files. Private upload, 25 MB each. Your typed answer stays.</span></label>
         : <p className="guided-upload-note" role="status">{uploadUnavailableReason || 'This new pursuit is not paid yet, so there is nowhere private to attach a file. Paste a link above or skip. After checkout and payment verification, upload opens on this pursuit in Pursuit.'}</p>}
@@ -988,9 +931,8 @@ function GuidedInputPack({ slug, values, onChange, onComplete, completeLabel, su
       </div>
     </> : <>
       <h3 className="guided-question" ref={headingRef} tabIndex={-1}>Check your brief</h3>
-      <p className="guided-why">Edit anything. Research unlocks when you save this minimum brief.</p>
+      
       <dl className="guided-review">{pack.questions.map((q, i) => <div key={q.key}><dt>{q.label}</dt><dd>{values[q.key]?.trim() || (q.key === 'application_email' ? applicationEmail || 'Not supplied yet' : 'Not supplied yet')}</dd><button type="button" onClick={() => { setReturnToReview(true); setIndex(i) }}>Edit</button></div>)}</dl>
-      <p className="guided-later"><strong>Needed later only:</strong> {pack.later}</p>
       <div className="guided-nav"><button type="button" className="guided-back" onClick={() => setIndex(pack.questions.length - 1)}>Back</button><button type="button" className="cmd-approve guided-next" disabled={busy || answered < required} aria-busy={Boolean(busy)} onClick={onComplete}>{busy ? 'Saving your brief...' : completeLabel}</button></div>
     </>}
   </div>
@@ -1078,51 +1020,37 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
   const Root = account ? 'section' : 'main'
   return <Root className={`execution-page${account ? ' execution-page--app' : ''}`}><div className="execution-page-inner">
     <a className="execution-back" href={account ? '#/dashboard/marketplace' : `/executions/${offer.slug}`} onClick={() => onNavigate(account ? '#/dashboard/marketplace' : '#/')}>{account ? 'Back to Buy more' : 'Back to scopes'}</a>
-    <div className="execution-detail-head start-head"><h1>Start<br /><em>{offer.name}.</em></h1><p>{purchasableScopes[0]?.display || offer.pilotDisplay}{purchasableScopes[0]?.chargeDisplay && purchasableScopes[0].chargeDisplay !== purchasableScopes[0].display ? ` indicative, charged ${purchasableScopes[0].chargeDisplay}` : ''}. One sprint, complete the brief once, confirm, then pay. Clock starts after payment and complete accepted brief.{account ? ` This order will be added to ${account.email}.` : ''}</p></div>
+    <div className="execution-detail-head start-head simple-start-head"><h1>{offer.name}</h1><p>{selectedScope?.display || purchasableScopes[0]?.display || offer.pilotDisplay} · Brief once, then pay.</p></div>
     <section className="chat-intake" aria-label="Conversational intake">
       <div className="chat-progress"><i style={{ width: `${Math.min(100, (((account && step === 8 ? 6 : step) + 1) / total) * 100)}%` }} /></div>
-      {step === 0 && <><h2 className="chat-q">{script.goalQ}</h2><p className="chat-help">Tap one. You can add detail later.</p>{choices(script.goals, 'goal')}</>}
-      {step === 1 && <><h2 className="chat-q">{script.readyQ}</h2><p className="chat-help">Honest answer, AI agent adapts.</p>{choices(script.ready, 'readiness')}</>}
-      {step === 2 && <><h2 className="chat-q">{script.volumeQ}</h2><p className="chat-help">Your AI agent works daily inside the window.</p>{choices(script.volumes, 'volume')}</>}
-      {step === 3 && <><h2 className="chat-q">Anything the AI agent must know?</h2><p className="chat-help">Optional. {script.example}</p><div className="chat-input"><textarea value={answers.notes} onChange={(e) => setAnswers((a) => ({ ...a, notes: e.target.value }))} placeholder={script.example} rows={4} /><div className="chat-nav"><button className="button button-dark" onClick={() => setStep(4)}>{answers.notes.trim() ? 'Continue to input pack' : 'Skip to input pack'}</button></div></div></>}
-      {step === 4 && <><h2 className="chat-q">Tell your AI agent where to start.</h2><p className="chat-help">Only the minimum needed to unlock research. Documents and sensitive files come later, only if a specific pursuit needs them.</p><GuidedInputPack slug={offer.slug} values={{ ...inputPack, ...(offer.slug === 'scholarship-operator' && !inputPack.study_level ? { study_level: answers.goal } : {}), ...(offer.slug === 'job-application-operator' && !inputPack.target_location && /remote|local/i.test(answers.goal) ? { target_location: answers.goal } : {}) }} onChange={setInputPack} onComplete={() => setStep(5)} completeLabel="Brief ready, choose scope" supplied={account ? `${account.name || 'Your account'} · ${account.email}` : answers.email || undefined} applicationEmail={account?.email || answers.email || undefined} onBack={() => setStep(3)} /></>}
-      {step === 5 && <><h2 className="chat-q">Choose your scope.</h2><p className="chat-help">Guaranteed floors first on every scope. Caps are ceilings, not quotas, and submitted minimum is 0. {offer.clockPolicy}</p><div className="window-choices scope-choices">{purchasableScopes.map((scope) => <button type="button" key={scope.id} className={scopeId === scope.id ? 'selected' : ''} aria-pressed={scopeId === scope.id} onClick={() => { if (scope.purchasePath) { window.location.href = scope.purchasePath; return } setScopeId(scope.id); if (account) { setStep(8); void parseBrief() } else setStep(6) }}><strong>{scope.pilot ? 'Pilot · ' : scope.upsell ? 'Upsell · ' : ''}{scope.name}</strong><span>{scope.display}</span><small><ScopeFloorCap scope={scope} />{scope.deliverable} {scope.days} day execution window</small></button>)}</div></>}
-      {step === 6 && <><h2 className="chat-q">What is your name?</h2><p className="chat-help">The name that approves the work.</p><div className="chat-input"><input value={answers.name} onChange={(e) => setAnswers((a) => ({ ...a, name: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter' && answers.name.trim().length >= 2) setStep(7) }} autoComplete="name" placeholder="Your full name" /><div className="chat-nav"><button className="button button-dark" disabled={answers.name.trim().length < 2} onClick={() => setStep(7)}>Continue</button></div></div></>}
-      {step === 7 && <><h2 className="chat-q">Where do we send your dashboard link?</h2><p className="chat-help">Order confirmation, create-password link and login codes go to this email.</p><div className="chat-input"><input type="email" value={answers.email} onChange={(e) => setAnswers((a) => ({ ...a, email: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(answers.email)) { setStep(8); void parseBrief() } }} autoComplete="email" placeholder="you@example.com" /><div className="chat-nav"><button className="button button-dark" disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(answers.email)} onClick={() => { setStep(8); void parseBrief() }}>See my summary</button></div></div></>}
-      {step === 8 && <><p className="confirm-kicker">Check before you pay</p><h2 className="chat-q">Confirm this is exactly what you want.</h2>
-        <div className="chat-summary confirm-summary">
-          <div className="confirm-operator"><span>{offer.category || 'Execution'}</span><h3>{offer.name}</h3></div>
+      {step === 0 && <><h2 className="chat-q">{script.goalQ}</h2>{choices(script.goals, 'goal')}</>}
+      {step === 1 && <><h2 className="chat-q">{script.readyQ}</h2>{choices(script.ready, 'readiness')}</>}
+      {step === 2 && <><h2 className="chat-q">{script.volumeQ}</h2>{choices(script.volumes, 'volume')}</>}
+      {step === 3 && <><h2 className="chat-q">Anything we must know?</h2><div className="chat-input"><textarea value={answers.notes} onChange={(e) => setAnswers((a) => ({ ...a, notes: e.target.value }))} placeholder={script.example} rows={4} /><div className="chat-nav"><button className="button button-dark" onClick={() => setStep(4)}>Continue</button></div></div></>}
+      {step === 4 && <><h2 className="chat-q">Your brief</h2><GuidedInputPack slug={offer.slug} values={{ ...inputPack, ...(offer.slug === 'scholarship-operator' && !inputPack.study_level ? { study_level: answers.goal } : {}), ...(offer.slug === 'job-application-operator' && !inputPack.target_location && /remote|local/i.test(answers.goal) ? { target_location: answers.goal } : {}) }} onChange={setInputPack} onComplete={() => setStep(5)} completeLabel="Continue" supplied={account ? `${account.name || 'Your account'} · ${account.email}` : answers.email || undefined} applicationEmail={account?.email || answers.email || undefined} onBack={() => setStep(3)} /></>}
+      {step === 5 && <><h2 className="chat-q">Choose scope</h2><div className="window-choices scope-choices simple-scopes">{purchasableScopes.map((scope) => <button type="button" key={scope.id} className={scopeId === scope.id ? 'selected' : ''} aria-pressed={scopeId === scope.id} onClick={() => { if (scope.purchasePath) { window.location.href = scope.purchasePath; return } setScopeId(scope.id); if (account) { setStep(8); void parseBrief() } else setStep(6) }}><span className="simple-scope-top"><strong>{scope.id === 'scholarship-full-access-applications' ? 'Full Access + Preparation Workflows' : scope.name}</strong><span>{scope.id === 'scholarship-full-access-applications' ? 'NGN 14,900' : scope.display}</span></span><SimpleBullets slug={offer.slug} scope={scope} /></button>)}</div></>}
+      {step === 6 && <><h2 className="chat-q">What is your name?</h2><div className="chat-input"><input value={answers.name} onChange={(e) => setAnswers((a) => ({ ...a, name: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter' && answers.name.trim().length >= 2) setStep(7) }} autoComplete="name" placeholder="Your full name" /><div className="chat-nav"><button className="button button-dark" disabled={answers.name.trim().length < 2} onClick={() => setStep(7)}>Continue</button></div></div></>}
+      {step === 7 && <><h2 className="chat-q">Your email</h2><div className="chat-input"><input type="email" value={answers.email} onChange={(e) => setAnswers((a) => ({ ...a, email: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(answers.email)) { setStep(8); void parseBrief() } }} autoComplete="email" placeholder="you@example.com" /><div className="chat-nav"><button className="button button-dark" disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(answers.email)} onClick={() => { setStep(8); void parseBrief() }}>Continue</button></div></div></>}
+      {step === 8 && <><h2 className="chat-q">Confirm</h2>
+        <div className="chat-summary confirm-summary simple-confirm">
+          <h3>{selectedScope?.name}</h3>
+          {selectedScope && <SimpleBullets slug={offer.slug} scope={selectedScope} />}
           <dl>
-            <div><dt>Your pursuit</dt><dd>{answers.goal}</dd></div>
-            <div><dt>Starting point</dt><dd>{answers.readiness}</dd></div>
-            <div><dt>Pace</dt><dd>{answers.volume}</dd></div>
-            {answers.notes.trim() && <div><dt>AI agent must know</dt><dd>{answers.notes.trim()}</dd></div>}
-            <div><dt>Name</dt><dd>{answers.name}</dd></div>
-            <div><dt>{account ? 'Account email' : 'Dashboard email'}</dt><dd>{account?.email || answers.email}</dd></div>
-            <div><dt>Sale mode</dt><dd>Open while capacity lasts. No admission code.</dd></div><div><dt>Scope</dt><dd>{selectedScope?.name}</dd></div><div><dt>Guaranteed floors first</dt><dd>{selectedScope ? floorLine(selectedScope.floors) : 'Shown in frozen snapshot'}</dd></div><div><dt>Stage truth</dt><dd>Researched is found. Screened or qualified is assessed. Prepared is drafted and checked, not submitted. Submitted needs a permitted route and receipt, minimum 0. Completed means evidence recorded.</dd></div><div><dt>Deliverable</dt><dd>{selectedScope?.deliverable}</dd></div><div><dt>Execution window</dt><dd>{windowDays} days, clock after payment and complete accepted brief</dd></div><div><dt>Caps, ceilings only</dt><dd>{selectedScope ? scopeCapText(selectedScope) : ''}</dd></div><div><dt>Access mode</dt><dd>{offer.accessModes?.find((mode) => mode.id === (inputPack.access_mode || selectedScope?.accessMode))?.label || selectedScope?.accessMode}</dd></div><div><dt>Input pack</dt><dd>Complete</dd></div>
+            <div><dt>For</dt><dd>{answers.name} · {account?.email || answers.email}</dd></div>
             <div className="confirm-total"><dt>Due today</dt><dd>{priceKnown ? dueDisplay : <Sk className="sk-inline" />}{promo?.ok ? ` (promo saves ${promo.discountDisplay})` : ''}</dd></div>
           </dl>
-          <p className="confirm-brief"><span>Brief for your AI agent</span>{brief?.summary || [answers.goal, answers.readiness, answers.volume, answers.notes].filter(Boolean).join('. ')}</p>
         </div>
-        <div className="confirm-next"><strong>What happens next</strong><ol>
-          <li>You pay {priceKnown ? dueDisplay : 'the amount above'} for {selectedScope?.name}. The {windowDays}-day clock starts after payment and complete accepted brief. {offer.lowSupplyPolicy}</li>
-          {account ? <>
-            <li>Payment returns to your signed-in dashboard at <strong>app.dropimus.com</strong>. No new password is needed.</li>
-            <li>This scope is added to <strong>{account.email}</strong> beside your existing pursuits.</li>
-          </> : <>
-            <li>After payment is verified, your order confirmation email is sent to <strong>{answers.email}</strong> with a create-password link.</li>
-            <li>Create your password from that email, then log in at <strong>app.dropimus.com</strong> with the same email and password.</li>
-          </>}
-          <li>AI agent activity, approvals, evidence and downloads live in that dashboard. Email only notifies you; proof is not sent by email.</li>
-        </ol></div>
-        <div className="confirm-next"><strong>Your agents start from your brief</strong><p>No admission code. Checkout is open while live capacity lasts, at most 2 active sprints. Restricted routes are staged for one buyer relief session and are never promised through ordinary checkout.</p><div><span>One-tap confirmations you can do in one relief session</span><div className="chat-choices">{[0,1,5,10].map((value) => <button type="button" key={value} className={`chat-choice${buyerConfirmationCapacity === value ? ' selected' : ''}`} aria-pressed={buyerConfirmationCapacity === value} onClick={() => setBuyerConfirmationCapacity(value)}>{value === 0 ? '0, research and preparation only' : `${value} confirmation${value === 1 ? '' : 's'}`}</button>)}</div></div></div>
-        <label className={`execution-consent${consent ? ' checked' : ''}${consentError && !consent ? ' consent-error' : ''}`}><input ref={consentRef} type="checkbox" checked={consent} aria-invalid={consentError && !consent} onChange={(e) => { setConsent(e.target.checked); if (e.target.checked) setConsentError(false) }} /><span>I approve this brief, the open sprint contract and standing authorization. I understand submitted minimum is 0, caps are ceilings agents work toward, restricted routes are not sold through ordinary checkout, and the conservative floors in my frozen snapshot are the refundable minimums. Public no-login work inside scope is permitted by default and proceeds through the browser without per-site, per-item or per-batch approval. Explicitly prohibited routes are replaced. CAPTCHA, account, restricted identity, signing, spending, legal declaration or outside-brief steps pause for me. Never share a password or code. An approved external operator may process only documents linked to this order.</span></label><label className={`execution-consent${marketingConsent ? ' checked' : ''}`}><input type="checkbox" checked={marketingConsent} onChange={(e) => setMarketingConsent(e.target.checked)} /><span>Optional: send me marketing updates. Separate from this execution.</span></label>{consentError && !consent && <p className="consent-helper" role="alert">Tick standing authorization above, then pay.</p>}
-        <p className="intake-note">By paying you agree to the <a href="https://dropimus.com/terms" target="_blank" rel="noopener noreferrer">terms</a> and <a href="https://dropimus.com/privacy" target="_blank" rel="noopener noreferrer">privacy policy</a>. No result is guaranteed; you buy execution, approval and evidence.</p>
+        <div className="simple-confirmations"><span>Confirmations you can do</span><div className="chat-choices">{[0,1,5,10].map((value) => <button type="button" key={value} className={`chat-choice${buyerConfirmationCapacity === value ? ' selected' : ''}`} aria-pressed={buyerConfirmationCapacity === value} onClick={() => setBuyerConfirmationCapacity(value)}>{value}</button>)}</div></div>
+        <TermsDisclosure offer={offer} scope={selectedScope} currencyNote={currencyNote} />
+        <label className={`execution-consent${consent ? ' checked' : ''}${consentError && !consent ? ' consent-error' : ''}`}><input ref={consentRef} type="checkbox" checked={consent} aria-invalid={consentError && !consent} onChange={(e) => { setConsent(e.target.checked); if (e.target.checked) setConsentError(false) }} /><span>I approve this brief and standing authorisation for public no-login work in scope. Restricted steps pause for me. Submitted minimum 0. No result guaranteed.</span></label>
+        <label className={`execution-consent${marketingConsent ? ' checked' : ''}`}><input type="checkbox" checked={marketingConsent} onChange={(e) => setMarketingConsent(e.target.checked)} /><span>Optional marketing updates.</span></label>
+        {consentError && !consent && <p className="consent-helper" role="alert">Tick approval above, then pay.</p>}
+        <p className="intake-note"><a href="https://dropimus.com/terms" target="_blank" rel="noopener noreferrer">Terms</a> · <a href="https://dropimus.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a></p>
         <details ref={promoDetailsRef} className="promo-details" open={Boolean(promoCode && promo && !promo.ok)}><summary>Have a promo code?</summary><label>Promo code<input ref={promoRef} value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Enter code" autoComplete="off" /></label>{promoCode && <p role="status">{promo?.ok ? `Promo applied. Due today ${promo.depositDisplay}.` : promo ? 'That code is not valid for this execution. Clear it to pay the normal price.' : <Sk className="sk-inline" />}</p>}{promoCode && <button type="button" className="button button-quiet" onClick={() => { setPromoCode(''); setPromo(null); try { localStorage.removeItem('drp_promo'); localStorage.removeItem('vo_promo'); localStorage.removeItem('drp_promo_saved_at') } catch { /* storage unavailable */ } }}>Clear promo code</button>}</details>
         {state.type === 'loading' ? <div className="sk-card" aria-busy="true" aria-label="Checkout"><Sk className="sk-line sk-w-55" /><Sk className="sk-line sk-w-80" /></div> : state.message && <p className={`execution-message ${state.type}`} role={state.type === 'error' ? 'alert' : 'status'}>{state.message}</p>}
         {checkoutRetry && state.type === 'error' && <div className="chat-nav"><button className="button button-dark" disabled={Boolean(checkoutAction)} onClick={retryCheckout}>{'Retry checkout'}{checkoutAction === 'retry' && <BusySkeleton />}</button><a className="button button-quiet" href={account ? `#/dashboard/marketplace/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}` : `#/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}`}>Finish payment</a></div>}
-        <div className="chat-nav confirm-actions"><button className="button button-dark" disabled={!priceKnown || Boolean(checkoutAction)} aria-describedby={!consent ? 'pay-consent-hint' : undefined} onClick={submit}>{priceKnown ? `Pay ${dueDisplay} for ${selectedScope?.name || 'scope'}` : 'Pay for scope'}{checkoutAction === 'pay' && <BusySkeleton />}</button><button className="button button-quiet" disabled={Boolean(checkoutAction)} onClick={() => { setConsent(false); setBrief(null); setStep(0) }}>Change my answers</button></div>
-        {!consent && <p className="consent-helper" id="pay-consent-hint">Tick standing authorization above to pay.</p>}<p className="intake-note">{currencyNote}</p></>}
+        <div className="chat-nav confirm-actions"><button className="button button-dark" disabled={!priceKnown || Boolean(checkoutAction)} aria-describedby={!consent ? 'pay-consent-hint' : undefined} onClick={submit}>{priceKnown ? `Pay ${dueDisplay}` : 'Pay for scope'}{checkoutAction === 'pay' && <BusySkeleton />}</button><button className="button button-quiet" disabled={Boolean(checkoutAction)} onClick={() => { setConsent(false); setBrief(null); setStep(0) }}>Edit brief</button></div>
+        {!consent && <p className="consent-helper" id="pay-consent-hint">Tick approval above to pay.</p>}</>}
       {step > 0 && step !== 4 && step !== 8 && <div className="chat-nav"><button className="button button-quiet" disabled={Boolean(checkoutAction)} onClick={() => setStep(account && step === 8 ? 5 : step - 1)}>Back</button></div>}
     </section>
   </div></Root>
@@ -1417,7 +1345,7 @@ function ScholarshipBundleCard({ entry }: { entry: any }) {
   return <section className="cmd-pursuit-card cmd-volume-card" aria-label="Scholarship Pursuit database access">
     <header><small>Scholarship Pursuit database</small><a href="/scholarships">Open database</a></header>
     <dl>
-      <div className="is-submitted"><dd>{Number(bundle.recordCount || 1434).toLocaleString()}</dd><dt>Records in dated snapshot</dt></div>
+      <div className="is-submitted"><dd>{Number(bundle.recordCount || 15204).toLocaleString()}</dd><dt>Records in dated snapshot</dt></div>
       <div><dd>{bundle.savedCount || 0}</dd><dt>Saved routes</dt></div>
       <div><dd>{bundle.alerts?.length || 0}</dd><dt>Deadline alerts</dt></div>
     </dl>
@@ -1754,12 +1682,12 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const windowLabel = (entry: any) => entry.window?.state === 'active' ? `Day ${entry.window.day} of ${entry.window.days || 7}` : entry.window?.state === 'ended' ? 'Window ended' : entry.window?.state === 'waiting_brief' ? 'Clock waiting for complete brief' : 'Clock starts after payment and complete brief'
   const moneyLabel = (entry: any) => entry.payment?.display || entry.depositDisplay || entry.pilotDisplay || 'Recorded at checkout'
   const pageCopy: Record<DashboardPageId, { kicker: string; title: string; sub: string }> = {
-    overview: { kicker: 'You buy execution. We show the work.', title: 'Overview', sub: 'Prepared, submitted and completed stay distinct.' },
+    overview: { kicker: '', title: 'Overview', sub: 'Prepared, submitted and completed stay distinct.' },
     pursuit: { kicker: 'Selected pursuit', title: 'Pursuit', sub: 'Brief, status and one next step.' },
     approvals: { kicker: 'Only when needed', title: 'Decisions', sub: pendingActionCount ? 'Only restricted steps are waiting. Public work continues.' : 'Nothing waiting. Public work continues under standing authorization.' },
     evidence: { kicker: 'Submitted for you', title: 'Evidence', sub: 'Applications submitted for you, with proof.' },
     activity: { kicker: 'Recorded in order', title: 'Activity', sub: 'Every recorded step.' },
-    marketplace: { kicker: 'You buy execution. We show the work.', title: 'Buy more executions', sub: 'Five categories. Prepared, submitted and completed stay distinct.' },
+    marketplace: { kicker: '', title: 'Buy more executions', sub: 'Five categories. Prepared, submitted and completed stay distinct.' },
     account: { kicker: 'Your account', title: 'Account', sub: 'Payment and operating window.' },
   }
 
@@ -1900,7 +1828,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       {page === 'pursuit' && <aside className={`cmd-dossier cmd-dossier--${page}`} aria-label="Pursuit record">
         <div className="cmd-identity">
           <h2>{entry.offerName}</h2>
-          <div className="cmd-identity-meta"><span>Started {fmtDate(entry.createdAt)}</span><span>{windowLabel(entry)}</span><span className="cmd-mono">{String(entry.id).slice(-6)}</span></div><p className="cmd-scope-line"><strong>{entry.scopeName || 'Scope'}</strong> · Guaranteed floors first: {floorLine(entry.scopeSnapshot?.floors)} · Caps are ceilings: {entry.scopeSnapshot ? scopeCapText({ ...entry.scopeSnapshot, caps: entry.scopeSnapshot.caps || entry.caps } as OfferScope) : capLine(entry.caps)}</p>
+          <div className="cmd-identity-meta"><span>Started {fmtDate(entry.createdAt)}</span><span>{windowLabel(entry)}</span><span className="cmd-mono">{String(entry.id).slice(-6)}</span></div><p className="cmd-scope-line"><strong>{entry.scopeName || 'Scope'}</strong> · Minimums: {floorLine(entry.scopeSnapshot?.floors)}</p>
         </div>
         <OperatorIndicator entry={entry} />
         {stateChips(entry)}
@@ -1908,7 +1836,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       <div className="cmd-stream">
         {page === 'overview' && <section className="cmd-overview-pursuit" aria-label={`${entry.offerName} pursuit`}>
           <div className="cmd-overview-pursuit-head"><div><p>{entry.id === selectedPursuitId ? 'Selected pursuit' : 'Pursuit'}</p><h3>{entry.offerName}</h3><span>Started {fmtDate(entry.createdAt)} · {windowLabel(entry)} · {String(entry.id).slice(-6)}</span></div></div>
-          {entry.scopeName && <p className="cmd-scope-line"><strong>{entry.scopeName}</strong> · Guaranteed floors first: {floorLine(entry.scopeSnapshot?.floors)} · Caps are ceilings: {entry.scopeSnapshot ? scopeCapText({ ...entry.scopeSnapshot, caps: entry.scopeSnapshot.caps || entry.caps } as OfferScope) : capLine(entry.caps)}{entry.accessMode ? ` · Access: ${String(entry.accessMode).replaceAll('_', ' ')}` : ''}</p>}
+          {entry.scopeName && <p className="cmd-scope-line"><strong>{entry.scopeName}</strong> · Minimums: {floorLine(entry.scopeSnapshot?.floors)}{entry.accessMode ? ` · Access: ${String(entry.accessMode).replaceAll('_', ' ')}` : ''}</p>}
           {entry.lowSupply?.state && entry.lowSupply.state !== 'not_reported' && <p className="cmd-scope-line">Low supply: {entry.lowSupply.state.replaceAll('_', ' ')}{entry.lowSupply.remedy ? ` · ${entry.lowSupply.remedy}` : ''}</p>}
           {pursuitStates(entry)}
           <OverviewValue entry={entry} submittedCount={evidenceTruth.byOrder[entry.id]?.submittedCount || 0} waitingCount={waitingCards.filter((card) => card.orderId === entry.id).length} />

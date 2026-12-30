@@ -1,0 +1,79 @@
+/* Radical simplification (Victor, 30 Dec 2026): one offer, one relief
+   sentence, three bullets, price, capacity once, one action.
+   Geist, black #090A0D, ultramarine #4055E8, citron #D7E64B. */
+.simple-catalog,.simple-detail{font-family:'Geist',system-ui,sans-serif;color:#090A0D;background:#FFFFFF}
+.simple-catalog{max-width:1080px;margin:0 auto;padding:56px 24px 80px}
+.simple-intro{margin:0 0 28px}
+.simple-intro h1{margin:0;font-size:clamp(38px,6vw,68px);line-height:.98;letter-spacing:-.05em;font-weight:650}
+.capacity-state{display:inline-flex;margin:18px 0 0;padding:9px 14px;border-radius:999px;background:#090A0D;color:#D7E64B;font-size:14px;font-weight:650}
+.simple-list{display:grid;gap:14px}
+.catalog-v4 .simple-offer{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:28px!important;align-items:center;padding:28px!important;border:1px solid rgba(9,10,13,.12)!important;border-radius:24px!important;background:#FFFFFF!important;box-shadow:none!important}
+.simple-offer-copy h2,.simple-offer-copy h3{margin:0 0 8px;font-size:28px;line-height:1.05;letter-spacing:-.035em}
+.simple-offer-copy>p{margin:0;color:rgba(9,10,13,.64);font-size:17px;line-height:1.45}
+.simple-bullets{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0;padding:0;list-style:none}
+.simple-bullets li{padding:7px 11px;border-radius:999px;background:#F7F7F7;color:#090A0D;font-size:13px;font-weight:600}
+.simple-bundle-line{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:16px!important;color:#090A0D!important;font-size:14px!important}
+.simple-bundle-line span{color:#4055E8;font-weight:650}
+.simple-offer-action{display:grid;justify-items:end;gap:14px}
+.simple-offer-action strong{font-size:20px;letter-spacing:-.02em}
+.simple-offer-action .button{min-width:112px;text-align:center;background:#D7E64B!important;color:#090A0D!important;border:0!important;font-weight:700}
+.simple-detail{padding:28px 20px 72px}
+.simple-detail .execution-inner{max-width:860px;margin:0 auto}
+.simple-head{margin:34px 0 28px}
+.simple-head h1{margin:0;font-size:clamp(44px,8vw,76px);line-height:.95;letter-spacing:-.055em}
+.simple-head p{margin:16px 0 0;font-size:21px;line-height:1.4;color:rgba(9,10,13,.66)}
+.simple-buybox{padding:0!important;border:0!important;background:transparent!important}
+.simple-scopes{display:grid;gap:12px}
+.simple-scopes label,.simple-scopes button{display:block;width:100%;text-align:left;padding:22px;border:1px solid rgba(9,10,13,.14);border-radius:20px;background:#FFFFFF;cursor:pointer;font:inherit;color:#090A0D}
+.simple-scopes label.selected,.simple-scopes button.selected{border-color:#4055E8;box-shadow:inset 0 0 0 1px #4055E8}
+.simple-scopes input{position:absolute;opacity:0;pointer-events:none}
+.simple-scope-top{display:flex;justify-content:space-between;gap:20px;align-items:baseline}
+.simple-scope-top b,.simple-scope-top strong{font-size:19px;letter-spacing:-.02em}
+.simple-scope-top>strong,.simple-scope-top>span{white-space:nowrap;font-weight:700}
+.simple-detail .capacity-state{margin:18px 0 0}
+.simple-detail .execution-actions{margin-top:18px}
+.simple-detail .execution-buy{display:block;width:100%;padding:18px;border-radius:999px;background:#D7E64B!important;color:#090A0D!important;border:0!important;text-align:center;font-size:17px;font-weight:750;text-decoration:none}
+.terms-disclosure{margin-top:22px;border-top:1px solid rgba(9,10,13,.14);padding-top:16px}
+.terms-disclosure summary{cursor:pointer;color:#4055E8;font-weight:650}
+.terms-disclosure>div{max-width:68ch;color:rgba(9,10,13,.68);line-height:1.55;font-size:14px}
+.simple-offers .landing-pursuit-card{min-height:0}
+.simple-offers .landing-pursuit-copy{padding:28px}
+.simple-how{max-width:1080px;margin:0 auto}
+.simple-how ol{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:24px 0 0;padding:0;list-style:none}
+.simple-how li{display:grid;gap:6px;padding:24px;border-radius:20px;background:#F7F7F7}
+.simple-how span{color:rgba(9,10,13,.62)}
+.ledger-footer--simple{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;padding:28px clamp(20px,5vw,64px)!important;background:#090A0D;color:#FFFFFF}
+.ledger-footer--simple nav{display:flex;flex-wrap:wrap;gap:20px}
+.ledger-footer--simple a{color:#FFFFFF;text-decoration:none}
+.ledger-footer--simple>span{color:rgba(255,255,255,.62);font-size:13px}
+.simple-start-head h1{font-size:clamp(40px,7vw,64px);letter-spacing:-.05em;line-height:.98;margin:0}
+.simple-start-head p{font-size:18px;color:rgba(9,10,13,.64)}
+.simple-confirm h3{margin:0;font-size:24px;letter-spacing:-.03em}
+.simple-confirmations{margin:22px 0}
+.simple-confirmations>span{display:block;margin-bottom:10px;font-weight:650}
+@media(max-width:640px){
+  .simple-catalog{padding:36px 16px 64px}
+  .catalog-v4 .simple-offer{grid-template-columns:1fr!important;padding:22px!important;gap:20px!important}
+  .simple-offer-action{grid-template-columns:1fr auto;align-items:center;justify-items:start}
+  .simple-detail{padding:20px 16px 56px}
+  .simple-head{margin:26px 0 22px}
+  .simple-head p{font-size:18px}
+  .simple-scopes label,.simple-scopes button{padding:18px}
+  .simple-scope-top{align-items:flex-start}
+  .simple-how ol{grid-template-columns:1fr}
+}
+.simple-catalog .catalog-intro{background:transparent!important;color:#090A0D!important;padding:0!important;border-radius:0!important;box-shadow:none!important}
+.simple-catalog .capacity-state{background:#090A0D;color:#D7E64B}
+.simple-detail .simple-scopes{display:grid!important;grid-template-columns:1fr!important;width:100%}
+.simple-detail .simple-scopes label{width:100%!important;max-width:none!important;position:relative}
+.simple-detail .simple-scopes input{opacity:0!important;position:absolute!important;width:1px!important;height:1px!important}
+.simple-scope-top{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:start!important}
+.simple-scope-top b{font-size:17px}
+.simple-scope-top>strong{font-size:19px}
+.execution-waitlist{display:grid;gap:14px;margin-top:18px;padding:22px;border:1px solid rgba(9,10,13,.14);border-radius:20px;background:#FFFFFF;color:#090A0D}
+.execution-waitlist label{display:grid;gap:7px;color:#090A0D!important;font-weight:650;font-size:14px}
+.execution-waitlist input{width:100%;padding:14px 16px;border:1px solid rgba(9,10,13,.22);border-radius:12px;background:#FFFFFF;color:#090A0D;font:inherit}
+.execution-waitlist button{background:#D7E64B!important;color:#090A0D!important;border:0!important;border-radius:999px;padding:16px;font-weight:750}
+@media(max-width:640px){.simple-scope-top b{font-size:16px}.simple-scope-top>strong{font-size:17px}}
+.simple-catalog .catalog-intro h1{color:#090A0D!important}
+.simple-detail .simple-scopes input{appearance:none!important;-webkit-appearance:none!important;opacity:0!important;width:1px!important;height:1px!important;margin:0!important;border:0!important;background:transparent!important}

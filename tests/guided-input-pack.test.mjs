@@ -10,7 +10,7 @@ test("guided minimum-now packs unlock research without documents",()=>{
  assert.equal(validateInputPack("scholarship-operator",{profile:"BSc Computer Science",study_goals:"Masters",countries_fields:"Data science",destination_countries:"Open worldwide",citizenship:"Nigeria",english_test_status:"IELTS 6.5",documents_ready_status:"not_ready",constraints_or_none:"none"}).ok,true);
 });
 test("guided UI one decision review edit multi-file progress retry preserves text",()=>{
- for(const text of ["Step ${index + 1} of ${required}","Check your brief","Back to review","aria-pressed","drp_pursuit_drafts","Only the first 10 files","Needed later only","multiple","Uploading ${item.percent}%","Retry","Your typed answer stays","Using {supplied}"]) assert.ok(ui.includes(text),text);
+ for(const text of ["Step ${index + 1} of ${required}","Check your brief","Back to review","aria-pressed","drp_pursuit_drafts","Only the first 10 files","multiple","Uploading ${item.percent}%","Retry","Your typed answer stays","Using {supplied}"]) assert.ok(ui.includes(text),text);
  assert.doesNotMatch(ui,/No file chosen/); assert.match(ui,/\['host', 'content-length'\]\.includes\(name\.toLowerCase\(\)\)/);
 });
 test("exact R2 variable names documented",()=>{for(const name of ["R2_ACCOUNT_ID","R2_BUCKET","R2_ACCESS_KEY_ID","R2_SECRET_ACCESS_KEY"]) assert.ok(doc.includes(name),name)});
@@ -51,10 +51,10 @@ test("checkout consent is a big tap target and pay never silently disables", asy
   const css = readFileSync(new URL("../src/v84.css", import.meta.url), "utf8");
   assert.match(css, /\.execution-consent input\[type="checkbox"\]\{[^}]*width:26px!important;height:26px!important/);
   assert.match(css, /\.execution-consent\{[^}]*min-height:64px/);
-  assert.ok(ui2.includes("Tick standing authorization above, then pay."));
+  assert.ok(ui2.includes("Tick approval above, then pay."));
   assert.ok(ui2.includes("consentRef.current?.focus()"));
   assert.ok(!ui2.includes("disabled={!consent"));
-  assert.ok(ui2.includes('target="_blank" rel="noopener noreferrer">terms'));
+  assert.ok(ui2.includes('target="_blank" rel="noopener noreferrer">Terms'));
   assert.ok(ui2.includes("step !== 8"));
   assert.ok(ui2.includes("This new pursuit is not paid yet"));
 });

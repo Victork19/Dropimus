@@ -27,9 +27,9 @@ test('unified catalog: exact five outcome categories, scope prices, windows and 
   for (const price of ['₦5,000', 'job-sprint-3d', 'scholarship-sprint-3d', 'grant-sprint-3d', 'client-sprint-3d', 'airdrop-sprint-3d']) {
     assert.ok(executions.includes(price), `price ${price}`)
   }
-  assert.match(catalog, /capLine\(scope\.caps\)/, 'caps render per scope')
+  assert.match(catalog, /SimpleBullets/, 'three bullets per offer')
   assert.match(executions, /monitoringBatches: 'monitoring batches'/)
-  assert.match(catalog, /Caps are maximum ceilings/)
+  assert.match(executions, /Caps are ceilings, not quotas/)
   assert.equal((catalog.match(/catalog-hire/g) || []).length, 1, 'one action in the shared component')
   assert.match(v60, /font-size:23px!important/, 'mobile title matches Buy more par on both surfaces')
 })
