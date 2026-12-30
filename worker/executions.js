@@ -1355,6 +1355,7 @@ function isSimulatedBatch(batch) {
 // completed. A legacy evidence_recorded item counts submitted only with
 // a real submission id or explicit submission marker.
 function itemIsSubmitted(item, proof = null) {
+  if (isSimulatedItem(item) || (proof && isSimulatedProof(proof))) return false;
   const status = String(item?.item_status || item?.status || "").trim();
   if (["submitted", "replied"].includes(status)) return true;
   if (status !== "evidence_recorded") return false;
@@ -1505,7 +1506,7 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
     currentBatch: (batches || []).length ? batches[batches.length - 1] : null,
   };
   out.revisionPolicy = revisionPolicyFor(row, batches || []);
-  out.itemTruth = (() => { const b = out.currentBatch; const items = (b?.items || []).filter((i) => !(b.excludedItemIds || []).includes(i.id));
+  out.itemTruth = (() => { const b = out.currentBatch; const items = (b?.items || []).filter((i) => !(b.excludedItemIds || []).includes(i.id) && !isSimulatedItem(i));
     const count = (st) => items.filter((i) => i.item_status === st).length;
     const submitted = items.filter((i) => itemIsSubmitted(i, proofForItem(proof, b, i).at(-1) || null)).length;
     const blocked = count("blocked") + count("parked");
@@ -1514,7 +1515,8 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
     const awaitingTerms = count("awaiting_terms_check");
     const ready = count("approved");
     const pending = Math.max(0, items.length - submitted - blocked - replaced - awaitingCustomer - awaitingTerms - ready);
-    const allItems = (batches || []).flatMap((batch) => (batch.items || []).filter((i) => !(batch.excludedItemIds || []).includes(i.id)));
+    const allItems = (batches || []).filter((batch) => !isSimulatedBatch(batch))
+      .flatMap((batch) => (batch.items || []).filter((i) => !(batch.excludedItemIds || []).includes(i.id) && !isSimulatedItem(i)));
     const publicSummary = publicFirstSummary(items, b?.publicLane || null);
     const cumulativePublic = publicFirstSummary(allItems);
     return { batchId: b?.id || null, total: items.length, submitted, blocked, replaced, awaitingCustomer, awaitingTerms, ready, pending,

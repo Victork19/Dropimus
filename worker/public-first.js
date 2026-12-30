@@ -86,8 +86,17 @@ export function validatePublicLaneDeclaration(raw, { publicPermittedInBatch = 0 
   return { ok: errors.length === 0, declaration, errors };
 }
 
+const SIM_TEXT = /SANDBOX[ -]SIMULATED|sandbox\.example\.org|SANDBOX-SIM-/i;
+export const isSimulatedSummaryItem = (item) => item?.simulation?.simulated === true
+  || String(item?.simulation?.label || "") === "SANDBOX SIMULATED"
+  || /^SANDBOX-SIM-/.test(String(item?.simulation?.submissionId || item?.submission_id || item?.submissionId || ""))
+  || SIM_TEXT.test(String(item?.title || "")) || SIM_TEXT.test(String(item?.detail || ""))
+  || SIM_TEXT.test(String(item?.destination || "")) || SIM_TEXT.test(String(item?.source_url || ""))
+  || SIM_TEXT.test(String(item?.outcome_reason || ""));
+
 export function publicFirstSummary(items = [], declaration = null) {
-  const sorted = sortPublicFirst(items);
+  // Legacy simulated rows never count on any surface, internal included.
+  const sorted = sortPublicFirst((items || []).filter((item) => !isSimulatedSummaryItem(item)));
   const countLane = (lane) => sorted.filter((i) => i.access_lane === lane).length;
   const submitted = sorted.filter((i) => ["submitted", "replied"].includes(i.item_status)
     || (i.item_status === "evidence_recorded" && (i.submission_recorded === true

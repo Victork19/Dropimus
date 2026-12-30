@@ -26,6 +26,13 @@ function realSubmissionId(value) {
   return id && !/^SANDBOX-SIM-/.test(id) ? id : "";
 }
 export function itemIsSubmitted(item, proof = null) {
+  const simText = /SANDBOX[ -]SIMULATED|sandbox\.example\.org|SANDBOX-SIM-/i;
+  if (item?.simulation?.simulated === true
+    || String(item?.simulation?.label || "") === "SANDBOX SIMULATED"
+    || /^SANDBOX-SIM-/.test(String(item?.simulation?.submissionId || item?.submission_id || item?.submissionId || ""))
+    || simText.test(String(item?.title || "")) || simText.test(String(item?.destination || ""))
+    || proof?.verificationState === "sandbox_simulated"
+    || /^SANDBOX-SIM-/.test(String(proof?.submissionId || proof?.submission_id || ""))) return false;
   const status = clean(item?.item_status || item?.status);
   if (SUBMITTED_STATUSES.has(status)) return true;
   if (status !== "evidence_recorded") return false;

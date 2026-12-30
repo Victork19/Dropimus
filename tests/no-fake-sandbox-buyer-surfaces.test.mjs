@@ -102,6 +102,37 @@ test("public-first counts: evidence_recorded alone is not public submitted", () 
   assert.equal(summary.publicSubmitted, 1);
 });
 
+test("external real submissions recorded increment submitted and Evidence, sim and research never do", () => {
+  const real = ["Scale Army", "Supabase", "7layers"].map((name, i) => ({
+    id: `external-${i + 1}`, title: `${name} application`,
+    destination: `https://example.com/${i + 1}`, item_status: "submitted",
+    submission_recorded: true, submission_id: `real-${i + 1}`,
+    access_scenario: "public_no_login", destination_terms_status: "unknown",
+  }));
+  const summary = evidenceSummary([{
+    id: "job-order", offerName: "Job Search & Applications",
+    proof: real.map((item, i) => ({ id: `proof-${i + 1}`, title: `${item.title} confirmation`,
+      itemIds: [item.id], submissionId: item.submission_id })),
+    batches: [
+      { id: "b-sim", seq: 1, items: [SIM_ITEM] },
+      { id: "b-real", seq: 2, items: [...real,
+        { id: "research", title: "Researched role", destination: "https://example.com/research",
+          item_status: "evidence_recorded", access_scenario: "public_no_login" }] },
+    ],
+  }]);
+  assert.equal(summary.submittedCount, 3);
+  assert.equal(summary.completedCount, 3);
+  assert.equal(summary.preparedCount, 1, "research evidence stays prepared");
+  assert.deepEqual(summary.submitted.map((i) => i.title).sort(),
+    ["7layers application", "Scale Army application", "Supabase application"]);
+  assert.equal(summary.byOrder["job-order"].submittedCount, 3);
+  assert.equal(itemIsSubmitted(SIM_ITEM), false);
+  const pub = publicFirstSummary([SIM_ITEM, ...real]);
+  assert.equal(pub.submitted, 3, "internal public summary excludes simulated submitted");
+  assert.equal(pub.publicSubmitted, 3);
+  assert.equal(pub.total, 3);
+});
+
 test("buyer UI never labels evidence_recorded as completed submission", () => {
   const ui = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   assert.ok(!ui.includes("item.status === 'evidence_recorded'"), "submitted list label derives from completed flag");
