@@ -245,7 +245,7 @@ export const MCP_TOOL_POLICY = {
   record_decision: { roles: ["top", "worker"], order: true, claimed: true, acknowledged: true },
   flag_injection: { roles: ["top", "worker"], order: false },
   report_confidentiality_breach: { roles: ["top", "worker"], order: false },
-  report_low_supply: { roles: ["top", "worker"], order: true, claimed: true },
+  report_low_supply: { roles: ["top", "worker"], order: true, claimed: true, acknowledged: true },
   record_work_items: { roles: ["top", "worker"], order: true, claimed: true, acknowledged: true },
   record_inbox_event: { roles: ["top", "worker"], order: true, claimed: true, acknowledged: true,
     slugs: ["job-application-operator", "scholarship-operator", "grant-hunter-operator", "client-acquisition-operator"] },

@@ -164,7 +164,7 @@ async function claimedRows(env, orderIds = null) {
       o.assigned_agent_id, o.assigned_agent_name, o.claimed_at, o.lease_expires_at, o.last_progress_at,
       c.id AS claim_id, c.state AS claim_state, c.loaded_at AS claim_loaded_at,
       c.acknowledged_at, a.acknowledged_at AS ack_persisted_at, a.bundle_hash AS ack_bundle_hash, a.scar_layer_version AS ack_scar_layer_version, a.confidentiality_nda_version AS ack_nda_version,
-      c.doctrine_version, c.doctrine_hash, c.bundle_exposed_at,
+      c.doctrine_version, c.doctrine_hash, c.bundle_exposed_at, c.expected_bundle_hash,
       b.status AS batch_status, b.decided_at AS batch_decided_at, b.prepared_at AS batch_prepared_at,
       (SELECT MAX(w.created_at) FROM agent_work_events w
         WHERE w.agent_id = o.assigned_agent_id AND w.order_id = o.id
@@ -195,7 +195,7 @@ function evaluateRow(row, nowMs, policyStartMs, focusRank = 0) {
   const ackCurrent = row.claim_state === "acknowledged"
     && row.doctrine_version === DOCTRINE_VERSION
     && row.doctrine_hash === DOCTRINE_HASH
-    && Boolean(row.ack_persisted_at) && Boolean(row.ack_bundle_hash)
+    && Boolean(row.ack_persisted_at) && Boolean(row.ack_bundle_hash) && (!row.expected_bundle_hash || row.ack_bundle_hash === row.expected_bundle_hash)
     && row.ack_scar_layer_version === SCAR_LAYER_VERSION
     && row.ack_nda_version === CONFIDENTIALITY_NDA_VERSION;
   const claimedMs = parseMs(row.claimed_at);
@@ -206,7 +206,7 @@ function evaluateRow(row, nowMs, policyStartMs, focusRank = 0) {
   const ackMinutes = preexisting ? AGENT_HEALTH_POLICY.preexistingAckGraceMinutes : AGENT_HEALTH_POLICY.ackDeadlineMinutes;
   const ackDeadlineMs = ackCurrent ? null : ackBaseline + ackMinutes * 60000;
 
-  const ackMs = parseMs(row.acknowledged_at);
+  const ackMs = parseMs(row.ack_persisted_at || row.acknowledged_at);
   const decidedMs = ["approved", "in_delivery", "rejected_by_user"].includes(row.status)
     ? parseMs(row.batch_decided_at || row.batch_prepared_at) : null;
   const meaningfulEventMs = parseMs(row.last_meaningful_at);

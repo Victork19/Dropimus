@@ -20,7 +20,7 @@ export function groqReviewerStatus(env = {}) {
     configured,
     active: configured,
     status: configured ? "configured" : "not_configured",
-    model: String(env.GROQ_MODEL || GROQ_DEFAULT_MODEL),
+    model: String(env.GROQ_MODEL || GROQ_DEFAULT_MODEL).trim() || GROQ_DEFAULT_MODEL,
     secretEnv: "GROQ_API_KEY",
     modelEnv: "GROQ_MODEL",
     mode: "deterministic_first_groq_second_redacted_summary",
@@ -40,7 +40,7 @@ const scrub = (value, max = 500) => String(value || "")
   .slice(0, max);
 
 export function redactedActionSummary(action, payload = {}, context = {}) {
-  const items = Array.isArray(payload.items) ? payload.items : [];
+  const items = (Array.isArray(payload.items) ? payload.items : []).filter((i) => i && typeof i === "object");
   return {
     action: enumOrNull(action, ACTIONS),
     classification: HIGH_RISK.has(action) ? "high_risk" : "low_risk",
@@ -68,13 +68,19 @@ export function redactedActionSummary(action, payload = {}, context = {}) {
     },
     // Structured enums and counts only. No free text leaves Dropimus.
     needsInfoCategories: Array.isArray(context.needsInfoCategories) ? context.needsInfoCategories.filter((c) => NEEDS_CATEGORIES.has(c)) : [],
-    deterministicScarIds: (context.deterministicBlockers || []).map((b) => typeof b === "string" ? b : b.scarId).filter((id) => SCAR_REGISTRY.some((s) => s.id === id)),
+    deterministicScarIds: (Array.isArray(context.deterministicBlockers) ? context.deterministicBlockers : []).map((b) => typeof b === "string" ? b : b?.scarId).filter((id) => SCAR_REGISTRY.some((s) => s.id === id)),
   };
 }
 
 export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FETCHER || globalThis.fetch) {
   const status = groqReviewerStatus(env);
-  const summary = redactedActionSummary(input.action, input.payload || {}, input.context || {});
+  let summary;
+  try { summary = redactedActionSummary(input.action, input.payload || {}, input.context || {}); }
+  catch { return { ...status, reviewed: false, unavailable: true, decision: "escalate", classification: "malformed_summary",
+    scarIds: ["groq_reviewer_unavailable"], reason: "Reviewer summary malformed. Fail closed, escalate to Desk." }; }
+  if (!ACTIONS.has(input.action)) return { ...status, reviewed: false, unavailable: true, decision: "escalate",
+    classification: "unknown_action", scarIds: ["groq_reviewer_unavailable"],
+    reason: "Unknown reviewer action. Fail closed, escalate to Desk.", summary };
   const highRisk = summary.risk === "high";
   if (!status.configured) {
     return { ...status, reviewed: false, unavailable: true,
@@ -88,7 +94,7 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
   const registry = SCAR_REGISTRY.map((s) => `${s.id}: ${s.title}. Gate: ${s.gate}`).join("\n");
   try {
     const response = await fetcher(GROQ_ENDPOINT, {
-      method: "POST",
+      method: "POST", signal: AbortSignal.timeout(8000),
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${env.GROQ_API_KEY}`,
@@ -112,7 +118,7 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
     const content = data?.choices?.[0]?.message?.content;
     const parsed = typeof content === "string" ? JSON.parse(content) : content;
     const verdict = ["pass", "block", "escalate"].includes(parsed?.verdict) ? parsed.verdict : null;
-    if (!verdict) throw new Error("Groq verdict invalid");
+    if (!verdict) { const e = new Error("Groq verdict invalid"); e.classification = "invalid_verdict"; throw e; }
     const validIds = new Set(SCAR_REGISTRY.map((s) => s.id));
     const scarIds = (Array.isArray(parsed.scar_ids) ? parsed.scar_ids : []).filter((id) => validIds.has(id));
     return {
@@ -132,6 +138,7 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
       reason: highRisk
         ? "Groq reviewer configured but unavailable. High-risk action fails closed and escalates to Desk."
         : "Groq reviewer unavailable. Low-risk action continues on deterministic gates.",
+      classification: error?.classification || (error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "unavailable"),
       error: scrub(error?.message || "Groq unavailable", 160),
       summary,
     };

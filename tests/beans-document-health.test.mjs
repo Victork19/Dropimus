@@ -39,3 +39,24 @@ test("document read and attach schemas exposed, penalty language gone from visib
   assert.match(worker, /attachment: \{ document_id: d\.id/);
   assert.doesNotMatch(worker + doctrine + desk, /probation|suspension/i);
 });
+
+import { reviewWithGroq } from "../worker/groq-scar-reviewer.js";
+test("structured needs-info secret and paraphrase bypasses blocked", () => {
+  const ctx = { hasDocuments: true, hasBrief: true };
+  for (const field of [
+    { category: "account_auth", kind: "text", label: "Login code", question: "Paste the one-time code sent to your phone here now." },
+    { category: "account_auth", kind: "text", label: "Account password", question: "Enter your portal password here so we can continue." },
+    { category: "legal_identity", kind: "text", label: "Favourite colour", question: "Tell us your favourite colour for the dashboard theme." },
+    { category: "specific_document", kind: "text", label: "Experience length", question: "For how long have you worked professionally in software?" },
+    { category: "specific_document", kind: "upload", label: "Career file", question: "Upload the file that lists your employers and education history." },
+  ]) assert.equal(validateStructuredNeedsInfo([field], ctx).ok, false, field.label);
+});
+test("groq unknown action fails closed and fetch carries timeout signal", async () => {
+  const unknown = await reviewWithGroq({}, { action: "needs-info", payload: {} });
+  assert.equal(unknown.decision, "escalate");
+  let signal = null;
+  const r = await reviewWithGroq({ GROQ_API_KEY: " test-key " }, { action: "needs_info", payload: {} },
+    async (url, opts) => { signal = opts.signal; throw new Error("down"); });
+  assert.ok(signal);
+  assert.equal(r.decision, "escalate");
+});

@@ -3,13 +3,13 @@
 // first. Only genuinely blocking legal, identity, payment-authorisation
 // or specific-document items may interrupt, bundled once.
 const CATEGORIES = [
-  ['cv_profile', /\b(cv|resume|linkedin|github|portfolio|profile links?)\b/i],
-  ['experience_years', /\b(years? (of )?experience|experience years?|how many years)\b/i],
-  ['stack', /\b(primary stack|tech stack|languages|frameworks|skills)\b/i],
+  ['cv_profile', /\b(cv|resume|linkedin|github|portfolio|profile links?|employers and education|education history|career file|paste your cv)\b/i],
+  ['experience_years', /\b(years? (of )?experience|experience years?|how many years|how long have you worked|worked professionally)\b/i],
+  ['stack', /\b(primary stack|tech stack|languages|frameworks|skills|programming tools|libraries you use|tools you use)\b/i],
   ['qualification', /\b(degree|qualification|cgpa|grade|graduation year|transcript)\b/i],
   ['study_level', /\b(second bachelor|master'?s|study level|undergraduate|postgraduate)\b/i],
-  ['salary', /\b(current (pay|salary)|desired (pay|salary)|salary|compensation|pay range)\b/i],
-  ['eligibility_mismatch', /\b(eligible|eligibility|work authori[sz]ation|authori[sz]ed to work|country restriction|india listed|replace (this|the) item)\b/i],
+  ['salary', /\b(current (pay|salary)|desired (pay|salary)|salary|sal\s*ary|compensation|pay range|pay expectation)\b/i],
+  ['eligibility_mismatch', /\b(eligible|eligibility|work authori[sz]ation|authori[sz]ed to work|legally permitted to (take|work)|country restriction|india listed|replace (this|the) item)\b/i],
   ['english_test', /\b(ielts|toefl|duolingo|english test)\b/i],
   ['funding_level', /\b(fully funded|partial scholarships?|funding level)\b/i],
   ['notice_start', /\b(notice period|start date|availability)\b/i],
@@ -90,6 +90,23 @@ export function validateStructuredNeedsInfo(fields, context = {}) {
   for (const [i, field] of fields.entries()) {
     if (field?.category === 'personal_detail' && field?.source_checked !== true)
       errors.push(`Field ${i + 1}: personal_detail is allowed only after checking CV, documents, brief and profile. Set source_checked true only when the exact field is genuinely absent from every source held.`)
+  }
+  const SECRET = /\b(otp|one[- ]time code|password|passcode|seed phrase|private key|recovery code|card number|cvv)\b/i
+  const CATEGORY_WORDS = {
+    date_of_birth: /\b(date of birth|dob|birth date|age limit)\b/i,
+    legal_identity: /\b(legal name|identity|declaration|signature|passport|national id)\b/i,
+    payment_authorisation: /\b(authori[sz]e|payment|fee|spend|gas)\b/i,
+    specific_document: /\b(certificate|transcript|statement|referee|reference letter|document|upload)\b/i,
+    account_auth: /\b(sign in|log in|authenticate|captcha|two.factor|account access)\b/i,
+    personal_detail: /\b(phone|mobile|city|country of residence|address|nationality|referee|emergency contact|gender|marital)\b/i,
+  }
+  for (const [i, field] of fields.entries()) {
+    const text = `${field?.label || ''} ${field?.question || ''}`
+    if (SECRET.test(text)) errors.push(`Field ${i + 1}: secret collection refused. Never ask for OTP, password, seed, private key or card details. The buyer signs in themselves.`)
+    const words = CATEGORY_WORDS[field?.category]
+    if (words && !words.test(text)) errors.push(`Field ${i + 1}: question does not match declared category ${field.category}. Ask only the genuinely blocking item the category names.`)
+    const commas = (String(field?.question || '').match(/,/g) || []).length
+    if (commas >= 3) errors.push(`Field ${i + 1}: one field, one question. Split bundled subquestions into separate counted fields.`)
   }
   const noteCheck = validateNeedsInfo(fields.map((f, i) => `${i + 1}) ${f.label}: ${f.question}`).join('\n'), context)
   // Category enum is authority; regex note check still catches derivable wording inside questions.

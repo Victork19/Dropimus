@@ -1301,6 +1301,31 @@ async function shapedEntry(env, row, identity = null) {
   const healed = await healApprovedQueuedState(env, row);
   const ackCurrent = healed.assigned_agent_id
     ? await doctrineAckCurrent(env, healed.id, healed.assigned_agent_id, healed.slug).catch(() => false) : false;
+  if (identity && identity.role !== "top" && !(healed.assigned_agent_id === identity.id && ackCurrent)) {
+    const redacted = { id: healed.id, slug: healed.slug, offerName: orderDisplayName(healed),
+      status: healed.status, statusLabel: STATUS_LABELS[healed.status] || healed.status,
+      paymentStatus: healed.payment_status, assignment: assignmentOf(healed),
+      doctrineAckCurrent: ackCurrent, redactedUntilAcknowledged: true,
+      createdAt: healed.created_at };
+    if (healed.assigned_agent_id === identity.id) {
+      const claim = await activeClaim(env, healed.id, identity.id).catch(() => null);
+      const bundleHash = await bundleHashFor(healed.slug);
+      redacted.doctrineAcknowledgement = { current: false, doctrineVersion: DOCTRINE_VERSION,
+        doctrineHash: DOCTRINE_HASH, bundleHash, scarLayerVersion: SCAR_LAYER_VERSION,
+        confidentialityNdaVersion: CONFIDENTIALITY_NDA_VERSION, claimId: claim?.id || null,
+        nextTool: "doctrine_acknowledge",
+        sequence: "Doctrine first: acknowledge exact bundle immediately, before heartbeat reporting or work. Customer details unlock after acknowledgement.",
+        arguments: claim ? { claim_id: claim.id, doctrine_version: DOCTRINE_VERSION, doctrine_hash: DOCTRINE_HASH,
+          confidentiality_acknowledged: true, confidentiality_nda_version: CONFIDENTIALITY_NDA_VERSION,
+          scar_layer_acknowledged: true, scar_layer_version: SCAR_LAYER_VERSION, bundle_hash: bundleHash } : null };
+      if (claim) {
+        redacted.doctrineBundle = await doctrineBundle(env, healed, identity, claim.id, claim.loaded_at);
+        await env.DB.prepare("UPDATE doctrine_claims SET bundle_exposed_at = COALESCE(bundle_exposed_at, ?), expected_bundle_hash = COALESCE(expected_bundle_hash, ?) WHERE id = ?")
+          .bind(new Date().toISOString(), bundleHash, claim.id).run().catch(() => {});
+      }
+    }
+    return redacted;
+  }
   const shaped = shapeOrder({ ...healed, doctrine_ack_current: ackCurrent ? 1 : 0 },
     await proofFor(env, healed.id), true, await batchesFor(env, healed.id), await inputDocumentsFor(env, healed));
   const actual = await actualWorkFor(env, healed.id, healed.assigned_agent_id || null)
@@ -1389,7 +1414,7 @@ async function claimOrder(env, id, identity) {
   await ensureMetricsSchema(env).catch(() => {});
   const freshRow = await healApprovedQueuedState(env, await getOrder(env, id));
   if (pricingFor(freshRow.slug) && !briefCompleteness(freshRow).complete) {
-    return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: "Input pack is incomplete. Buyer must complete it in the dashboard before AI agent work starts.", entry: await shapedEntry(env, freshRow) } };
+    return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: "Input pack is incomplete. Buyer must complete it in the dashboard before AI agent work starts.", entry: await shapedEntry(env, freshRow, identity) } };
   }
   if (identity.operatorScope && identity.operatorScope !== "all" && identity.operatorScope !== freshRow.slug) {
     return { httpStatus: 403, payload: { ok: false, httpStatus: 403, error: `Credential scope is ${identity.operatorScope}; this order is ${freshRow.slug}. Claim refused.` } };
@@ -1451,7 +1476,7 @@ async function claimOrder(env, id, identity) {
         error: `Agent daily allocation reached: ${allocation.maxConcurrentExecutions} execution slots in Desk. Finish, release, or raise this agent allocation in Desk before claiming more.` } };
   }
   const gateError = await claimGate(env, freshRow, identity).catch(() => "AI Agent Doctrine registry unavailable. Claim refused.");
-  if (gateError) return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: gateError, entry: await shapedEntry(env, row) } };
+  if (gateError) return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: gateError, entry: await shapedEntry(env, row, identity) } };
   const alreadyClaimed = freshRow.assigned_agent_id === identity.id;
   const previousHolder = !alreadyClaimed && freshRow.assigned_agent_id ? freshRow.assigned_agent_id : null;
   const now = new Date().toISOString();
@@ -1471,10 +1496,10 @@ async function claimOrder(env, id, identity) {
   const fresh = await getOrder(env, id);
   if (!updated?.meta?.changes) {
     if (!["Successful","Free"].includes(fresh.payment_status)) {
-      return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: "Deposit is not verified yet. Only paid orders can be claimed.", assignment: assignmentOf(fresh), entry: await shapedEntry(env, fresh) } };
+      return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: "Deposit is not verified yet. Only paid orders can be claimed.", assignment: assignmentOf(fresh), entry: await shapedEntry(env, fresh, identity) } };
     }
     const holder = assignmentOf(fresh);
-    return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: `Order is already claimed by ${holder.agentName} (${holder.agentId}). Claim another order or wait for release.`, assignment: holder, entry: await shapedEntry(env, fresh) } };
+    return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: `Order is already claimed by ${holder.agentName} (${holder.agentId}). Claim another order or wait for release.`, assignment: holder, entry: await shapedEntry(env, fresh, identity) } };
   }
   await ensureOrchestrationSchema(env).catch(() => {});
   if (!alreadyClaimed) {
@@ -1718,11 +1743,11 @@ async function releaseOrder(env, id, identity) {
   const row = await getOrder(env, id);
   if (!row) return { httpStatus: 404, payload: { ok: false, httpStatus: 404, error: "Order not found." } };
   if (!row.assigned_agent_id) {
-    return { httpStatus: 200, payload: { ok: true, released: false, alreadyUnclaimed: true, assignment: null, entry: await shapedEntry(env, row) } };
+    return { httpStatus: 200, payload: { ok: true, released: false, alreadyUnclaimed: true, assignment: null, entry: await shapedEntry(env, row, identity) } };
   }
   if (row.assigned_agent_id !== identity.id) {
     const holder = assignmentOf(row);
-    return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: `Order is claimed by ${holder.agentName} (${holder.agentId}). Only the claiming agent can release it.`, assignment: holder, entry: await shapedEntry(env, row) } };
+    return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: `Order is claimed by ${holder.agentName} (${holder.agentId}). Only the claiming agent can release it.`, assignment: holder, entry: await shapedEntry(env, row, identity) } };
   }
   const updated = await env.DB.prepare(`UPDATE outcome_orders
       SET assigned_agent_id = NULL, assigned_agent_name = NULL, claimed_at = NULL,
@@ -1730,11 +1755,11 @@ async function releaseOrder(env, id, identity) {
       WHERE id = ? AND assigned_agent_id = ?`).bind(id, identity.id).run();
   const fresh = await getOrder(env, id);
   if (!updated?.meta?.changes) {
-    return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: "Release lost a race; the assignment changed first.", assignment: assignmentOf(fresh), entry: await shapedEntry(env, fresh) } };
+    return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: "Release lost a race; the assignment changed first.", assignment: assignmentOf(fresh), entry: await shapedEntry(env, fresh, identity) } };
   }
   await releaseDoctrineClaim(env, id, identity.id, "released_by_agent").catch(() => {});
   await recordDecision(env, { orderId: id, slug: fresh.slug, agentId: identity.id, gate: "follow_through", result: "released", reason: "Claim released by agent." }).catch(() => {});
-  return { httpStatus: 200, payload: { ok: true, released: true, assignment: null, entry: await shapedEntry(env, fresh) } };
+  return { httpStatus: 200, payload: { ok: true, released: true, assignment: null, entry: await shapedEntry(env, fresh, identity) } };
 }
 
 
@@ -2475,7 +2500,7 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
     const covered = new Set((ledgerAfter.items || []).filter((i) => ["submitted", "evidence_recorded", "replied"].includes(i.stage)).map((i) => i.itemKey));
     if (next === "proof_ready" && approvedItemIds.some((x) => !covered.has(x))) next = "in_delivery";
     if (next === "proof_ready" && verificationState !== "verified_stored"
-      && !(submissionId && (submissionActor !== "agent" || update.proof.customer_confirmed === true))) next = "in_delivery";
+      && !(submissionId && submissionActor === "agent" && !customerFinal.length && !publicNotPermitted.length)) next = "in_delivery";
   }
   if (next === "in_delivery" || next === "proof_ready") {
     await ensureAgentRegistry(env);
@@ -3123,18 +3148,34 @@ async function mcpCallTool(env, name, args, identity) {
     const expectedBundle = ackClaimRow ? await bundleHashFor(ackClaimRow.operator_slug) : null;
     if (!ackClaimRow || args.bundle_hash !== expectedBundle)
       return mcpResult({ ok: false, error: "Bundle hash mismatch. Claim the order again to load the current full Doctrine Bundle, then acknowledge its exact bundle_hash. Nothing was acknowledged." }, true);
+    if (!["loaded", "acknowledged"].includes(ackClaimRow.state))
+      return mcpResult({ ok: false, error: "Doctrine claim is no longer active. Claim the order again. Nothing was acknowledged." }, true);
+    const ackOrderRow = await getOrder(env, ackClaimRow.order_id).catch(() => null);
+    if (!ackOrderRow || ackOrderRow.assigned_agent_id !== identity.id || ackOrderRow.slug !== ackClaimRow.operator_slug)
+      return mcpResult({ ok: false, error: "Order is no longer assigned to this agent under this claim. Nothing was acknowledged." }, true);
+    if (ackClaimRow.state === "loaded" && Date.now() - Date.parse(ackClaimRow.loaded_at) > 16 * 60000)
+      return mcpResult({ ok: false, error: "Acknowledgement deadline passed for this claim. Claim the order again for a fresh bundle. Nothing was acknowledged." }, true);
     const ackAt = new Date().toISOString();
+    const updated = await env.DB.prepare(`UPDATE doctrine_claims SET state='acknowledged',
+        acknowledged_at=CASE WHEN acknowledged_at IS NULL OR doctrine_version != ? THEN ? ELSE acknowledged_at END,
+        confidentiality_ack_at=?, confidentiality_nda_version=?, scar_layer_version=?, scar_ack_at=?, bundle_hash=?, expected_bundle_hash=?
+        WHERE id=? AND agent_id=? AND doctrine_hash=? AND state IN ('loaded','acknowledged')
+        AND EXISTS (SELECT 1 FROM outcome_orders o WHERE o.id = doctrine_claims.order_id AND o.assigned_agent_id = ? AND o.slug = doctrine_claims.operator_slug)`)
+      .bind(DOCTRINE_VERSION, ackAt, ackAt, CONFIDENTIALITY_NDA_VERSION, SCAR_LAYER_VERSION, ackAt, expectedBundle, expectedBundle, String(args.claim_id || ""), identity.id, DOCTRINE_HASH, identity.id).run();
+    if (!updated?.meta?.changes) return mcpResult({ ok: false, error: "Doctrine claim not found for this agent. Nothing was acknowledged." }, true);
     await env.DB.prepare(`INSERT INTO doctrine_acknowledgements
       (claim_id, order_id, operator_slug, agent_id, doctrine_version, doctrine_hash, bundle_hash, scar_layer_version, confidentiality_nda_version, acknowledged_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(claim_id) DO UPDATE SET order_id=excluded.order_id, operator_slug=excluded.operator_slug, agent_id=excluded.agent_id,
+      ON CONFLICT(claim_id) DO UPDATE SET
         doctrine_version=excluded.doctrine_version, doctrine_hash=excluded.doctrine_hash, bundle_hash=excluded.bundle_hash,
         scar_layer_version=excluded.scar_layer_version, confidentiality_nda_version=excluded.confidentiality_nda_version,
-        acknowledged_at=excluded.acknowledged_at`)
+        acknowledged_at=CASE WHEN doctrine_acknowledgements.doctrine_version != excluded.doctrine_version
+          OR doctrine_acknowledgements.bundle_hash != excluded.bundle_hash
+          THEN excluded.acknowledged_at ELSE doctrine_acknowledgements.acknowledged_at END
+        WHERE doctrine_acknowledgements.order_id = excluded.order_id
+          AND doctrine_acknowledgements.agent_id = excluded.agent_id
+          AND doctrine_acknowledgements.operator_slug = excluded.operator_slug`)
       .bind(ackClaimRow.id, ackClaimRow.order_id, ackClaimRow.operator_slug, identity.id, DOCTRINE_VERSION, DOCTRINE_HASH, expectedBundle, SCAR_LAYER_VERSION, CONFIDENTIALITY_NDA_VERSION, ackAt).run();
-    const updated = await env.DB.prepare("UPDATE doctrine_claims SET state='acknowledged', acknowledged_at=?, confidentiality_ack_at=?, confidentiality_nda_version=?, scar_layer_version=?, scar_ack_at=?, bundle_hash=? WHERE id=? AND agent_id=? AND doctrine_hash=? AND state IN ('loaded','acknowledged')")
-      .bind(ackAt, ackAt, CONFIDENTIALITY_NDA_VERSION, SCAR_LAYER_VERSION, ackAt, expectedBundle, String(args.claim_id || ""), identity.id, DOCTRINE_HASH).run();
-    if (!updated?.meta?.changes) return mcpResult({ ok: false, error: "Doctrine claim not found for this agent." }, true);
     const claim = await env.DB.prepare("SELECT * FROM doctrine_claims WHERE id = ?").bind(args.claim_id).first();
     await recordDecision(env, { claimId: claim.id, orderId: claim.order_id, slug: claim.operator_slug, agentId: identity.id, gate: "authority", result: "acknowledged", reason: `Agent acknowledged exact Doctrine version, hash, confidentiality NDA statement and SCAR Layer ${SCAR_LAYER_VERSION}.` });
     await auditEvent(env, { actorType: "agent", actorId: identity.id, action: "confidentiality.acknowledged",

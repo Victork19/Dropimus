@@ -4,11 +4,11 @@ import { SCAR_REGISTRY, scarLayerSummary } from "../worker/scar-layer.js";
 import { validateStructuredNeedsInfo } from "../worker/needs-info-policy.js";
 import { redactedActionSummary, reviewWithGroq } from "../worker/groq-scar-reviewer.js";
 test("1.14 manifest complete and ack authoritative", async () => {
-  assert.equal(DOCTRINE_VERSION, "1.14.1");
+  assert.equal(DOCTRINE_VERSION, "1.15.0");
   const m = canonicalBundleManifest("job-application-operator");
   for (const k of ["scar","sharedRules","decisionStack","pack","ndaStatement","tools","injectionPatterns","capacity","agentHealthGate","groqPolicy","acknowledgement"]) assert.ok(m[k], k);
   const hash = await bundleHashFor("job-application-operator");
-  const claim = { id:"claim_1", ack_claim_id:"claim_1", state:"acknowledged", doctrine_version:"1.14.1", doctrine_hash:m.doctrineHash, confidentiality_ack_at:"x", confidentiality_nda_version:m.ndaVersion, scar_layer_version:m.scarVersion, scar_ack_at:"x", bundle_hash:hash, operator_slug:"job-application-operator" };
+  const claim = { id:"claim_1", ack_claim_id:"claim_1", state:"acknowledged", doctrine_version:"1.15.0", doctrine_hash:m.doctrineHash, confidentiality_ack_at:"x", confidentiality_nda_version:m.ndaVersion, scar_layer_version:m.scarVersion, scar_ack_at:"x", bundle_hash:hash, operator_slug:"job-application-operator", order_id:"drp_1", agent_id:"agent_1", ack_order_id:"drp_1", ack_agent_id:"agent_1", ack_operator_slug:"job-application-operator", ack_doctrine_version:"1.15.0", ack_doctrine_hash:m.doctrineHash, ack_bundle_hash:hash };
   assert.equal(await isCurrentAcknowledgement(claim), true);
   assert.equal(await isCurrentAcknowledgement({...claim, ack_claim_id:null}), false);
   assert.equal(await isCurrentAcknowledgement({...claim, bundle_hash:"0".repeat(64)}), false);

@@ -74,7 +74,7 @@ export async function ensureDoctrine(env) {
       // Fast path: current Doctrine version already seeded. Avoids
       // 60+ sequential writes on every cold isolate claim.
       try {
-        for (const [column, definition] of [["confidentiality_ack_at", "TEXT"], ["confidentiality_nda_version", "TEXT"], ["scar_layer_version", "TEXT"], ["scar_ack_at", "TEXT"], ["bundle_hash", "TEXT"], ["bundle_exposed_at", "TEXT"]]) {
+        for (const [column, definition] of [["confidentiality_ack_at", "TEXT"], ["confidentiality_nda_version", "TEXT"], ["scar_layer_version", "TEXT"], ["scar_ack_at", "TEXT"], ["bundle_hash", "TEXT"], ["bundle_exposed_at", "TEXT"], ["expected_bundle_hash", "TEXT"]]) {
           const info = await env.DB.prepare("PRAGMA table_info(doctrine_claims)").all().catch(() => ({ results: [] }));
           if ((info.results || []).length && !(info.results || []).some((c) => c.name === column))
             await env.DB.prepare(`ALTER TABLE doctrine_claims ADD COLUMN ${column} ${definition}`).run().catch(() => {});
@@ -103,7 +103,7 @@ export async function ensureDoctrine(env) {
         `CREATE TABLE IF NOT EXISTS agent_allocation_settings (agent_id TEXT PRIMARY KEY, daily_minutes_per_execution INTEGER NOT NULL DEFAULT 120, slice_minutes INTEGER NOT NULL DEFAULT 25, max_concurrent_executions INTEGER NOT NULL DEFAULT 5, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
       ];
       for (const sql of stmts) await env.DB.prepare(sql).run();
-      for (const [column, definition] of [["confidentiality_ack_at", "TEXT"], ["confidentiality_nda_version", "TEXT"], ["scar_layer_version", "TEXT"], ["scar_ack_at", "TEXT"], ["bundle_hash", "TEXT"], ["bundle_exposed_at", "TEXT"]]) {
+      for (const [column, definition] of [["confidentiality_ack_at", "TEXT"], ["confidentiality_nda_version", "TEXT"], ["scar_layer_version", "TEXT"], ["scar_ack_at", "TEXT"], ["bundle_hash", "TEXT"], ["bundle_exposed_at", "TEXT"], ["expected_bundle_hash", "TEXT"]]) {
         const info = await env.DB.prepare("PRAGMA table_info(doctrine_claims)").all().catch(() => ({ results: [] }));
         if ((info.results || []).length && !(info.results || []).some((c) => c.name === column))
           await env.DB.prepare(`ALTER TABLE doctrine_claims ADD COLUMN ${column} ${definition}`).run().catch(() => {});
@@ -136,12 +136,17 @@ export function canonicalBundleManifest(slug) {
 }
 export async function bundleHashFor(slug) { return sha256Text(JSON.stringify(canonicalBundleManifest(slug))); }
 export async function isCurrentAcknowledgement(claim, slug) {
+  const expectedSlug = slug || claim?.operator_slug;
   return Boolean(claim && claim.state === "acknowledged" && claim.doctrine_version === DOCTRINE_VERSION
     && claim.doctrine_hash === DOCTRINE_HASH && claim.confidentiality_ack_at
     && claim.confidentiality_nda_version === CONFIDENTIALITY_NDA_VERSION
     && claim.scar_layer_version === SCAR_LAYER_VERSION && claim.scar_ack_at
-    && claim.bundle_hash === await bundleHashFor(slug || claim.operator_slug)
-    && claim.ack_claim_id === claim.id);
+    && claim.bundle_hash === await bundleHashFor(expectedSlug)
+    && claim.ack_claim_id === claim.id
+    && claim.ack_order_id === claim.order_id && claim.ack_agent_id === claim.agent_id
+    && claim.ack_operator_slug === expectedSlug && claim.operator_slug === expectedSlug
+    && claim.ack_doctrine_version === DOCTRINE_VERSION && claim.ack_doctrine_hash === DOCTRINE_HASH
+    && claim.ack_bundle_hash === claim.bundle_hash);
 }
 export async function doctrineBundle(env, order, identity, claimId, loadedAt) {
   const pack = OPERATOR_PACKS[order.slug];
@@ -189,7 +194,9 @@ export async function recordInjection(env, e, value) {
 }
 export async function activeClaim(env, orderId, agentId) {
   await ensureDoctrine(env);
-  return env.DB.prepare(`SELECT c.*, a.claim_id AS ack_claim_id, a.bundle_hash AS ack_bundle_hash,
+  return env.DB.prepare(`SELECT c.*, a.claim_id AS ack_claim_id, a.order_id AS ack_order_id, a.agent_id AS ack_agent_id,
+      a.operator_slug AS ack_operator_slug, a.doctrine_version AS ack_doctrine_version, a.doctrine_hash AS ack_doctrine_hash,
+      a.bundle_hash AS ack_bundle_hash,
       a.scar_layer_version AS ack_scar_layer_version, a.confidentiality_nda_version AS ack_nda_version,
       a.acknowledged_at AS ack_persisted_at,
       COALESCE(a.bundle_hash, c.bundle_hash) AS bundle_hash,
@@ -399,10 +406,15 @@ export async function capacityState(env, excludeOrderId = null, slug = null) {
 export async function reserveCapacity(env, orderId, slug, minutes = 30) {
   await ensureDoctrine(env);
   const expires = new Date(Date.now() + minutes * 60000).toISOString();
-  const existing = await env.DB.prepare("SELECT order_id, slug, expires_at FROM capacity_reservations WHERE order_id = ?").bind(orderId).first().catch(() => null);
+  const existing = await env.DB.prepare("SELECT order_id, slug, expires_at, created_at FROM capacity_reservations WHERE order_id = ?").bind(orderId).first().catch(() => null);
   if (existing && existing.slug === slug && Date.parse(existing.expires_at) > Date.now()) {
-    await env.DB.prepare("UPDATE capacity_reservations SET expires_at = ?, updated_at = CURRENT_TIMESTAMP WHERE order_id = ?").bind(expires, orderId).run();
-    return { ok: true, expiresAt: expires, renewed: true, capacity: await capacityState(env, orderId, slug).catch(() => null) };
+    const capNow = await capacityState(env, orderId, slug).catch(() => null);
+    const ageMs = existing.created_at ? Date.now() - Date.parse(String(existing.created_at).replace(" ", "T") + (String(existing.created_at).includes("T") ? "" : "Z")) : 0;
+    if (capNow?.settings?.salesPaused || ageMs > 2 * 3600000)
+      return { ok: false, capacityFull: true, capacity: capNow };
+    const renewed = await env.DB.prepare("UPDATE capacity_reservations SET expires_at = ?, updated_at = CURRENT_TIMESTAMP WHERE order_id = ? AND slug = ? AND datetime(expires_at) > datetime('now')").bind(expires, orderId, slug).run();
+    if (!renewed?.meta?.changes) return { ok: false, capacityFull: true, capacity: capNow };
+    return { ok: true, expiresAt: expires, renewed: true, capacity: capNow };
   }
   if (existing) await env.DB.prepare("DELETE FROM capacity_reservations WHERE order_id = ?").bind(orderId).run();
   const capacity = await capacityState(env, orderId, slug);
@@ -413,10 +425,18 @@ export async function reserveCapacity(env, orderId, slug, minutes = 30) {
   const slugActiveCount = `(SELECT COUNT(*) FROM outcome_orders WHERE slug = ? AND ${ACTIVE_ORDER_SQL})`;
   const slugReservationCount = `(SELECT COUNT(*) FROM capacity_reservations r LEFT JOIN outcome_orders o ON o.id = r.order_id
     WHERE r.slug = ? AND datetime(r.expires_at) > datetime('now') AND (o.id IS NULL OR o.payment_status NOT IN ('Successful','Free')))`;
-  const inserted = await env.DB.prepare(`INSERT INTO capacity_reservations (order_id, slug, expires_at)
-    SELECT ?, ?, ? WHERE ${activeCount} + ${reservationCount} < ?
-      AND ${slugActiveCount} + ${slugReservationCount} < ?`)
-    .bind(orderId, slug, expires, capacity.dynamicCapacity, slug, slug, capacity.slugCapacity).run();
+  let inserted;
+  try {
+    inserted = await env.DB.prepare(`INSERT INTO capacity_reservations (order_id, slug, expires_at)
+      SELECT ?, ?, ? WHERE ${activeCount} + ${reservationCount} < ?
+        AND ${slugActiveCount} + ${slugReservationCount} < ?
+      ON CONFLICT(order_id) DO UPDATE SET expires_at = excluded.expires_at, updated_at = CURRENT_TIMESTAMP
+        WHERE capacity_reservations.slug = excluded.slug`)
+      .bind(orderId, slug, expires, capacity.dynamicCapacity, slug, slug, capacity.slugCapacity).run();
+  } catch (error) {
+    if (!String(error?.message || error).includes("UNIQUE")) throw error;
+    inserted = { meta: { changes: 1 } };
+  }
   return Number(inserted?.meta?.changes || 0) === 1
     ? { ok: true, expiresAt: expires, renewed: false, capacity }
     : { ok: false, capacityFull: true, capacity: await capacityState(env, orderId, slug).catch(() => capacity) };
@@ -453,8 +473,8 @@ export async function registerClaim(env, order, identity) {
   const claimId = "claim_" + crypto.randomUUID().replaceAll("-", "").slice(0, 24);
   const loadedAt = new Date().toISOString();
   const bundle = await doctrineBundle(env, order, identity, claimId, loadedAt);
-  await env.DB.prepare(`INSERT INTO doctrine_claims (id, order_id, operator_slug, agent_id, agent_name, doctrine_version, doctrine_hash, pack_hash, state, loaded_at, bundle_exposed_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'loaded', ?, ?)`).bind(claimId, order.id, order.slug, identity.id, identity.name, DOCTRINE_VERSION, DOCTRINE_HASH, bundle.operator.hash, loadedAt, loadedAt).run();
+  await env.DB.prepare(`INSERT INTO doctrine_claims (id, order_id, operator_slug, agent_id, agent_name, doctrine_version, doctrine_hash, pack_hash, state, loaded_at, bundle_exposed_at, expected_bundle_hash)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'loaded', ?, ?, ?)`).bind(claimId, order.id, order.slug, identity.id, identity.name, DOCTRINE_VERSION, DOCTRINE_HASH, bundle.operator.hash, loadedAt, loadedAt, await bundleHashFor(order.slug)).run();
   await recordDecision(env, { claimId, orderId: order.id, slug: order.slug, agentId: identity.id, gate: "authority", result: "loaded", reason: "Doctrine Bundle loaded on MCP claim." });
   return { claim: await activeClaim(env, order.id, identity.id), bundle };
 }

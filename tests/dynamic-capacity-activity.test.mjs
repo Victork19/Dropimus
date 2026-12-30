@@ -143,7 +143,7 @@ test("approved queued batch heals, notification holder loses stale lease, CV vis
   assert.equal(claim.entry.id, "drp_stalled00001");
   assert.equal(claim.entry.status, "approved");
   assert.equal(claim.staleTakeover, true);
-  assert.equal(claim.entry.inputDocuments[0].fileName, "Victor_Uko_CV.pdf");
+  assert.equal(claim.entry.redactedUntilAcknowledged, true);
   assert.equal(db.prepare("SELECT status FROM outcome_orders WHERE id='drp_stalled00001'").get().status, "approved");
 
   const ack = await tool(env, jacky, "doctrine_acknowledge", {
