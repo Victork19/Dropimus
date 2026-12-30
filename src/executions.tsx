@@ -536,7 +536,7 @@ function LandingPursuits({ offers }: { offers: Offer[] }) {
           <div className="landing-pursuit-record">{focus.record.map((item, i) => <span key={item}><b>{String(i + 1).padStart(2, '0')}</b>{item}</span>)}</div>
         </div>
         <div className="landing-pursuit-copy">
-          <div className="landing-pursuit-meta"><span>{String(index + 1).padStart(2, '0')}</span><small>{flagship ? 'Flagship · ' : ''}{focus.tag.split(' · ')[1]}</small></div>
+          <div className="landing-pursuit-meta"><span>{String(index + 1).padStart(2, '0')}</span><small>{focus.tag.split(' · ')[1]}</small></div>
           <h3>{offer.name}</h3>
           <p>{SIMPLE_RELIEF[offer.slug]}</p>
           {flagship ? <ScholarshipChoices /> : scope && <SimpleBullets slug={offer.slug} scope={scope} />}
@@ -775,7 +775,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
             <div className="landing-pursuit-record">{focus?.record.map((item, i) => <span key={item}><b>{String(i + 1).padStart(2, '0')}</b>{item}</span>)}</div>
           </div>
           <div className="simple-offer-copy">
-            <div className="landing-pursuit-meta"><span>{focus?.tag.split(' · ')[0]}</span><small>{offer.slug === FLAGSHIP_SLUG ? 'Flagship · ' : ''}{focus?.tag.split(' · ')[1]}</small></div>
+            <div className="landing-pursuit-meta"><span>{focus?.tag.split(' · ')[0]}</span><small>{focus?.tag.split(' · ')[1]}</small></div>
             <h2>{offer.name}</h2>
             <p>{SIMPLE_RELIEF[offer.slug]}</p>
             {offer.slug === FLAGSHIP_SLUG ? <ScholarshipChoices /> : scope && <SimpleBullets slug={offer.slug} scope={scope} />}

@@ -9,7 +9,7 @@ test("catalog is five outcome categories with scopes and one action each", () =>
   assert.match(catalog, /OPERATOR_FOCUS\.map/);
   assert.equal((catalog.match(/catalog-hire/g) || []).length, 1);
   assert.match(catalog, /SimpleBullets/);
-  assert.match(catalog, /NGN 14,900/);
+  assert.match(catalog, /ScholarshipChoices/); assert.match(src, /NGN 4,900[\s\S]*15,204 routes[\s\S]*NGN 14,900/);
   assert.doesNotMatch(catalog, /catalog-proof|catalog-close|See details/);
   for (const name of ["Job Search & Applications","Scholarship Pursuit","Funding & Grant Pursuit","Client Acquisition","Airdrop Eligibility & Monitoring"]) assert.match(src, new RegExp(name.replace(/&/g,"&")));
 });

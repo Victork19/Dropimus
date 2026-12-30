@@ -1853,7 +1853,7 @@ test("scope taxonomy: exact five, stable slugs, pilot prices, scholarship distin
   assert.match(executions, /slug: 'client-acquisition-operator'[^\n]*image: '\/img\/client-pipeline\.svg'/);
   assert.match(executions, /slug: 'airdrop-hunting-operator'[^\n]*image: '\/img\/airdrop-wallet-v2\.svg'/);
   assert.ok(!/slug: 'scholarship-operator'[^\n]*grant-proposal/.test(executions), "scholarship never uses grant image");
-  assert.equal((executions.match(/landing-pursuit-media/g) || []).length, 0, "simple landing cards carry no supplied images");
+  assert.ok((executions.match(/landing-pursuit-media/g) || []).length >= 2 && executions.includes("CategoryImage"), "restored landing catalog detail cards carry supplied category images");
   assert.match(workerSource, /Never collapse Scholarship and Grant/);
   assert.ok(!r.json.offers.some((o) => o.slug === "visa-operator"), "Visa not marketed");
   const visaCheckout = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" },
@@ -1866,14 +1866,14 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
   const css = readFileSync(new URL("../src/v35.css", import.meta.url), "utf8");
   assert.ok(!source.includes("img: '/img/jobs.svg'"));
   assert.ok(!source.includes("fallback: '/op-jobs.jpg'"));
-  assert.match(source, /simple-offers/);
+  assert.match(source, /landing-pursuits/);
   assert.match(source, /grant-proposal/);
   assert.match(source, /scholarship-checklist/);
   assert.match(source, /client-pipeline/);
   assert.match(source, /airdrop-wallet/);
   assert.match(source, /career-application/);
     assert.ok(!source.includes("hero-supplied-images"), "supplied images stay out of the hero");
-  assert.equal((source.match(/landing-pursuit-media/g) || []).length, 0, "simple landing cards carry no supplied images");
+  assert.ok((source.match(/landing-pursuit-media/g) || []).length >= 2 && source.includes("CategoryImage"), "restored cards carry supplied category images");
   assert.match(source, /<LandingPursuits offers=\{offers\} \/>/);
   assert.match(source, /Illustrative operating window/);
   assert.match(source, /Sample structure only/);
