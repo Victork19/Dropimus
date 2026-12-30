@@ -191,9 +191,9 @@ export function ScholarshipsPage() {
   }
 
   const terms = offer?.terms || {}
-  const dbPrice = offer?.database?.display || offer?.pricing?.database?.display || 'NGN 4,900'
-  const bundlePrice = offer?.bundle?.display || offer?.pricing?.bundle?.display || 'NGN 14,900'
-  const upgradePrice = offer?.database?.upgradeDisplay || offer?.pricing?.upgrade?.display || 'NGN 10,000'
+  const dbPrice = offer?.database?.display || offer?.pricing?.database?.display || '₦4,900'
+  const bundlePrice = offer?.bundle?.display || offer?.pricing?.bundle?.display || '₦14,900'
+  const upgradePrice = offer?.database?.upgradeDisplay || offer?.pricing?.upgrade?.display || '₦10,000'
   const dbCharge = offer?.database?.chargeDisplay || dbPrice
   const bundleCharge = offer?.bundle?.chargeDisplay || bundlePrice
   const upgradeCharge = offer?.database?.upgradeChargeDisplay || upgradePrice

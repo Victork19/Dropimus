@@ -1,5 +1,5 @@
 // Dropimus work-pack truth, controlled sprint validation 30 Dec 2026.
-// One purchasable sprint pack per category: NGN 5,000, 3 days, max 2 active.
+// One purchasable sprint pack per category: ₦5,000, 3 days, max 2 active.
 // Scholarship Pursuit additionally sells its Full Access + Preparation Workflows
 // execution scope (Victor, 30 Dec 2026): part of the execution, never a
 // separate product. Feasibility gates its purchase at /scholarships.
@@ -77,7 +77,7 @@ export const SCHOLARSHIP_BUNDLE_CONTRACT = Object.freeze({
   floors: Object.freeze({ researched: 10, screened: 10, prepared: 10, submitted: 0 }),
   caps: Object.freeze({ researched: 10, screened: 10, prepared: 10, submitted: 10 }),
   refundStageWeights: Object.freeze({ researched: 0.1, screened: 0.1, prepared: 0.8 }),
-  refundPolicy: "Bundle refund = price paid (NGN 14,900 in Nigeria, USD 12.00 elsewhere) x (0.1 x researched shortfall/10 + 0.1 x screened shortfall/10 + 0.8 x prepared shortfall/10). Prepared floor is 10 preparation workflows. Submitted floor is 0 with no refund allocation; submission happens only where permitted and counts only with a receipt.",
+  refundPolicy: "Bundle refund = price paid (₦14,900 in Nigeria, USD 12.00 elsewhere) x (0.1 x researched shortfall/10 + 0.1 x screened shortfall/10 + 0.8 x prepared shortfall/10). Prepared floor is 10 preparation workflows. Submitted floor is 0 with no refund allocation; submission happens only where permitted and counts only with a receipt.",
   applicationsTerm: "10 qualifying preparation workflows over 14 days from complete intake and documents: guaranteed minimum 10 researched, 10 screened and 10 prepared. Submitted cap 10, minimum explicitly 0. Public no-login applications are submitted with proof where permitted; sign-in applications are prepared for you to submit yourself. Prepared is not submitted, and customer-submitted is never labelled agent proof.",
   dataClaim: "15,204 non-closed scholarship routes checked 30 December 2026 from 16,498 inventory, 1,294 closed-flagged excluded. Every route is labelled by funding tier and verification: 6,004 verified, 1,434 strict core, 2,770 strict fully funded tier, 7,434 broader, 2,961 funding unclassified, 1,315 conditional unverified, 537 partial unverified and 186 strict-signalled unverified. Conditional, partial and signalled rows are never labelled strict. 5,728 have a future exact deadline. The live offer API restates counts from shipped data.",
   snapshotMetrics: Object.freeze({ asOf: "2026-12-30", inventoryTotal: 16498, closedExcluded: 1294, shippedRecords: 15204, buyerRecords: 15204, verifiedCount: 6004, strictCoreCount: 1434 }),
@@ -102,7 +102,7 @@ export const CATALOG_STRATEGY = {
       { id: "job-search-shortlist", name: "Job Search Shortlist", validationState: "hypothesis_not_sold", kind: "discovery", purchasable: false, days: 7, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 30, screened: 10, recommended: 5 }, deliverable: "Up to 30 roles researched, 10 screened and 5 recommended with fit notes and application links.", accessMode: "customer_account" },
       { id: "job-application-preparation", name: "Application Preparation", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, days: 7, ngn: 12500, usd: 10, priceLabel: "₦12,500", caps: { prepared: 3 }, deliverable: "Up to 3 selected applications with tailored CV content, cover letters and draft answers. Prepared is not submitted.", accessMode: "customer_account" },
     ],
-    capText: "3-Day Job Sprint, NGN 5,000: conservative floors 10 researched, 5 screened, 2 prepared; caps 60, 25, 10; submitted cap 20, minimum 0. Open capacity, max 2 active.",
+    capText: "3-Day Job Sprint, ₦5,000: conservative floors 10 researched, 5 screened, 2 prepared; caps 60, 25, 10; submitted cap 20, minimum 0. Open capacity, max 2 active.",
     inputPack: ["target_role", "target_location", "experience_context"],
     legacyWindows: [
       { days: 7, ngn: 5000, usd: 4, caps: { researched: 100, screened: 60, prepared: 20 } },
@@ -120,7 +120,7 @@ export const CATALOG_STRATEGY = {
       { id: "scholarship-application-preparation", name: "Scholarship Application Preparation", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, days: 7, ngn: 15000, usd: 12, priceLabel: "From ₦15,000", priceType: "from", caps: { prepared: 1 }, deliverable: "One application prepared with requirements checklist, document review and tailored responses in your voice.", accessMode: "customer_account" },
       { id: "scholarship-multiple-applications", name: "Multiple Applications", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, days: 14, ngn: 25000, usd: 20, priceLabel: "From ₦25,000", priceType: "from", caps: { prepared: 3 }, deliverable: "Two or three applications prepared, subject to essay and document complexity confirmed before work starts.", accessMode: "customer_account" },
     ],
-    capText: "Scholarship Pursuit scopes: 3-Day Scholarship Sprint NGN 5,000, or Database only NGN 4,900 or Full Access + Preparation Workflows NGN 14,900 with 15,204 non-closed routes for 90 days (1,294 closed excluded, 6,004 verified, 1,434 strict core, live counts in the offer API) and a guaranteed minimum of 10 preparation workflows over 14 days, submitted minimum 0, hard-gate feasibility before payment, 10 places.",
+    capText: "Scholarship Pursuit scopes: 3-Day Scholarship Sprint ₦5,000, or Database only ₦4,900 or Full Access + Preparation Workflows ₦14,900 with 15,204 non-closed routes for 90 days (1,294 closed excluded, 6,004 verified, 1,434 strict core, live counts in the offer API) and a guaranteed minimum of 10 preparation workflows over 14 days, submitted minimum 0, hard-gate feasibility before payment, 10 places.",
     inputPack: ["study_level", "intended_field", "destination_countries", "current_qualification", "citizenship", "english_test_status", "documents_ready_status", "constraints_or_none"],
     legacyWindows: [
       { days: 7, ngn: 7500, usd: 6, caps: { researched: 15, screened: 5, prepared: 3 } },
@@ -137,7 +137,7 @@ export const CATALOG_STRATEGY = {
       { id: "grant-application-preparation", name: "Grant Application Preparation", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, quoteOnly: true, days: 14, ngn: 30000, usd: 24, priceLabel: "₦30,000 to ₦50,000", priceType: "range", caps: { prepared: 1 }, deliverable: "One straightforward application including narrative, required responses and basic budget preparation. Exact quote after complexity review.", accessMode: "organisation_authorised" },
       { id: "complex-grant-proposal", name: "Complex Grant Proposal", validationState: "hypothesis_not_sold", kind: "custom", purchasable: false, quoteOnly: true, days: 30, ngn: 0, usd: 0, priceLabel: "Custom quote", priceType: "custom", caps: { prepared: 1 }, deliverable: "Detailed proposal, financial model, supporting documentation and funder-specific requirements by custom quote.", accessMode: "organisation_authorised" },
     ],
-    capText: "3-Day Funding Sprint, NGN 5,000: conservative floors 5 researched, 2 screened, 1 prepared; caps 20, 8, 2; submitted cap 2, minimum 0. Open capacity, max 2 active.",
+    capText: "3-Day Funding Sprint, ₦5,000: conservative floors 5 researched, 2 screened, 1 prepared; caps 20, 8, 2; submitted cap 2, minimum 0. Open capacity, max 2 active.",
     inputPack: ["applicant_type", "funding_purpose", "sector", "operating_country"],
     legacyWindows: [
       { days: 7, ngn: 10000, usd: 8, caps: { researched: 10, screened: 3, prepared: 2 } },
@@ -155,7 +155,7 @@ export const CATALOG_STRATEGY = {
       { id: "client-managed-outreach-14", name: "Managed Outreach, 14 days", validationState: "hypothesis_not_sold", kind: "managed", upsell: true, purchasable: false, renewable: true, days: 14, ngn: 20000, usd: 16, priceLabel: "From ₦20,000", priceType: "from", caps: { initialOutreach: 20, followups: 20 }, deliverable: "Approved messages sent through an authorised channel over 14 days, with delivery and response tracking.", accessMode: "organisation_authorised" },
       { id: "client-managed-outreach-30", name: "Managed Outreach, 30 days", validationState: "hypothesis_not_sold", kind: "managed", upsell: true, purchasable: false, renewable: true, days: 30, ngn: 30000, usd: 24, priceLabel: "From ₦30,000", priceType: "from", caps: { initialOutreach: 40, followups: 40 }, deliverable: "Approved messages sent through an authorised channel over 30 days, with delivery and response tracking.", accessMode: "organisation_authorised" },
     ],
-    capText: "3-Day Client Sprint, NGN 5,000: conservative floors 15 researched, 8 qualified, 5 contact-ready; caps 60, 25, 20; outreach sent cap 20, minimum 0. Open capacity, max 2 active.",
+    capText: "3-Day Client Sprint, ₦5,000: conservative floors 15 researched, 8 qualified, 5 contact-ready; caps 60, 25, 20; outreach sent cap 20, minimum 0. Open capacity, max 2 active.",
     inputPack: ["service_offered", "ideal_client", "target_market", "proof_or_assets", "offer_pricing"],
     legacyWindows: [
       { days: 7, ngn: 6500, usd: 5.2, caps: { researched: 25, reviewed: 10, initialOutreach: 10, followups: 10 } },
@@ -172,7 +172,7 @@ export const CATALOG_STRATEGY = {
       { id: "airdrop-monitoring-14", name: "14-day monitoring", validationState: "hypothesis_not_sold", kind: "monitoring", purchasable: false, renewable: true, days: 14, ngn: 10000, usd: 8, priceLabel: "₦10,000", caps: { publicWallets: 1, programmes: 15, monitoringBatches: 42 }, deliverable: "One public wallet, up to 15 programmes, three monitoring checks daily for 14 days.", accessMode: "public_form" },
       { id: "airdrop-monitoring-30", name: "30-day monitoring", validationState: "hypothesis_not_sold", kind: "monitoring", purchasable: false, renewable: true, days: 30, ngn: 18000, usd: 14.4, priceLabel: "₦18,000", caps: { publicWallets: 1, programmes: 20, monitoringBatches: 90 }, deliverable: "One public wallet, up to 20 programmes, three monitoring checks daily for 30 days.", accessMode: "public_form" },
     ],
-    capText: "3-Day Airdrop Sprint, NGN 5,000, one public wallet: conservative floors 10 researched, 5 eligibility-checked, 1 prepared, 3 checks; caps 25, 15, 5, 9; claims cap 5, minimum 0. Open capacity, max 2 active.",
+    capText: "3-Day Airdrop Sprint, ₦5,000, one public wallet: conservative floors 10 researched, 5 eligibility-checked, 1 prepared, 3 checks; caps 25, 15, 5, 9; claims cap 5, minimum 0. Open capacity, max 2 active.",
     inputPack: ["ecosystem_preference", "participation_profile", "region_country"],
     legacyWindows: [
       { days: 7, ngn: 6500, usd: 5.2, caps: { publicWallets: 1, programmes: 10, monitoringBatches: 21 } },

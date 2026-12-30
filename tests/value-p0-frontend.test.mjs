@@ -20,7 +20,7 @@ test('simple offers, legal truth in disclosure, submitted floor 0', () => {
   assert.match(catalog, /Capacity full\. Waitlist open\./)
   assert.doesNotMatch(catalog, /Flagship|floors first|Queue overloaded|SampleProof|PromiseBand/)
   assert.match(detail, /TermsDisclosure/)
-  assert.match(detail, /scope\.display/); assert.doesNotMatch(detail, /'NGN 14,900'/)
+  assert.match(detail, /scope\.display/); assert.doesNotMatch(detail, /'₦14,900'/)
   assert.match(start, /SimpleBullets/)
   assert.match(executions, /Terms, clock and refunds/)
   assert.match(executions, /Caps are ceilings, not quotas/)
@@ -68,10 +68,10 @@ test('brief deciding facts are required in UI and persist through validation', (
   const job = validateInputPack('job-application-operator', {
     target_role: 'Remote support', target_location: 'Remote worldwide',
     experience_context: 'Three years customer support with live chat proof',
-    budget: 'NGN 800,000 monthly minimum', exclusions: 'Remote only, no gambling',
+    budget: '₦800,000 monthly minimum', exclusions: 'Remote only, no gambling',
   })
   assert.equal(job.ok, true, job.error || '')
-  assert.equal(job.clean.budget, 'NGN 800,000 monthly minimum')
+  assert.equal(job.clean.budget, '₦800,000 monthly minimum')
   assert.equal(job.clean.exclusions, 'Remote only, no gambling')
 })
 

@@ -63,7 +63,7 @@ export const DATABASE_ACCESS = Object.freeze({
 })
 export const commissionFor = (amountMinor = BUNDLE.priceMinor) => Math.round(Number(amountMinor) * BUNDLE.partnerRateBps / 10000)
 // Currency by country, same rule as every other execution: Nigeria
-// NGN 4,900 / 14,900 / 10,000 upgrade, elsewhere USD 4 / 12 / 8
+// ₦4,900 / 14,900 / 10,000 upgrade, elsewhere USD 4 / 12 / 8
 // charged through Bachs with indicative local display.
 export const SCHOLARSHIP_PRICES = Object.freeze({
   database: Object.freeze({ ngnMinor: DATABASE_ACCESS.priceMinor, usdMinor: DATABASE_ACCESS.usdPriceMinor }),
@@ -813,7 +813,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
         .bind(new Date().toISOString(), account.id, String(account.email).toLowerCase()).first().catch(() => null)
       if (!baseOrder) return json({ ok: false, code: 'database_required', error: 'Upgrade needs paid, active Database only access first. No payment was taken.' }, 409, cors)
       // Upgrade is the exact difference in the currency the database
-      // was bought in: NGN 10,000 after NGN 4,900, USD 8 after USD 4.
+      // was bought in: ₦10,000 after ₦4,900, USD 8 after USD 4.
       price = scholarshipPrice('upgrade', baseOrder.currency === 'NGN' ? 'NG' : 'US')
       amountMinor = price.amountMinor; priceLabel = price.chargeDisplay
     }

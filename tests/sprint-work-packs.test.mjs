@@ -14,7 +14,7 @@ const SPRINTS = {
   "airdrop-hunting-operator": ["airdrop-sprint-3d", { researched: 25, eligibilityChecked: 15, prepared: 5, monitoringBatches: 9, submitted: 5 }, { researched: 10, eligibilityChecked: 5, prepared: 1, monitoringBatches: 3, submitted: 0 }],
 };
 
-test("all five categories sell one controlled NGN 5,000 / 3-day sprint", () => {
+test("all five categories sell one controlled ₦5,000 / 3-day sprint", () => {
   assert.deepEqual(Object.keys(CATALOG_STRATEGY).sort(), Object.keys(SPRINTS).sort());
   for (const [slug, [id, caps, floors]] of Object.entries(SPRINTS)) {
     const entry = CATALOG_STRATEGY[slug];
@@ -90,7 +90,7 @@ test("new sprint snapshot carries floors, refund and capacity truth", () => {
 test("positioning states sprint, floors and submitted truth without walls", () => {
   const positioning = readFileSync(new URL("../src/positioning.ts", import.meta.url), "utf8");
   for (const phrase of [
-    "NGN 5,000. 3 days. Open while capacity lasts, two active sprints at a time.",
+    "₦5,000. 3 days. Open while capacity lasts, two active sprints at a time.",
     "Research, screening and preparation carry floors.",
     "Submitted minimum is explicitly 0. Caps are ceilings. Permitted routes with receipts only.",
     "Minimum 10 roles researched",

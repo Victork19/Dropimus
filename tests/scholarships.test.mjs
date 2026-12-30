@@ -79,9 +79,9 @@ test('listing, migration and webhook wiring are present', async () => {
   assert.match(worker, /scholarshipPaymentEvent/)
   assert.match(worker, /api\/scholarships/)
   assert.match(migration, /scholarship_entitlements/)
-  assert.match(page, /NGN 14,900/)
+  assert.match(page, /₦14,900/)
   assert.match(page, /Database only/)
-  assert.match(page, /NGN 4,900/)
+  assert.match(page, /₦4,900/)
   assert.match(page, /Feasibility first|Check my routes/)
   assert.doesNotMatch(page, /1,565|10,216 fully funded/)
 })
@@ -257,7 +257,7 @@ test('buyer journey: internal test partner, sandbox checkout, webhook entitlemen
 })
 
 
-test('database standalone checkout, entitlement, partner commission and NGN 10,000 upgrade', async () => {
+test('database standalone checkout, entitlement, partner commission and ₦10,000 upgrade', async () => {
   assert.equal(DATABASE_ACCESS.priceMinor, 490000)
   assert.equal(DATABASE_ACCESS.upgradePriceMinor, 1000000)
   assert.equal(commissionFor(DATABASE_ACCESS.priceMinor), 196000)

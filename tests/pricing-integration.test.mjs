@@ -31,7 +31,7 @@ async function call(env, path, { method = "GET", body, headers = {} } = {}) {
 const grantPack = { applicant_type: "Registered business", funding_purpose: "Equipment for studio", sector: "Media", operating_country: "Nigeria" };
 const jobPack = { target_role: "Remote support", target_location: "Remote", experience_context: "Three years support" };
 
-test("canonical offers expose one sprint scope at NGN 5,000, scholarship also exposes its execution bundle scope", async () => {
+test("canonical offers expose one sprint scope at ₦5,000, scholarship also exposes its execution bundle scope", async () => {
   const { env } = makeEnv();
   const r = await call(env, "/api/outcomes/offers");
   assert.equal(r.status, 200, r.text);
@@ -105,7 +105,7 @@ test("fallback, legal and meta prices sync to the one sprint", () => {
   for (const [name, text] of [["fallback", ui], ["legal", legal], ["meta", meta]]) {
     assert.doesNotMatch(text, /₦(?:6,500|7,500|12,500|15,000|18,000|20,000|25,000|30,000)(?![0-9,])|NGN (?:6,500|7,500|12,500|15,000|18,000|20,000|25,000|30,000)(?![0-9,])/, name);
   }
-  assert.match(legal, /one 3-day sprint scope for NGN 5,000/); assert.match(legal, /15,204 non-closed labelled scholarship routes \(6,004 verified, 1,434 strict clean core/); assert.match(legal, /guaranteed minimum of 10 preparation workflows/); assert.doesNotMatch(legal, /1,465 verified|up to 10 qualifying/); assert.doesNotMatch(ui, /partnerRateBps|1,465 verified/);
+  assert.match(legal, /one 3-day sprint scope for ₦5,000/); assert.match(legal, /15,204 non-closed labelled scholarship routes \(6,004 verified, 1,434 strict clean core/); assert.match(legal, /guaranteed minimum of 10 preparation workflows/); assert.doesNotMatch(legal, /1,465 verified|up to 10 qualifying/); assert.doesNotMatch(ui, /partnerRateBps|1,465 verified/);
   assert.match(legal, /Submitted is a separate cap with minimum explicitly 0/);
   assert.match(legal, /Refund equals price multiplied by the sum of frozen stage weight times shortfall ratio/);
   for (const id of ["job-sprint-3d", "scholarship-sprint-3d", "grant-sprint-3d", "client-sprint-3d", "airdrop-sprint-3d"])
@@ -147,7 +147,7 @@ test("geo pricing: local display by country, exact charge currency at checkout",
       if (local) assert.equal(offer.localDisplay, local, `${country} ${offer.slug}`);
       else assert.notEqual(offer.localDisplay, charge, `${country} local indicative differs from charge`);
       assert.equal(offer.scopes[0].chargeDisplay, charge, `${country} scope charge`);
-      if (country !== "NG") assert.doesNotMatch(offer.capText, /NGN 5,000/, `${country} capText geo`);
+      if (country !== "NG") assert.doesNotMatch(offer.capText, /₦5,000/, `${country} capText geo`);
     }
     if (indicative) assert.match(r.json.note, /indicative rate\. Checkout charges \$4\.00 USD/);
   }
