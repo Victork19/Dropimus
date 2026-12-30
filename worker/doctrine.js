@@ -337,8 +337,10 @@ export async function capacityState(env, excludeOrderId = null, slug = null) {
     eligibleAgentsBySlug[packSlug] = eligible.length;
     eligibleSupplyBySlug[packSlug] = eligible.reduce((sum, agent) => sum + agent.dailySupplyMinutes, 0)
       + (eligible.length ? settings.manualExtraDailyMinutes : 0);
-    purchasableBySlug[packSlug] = !settings.salesPaused && eligible.length > 0 && !overloaded
-      && supplyMinutesPerDay > 0 && demand < dynamicCapacity;
+    const slugDemand = bySlug[packSlug] || 0;
+    const slugCapacity = Math.floor(eligibleSupplyBySlug[packSlug] / settings.minimumMinutesPerExecution);
+    purchasableBySlug[packSlug] = !settings.salesPaused && eligible.length > 0
+      && eligibleSupplyBySlug[packSlug] > 0 && slugDemand < slugCapacity;
   }
   return {
     mode: "dynamic", state, purchasable, waitlist: !purchasable,

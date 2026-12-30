@@ -28,7 +28,10 @@ export function needsInfoCategories(note) {
 }
 export function validateNeedsInfo(note, context = {}) {
   const categories = needsInfoCategories(note)
+  const known = new Set(context.knownCategories || [])
+  const reasked = categories.filter((c) => known.has(c))
   const errors = []
+  if (reasked.length) errors.push(`Already held, never re-ask: ${reasked.join(', ')}. Use the stored fact and continue.`)
   if (categories.includes('salary')) errors.push('Salary is never a buyer question. Research the market and choose a defensible desired range from CV, role, seniority and market. Never invent personal current pay; if a form requires current pay without truthful estimate labelling, replace or park that item.')
   if (categories.includes('eligibility_mismatch')) errors.push('Eligibility mismatch is agent work. Replace or park the mismatched item automatically and continue with eligible items; do not ask the buyer to decide eligibility.')
   const hasSource = Boolean(context.hasDocuments || context.hasProfile || context.hasBrief)
