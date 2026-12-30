@@ -8,7 +8,26 @@ import { DatabaseSync } from "node:sqlite";
 import worker from "../worker/index.js";
 import { evidenceSummary } from "../src/evidence-summary.js";
 import { validateScarAction } from "../worker/scar-layer.js";
-import { buildSandboxSimulation, isSandboxOrder } from "../worker/sandbox-simulation.js";
+import { isSandboxOrder } from "../worker/sandbox-simulation.js";
+// Test-only legacy fixture. Production has no simulated-receipt builder.
+function buildSandboxSimulation(row, snapshot) {
+  const count = Math.max(1, Math.min(5, Number(snapshot?.caps?.submitted || 3)));
+  const items = Array.from({ length: count }, (_, i) => {
+    const n = i + 1;
+    const submissionId = `SANDBOX-SIM-${String(row.id).replace(/[^a-z0-9]/gi, "").slice(-8)}-${n}`;
+    return { id: `sandbox-sim-${n}`, title: `SANDBOX SIMULATED public form submission ${n}`,
+      destination: `https://sandbox.example.org/public-form/${n}`,
+      detail: "SANDBOX SIMULATED simulated public form submission receipt.",
+      item_status: "submitted", access_scenario: "public_no_login", destination_terms_status: "unknown",
+      simulation: { simulated: true, label: "SANDBOX SIMULATED", submissionId } };
+  });
+  const proofs = items.map((item) => ({ title: `SANDBOX SIMULATED receipt: ${item.title}`,
+    detail: "SANDBOX SIMULATED receipt, never counts as real paid proof.",
+    sourceLabel: "SANDBOX SIMULATED", submissionId: item.simulation.submissionId,
+    itemIds: [item.id], verificationState: "sandbox_simulated" }));
+  return { count, items, proofs, batchTitle: "SANDBOX SIMULATED submitted volume",
+    batchSummary: "SANDBOX SIMULATED receipts.", operatorNote: "SANDBOX SIMULATED: submitted in sandbox simulation." };
+}
 
 const MIGRATIONS = readdirSync(new URL("../migrations/", import.meta.url))
   .filter((name) => name.endsWith(".sql")).sort();
@@ -181,11 +200,23 @@ test("stale proof_ready with real batches but zero counts never reads Evidence r
   assert.equal(summary.byOrder[order.id].submittedCount, 0);
   assert.equal(summary.byOrder[order.id].preparedCount, 0);
   assert.equal(summary.byOrder[order.id].completedCount, 0);
-  // Positive control: one real submitted item earns Evidence ready.
-  const submittedItems = [{ id: "s1", title: "Role Sent", destination: "https://c.example/apply", item_status: "evidence_recorded" }];
+  // evidence_recorded alone is research evidence, never a submission.
+  const evidenceOnly = [{ id: "s1", title: "Role Researched", destination: "https://c.example/apply", item_status: "evidence_recorded" }];
   db.prepare(`INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, items_json)
     VALUES ('real-batch-sent', ?, 2, 'Batch 2', 'Summary', 1, 'proof_ready', CURRENT_TIMESTAMP, ?)`)
-    .run(created.json.id, JSON.stringify(submittedItems));
+    .run(created.json.id, JSON.stringify(evidenceOnly));
+  const meEvidence = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
+  const researched = meEvidence.json.orders.find((o) => o.id === created.json.id);
+  assert.deepEqual(researched.volumeCounts, { submitted: 0, prepared: 1, completed: 0, proofRecords: 1 });
+  assert.notEqual(researched.status, "proof_ready");
+  assert.notEqual(researched.operatorState.label, "Evidence ready");
+  assert.equal(researched.itemTruth.submitted, 0);
+  // Positive control: one real submitted item with proof earns it.
+  const submittedItems = [{ id: "s1", title: "Role Sent", destination: "https://c.example/apply", item_status: "submitted", submission_recorded: true, submission_id: "real-sub-1" }];
+  db.prepare("UPDATE outcome_batches SET items_json = ? WHERE id = 'real-batch-sent'").run(JSON.stringify(submittedItems));
+  db.prepare(`INSERT INTO outcome_proof (id, order_id, title, detail, link, batch_id, verification_state, submission_id, item_ids_json)
+    VALUES ('real-proof-sent', ?, 'Submission receipt', 'Destination confirmed receipt real-sub-1.', 'https://c.example/apply', 'real-batch-sent', 'asserted_link', 'real-sub-1', '["s1"]')`)
+    .run(created.json.id);
   const me2 = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   const sent = me2.json.orders.find((o) => o.id === created.json.id);
   assert.equal(sent.volumeCounts.submitted, 1);
@@ -206,7 +237,7 @@ test("live paid order never simulates, test email alone never simulates", async 
   assert.equal(isSandboxOrder({ payment_environment: "sandbox" }), true);
 });
 
-test("legacy simulation fixture stays labelled for internal exclusion checks", () => {
+test("legacy simulation fixture stays labelled for exclusion checks, production builder absent", () => {
   const sim = buildSandboxSimulation({ id: "vo_abcdef0123456789", slug: "job-application-operator" },
     { caps: { submitted: 20 }, floors: { prepared: 2 } });
   assert.equal(sim.count, 5);
@@ -275,4 +306,40 @@ test("buyer and Desk copy carry public-default, never unknown-terms parking", ()
   const doctrine = readFileSync(new URL("../worker/doctrine.js", import.meta.url), "utf8");
   assert.match(doctrine, /browser cursor is the execution route/);
   assert.match(doctrine, /Real submissions only/);
+});
+
+test("mixed legacy batch: simulated stripped, real item and counts survive", async () => {
+  const { env, db } = makeEnv();
+  const created = await checkoutAndPay(env, db);
+  const sim = buildSandboxSimulation({ id: created.json.id, slug: "job-application-operator" },
+    { caps: { submitted: 1 }, floors: { prepared: 1 } });
+  const real = { id: "real-1", title: "Real Role", destination: "https://real.example/apply",
+    detail: "Prepared draft", item_status: "approved", access_scenario: "public_no_login",
+    destination_terms_status: "unknown" };
+  db.prepare(`INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, items_json)
+    VALUES ('mixed-batch', ?, 1, 'SANDBOX SIMULATED mixed batch', 'SANDBOX SIMULATED summary', 2, 'in_delivery', CURRENT_TIMESTAMP, ?)`)
+    .run(created.json.id, JSON.stringify([sim.items[0], real]));
+  db.prepare("UPDATE outcome_orders SET status = 'proof_ready', operator_note = ?, prepared_batch_json = ? WHERE id = ?")
+    .run("Work moving. SANDBOX SIMULATED: 1 submitted.",
+      JSON.stringify({ title: "Batch 1", summary: "Real summary", count: 2, items: [sim.items[0], real] }),
+      created.json.id);
+  const raw = "mixed-sim-token";
+  db.prepare("INSERT INTO buyer_setup_tokens (token_hash, order_id, email, expires_at) VALUES (?, ?, 'buyer@example.com', ?)")
+    .run(await sha256Hex(raw), created.json.id, new Date(Date.now() + 3600e3).toISOString());
+  const setup = await call(env, "/api/outcomes/account/setup", { method: "POST",
+    headers: { "x-dropimus-buyer": "1" }, body: { token: raw, password: "correct-horse-9" } });
+  const cookie = setup.headers.get("set-cookie").split(";")[0];
+  const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
+  assert.equal(me.status, 200, me.text);
+  assert.ok(!me.text.includes("SANDBOX SIMULATED"), me.text.slice(Math.max(0, me.text.indexOf("SANDBOX SIMULATED") - 400), me.text.indexOf("SANDBOX SIMULATED") + 400));
+  assert.ok(!me.text.includes("sandbox.example.org"), me.text.slice(0, 3000));
+  const order = me.json.orders.find((o) => o.id === created.json.id);
+  assert.equal(order.batches.length, 1);
+  assert.deepEqual(order.batches[0].items.map((i) => i.id), ["real-1"]);
+  assert.equal(order.batches[0].count, 1);
+  assert.deepEqual(order.preparedBatch.items.map((i) => i.id), ["real-1"]);
+  assert.equal(order.operatorNote, "");
+  assert.deepEqual(order.volumeCounts, { submitted: 0, prepared: 1, completed: 0, proofRecords: 0 });
+  assert.notEqual(order.operatorState.label, "Evidence ready");
+  assert.equal(order.itemTruth.submitted, 0);
 });

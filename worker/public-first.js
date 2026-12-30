@@ -89,7 +89,9 @@ export function validatePublicLaneDeclaration(raw, { publicPermittedInBatch = 0 
 export function publicFirstSummary(items = [], declaration = null) {
   const sorted = sortPublicFirst(items);
   const countLane = (lane) => sorted.filter((i) => i.access_lane === lane).length;
-  const submitted = sorted.filter((i) => ["submitted", "evidence_recorded"].includes(i.item_status));
+  const submitted = sorted.filter((i) => ["submitted", "replied"].includes(i.item_status)
+    || (i.item_status === "evidence_recorded" && (i.submission_recorded === true
+      || (String(i.submission_id || i.submissionId || "") && !/^SANDBOX-SIM-/.test(String(i.submission_id || i.submissionId))))));
   const publicSubmitted = submitted.filter((i) => isPublicPermitted(i)).length;
   const publicPending = sorted.filter((i) => isPublicPermitted(i) && !["submitted", "evidence_recorded", "blocked", "replaced", "parked", "failed"].includes(i.item_status)).length;
   const accountWaiting = sorted.filter((i) => isAccountLane(i) && ["awaiting_customer_auth", "awaiting_customer_action"].includes(i.item_status)).length;

@@ -97,8 +97,8 @@ test("Desk flow map covers orders agents Doctrine SCAR Groq lanes submissions pr
 });
 
 test("Doctrine 1.22 SCAR 1.8 identity and runtime buyer-copy gates", () => {
-  assert.equal(DOCTRINE_VERSION, "1.24.0");
-  assert.equal(SCAR_LAYER_VERSION, "1.8.1");
+  assert.equal(DOCTRINE_VERSION, "1.25.0");
+  assert.equal(SCAR_LAYER_VERSION, "1.9.0");
   assert.match(DOCTRINE_HASH, /^[a-f0-9]{64}$/);
   for (const id of ["internal_strategy_buyer_surface", "public_batch_approval_friction", "duplicate_contradictory_needs_cards", "retention_inconsistency", "desk_orchestration_blindness", "per_site_approval_prompt", "permission_hunt_public_default", "sandbox_simulated_as_real_proof"]) {
     assert.ok(SCAR_REGISTRY.some((scar) => scar.id === id), id);

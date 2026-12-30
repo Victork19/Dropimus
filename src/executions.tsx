@@ -1630,7 +1630,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           </div>
           <div className="cmd-submitted-meta">
             <span>{item.submittedAt ? fmtDate(item.submittedAt) : 'Date not recorded'}</span>
-            <b>{item.status === 'evidence_recorded' || item.status === 'replied' ? 'Completed, evidence recorded' : 'Submitted'}</b>
+            <b>{item.completed ? 'Completed, evidence recorded' : 'Submitted'}</b>
           </div>
           <div className="cmd-submitted-proof">
             {item.proof?.hasStoredFile ? <button type="button" onClick={() => void downloadStored(item.proof.id)}>Open proof</button>

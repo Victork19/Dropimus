@@ -9,6 +9,8 @@ export type EvidenceSubmittedItem = {
   destination: string
   destinationLabel: string
   status: string
+  submitted: boolean
+  completed: boolean
   accessScenario: string
   destinationTermsStatus: string
   submittedAt: string | null
@@ -35,3 +37,4 @@ export type EvidenceSummary = EvidenceCounts & {
 }
 
 export function evidenceSummary(orders?: any[]): EvidenceSummary
+export function itemIsSubmitted(item: any, proof?: any): boolean

@@ -40,6 +40,17 @@ export function approvalCategory(entry, batch, now = Date.now()) {
   return 'superseded'
 }
 
+const SIM_TEXT = /SANDBOX[ -]SIMULATED|sandbox\.example\.org|SANDBOX-SIM-/i
+function isSimulatedItem(item) {
+  return item?.simulation?.simulated === true || SIM_TEXT.test(`${item?.title || ''} ${item?.detail || ''} ${item?.destination || ''} ${item?.outcome_reason || ''} ${item?.simulation?.submissionId || item?.submission_id || ''}`)
+}
+function itemIsSubmitted(item) {
+  const status = item?.item_status || item?.status
+  if (['submitted', 'replied'].includes(status)) return true
+  if (status !== 'evidence_recorded') return false
+  const id = String(item?.submission_id || item?.submissionId || '')
+  return item?.submission_recorded === true || (id && !/^SANDBOX-SIM-/.test(id))
+}
 export function approvalCategoryLabel(category, batch) {
   if (batch?.decisionSource === 'desk_emergency_override') return batch.status === 'rejected_by_user' ? 'Emergency Desk override rejected, not you' : 'Emergency Desk override approved, not you'
   if (category === 'pending') return 'Decision needed'
@@ -47,7 +58,7 @@ export function approvalCategoryLabel(category, batch) {
   if (category === 'superseded') return 'Superseded'
   if (batch?.status === 'rejected_by_user') return 'Rejected by you'
   if (batch?.status === 'proof_ready') {
-    const submitted = (batch.items || []).filter((item) => ['submitted', 'evidence_recorded', 'replied'].includes(item?.item_status || item?.status)).length
+    const submitted = (batch.items || []).filter((item) => !isSimulatedItem(item) && itemIsSubmitted(item)).length
     return submitted > 0 ? 'Evidence ready' : 'Closed, no submissions'
   }
   if (batch?.status === 'in_delivery') return 'In delivery'
@@ -57,7 +68,12 @@ export function approvalCategoryLabel(category, batch) {
 export function approvalRecords(orders, now = Date.now()) {
   const records = []
   for (const entry of orders || []) {
-    for (const batch of entry.batches || []) {
+    for (const rawBatch of entry.batches || []) {
+      const items = (rawBatch.items || []).filter((item) => !isSimulatedItem(item))
+      if (rawBatch.decisionSource === 'sandbox_simulation' || SIM_TEXT.test(rawBatch.title || '') || ((rawBatch.items || []).length && !items.length)) continue
+      const batch = items.length === (rawBatch.items || []).length ? rawBatch : { ...rawBatch, items, count: items.length,
+        title: SIM_TEXT.test(rawBatch.title || '') ? `Batch ${rawBatch.seq || ''}`.trim() : rawBatch.title,
+        summary: SIM_TEXT.test(rawBatch.summary || '') ? '' : rawBatch.summary }
       const category = approvalCategory(entry, batch, now)
       const itemText = (batch.items || []).map((item) => [item.title, item.destination, item.recipient, item.detail].filter(Boolean).join(' ')).join(' ')
       records.push({

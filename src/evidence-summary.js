@@ -2,9 +2,12 @@
 //
 // Prepared, submitted and completed are different states and must never
 // be blended into one reassuring number:
-// - prepared: ready or waiting, not sent
-// - submitted: actually sent (submitted, evidence_recorded or replied)
+// - prepared: ready, waiting, or research evidence recorded, not sent
+// - submitted: actually sent (submitted or replied, or a legacy
+//   evidence_recorded item carrying a real submission id or marker)
 // - completed: submitted work whose evidence has been recorded
+// evidence_recorded alone is never a submission. Research proof on a
+// prepared route must not inflate submitted or completed counts.
 // Proof files are receipts for work. A proof file by itself is never
 // counted as a submitted application.
 // Sandbox simulated receipts never appear in buyer Evidence or any
@@ -17,8 +20,19 @@ const PREPARED_STATUSES = new Set([
   "awaiting_customer_auth",
   "awaiting_customer_action",
 ]);
-const SUBMITTED_STATUSES = new Set(["submitted", "evidence_recorded", "replied"]);
-const COMPLETED_STATUSES = new Set(["evidence_recorded", "replied"]);
+const SUBMITTED_STATUSES = new Set(["submitted", "replied"]);
+function realSubmissionId(value) {
+  const id = clean(value);
+  return id && !/^SANDBOX-SIM-/.test(id) ? id : "";
+}
+export function itemIsSubmitted(item, proof = null) {
+  const status = clean(item?.item_status || item?.status);
+  if (SUBMITTED_STATUSES.has(status)) return true;
+  if (status !== "evidence_recorded") return false;
+  return Boolean(item?.submission_recorded === true || item?.submissionRecorded === true
+    || realSubmissionId(item?.submission_id || item?.submissionId)
+    || realSubmissionId(proof?.submissionId || proof?.submission_id));
+}
 const STATUS_RANK = {
   researched: 1,
   screened: 2,
@@ -32,7 +46,7 @@ const STATUS_RANK = {
   replaced: 5,
   failed: 5,
   submitted: 6,
-  evidence_recorded: 7,
+  evidence_recorded: 4,
   replied: 8,
 };
 
@@ -82,9 +96,7 @@ export function evidenceSummary(orders = []) {
     for (const batch of batches) {
       const excluded = new Set((batch?.excludedItemIds || []).map(String));
       const items = (batch?.items || []).filter((item) => !excluded.has(String(item?.id)));
-      const submittedItemCount = items.filter((item) =>
-        SUBMITTED_STATUSES.has(clean(item?.item_status || item?.status)),
-      ).length;
+      const submittedItemCount = items.filter((item) => itemIsSubmitted(item)).length;
       const batchForProof = { ...batch, __submittedItemCount: submittedItemCount };
 
       for (const item of items) {
@@ -108,11 +120,15 @@ export function evidenceSummary(orders = []) {
           batch?.proofAt ||
           null;
 
+        const simText = /SANDBOX[ -]SIMULATED|sandbox\.example\.org|SANDBOX-SIM-/i;
         const simulated = item?.simulation?.simulated === true
           || String(item?.simulation?.label || "") === "SANDBOX SIMULATED"
-          || /^SANDBOX-SIM-/.test(String(item?.simulation?.submissionId || ""))
+          || /^SANDBOX-SIM-/.test(String(item?.simulation?.submissionId || item?.submission_id || ""))
+          || simText.test(String(item?.title || "")) || simText.test(String(item?.detail || ""))
+          || simText.test(String(item?.destination || "")) || simText.test(String(item?.outcome_reason || ""))
           || proof?.verificationState === "sandbox_simulated"
-          || /^SANDBOX-SIM-/.test(String(proof?.submissionId || ""));
+          || /^SANDBOX-SIM-/.test(String(proof?.submissionId || ""))
+          || simText.test(String(proof?.title || "")) || simText.test(String(proof?.detail || ""));
         const sandboxOrder = order?.sandbox === true
           || String(order?.paymentEnvironment || order?.payment_environment || "").toLowerCase() === "sandbox";
         latestByItem.set(key, {
@@ -128,6 +144,8 @@ export function evidenceSummary(orders = []) {
           destination: clean(item?.destination),
           destinationLabel: destinationLabel(item?.destination),
           status,
+          submitted: itemIsSubmitted(item, proof),
+          completed: status === "replied" || (itemIsSubmitted(item, proof) && Boolean(proof)),
           accessScenario: clean(item?.access_scenario || item?.accessScenario),
           destinationTermsStatus: clean(item?.destination_terms_status || item?.destinationTermsStatus),
           submittedAt,
@@ -143,10 +161,11 @@ export function evidenceSummary(orders = []) {
   // count: submitted, prepared, completed and capability alike.
   const realItems = items.filter((item) => !item.simulated);
   const submitted = realItems
-    .filter((item) => SUBMITTED_STATUSES.has(item.status))
+    .filter((item) => item.submitted)
     .sort((a, b) => String(b.submittedAt || "").localeCompare(String(a.submittedAt || "")));
-  const prepared = realItems.filter((item) => PREPARED_STATUSES.has(item.status));
-  const completed = realItems.filter((item) => COMPLETED_STATUSES.has(item.status));
+  const prepared = realItems.filter((item) => PREPARED_STATUSES.has(item.status)
+    || (item.status === "evidence_recorded" && !item.submitted));
+  const completed = realItems.filter((item) => item.completed);
   // Actual completion capability, from the same latest-item set as the
   // submitted count. "Can move now" is public no-login permitted by default
   // work an agent may submit without the buyer. Account and restricted
@@ -160,11 +179,11 @@ export function evidenceSummary(orders = []) {
     publicReadyCount: list.filter((item) =>
       item.accessScenario === "public_no_login" &&
       item.destinationTermsStatus !== "prohibited" &&
-      !SUBMITTED_STATUSES.has(item.status) &&
-      !["blocked", "replaced", "failed", "parked"].includes(item.status)).length,
+      !item.submitted &&
+      !["blocked", "replaced", "failed", "parked", "evidence_recorded"].includes(item.status)).length,
     termsCheckCount: 0,
     accountWaitingCount: list.filter((item) =>
-      !SUBMITTED_STATUSES.has(item.status) &&
+      !item.submitted &&
       ["account_based", "restricted_identity"].includes(item.accessScenario)).length,
     blockedCount: list.filter((item) =>
       ["blocked", "awaiting_customer_auth", "awaiting_customer_action"].includes(item.status)).length,
@@ -179,12 +198,14 @@ export function evidenceSummary(orders = []) {
       realSubmittedCount: ownSubmitted.filter((item) => !item.simulated).length,
       simulatedSubmittedCount: ownSubmitted.filter((item) => item.simulated).length,
       sandbox: order?.sandbox === true || String(order?.paymentEnvironment || order?.payment_environment || "").toLowerCase() === "sandbox",
-      preparedCount: own.filter((item) => PREPARED_STATUSES.has(item.status)).length,
-      completedCount: own.filter((item) => COMPLETED_STATUSES.has(item.status)).length,
+      preparedCount: own.filter((item) => PREPARED_STATUSES.has(item.status)
+        || (item.status === "evidence_recorded" && !item.submitted)).length,
+      completedCount: own.filter((item) => item.completed).length,
       proofRecordCount: Array.isArray(order?.proof)
         ? order.proof.filter((proof) => proof?.verificationState !== "sandbox_simulated"
             && !/^SANDBOX-SIM-/.test(String(proof?.submissionId || ""))
-            && String(proof?.sourceLabel || "") !== "SANDBOX SIMULATED").length
+            && String(proof?.sourceLabel || "") !== "SANDBOX SIMULATED"
+            && !/SANDBOX[ -]SIMULATED|sandbox\.example\.org/i.test(`${proof?.title || ""} ${proof?.detail || ""} ${proof?.link || ""}`)).length
         : Number(order?.records?.evidence ?? 0),
       ...capabilityOf(own),
     };

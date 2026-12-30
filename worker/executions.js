@@ -50,7 +50,7 @@ import { extractDocumentText } from "./document-text.js";
 import { PUBLIC_FIRST_SLUGS, PUBLIC_FIRST_POLICY, sortPublicFirst, publicFirstSummary, cleanPublicLaneDeclaration, validatePublicFirstItems, isPublicPermitted, buyerWaitingState, standingAuthorizationForBatch, standingItemState, itemExceptionReasons } from "./public-first.js";
 import { scrubBuyerText, scrubBuyerValue } from "./buyer-copy.js";
 import { partitionBySiteApproval, listSiteApprovals, recordSiteApproval, deskSiteApprovalContract } from "./site-approval-registry.js";
-import { isSandboxOrder, buildSandboxSimulation, isSimulatedItem, SANDBOX_LABEL } from "./sandbox-simulation.js";
+import { isSandboxOrder, isSimulatedItem, isSimulatedProof, isSimulatedText, SANDBOX_LABEL } from "./sandbox-simulation.js";
 import { AGENT_HEALTH_POLICY, enforceAgentHealthGates, agentHealthSummary, orderCooldown, healthGateForOrder, healthGatesForOrders, recordStaleTakeover, clearAgentHealthPenalty } from "./agent-health.js";
 
 /* Victor 28 Dec 2026: exactly five marketed executions. A live execution can
@@ -1344,29 +1344,49 @@ async function inputDocumentsFor(env, row) {
   }
   return docs;
 }
-function isSimulatedProof(proof) {
-  return proof?.verificationState === "sandbox_simulated"
-    || proof?.verification_state === "sandbox_simulated"
-    || /^SANDBOX-SIM-/.test(String(proof?.submissionId || proof?.submission_id || ""))
-    || String(proof?.sourceLabel || proof?.source_label || "") === SANDBOX_LABEL
-    || String(proof?.title || "").startsWith(SANDBOX_LABEL);
-}
 function isSimulatedBatch(batch) {
-  return String(batch?.title || "").startsWith(SANDBOX_LABEL)
-    || batch?.decisionSource === "sandbox_simulation"
+  // A simulated title on a mixed batch sanitizes, it does not delete
+  // real work. Only wholly simulated batches leave the buyer payload.
+  return batch?.decisionSource === "sandbox_simulation"
     || ((batch?.items || []).length > 0 && (batch.items || []).every((item) => isSimulatedItem(item)));
+}
+// evidence_recorded alone is never a submission (Victor, 30 Dec 2026).
+// Research proof on a prepared route counts prepared, not submitted or
+// completed. A legacy evidence_recorded item counts submitted only with
+// a real submission id or explicit submission marker.
+function itemIsSubmitted(item, proof = null) {
+  const status = String(item?.item_status || item?.status || "").trim();
+  if (["submitted", "replied"].includes(status)) return true;
+  if (status !== "evidence_recorded") return false;
+  const ids = [item?.submission_id, item?.submissionId, proof?.submissionId, proof?.submission_id]
+    .map((v) => String(v || "").trim()).filter((v) => v && !/^SANDBOX-SIM-/.test(v));
+  return item?.submission_recorded === true || item?.submissionRecorded === true || ids.length > 0;
+}
+function proofForItem(proof, batch, item) {
+  return (proof || []).filter((entry) => !isSimulatedProof(entry)
+    && ((item?.id && (entry.itemIds || []).map(String).includes(String(item.id)))
+      || (entry.batchId && batch?.id && String(entry.batchId) === String(batch.id) && entry.submissionId)));
+}
+function sanitizeBuyerBatch(batch) {
+  const items = (batch?.items || []).filter((item) => !isSimulatedItem(item));
+  if (items.length === (batch?.items || []).length && !isSimulatedText(batch?.title) && !isSimulatedText(batch?.summary)) return batch;
+  return { ...batch, items, count: items.length,
+    ...(batch.accessSummary ? { accessSummary: batchAccessSummary(items) } : {}),
+    ...(batch.publicFirst ? { publicFirst: publicFirstSummary(items, batch.publicLane || null) } : {}),
+    title: isSimulatedText(batch?.title) ? `Batch ${batch?.seq || ""}`.trim() : batch?.title,
+    summary: isSimulatedText(batch?.summary) ? "" : batch?.summary,
+    decisionReason: isSimulatedText(batch?.decisionReason) ? "" : batch?.decisionReason,
+    itemsHash: null };
 }
 function realWorkCounts(batches, proof = []) {
   // Same latest-item truth as src/evidence-summary.js: prepared,
-  // submitted and completed are derived from real item states, never
-  // from a stored order status. A stale proof_ready row (for example
-  // left behind by a stripped simulated batch, or by replaced items)
-  // must not read "Evidence ready" beside 0 submitted, 0 prepared,
-  // 0 completed.
+  // submitted and completed derive from real item states, never from a
+  // stored order status. Stale proof_ready beside zero counts must not
+  // read "Evidence ready".
   const rank = { researched: 1, screened: 2, prepared: 3, approved: 4,
     awaiting_terms_check: 4, awaiting_customer_auth: 4,
-    awaiting_customer_action: 4, blocked: 5, parked: 5, replaced: 5,
-    failed: 5, submitted: 6, evidence_recorded: 7, replied: 8 };
+    awaiting_customer_action: 4, evidence_recorded: 4, blocked: 5, parked: 5, replaced: 5,
+    failed: 5, submitted: 6, replied: 8 };
   const latest = new Map();
   for (const batch of [...(batches || [])].sort((a, b) => Number(a?.seq || 0) - Number(b?.seq || 0))) {
     if (isSimulatedBatch(batch)) continue;
@@ -1377,16 +1397,19 @@ function realWorkCounts(batches, proof = []) {
       const key = item?.id ? `id:${item.id}`
         : `destination:${String(item?.destination || "").toLowerCase()}|${String(item?.title || "").toLowerCase()}`;
       const previous = latest.get(key);
-      if (previous && (rank[previous] || 0) > (rank[status] || 0)) continue;
-      latest.set(key, status);
+      if (previous && (rank[previous.status] || 0) > (rank[status] || 0)) continue;
+      const matched = proofForItem(proof, batch, item);
+      const submitted = itemIsSubmitted(item, matched[matched.length - 1] || null);
+      latest.set(key, { status, submitted,
+        completed: status === "replied" || (submitted && matched.length > 0) });
     }
   }
-  const statuses = [...latest.values()];
-  const count = (set) => statuses.filter((status) => set.includes(status)).length;
+  const items = [...latest.values()];
   return {
-    submitted: count(["submitted", "evidence_recorded", "replied"]),
-    prepared: count(["prepared", "approved", "awaiting_terms_check", "awaiting_customer_auth", "awaiting_customer_action"]),
-    completed: count(["evidence_recorded", "replied"]),
+    submitted: items.filter((i) => i.submitted).length,
+    prepared: items.filter((i) => ["prepared", "approved", "awaiting_terms_check", "awaiting_customer_auth", "awaiting_customer_action"].includes(i.status)
+      || (i.status === "evidence_recorded" && !i.submitted)).length,
+    completed: items.filter((i) => i.completed).length,
     proofRecords: (proof || []).filter((entry) => !isSimulatedProof(entry)).length,
   };
 }
@@ -1407,16 +1430,18 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
     proof = (proof || []).filter((entry) => !isSimulatedProof(entry));
     batches = (batches || [])
       .filter((batch) => !isSimulatedBatch(batch))
-      .map((batch) => ({ ...batch, items: (batch.items || []).filter((item) => !isSimulatedItem(item)) }));
+      .map((batch) => sanitizeBuyerBatch(batch));
     let prepared = null;
     try { prepared = row.prepared_batch_json ? JSON.parse(row.prepared_batch_json) : null; } catch { prepared = null; }
     const preparedSimulated = prepared && (prepared.sandboxSimulated === true
-      || String(prepared.title || "").startsWith(SANDBOX_LABEL)
       || ((prepared.items || []).length > 0 && (prepared.items || []).every((item) => isSimulatedItem(item))));
-    const noteSimulated = String(row.operator_note || "").startsWith(SANDBOX_LABEL);
+    const preparedMixed = !preparedSimulated && prepared && ((prepared.items || []).some((item) => isSimulatedItem(item))
+      || isSimulatedText(prepared.title) || isSimulatedText(prepared.summary));
+    const noteSimulated = isSimulatedText(row.operator_note);
     const counts = realWorkCounts(batches, proof);
     row = { ...row,
-      prepared_batch_json: preparedSimulated ? null : row.prepared_batch_json,
+      prepared_batch_json: preparedSimulated ? null
+        : preparedMixed ? JSON.stringify(sanitizeBuyerBatch(prepared)) : row.prepared_batch_json,
       operator_note: noteSimulated ? "" : row.operator_note,
       // Stored status is not evidence. proof_ready survives only when
       // real submitted or completed work backs it.
@@ -1482,7 +1507,7 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
   out.revisionPolicy = revisionPolicyFor(row, batches || []);
   out.itemTruth = (() => { const b = out.currentBatch; const items = (b?.items || []).filter((i) => !(b.excludedItemIds || []).includes(i.id));
     const count = (st) => items.filter((i) => i.item_status === st).length;
-    const submitted = count("submitted") + count("evidence_recorded");
+    const submitted = items.filter((i) => itemIsSubmitted(i, proofForItem(proof, b, i).at(-1) || null)).length;
     const blocked = count("blocked") + count("parked");
     const replaced = count("replaced");
     const awaitingCustomer = count("awaiting_customer_auth") + count("awaiting_customer_action");
@@ -1494,7 +1519,7 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
     const cumulativePublic = publicFirstSummary(allItems);
     return { batchId: b?.id || null, total: items.length, submitted, blocked, replaced, awaitingCustomer, awaitingTerms, ready, pending,
       publicFirst: publicSummary,
-      metrics: { publicSubmitted: cumulativePublic.publicSubmitted, submitted: cumulativePublic.submitted, publicPending: publicSummary.publicPending, accountWaiting: publicSummary.accountWaiting, cumulativeSubmitted: allItems.filter((i) => ["submitted", "evidence_recorded"].includes(i.item_status)).length, cumulativeReplaced: allItems.filter((i) => i.item_status === "replaced").length, cumulativeBlocked: allItems.filter((i) => ["blocked", "parked"].includes(i.item_status)).length },
+      metrics: { publicSubmitted: cumulativePublic.publicSubmitted, submitted: cumulativePublic.submitted, publicPending: publicSummary.publicPending, accountWaiting: publicSummary.accountWaiting, cumulativeSubmitted: realWorkCounts(batches, proof).submitted, cumulativeReplaced: allItems.filter((i) => i.item_status === "replaced").length, cumulativeBlocked: allItems.filter((i) => ["blocked", "parked"].includes(i.item_status)).length },
       label: items.length ? `${submitted} submitted · ${ready + awaitingTerms} ready to submit · ${blocked} blocked · ${replaced} replaced · ${awaitingCustomer} awaiting you · ${pending} pending` : "No work items yet",
       items: sortPublicFirst(items).map((i) => ({ id: i.id, title: i.title, status: i.item_status || "prepared", accessScenario: i.access_scenario || null, accessLane: i.access_lane, queuePosition: i.queue_position, reason: i.outcome_reason || i.access_basis || null, nextAction: i.next_action || i.customer_action || null, outcomeAt: i.outcome_at || null })) }; })();
   if (!full) {
@@ -1671,79 +1696,10 @@ async function healPublicDefaultItems(env, { accountId = null, orderId = null } 
   return healed;
 }
 
-// Sandbox simulation is retired (Victor, 30 Dec 2026): simulated
-// receipts are meaningless in the buyer dashboard. No new simulated
-// batches or proof are created on any order, sandbox included.
-// Legacy simulated rows stay internal and are stripped from every
+// Sandbox simulation is retired permanently (Victor, 30 Dec 2026).
+// No simulated batches or proof are created on any order, sandbox
+// included. Legacy rows stay internal and are stripped from every
 // buyer payload in shapeOrder. Real submissions only.
-async function runSandboxSimulation(env, row) {
-  return null;
-  if (!env?.DB || !row?.id || !isSandboxOrder(row)) return null;
-  if (!["Successful", "Free"].includes(row.payment_status)) return null;
-  if (pricingFor(row.slug) && !briefCompleteness(row).complete) return null;
-  const existing = await env.DB.prepare(`SELECT id FROM outcome_batches WHERE order_id = ? AND items_json LIKE '%sandbox_simulated%' LIMIT 1`)
-    .bind(row.id).first().catch(() => null)
-    || await env.DB.prepare(`SELECT id FROM outcome_batches WHERE order_id = ? AND title LIKE ? LIMIT 1`)
-      .bind(row.id, `${SANDBOX_LABEL}%`).first().catch(() => null);
-  if (existing) return { alreadySimulated: true, batchId: existing.id };
-  const sim = buildSandboxSimulation(row, orderScopeSnapshot(row));
-  await ensureAgentRegistry(env).catch(() => {});
-  await ensureOrchestrationSchema(env).catch(() => {});
-  const seqRow = await env.DB.prepare("SELECT COALESCE(MAX(seq), 0) AS maxSeq FROM outcome_batches WHERE order_id = ?").bind(row.id).first().catch(() => null);
-  const seq = Number(seqRow?.maxSeq || 0) + 1;
-  const batchId = crypto.randomUUID();
-  const at = new Date().toISOString();
-  const itemsHash = await sha256Hex(canonicalJson({ title: sim.batchTitle, items: sim.items, sandbox: true }));
-  const inserted = await env.DB.prepare(`INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, agent_id, agent_name, prepared_at, decided_at, decision_source, decision_reason, revision_epoch, items_json, items_hash, input_pack_version, proof_at)
-    VALUES (?, ?, ?, ?, ?, ?, 'proof_ready', NULL, ?, ?, ?, 'sandbox_simulation', ?, ?, ?, ?, ?, ?)`)
-    .bind(batchId, row.id, seq, sim.batchTitle, sim.batchSummary, sim.count, SANDBOX_LABEL, at, at,
-      "Sandbox paid test simulation. Simulated receipts only, never real paid proof.",
-      Number(row.revision_epoch || 0), JSON.stringify(sim.items), itemsHash, Number(row.input_pack_version || 1), at)
-    .run().catch(() => null);
-  if (!inserted?.meta?.changes) return null;
-  for (const proof of sim.proofs) {
-    const proofId = crypto.randomUUID();
-    await env.DB.prepare(`INSERT INTO outcome_proof (id, order_id, title, detail, link, source_label, source_captured_at, batch_id, verified_at)
-      VALUES (?, ?, ?, ?, '', ?, ?, ?, NULL)`)
-      .bind(proofId, row.id, proof.title, proof.detail, proof.sourceLabel, at, batchId).run().catch(() => null);
-    await env.DB.prepare("UPDATE outcome_proof SET verification_state = 'sandbox_simulated', submission_id = ?, item_ids_json = ? WHERE id = ?")
-      .bind(proof.submissionId, JSON.stringify(proof.itemIds), proofId).run().catch(() => null);
-    await deliveryEventForOrder(env, row, "proof_recorded", { environment: "sandbox",
-      idempotencyKey: `${row.id}:sandbox_simulated_proof:${proof.submissionId}`,
-      metadata: { proofId, batchId, simulated: true, countsAsRealPaidProof: false } }).catch(() => null);
-  }
-  for (const item of sim.items) {
-    await recordWorkItem(env, { orderId: row.id, batchId, item, stage: "submitted",
-      submissionId: item.simulation.submissionId,
-      reason: `${SANDBOX_LABEL} receipt. Simulated in sandbox only, never real paid proof.` }).catch(() => {});
-  }
-  await deliveryEventForOrder(env, row, "batch_prepared", { environment: "sandbox",
-    idempotencyKey: `${row.id}:sandbox_simulated_batch:${batchId}`,
-    metadata: { batchId, count: sim.count, simulated: true } }).catch(() => null);
-  let prepared = {};
-  try { prepared = JSON.parse(row.prepared_batch_json || "{}"); } catch { prepared = {}; }
-  await env.DB.prepare(`UPDATE outcome_orders SET status = 'proof_ready', operator_note = ?, prepared_batch_json = ?, updated_at = CURRENT_TIMESTAMP
-    WHERE id = ? AND payment_environment = 'sandbox'`)
-    .bind(sim.operatorNote, JSON.stringify({ ...prepared, title: sim.batchTitle, summary: sim.batchSummary, count: sim.count, items: sim.items, batchId, seq, status: "proof_ready", sandboxSimulated: true }), row.id)
-    .run().catch(() => null);
-  await auditEvent(env, { actorType: "system", actorId: "sandbox-simulation", action: "sandbox.simulated_volume",
-    orderId: row.id, metadata: { batchId, count: sim.count, simulated: true, countsAsRealPaidProof: false } }).catch(() => {});
-  return { simulated: true, batchId, count: sim.count };
-}
-async function healSandboxSimulations(env, { accountId = null, orderId = null } = {}) {
-  if (!env?.DB) return 0;
-  const rows = await env.DB.prepare(`SELECT * FROM outcome_orders
-    WHERE payment_environment = 'sandbox' AND payment_status IN ('Successful','Free')
-      ${accountId ? "AND account_id = ?" : ""} ${orderId ? "AND id = ?" : ""}
-    ORDER BY updated_at ASC LIMIT 50`)
-    .bind(...[accountId, orderId].filter(Boolean)).all().catch(() => ({ results: [] }));
-  let done = 0;
-  for (const row of rows.results || []) {
-    const result = await runSandboxSimulation(env, row).catch(() => null);
-    if (result?.simulated) done += 1;
-  }
-  return done;
-}
 
 async function healStaleNeedsInfo(env, { accountId = null, orderId = null } = {}) {
   if (!env?.DB) return 0;
@@ -1805,7 +1761,6 @@ async function allocationForAgent(env, agentId) {
 }
 async function shapedEntry(env, row, identity = null) {
   await healPublicDefaultItems(env, { orderId: row.id }).catch(() => 0);
-  await healSandboxSimulations(env, { orderId: row.id }).catch(() => 0);
   await healStandingAuthorization(env, { orderId: row.id }).catch(() => 0);
     await healStandingCounts(env, { orderId: row.id }).catch(() => 0);
   await healStaleNeedsInfo(env, { orderId: row.id }).catch(() => 0);
@@ -2476,7 +2431,6 @@ async function markOrderPaid(env, order, { session = null, amountMinor = null, c
   await autoAssign(env, order.id).catch(() => null);
   // Sandbox paid test: labelled simulated submitted volume end to end.
   // Sandbox-environment orders only; never real paid proof.
-  await runSandboxSimulation(env, await getOrder(env, order.id).catch(() => paidOrder)).catch(() => null);
   try {
     await ensureBuyerTables(env);
     const account = await env.DB.prepare("SELECT id FROM buyer_accounts WHERE email = ?")
@@ -3103,7 +3057,11 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
       .bind(validated.scan?.scanStatus || "not_scanned", validated.scan?.detail || null, validated.scan?.detectedMime || null,
         new Date(Date.now() + RETENTION_POLICY.evidenceAfterCompletionDays * 86400000).toISOString(), proofRecord.id).run().catch(() => {});
     const provedItems = (proofBatch.items || []).map((item) => proofRecord.itemIds.includes(item.id)
-      ? { ...item, item_status: proofKind === "evidence" ? (item.item_status || "evidence_recorded") : item.access_scenario === "public_no_login" && item.destination_terms_status !== "prohibited" ? "submitted" : "evidence_recorded" } : item);
+      ? proofKind === "evidence"
+        ? { ...item, item_status: item.item_status || "evidence_recorded" }
+        : { ...item, item_status: "submitted", submission_recorded: true,
+            submission_id: submissionId || item.submission_id || null, submission_actor: submissionActor }
+      : item);
     await env.DB.prepare("UPDATE outcome_batches SET items_json = ? WHERE id = ?")
       .bind(JSON.stringify(provedItems), proofBatch.id).run().catch(() => {});
     for (const item of provedItems.filter((i) => proofRecord.itemIds.includes(i.id))) {
@@ -3133,7 +3091,8 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
         accessSummary: batchAccessSummary(provedItems) } }).catch(() => {});
     // Partial proof keeps the batch in delivery; only full coverage closes it.
     const ledgerAfter = await workLedgerFor(env, id).catch(() => ({ items: [] }));
-    const covered = new Set((ledgerAfter.items || []).filter((i) => ["submitted", "evidence_recorded", "replied"].includes(i.stage)).map((i) => i.itemKey));
+    const covered = new Set((ledgerAfter.items || []).filter((i) => ["submitted", "replied"].includes(i.stage)
+      || (i.stage === "evidence_recorded" && i.submissionId && !/^SANDBOX-SIM-/.test(String(i.submissionId)))).map((i) => i.itemKey));
     if (next === "proof_ready" && approvedItemIds.some((x) => !covered.has(x))) next = "in_delivery";
     if (next === "proof_ready" && verificationState !== "verified_stored"
       && !(submissionId && submissionActor === "agent" && !customerFinal.length && !publicNotPermitted.length)) next = "in_delivery";
@@ -3958,7 +3917,7 @@ acknowledged_at=excluded.acknowledged_at
       await env.DB.prepare("UPDATE outcome_batches SET status = 'closed' WHERE id = ?").bind(batch.id).run();
       const otherOpen = batches.some((b) => b.id !== batch.id && ["awaiting_approval", "approved", "in_delivery", "proof_ready"].includes(b.status));
       if (!otherOpen) await env.DB.prepare("UPDATE outcome_orders SET status = 'agent_working', operator_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('approved','in_delivery','proof_ready')")
-        .bind(`Batch closed item by item: ${approvedItems.filter((i)=>["submitted","evidence_recorded"].includes(i.item_status)).length} submitted, ${approvedItems.filter((i)=>i.item_status==="blocked").length} blocked, ${approvedItems.filter((i)=>i.item_status==="replaced").length} replaced, ${approvedItems.filter((i)=>String(i.item_status).startsWith("awaiting_customer")).length} awaiting you. Replacement batch is next.`, row.id).run();
+        .bind(`Batch closed item by item: ${approvedItems.filter((i)=>itemIsSubmitted(i)).length} submitted, ${approvedItems.filter((i)=>i.item_status==="blocked").length} blocked, ${approvedItems.filter((i)=>i.item_status==="replaced").length} replaced, ${approvedItems.filter((i)=>String(i.item_status).startsWith("awaiting_customer")).length} awaiting you. Replacement batch is next.`, row.id).run();
       batchClosed = true;
     } else {
       const note = `${items.filter((i) => i.item_status === "approved").length} ready to submit · ${items.filter((i) => i.item_status === "replaced").length} replaced. Public no-login work inside your brief proceeds automatically through the browser.`;
@@ -4535,8 +4494,8 @@ async function operatorStateFor(env, row, shapedBatch = null, shapedOrder = null
   const truthItems = shapedBatch?.items || [];
   if (truthItems.length && ["approved", "in_delivery", "agent_working", "proof_ready"].includes(effectiveStatus)) {
     const c = (st) => truthItems.filter((i) => i.item_status === st).length;
-    const submitted = c("submitted") + c("evidence_recorded");
-    const publicSubmitted = truthItems.filter((i) => isPublicPermitted(i) && ["submitted", "evidence_recorded"].includes(i.item_status)).length;
+    const submitted = truthItems.filter((i) => itemIsSubmitted(i)).length;
+    const publicSubmitted = truthItems.filter((i) => isPublicPermitted(i) && itemIsSubmitted(i)).length;
     const detail = `${submitted} submitted · ${c("approved") + c("awaiting_terms_check")} ready · ${publicSubmitted} public submitted · ${c("blocked") + c("parked")} blocked · ${c("replaced")} replaced · ${c("awaiting_customer_auth") + c("awaiting_customer_action")} awaiting you · ${Math.max(0, truthItems.length - submitted - c("approved") - c("awaiting_terms_check") - c("blocked") - c("parked") - c("replaced") - c("awaiting_customer_auth") - c("awaiting_customer_action"))} pending`;
     return { state: fresh ? "working" : "continue_shortly", label: submitted ? "Applications in progress" : "No submissions yet", detail, publicSubmitted, lastActivityAt };
   }
@@ -5048,7 +5007,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         environment: resolveBachsConfig(env).environment || "live",
         sandbox: resolveBachsConfig(env).environment === "sandbox",
         ...(resolveBachsConfig(env).environment === "sandbox" ? { sandboxLabel: SANDBOX_LABEL,
-          sandboxNote: "Sandbox checkout. After sandbox payment and a complete brief, simulated public form receipts show in Evidence, clearly labelled. They never count as real paid proof." } : {}),
+          sandboxNote: "Sandbox checkout tests payment and brief flow only. Evidence shows real submissions only." } : {}),
         checkout_error: checkout.error || null,
         checkout_code: checkout.code || null,
         confirmationEmailSent: setupEmail ? setupEmail.emailSent : null,
@@ -5118,7 +5077,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       return json({ ok: true, checkout_url: checkout.checkout_url, returnTo,
         environment: sandboxCheckout ? "sandbox" : "live", sandbox: sandboxCheckout,
         ...(sandboxCheckout ? { sandboxLabel: SANDBOX_LABEL,
-          sandboxNote: "Sandbox checkout. After sandbox payment and a complete brief, simulated public form receipts show in Evidence, clearly labelled. They never count as real paid proof." } : {}) }, 200, cors);
+          sandboxNote: "Sandbox checkout tests payment and brief flow only. Evidence shows real submissions only." } : {}) }, 200, cors);
     }
 
     if (path === "/api/outcomes/status" && request.method === "GET") {
@@ -6139,7 +6098,6 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       if (!auth) return json({ ok: false, error: "Unauthorized. Send your per-agent credential or sign in to the Desk." }, 401, cors);
       const enforced = await enforceAgentHealthGates(env, { source: "desk_queue" }).catch(() => ({ released: [] }));
       await healPublicDefaultItems(env).catch(() => 0);
-      await healSandboxSimulations(env).catch(() => 0);
       const status = url.searchParams.get("status") || "";
       const operatorScopeClause = auth.operatorScope && auth.operatorScope !== "all" ? " AND slug = ?" : "";
       const operatorScopeBind = operatorScopeClause ? [auth.operatorScope] : [];
