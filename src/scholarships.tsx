@@ -33,6 +33,8 @@ export function ScholarshipsPage() {
   const [feasibility, setFeasibility] = useState<any>(null)
   const [checking, setChecking] = useState(false)
   const [paying, setPaying] = useState(false)
+  const [checkoutError, setCheckoutError] = useState('')
+  const [checkoutUrl, setCheckoutUrl] = useState('')
   const [feasibilityLevel, setFeasibilityLevel] = useState('')
   const [guestEmail, setGuestEmail] = useState('')
   const [guestCode, setGuestCode] = useState('')
@@ -156,22 +158,38 @@ export function ScholarshipsPage() {
     finally { setChecking(false) }
   }
   const checkout = async (product: 'database' | 'bundle' | 'upgrade' = 'bundle') => {
-    if (product !== 'database' && !feasibility?.feasibilityId) return
-    setPaying(true); setError('')
+    if (product !== 'database' && !feasibility?.feasibilityId) { setCheckoutError('Check your routes first, then checkout opens. Nothing was charged.'); return }
+    const cleanEmail = guestEmail.trim().toLowerCase().replace(/[.,;]+$/, '')
+    if (product === 'database') {
+      setGuestEmail(cleanEmail)
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        setCheckoutError('Enter a valid email for your CSV, for example name@example.com. Nothing was charged.')
+        document.getElementById('database-email')?.focus()
+        return
+      }
+    }
+    setPaying(true); setError(''); setCheckoutError(''); setCheckoutUrl('')
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort(), 20000)
     try {
       const response = await fetch(api('/api/scholarships/checkout'), {
-        method: 'POST', credentials: 'include',
+        method: 'POST', credentials: 'include', signal: controller.signal,
         headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' },
-        body: JSON.stringify({ product, feasibilityId: feasibility?.feasibilityId, partnerCode, email: product === 'database' ? guestEmail.trim().toLowerCase() : undefined }),
+        body: JSON.stringify({ product, feasibilityId: feasibility?.feasibilityId, partnerCode, email: product === 'database' ? cleanEmail : undefined }),
       })
       const data = await response.json().catch(() => ({}))
       if (data.code === 'login_required') throw new Error('Create your account with the email code below first. No payment was taken.')
       if (data.code === 'email_required') throw new Error('Enter the email where your CSV should be sent. No payment was taken.')
-      if (!response.ok || !data.ok) throw new Error(data.error || 'Checkout could not start. Nothing was charged.')
-      if (data.checkout_url) window.location.href = data.checkout_url
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Checkout could not start. Nothing was charged. Try again.')
+      if (data.checkout_url) { setCheckoutUrl(data.checkout_url); window.location.assign(data.checkout_url) }
       else if (data.alreadyPaid) window.location.reload()
-    } catch (e) { setError(e instanceof Error ? e.message : 'Checkout could not start.') }
-    finally { setPaying(false) }
+      else throw new Error('Checkout link was not returned. Nothing was charged. Try again.')
+    } catch (e) {
+      const message = e instanceof DOMException && e.name === 'AbortError'
+        ? 'Checkout is taking too long. Nothing was charged. Check your connection and try again.'
+        : e instanceof Error ? e.message : 'Checkout could not start. Nothing was charged.'
+      setCheckoutError(message); setError(message)
+    } finally { window.clearTimeout(timeout); setPaying(false) }
   }
   const downloadCsv = async () => {
     setError('')
@@ -287,6 +305,10 @@ export function ScholarshipsPage() {
           </div>
           {indicativeNote && <p className="sch-product-note">{indicativeNote}</p>}
           {entitled && <p className="scholarships-access">Access active until {new Date(me.entitlement.expiresAt).toLocaleDateString('en-NG', { dateStyle: 'long' })}.</p>}
+          <figure className="sch-umbrella-image">
+            <img src="/img/scholarship-checklist.svg" alt="Scholarship Pursuit database and application preparation" />
+            <figcaption><span>Scholarship Pursuit</span><span>{buyerCount.toLocaleString()} routes</span><span>CSV or preparation</span></figcaption>
+          </figure>
           <details className="scholarships-claim">
             <summary>What the {buyerCount.toLocaleString()} count means, exactly</summary>
             <p>{metrics ? `Counts restated from the offer API${metrics.asOf ? ` as of ${new Date(metrics.asOf).toLocaleDateString('en-NG', { dateStyle: 'long' })}` : ''}.` : 'Dated audit fallback, this response carried no live metrics.'} We do not call every record live, strict-classified or verified today. Alerts only fire for saved routes with an exact date.</p>
@@ -327,10 +349,6 @@ export function ScholarshipsPage() {
 
         <section className="sch-choices" id="choose" aria-label="Choose scholarship access">
           <article className="sch-choice">
-            <figure className="sch-product-image">
-              <img src="/img/scholarship-checklist.svg" alt="Scholarship database checklist" loading="lazy" />
-              <figcaption><span>CSV download</span><span>{buyerCount.toLocaleString()} routes</span></figcaption>
-            </figure>
             <p className="scholarships-kicker">Database CSV</p>
             <h2>{dbPrice}</h2>
             <ul><li>{buyerCount.toLocaleString()} non-closed routes, watermarked CSV emailed after payment</li><li>Email only. No account code before checkout</li><li>Signed download link for 90 days</li><li>{verifiedCount.toLocaleString()} verified · {strictCoreCount.toLocaleString()} strict core</li><li>Broader, partial, conditional labelled</li><li>No dashboard search or applications prepared</li></ul>
@@ -339,10 +357,6 @@ export function ScholarshipsPage() {
               : <a className="sch-primary" href="#database-checkout">Get database</a>}
           </article>
           <article className="sch-choice sch-choice-featured">
-            <figure className="sch-product-image">
-              <img src="/img/funding.svg" alt="Scholarship application preparation" loading="lazy" />
-              <figcaption><span>Database included</span><span>Top 10 prepared</span></figcaption>
-            </figure>
             <p className="scholarships-kicker">Database + Preparation</p>
             <h2>{bundlePrice}</h2>
             <ul><li>Same database</li><li>Feasibility first, top 10 prepared</li><li>Checklist, receipts, replacement</li><li>Refund terms in disclosure</li></ul>
@@ -357,10 +371,13 @@ export function ScholarshipsPage() {
           <section className="scholarships-panel scholarships-feasibility" id="database-checkout">
             <div><h2>Get database</h2><p>{dbPrice}. Enter your email, continue to checkout, and the CSV is emailed to you after payment.</p>
             {paymentReturn === 'database-return' && <p className="scholarships-access">Payment received check: if Bachs confirmed it, one email with your CSV is on its way. Check spam if needed.</p>}
-            {error && <p className="scholarships-error" role="status">{error}</p>}</div>
-            <form onSubmit={(event) => { event.preventDefault(); void checkout('database') }}>
-              <input value={guestEmail} onChange={(e) => setGuestEmail(e.target.value)} placeholder="Email for your CSV" type="email" autoComplete="email" required aria-label="Email for your CSV" />
-              <button type="submit" className="sch-primary" disabled={paying || !guestEmail.trim()}>{paying ? 'Opening checkout...' : `Continue to checkout · ${dbCharge}`}</button>
+            </div>
+            <form noValidate onSubmit={(event) => { event.preventDefault(); void checkout('database') }}>
+              <input id="database-email" value={guestEmail} onChange={(e) => { setGuestEmail(e.target.value); setCheckoutError('') }} placeholder="Email for your CSV" type="email" inputMode="email" autoComplete="email" aria-label="Email for your CSV" aria-invalid={Boolean(checkoutError)} />
+              <button type="submit" className="sch-primary" disabled={paying} aria-busy={paying}>{paying ? 'Opening secure checkout...' : `Continue to checkout · ${dbCharge}`}</button>
+              {paying && <p className="sch-checkout-status" role="status">Creating your Bachs checkout. Do not tap again.</p>}
+              {checkoutError && <p className="scholarships-error sch-checkout-error" role="alert">{checkoutError}</p>}
+              {checkoutUrl && <p className="sch-checkout-status" role="status">Checkout created. If it does not open, <a href={checkoutUrl}>open secure checkout</a>.</p>}
             </form>
           </section>
         )}

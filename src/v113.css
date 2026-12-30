@@ -1,0 +1,12 @@
+/* v113: one Scholarship Pursuit umbrella image, checkout feedback visible. */
+.sch-umbrella-image{position:relative;margin:28px 0 0;border-radius:28px;overflow:hidden;background:#fff;aspect-ratio:16/7;box-shadow:0 28px 70px rgba(9,10,13,.16)}
+.sch-umbrella-image img{width:100%;height:100%;object-fit:cover;display:block}
+.sch-umbrella-image figcaption{position:absolute;left:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:8px}
+.sch-umbrella-image figcaption span{background:#090A0D;color:#fff;border-radius:999px;padding:8px 12px;font:700 12px Geist,system-ui,sans-serif}
+.sch-umbrella-image figcaption span:last-child{background:#D7E64B;color:#090A0D}
+.sch-choice{min-height:0}
+#database-checkout form .sch-checkout-status,#database-checkout form .sch-checkout-error{grid-column:1/-1;margin:0}
+.sch-checkout-status{font-weight:700;color:#4055E8!important}
+.sch-checkout-status a{color:#4055E8}
+#database-checkout input[aria-invalid="true"]{border-color:#4055E8;outline:3px solid #D7E64B}
+@media(max-width:620px){.sch-umbrella-image{aspect-ratio:4/3;border-radius:24px}}
