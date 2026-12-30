@@ -108,9 +108,19 @@ export function validateStructuredNeedsInfo(fields, context = {}) {
     const commas = (String(field?.question || '').match(/,/g) || []).length
     if (commas >= 3) errors.push(`Field ${i + 1}: one field, one question. Split bundled subquestions into separate counted fields.`)
   }
-  const noteCheck = validateNeedsInfo(fields.map((f, i) => `${i + 1}) ${f.label}: ${f.question}`).join('\n'), context)
-  // Category enum is authority; regex note check still catches derivable wording inside questions.
-  for (const e of noteCheck.errors) if (!e.startsWith('Needs-info is only')) errors.push(e)
+  // Category enum is authority. A genuine specific-document upload names
+  // the document itself (degree certificate, transcript, IELTS result);
+  // those nouns must not be reclassified as derivable profile questions.
+  // Likewise distinct source-checked documents for a named item are not a
+  // duplicate interruption merely because they share specific_document.
+  const genuineDocuments = fields.length > 0 && fields.every((f) => f?.category === 'specific_document' && f?.kind === 'upload' && f?.source_checked === true)
+  const noteContext = genuineDocuments ? { ...context, previousCategories: (context.previousCategories || []).filter((c) => c !== 'specific_document'), siblingCategories: (context.siblingCategories || []).filter((c) => c !== 'specific_document') } : context
+  const noteCheck = validateNeedsInfo(fields.map((f, i) => `${i + 1}) ${f.label}: ${f.question}`).join('\n'), noteContext)
+  for (const e of noteCheck.errors) {
+    if (e.startsWith('Needs-info is only')) continue
+    if (genuineDocuments && e.startsWith('Derivable from CV')) continue
+    errors.push(e)
+  }
   return { ok: errors.length === 0, categories, errors: [...new Set(errors)] }
 }
 export function structuredNeedsInfoNote(fields) {
@@ -121,7 +131,8 @@ export function structuredNeedsInfoNote(fields) {
 export function assessNeedsInfoAsk(note, context = {}) {
   const text = String(note || '').trim()
   const categories = needsInfoCategories(text)
-  const derivable = categories.filter((c) => DERIVABLE.has(c) || c === 'salary' || c === 'eligibility_mismatch')
+  let derivable = categories.filter((c) => DERIVABLE.has(c) || c === 'salary' || c === 'eligibility_mismatch')
+  if (categories.includes('specific_document')) derivable = derivable.filter((c) => !['qualification','english_test','study_level'].includes(c))
   const blocking = categories.filter((c) => BLOCKING.has(c))
   const questionCount = (text.match(/(?:^|\s)(?:\(\d+\)|\d+\))\s/g) || []).length
   const attached = (context.attachedDocumentNames || []).map((name) => String(name).toLowerCase())

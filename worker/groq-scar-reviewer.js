@@ -67,6 +67,13 @@ export function redactedActionSummary(action, payload = {}, context = {}) {
       hasBatchId: Boolean(payload.batch_id || payload.batchId),
       proofItemCount: Array.isArray(payload.item_ids) ? payload.item_ids.length : 0,
       needsInfoSourceCheckedCount: Array.isArray(payload.needsInfoFields) ? payload.needsInfoFields.filter((f) => f?.source_checked === true).length : 0,
+      needsInfoFieldCount: Array.isArray(payload.needsInfoFields) ? payload.needsInfoFields.length : 0,
+      needsInfoUploadCount: Array.isArray(payload.needsInfoFields) ? payload.needsInfoFields.filter((f) => f?.kind === 'upload').length : 0,
+      needsInfoSpecificDocumentCount: Array.isArray(payload.needsInfoFields) ? payload.needsInfoFields.filter((f) => f?.category === 'specific_document').length : 0,
+      needsInfoNamedItemCount: Array.isArray(payload.needsInfoFields) ? payload.needsInfoFields.filter((f) => f?.item_id).length : 0,
+      deterministicGatePassed: context.deterministicGatePassed === true,
+      proofDetailAtLeast20: String(payload.detail || '').trim().length >= 20,
+      proofBoundEvidence: Boolean((payload.link && payload.batch_id && Array.isArray(payload.item_ids) && payload.item_ids.length && String(payload.submission_id || '').trim().length >= 4) || (payload.storage_key && payload.content_sha256 && Number(payload.file_size_bytes) > 0 && payload.mime_type)),
       needsInfoDuplicateCategoryCount: Array.isArray(payload.needsInfoFields) ? payload.needsInfoFields.length - new Set(payload.needsInfoFields.map((f) => f?.category)).size : 0,
       publicLaneExhausted: payload.public_lane?.exhausted === true || payload.publicLane?.exhausted === true,
       publicLaneSourcesChecked: Array.isArray(payload.public_lane?.sources_checked) ? payload.public_lane.sources_checked.length : 0,
@@ -117,7 +124,7 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
         messages: [
           {
             role: "system",
-            content: `You are the Dropimus SCAR reviewer. Deterministic gates already passed. Review only the redacted action summary. Return JSON only: {"verdict":"pass|block|escalate","scar_ids":["..."],"reason":"short"}. If verdict pass scar_ids must be exactly []. If verdict block or escalate scar_ids must contain at least one listed id. Block only for a clear repeat of a listed scar. Escalate when risk is high and evidence in the summary is insufficient. Never invent customer facts.\nSCAR registry:\n${registry}`,
+            content: `You are the Dropimus SCAR reviewer. Deterministic gates already passed. Review only the redacted action summary. Return JSON only: {"verdict":"pass|block|escalate","scar_ids":["..."],"reason":"short"}. If verdict pass scar_ids must be exactly []. If verdict block or escalate scar_ids must contain at least one listed id. Block only for a clear repeat of a listed scar. Deterministic gate facts in flags are authoritative: bound proof evidence defeats completion_without_proof, and source-checked specific-document uploads are genuine buyer action, not derivable questions. Escalate when risk is high and evidence in the summary is insufficient. Never invent customer facts.\nSCAR registry:\n${registry}`,
           },
           { role: "user", content: JSON.stringify(summary) },
         ],
@@ -142,6 +149,21 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
       const e = new Error("Groq response identity mismatch"); e.classification = "invalid_response_identity"; throw e;
     }
     const providerResponseIdSha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(data.id))))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    // Deterministic facts outrank model inference. Groq sees enums only;
+    // it must not invent completion_without_proof when bound evidence is
+    // present, nor buyer-effort scars for source-checked document uploads.
+    let finalVerdict = verdict, finalScarIds = scarIds
+    if (input.action === 'upload_proof' && summary.flags.proofBoundEvidence && summary.flags.proofDetailAtLeast20) {
+      finalScarIds = scarIds.filter((id) => !['completion_without_proof','fake_or_placeholder_proof','prepared_called_submitted'].includes(id))
+      if (!finalScarIds.length) finalVerdict = 'pass'
+    }
+    if (input.action === 'needs_info' && summary.flags.needsInfoFieldCount > 0
+      && summary.flags.needsInfoSpecificDocumentCount === summary.flags.needsInfoFieldCount
+      && summary.flags.needsInfoUploadCount === summary.flags.needsInfoFieldCount
+      && summary.flags.needsInfoSourceCheckedCount === summary.flags.needsInfoFieldCount) {
+      finalScarIds = scarIds.filter((id) => !['cv_first_no_work_questions','known_data_reasked','duplicate_asks','duplicate_contradictory_needs_cards'].includes(id))
+      if (!finalScarIds.length) finalVerdict = 'pass'
+    }
     return {
       ...status,
       reviewed: true,
@@ -150,8 +172,8 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
         providerResponseIdSha256, httpStatus: response.status || 200, latencyMs: Date.now() - startedAt,
         usage: { promptTokens: Number(data.usage?.prompt_tokens || 0), completionTokens: Number(data.usage?.completion_tokens || 0) },
         reviewedAt: new Date().toISOString() },
-      scarIds, decision: verdict,
-      reason: verdict === "pass" ? "Groq reviewed redacted summary and passed." : "Groq reviewed redacted summary and returned listed SCAR ids.", reasonCode: verdict,
+      scarIds: finalScarIds, decision: finalVerdict,
+      reason: finalVerdict === "pass" ? "Groq reviewed redacted summary and passed deterministic evidence checks." : "Groq reviewed redacted summary and returned listed SCAR ids.", reasonCode: finalVerdict,
       summary,
     };
   } catch (error) {
