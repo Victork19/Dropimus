@@ -1,10 +1,10 @@
 /* Dropimus custom scrollbar, every surface. Thin ultramarine thumb,
    citron on hover, transparent track, stable gutter so no layout shift. */
 html{scrollbar-gutter:stable}
-*{scrollbar-width:thin;scrollbar-color:rgba(64,85,232,.55) transparent}
+*{scrollbar-width:thin;scrollbar-color:#4055E8 transparent}
 *::-webkit-scrollbar{width:8px;height:8px}
 *::-webkit-scrollbar-track{background:transparent}
-*::-webkit-scrollbar-thumb{background:rgba(64,85,232,.45);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb{background:#4055E8;border-radius:99px;border:2px solid transparent;background-clip:padding-box}
 *::-webkit-scrollbar-thumb:hover{background:#D7E64B;border:2px solid transparent;background-clip:padding-box}
 *::-webkit-scrollbar-corner{background:transparent}
 /* Horizontal chip rails stay clean but keep the custom thumb on hover */

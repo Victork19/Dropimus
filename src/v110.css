@@ -1,0 +1,23 @@
+/* How it works v110: numbered dashboard cards. Overrides the legacy
+   five-column .landing-how grid that crushed mobile titles into 44px. */
+.landing-section.simple-how{width:min(1080px,calc(100% - 32px));max-width:1080px;margin:0 auto;padding:72px 0 8px;font-family:Geist,Inter,system-ui,sans-serif}
+.simple-how-head{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:26px}
+.simple-how-head h2{margin:0;font-size:clamp(42px,6vw,64px);line-height:.98;letter-spacing:-.055em;font-weight:680;color:#090A0D;white-space:nowrap}
+.simple-how-head p{margin:0 0 6px;max-width:340px;font-size:17px;line-height:1.45;color:rgba(9,10,13,.64)}
+.simple-how ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0;padding:0;list-style:none;border:0}
+.simple-how li{display:flex;flex-direction:column;gap:42px;min-width:0;min-height:218px;padding:24px;border:1px solid rgba(255,255,255,.72);border-radius:26px;background:linear-gradient(145deg,rgba(255,255,255,.94),rgba(255,255,255,.68));box-shadow:0 18px 44px rgba(9,10,13,.08);backdrop-filter:blur(16px)}
+.simple-how li+li{border-left:1px solid rgba(255,255,255,.72);padding-left:24px}
+.simple-how li>.simple-how-number{color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:999px;background:#4055E8;color:#fff;font-family:Geist,Inter,system-ui,sans-serif;font-size:14px;font-weight:700;letter-spacing:.02em}
+.simple-how li:nth-child(3) .simple-how li>.simple-how-number{color:#FFFFFF;background:#D7E64B;color:#090A0D}
+.simple-how li div{min-width:0}
+.simple-how li strong{display:block;margin:0 0 8px;font-size:30px;line-height:1.02;letter-spacing:-.045em;font-weight:680;color:#090A0D;white-space:nowrap}
+.simple-how li p{margin:0;font-family:Geist,Inter,system-ui,sans-serif;font-size:16px;line-height:1.45;color:rgba(9,10,13,.62)}
+@media(max-width:760px){
+  .landing-section.simple-how{width:calc(100% - 32px);padding:56px 0 4px}
+  .simple-how-head{display:block;margin-bottom:20px}
+  .simple-how-head h2{font-size:clamp(40px,12vw,52px)}
+  .simple-how-head p{margin-top:12px;font-size:16px}
+  .simple-how ol{grid-template-columns:1fr;gap:12px}
+  .simple-how li,.simple-how li+li{display:grid;grid-template-columns:46px minmax(0,1fr);align-items:start;gap:16px;min-height:0;padding:22px;border-radius:24px}
+  .simple-how li strong{font-size:28px}
+}

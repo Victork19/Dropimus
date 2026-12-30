@@ -559,12 +559,21 @@ const HOW_CONCRETE: [string, string][] = [
 ]
 
 function HowItWorks() {
+  const steps = [
+    ['01', 'Brief once', 'Tell us the target.'],
+    ['02', 'We work', 'Research, screening and preparation.'],
+    ['03', 'You see proof', 'Every step in your dashboard.'],
+  ] as const
   return <section className="landing-section landing-how simple-how" id="how" aria-labelledby="how-title">
-    <h2 id="how-title">How it works</h2>
+    <header className="simple-how-head">
+      <h2 id="how-title">How it works</h2>
+      <p>One brief. Daily work. Proof you can check.</p>
+    </header>
     <ol>
-      <li><strong>Brief once.</strong><span>Tell us the target.</span></li>
-      <li><strong>We work.</strong><span>Research, screening, preparation.</span></li>
-      <li><strong>You see proof.</strong><span>Every step in your dashboard.</span></li>
+      {steps.map(([number, title, copy]) => <li key={number}>
+        <span className="simple-how-number" aria-hidden="true">{number}</span>
+        <div><strong>{title}</strong><p>{copy}</p></div>
+      </li>)}
     </ol>
   </section>
 }

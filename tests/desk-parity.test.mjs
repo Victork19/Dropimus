@@ -5,7 +5,7 @@ const css = readFileSync(new URL('../src/v91.css', import.meta.url), 'utf8')
 const desk = readFileSync(new URL('../src/desk.tsx', import.meta.url), 'utf8')
 const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
 test('desk parity layer imported before how editorial layer', () => {
-  assert.ok(main.trimEnd().endsWith("import './v108.css'"))
+  assert.ok(main.trimEnd().endsWith("import './v110.css'"))
   assert.ok(main.indexOf("import './v103.css'") < main.indexOf("import './v104.css'"))
   assert.ok(main.indexOf("import './v97.css'") < main.indexOf("import './v101.css'"))
 })
