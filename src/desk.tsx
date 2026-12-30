@@ -247,7 +247,7 @@ function FlowMap({ executions, agents, doctrine, opsAlerts, onOpenExecutions, on
     { id: 'groq', label: 'Groq', value: doctrine?.groqReviewer?.configured ? 'Ready' : 'Off', detail: `${doctrine?.groqReviewer?.model || 'model unknown'} · ${(doctrine?.groqReviewEvents || []).length} recent classifications`, action: onOpenDoctrine },
     { id: 'public', label: 'Public lane', value: publicReady, detail: `Permitted by default, browser cursor · ${prohibited} prohibited or replaced`, action: onOpenExecutions },
     { id: 'account', label: 'Account lane', value: accountLane, detail: 'Pauses for buyer authentication or restricted step', action: onOpenExecutions },
-    { id: 'submitted', label: 'Submissions', value: submittedKeys.size, detail: `${truth.realSubmittedCount} real · ${truth.simulatedSubmittedCount} sandbox simulated, never real paid proof · ${proofs} proof records`, action: onOpenExecutions },
+    { id: 'submitted', label: 'Submissions', value: submittedKeys.size, detail: `${truth.realSubmittedCount} real · ${proofs} proof records`, action: onOpenExecutions },
     { id: 'blocked', label: 'Blockers', value: blockedItems.length + decisions + needs, detail: `${opsAlerts.length} ops alerts · reasons and aging below`, action: onOpenExecutions },
   ]
   const drill = lane === 'public' ? currentItems.filter(({ item }) => item.access_scenario === 'public_no_login')

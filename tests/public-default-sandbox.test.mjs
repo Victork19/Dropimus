@@ -1,7 +1,6 @@
 // Victor explicit policy, 30 Dec 2026: public no-login permitted by
-// default, browser cursor execution, listed stops only. Sandbox paid
-// test shows labelled simulated submitted volume end to end and never
-// counts as real paid proof.
+// default, browser cursor execution, listed stops only. Simulated
+// receipts never appear in buyer Evidence: real submissions only.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -51,6 +50,10 @@ async function call(env, path, { method = "GET", body, headers = {} } = {}) {
   return { status: response.status, headers: response.headers, json, text };
 }
 
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 async function hmacHex(text, secret) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const buf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text));
@@ -82,42 +85,63 @@ async function checkoutAndPay(env, db, email = "buyer@example.com") {
   } finally { globalThis.fetch = originalFetch; }
 }
 
-test("sandbox paid test: labelled simulated submitted volume end to end", async () => {
+test("sandbox paid test: no simulated receipts, buyer Evidence real only", async () => {
   const { env, db } = makeEnv();
   const created = await checkoutAndPay(env, db);
   assert.equal(created.json.sandbox, true);
-  assert.equal(created.json.sandboxLabel, "SANDBOX SIMULATED");
   const order = db.prepare("SELECT status, payment_status, payment_environment FROM outcome_orders WHERE id = ?").get(created.json.id);
   assert.equal(order.payment_status, "Successful");
   assert.equal(order.payment_environment, "sandbox");
-  assert.equal(order.status, "proof_ready");
-  const batches = db.prepare("SELECT title, items_json FROM outcome_batches WHERE order_id = ?").all(created.json.id);
-  assert.equal(batches.length, 1);
-  assert.match(batches[0].title, /SANDBOX SIMULATED/);
-  const items = JSON.parse(batches[0].items_json);
-  assert.ok(items.length >= 1 && items.length <= 5);
-  assert.ok(items.every((i) => i.item_status === "submitted"
-    && i.access_scenario === "public_no_login"
-    && i.destination_terms_status === "unknown"
-    && i.simulation?.simulated === true
-    && i.simulation?.countsAsRealPaidProof === false
-    && i.destination.includes("sandbox.example.org")));
-  const proofs = db.prepare("SELECT title, source_label, verification_state, submission_id, verified_at FROM outcome_proof WHERE order_id = ?").all(created.json.id);
-  assert.equal(proofs.length, items.length);
-  assert.ok(proofs.every((p) => p.source_label === "SANDBOX SIMULATED"
-    && p.verification_state === "sandbox_simulated"
-    && p.submission_id.startsWith("SANDBOX-SIM-")
-    && p.verified_at === null));
-  // Evidence submitted count shows the simulated volume, split from real.
+  assert.notEqual(order.status, "proof_ready");
+  assert.equal(db.prepare("SELECT COUNT(*) AS c FROM outcome_batches WHERE order_id = ?").get(created.json.id).c, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS c FROM outcome_proof WHERE order_id = ?").get(created.json.id).c, 0);
+  // Legacy simulated rows, if any exist, never enter buyer counts.
+  const sim = buildSandboxSimulation({ id: created.json.id, slug: "job-application-operator" },
+    { caps: { submitted: 20 }, floors: { prepared: 2 } });
   const summary = evidenceSummary([{ id: created.json.id, offerName: "Job Search & Applications",
     sandbox: true, paymentEnvironment: "sandbox",
-    proof: proofs.map((p, i) => ({ id: `p${i}`, itemIds: [items[i].id], submissionId: p.submission_id, verificationState: p.verification_state })),
-    batches: [{ id: "b1", seq: 1, items }] }]);
-  assert.equal(summary.submittedCount, items.length);
-  assert.equal(summary.simulatedSubmittedCount, items.length);
+    proof: sim.proofs.map((p, i) => ({ id: `p${i}`, itemIds: [sim.items[i].id], submissionId: p.submissionId, verificationState: p.verificationState, sourceLabel: p.sourceLabel })),
+    batches: [{ id: "b1", seq: 1, items: sim.items }] }]);
+  assert.equal(summary.submittedCount, 0);
+  assert.equal(summary.simulatedSubmittedCount, 0);
   assert.equal(summary.realSubmittedCount, 0);
-  // Never supply ledger, never real paid proof.
+  assert.equal(summary.completedCount, 0);
+  assert.equal(summary.proofRecordCount, 0);
+  assert.equal(summary.submitted.length, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS c FROM supply_ledger").get().c, 0);
+});
+
+test("legacy simulated rows are stripped from buyer dashboard payload", async () => {
+  const { env, db } = makeEnv();
+  const created = await checkoutAndPay(env, db);
+  const sim = buildSandboxSimulation({ id: created.json.id, slug: "job-application-operator" },
+    { caps: { submitted: 20 }, floors: { prepared: 2 } });
+  db.prepare(`INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, prepared_at, decision_source, items_json)
+    VALUES ('legacy-sim-batch', ?, 1, ?, ?, ?, 'proof_ready', CURRENT_TIMESTAMP, 'sandbox_simulation', ?)`)
+    .run(created.json.id, sim.batchTitle, sim.batchSummary, sim.count, JSON.stringify(sim.items));
+  for (const proof of sim.proofs) {
+    db.prepare(`INSERT INTO outcome_proof (id, order_id, title, detail, link, source_label, batch_id, verification_state, submission_id, item_ids_json)
+      VALUES (?, ?, ?, ?, '', ?, 'legacy-sim-batch', 'sandbox_simulated', ?, ?)`)
+      .run(`legacy-${proof.submissionId}`, created.json.id, proof.title, proof.detail, proof.sourceLabel, proof.submissionId, JSON.stringify(proof.itemIds));
+  }
+  db.prepare("UPDATE outcome_orders SET status = 'proof_ready', operator_note = ?, prepared_batch_json = ? WHERE id = ?")
+    .run(sim.operatorNote, JSON.stringify({ title: sim.batchTitle, items: sim.items, sandboxSimulated: true }), created.json.id);
+  const raw = "legacy-sim-setup-token";
+  db.prepare("INSERT INTO buyer_setup_tokens (token_hash, order_id, email, expires_at) VALUES (?, ?, 'buyer@example.com', ?)")
+    .run(await sha256Hex(raw), created.json.id, new Date(Date.now() + 3600e3).toISOString());
+  const setup = await call(env, "/api/outcomes/account/setup", { method: "POST",
+    headers: { "x-dropimus-buyer": "1" }, body: { token: raw, password: "correct-horse-9" } });
+  assert.equal(setup.status, 200, setup.text);
+  const cookie = setup.headers.get("set-cookie").split(";")[0];
+  const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
+  assert.equal(me.status, 200, me.text);
+  assert.ok(!me.text.includes("SANDBOX SIMULATED"), me.text.slice(0, 2000));
+  assert.ok(!me.text.includes("sandbox.example.org"), me.text.slice(0, 2000));
+  const order = me.json.orders.find((o) => o.id === created.json.id);
+  assert.equal(order.batches.length, 0);
+  assert.equal(order.proof.length, 0);
+  assert.equal(order.records.evidence, 0);
+  assert.notEqual(order.status, "proof_ready");
 });
 
 test("live paid order never simulates, test email alone never simulates", async () => {
@@ -132,7 +156,7 @@ test("live paid order never simulates, test email alone never simulates", async 
   assert.equal(isSandboxOrder({ payment_environment: "sandbox" }), true);
 });
 
-test("simulation volume is bounded and clearly labelled", () => {
+test("legacy simulation fixture stays labelled for internal exclusion checks", () => {
   const sim = buildSandboxSimulation({ id: "vo_abcdef0123456789", slug: "job-application-operator" },
     { caps: { submitted: 20 }, floors: { prepared: 2 } });
   assert.equal(sim.count, 5);
@@ -152,6 +176,9 @@ test("scar gates: permission hunt and simulated-as-real are blocked", () => {
     { title: "SANDBOX SIMULATED receipt", detail: "simulated submission" }, { sandbox: false });
   assert.equal(fakeProof.ok, false);
   assert.ok(fakeProof.blockers.some((b) => b.scarId === "sandbox_simulated_as_real_proof"));
+  const fakeSandboxProof = validateScarAction("upload_proof",
+    { title: "SANDBOX SIMULATED receipt", detail: "simulated submission" }, { sandbox: true });
+  assert.equal(fakeSandboxProof.ok, false);
 });
 
 test("existing awaiting_terms public items heal to ready on Desk read", async () => {
@@ -197,5 +224,5 @@ test("buyer and Desk copy carry public-default, never unknown-terms parking", ()
   }
   const doctrine = readFileSync(new URL("../worker/doctrine.js", import.meta.url), "utf8");
   assert.match(doctrine, /browser cursor is the execution route/);
-  assert.match(doctrine, /SANDBOX SIMULATED/);
+  assert.match(doctrine, /Real submissions only/);
 });

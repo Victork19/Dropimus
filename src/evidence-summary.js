@@ -7,10 +7,8 @@
 // - completed: submitted work whose evidence has been recorded
 // Proof files are receipts for work. A proof file by itself is never
 // counted as a submitted application.
-// Sandbox simulated receipts are labelled and split out: they show
-// submitted volume in the sandbox paid test only, and never count as
-// real paid proof. A simulated item on a non-sandbox order is excluded
-// from every submitted count.
+// Sandbox simulated receipts never appear in buyer Evidence or any
+// dashboard count, on any order. Only real submissions count.
 
 const PREPARED_STATUSES = new Set([
   "prepared",
@@ -141,16 +139,14 @@ export function evidenceSummary(orders = []) {
   }
 
   const items = [...latestByItem.values()];
-  const submittedAll = items
+  // Simulated items are excluded from every buyer-facing list and
+  // count: submitted, prepared, completed and capability alike.
+  const realItems = items.filter((item) => !item.simulated);
+  const submitted = realItems
     .filter((item) => SUBMITTED_STATUSES.has(item.status))
     .sort((a, b) => String(b.submittedAt || "").localeCompare(String(a.submittedAt || "")));
-  // Simulated receipts count toward the sandbox Evidence submitted
-  // count only on sandbox orders. Real submitted excludes simulation.
-  const submitted = submittedAll.filter((item) => !item.simulated || item.sandboxOrder);
-  const simulatedSubmitted = submitted.filter((item) => item.simulated);
-  const realSubmitted = submitted.filter((item) => !item.simulated);
-  const prepared = items.filter((item) => PREPARED_STATUSES.has(item.status));
-  const completed = items.filter((item) => COMPLETED_STATUSES.has(item.status));
+  const prepared = realItems.filter((item) => PREPARED_STATUSES.has(item.status));
+  const completed = realItems.filter((item) => COMPLETED_STATUSES.has(item.status));
   // Actual completion capability, from the same latest-item set as the
   // submitted count. "Can move now" is public no-login permitted by default
   // work an agent may submit without the buyer. Account and restricted
@@ -175,7 +171,7 @@ export function evidenceSummary(orders = []) {
   });
   const byOrder = {};
   for (const order of orders || []) {
-    const own = items.filter((item) => item.orderId === order.id);
+    const own = realItems.filter((item) => item.orderId === order.id);
     const ownSubmitted = submitted.filter((item) => item.orderId === order.id);
     byOrder[order.id] = {
       submitted: ownSubmitted,
@@ -185,7 +181,11 @@ export function evidenceSummary(orders = []) {
       sandbox: order?.sandbox === true || String(order?.paymentEnvironment || order?.payment_environment || "").toLowerCase() === "sandbox",
       preparedCount: own.filter((item) => PREPARED_STATUSES.has(item.status)).length,
       completedCount: own.filter((item) => COMPLETED_STATUSES.has(item.status)).length,
-      proofRecordCount: Number(order?.records?.evidence ?? order?.proof?.length ?? 0),
+      proofRecordCount: Array.isArray(order?.proof)
+        ? order.proof.filter((proof) => proof?.verificationState !== "sandbox_simulated"
+            && !/^SANDBOX-SIM-/.test(String(proof?.submissionId || ""))
+            && String(proof?.sourceLabel || "") !== "SANDBOX SIMULATED").length
+        : Number(order?.records?.evidence ?? 0),
       ...capabilityOf(own),
     };
   }
@@ -193,15 +193,12 @@ export function evidenceSummary(orders = []) {
   return {
     submitted,
     submittedCount: submitted.length,
-    realSubmittedCount: realSubmitted.length,
-    simulatedSubmittedCount: simulatedSubmitted.length,
+    realSubmittedCount: submitted.length,
+    simulatedSubmittedCount: 0,
     preparedCount: prepared.length,
     completedCount: completed.length,
-    proofRecordCount: (orders || []).reduce(
-      (count, order) => count + Number(order?.records?.evidence ?? order?.proof?.length ?? 0),
-      0,
-    ),
-    ...capabilityOf(items),
+    proofRecordCount: Object.values(byOrder).reduce((count, own) => count + own.proofRecordCount, 0),
+    ...capabilityOf(realItems),
     byOrder,
   };
 }

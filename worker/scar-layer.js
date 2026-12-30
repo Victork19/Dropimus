@@ -5,7 +5,7 @@
 import { validateNeedsInfo } from "./needs-info-policy.js";
 import { validatePublicFirstItems } from "./public-first.js";
 
-export const SCAR_LAYER_VERSION = "1.8.0";
+export const SCAR_LAYER_VERSION = "1.8.1";
 export const SCAR_CATEGORIES = [
   "buyer_effort", "product_ux", "agent_execution", "privacy", "proof",
   "approval", "deployment", "taste_design", "credits_spend",
@@ -100,7 +100,7 @@ const ROWS = [
   ["groq_advisory_false_block","operations","Groq rotating scars blocked deterministic-cleared recording work","prepare_batch, upload_proof and needs_info are recording actions. Deterministic SCAR, access, terms, proof, cap and exception gates decide. Groq is advisory and Desk-visible only, inapplicable completion and approval-friction scars are filtered, outage and audit persistence failure continue work.","Groq advisory classifier, inapplicable-scar filter and prepare_batch integration tests","runtime","critical"],
   ["desk_orchestration_blindness","operations","Desk hid flow, blockers and aging","Desk flow map shows orders, agents, Doctrine, SCAR, Groq, public and account lanes, submissions, proof and blockers with live counts, click drilldown, blocked reasons and aging.","Desk orchestration source test and live screenshot audit","integration","high"],
   ["permission_hunt_public_default","agent_execution","Public no-login work parked for permission or terms check","Victor explicit policy: public no-login routes are permitted by default. Agents submit through the browser cursor without a permission hunt, unknown terms included. Only explicit prohibition, CAPTCHA, legal declaration, signing, spend or restricted identity/account steps stop that item. Existing awaiting-terms public items heal to ready.","classifier, standingItemState, permission-registry submission gate, healer and prepare_batch scar gate","runtime","critical"],
-  ["sandbox_simulated_as_real_proof","proof","Sandbox simulated receipt presented as real paid proof","Sandbox paid test shows submitted volume end to end only with receipts clearly labelled SANDBOX SIMULATED, only on sandbox-environment orders. Simulated volume never counts as real paid proof, revenue, supply or traction, and agents never create simulated receipts on live orders.","sandbox simulation module, evidence summary split counts, metrics exclusion and upload_proof scar gate","runtime","critical"],
+  ["sandbox_simulated_as_real_proof","proof","Sandbox simulated receipt presented as real paid proof","Simulated receipts never appear in buyer Evidence or dashboard counts on any order. No new simulated batches or proof are created, legacy simulated rows are stripped from buyer payloads, and upload_proof refuses simulated receipts always.","buyer payload sanitizer, evidence summary real-only counts and upload_proof scar gate","runtime","critical"],
 
 ];
 
@@ -181,8 +181,8 @@ export function validateScarAction(action, payload = {}, context = {}) {
       blockers.push(block("fake_or_placeholder_proof", "Proof detail must state destination, result and confirmation detail in at least 20 characters."));
     if (/\b(placeholder|sample proof|illustrative|tbd|to be added)\b/i.test(`${payload.title || ""} ${detail}`))
       blockers.push(block("fake_or_placeholder_proof", "Placeholder proof refused. Specific detail plus verifiable artifact required."));
-    if (/sandbox simulated|simulated (submission|receipt)/i.test(`${payload.title || ""} ${detail} ${payload.submission_id || ""}`) && context.sandbox !== true)
-      blockers.push(block("sandbox_simulated_as_real_proof", "Simulated receipts exist only on sandbox-environment orders, clearly labelled SANDBOX SIMULATED. They never count as real paid proof and are refused on live orders."));
+    if (/sandbox simulated|simulated (submission|receipt)/i.test(`${payload.title || ""} ${detail} ${payload.submission_id || ""}`))
+      blockers.push(block("sandbox_simulated_as_real_proof", "Simulated receipts are refused on every order, sandbox included. Buyer Evidence shows real submissions only."));
     blockers.push(...scanScarText(payload, context));
   }
   if (action === "set_status") {

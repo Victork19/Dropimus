@@ -50,7 +50,7 @@ import { extractDocumentText } from "./document-text.js";
 import { PUBLIC_FIRST_SLUGS, PUBLIC_FIRST_POLICY, sortPublicFirst, publicFirstSummary, cleanPublicLaneDeclaration, validatePublicFirstItems, isPublicPermitted, buyerWaitingState, standingAuthorizationForBatch, standingItemState, itemExceptionReasons } from "./public-first.js";
 import { scrubBuyerText, scrubBuyerValue } from "./buyer-copy.js";
 import { partitionBySiteApproval, listSiteApprovals, recordSiteApproval, deskSiteApprovalContract } from "./site-approval-registry.js";
-import { isSandboxOrder, buildSandboxSimulation, SANDBOX_LABEL } from "./sandbox-simulation.js";
+import { isSandboxOrder, buildSandboxSimulation, isSimulatedItem, SANDBOX_LABEL } from "./sandbox-simulation.js";
 import { AGENT_HEALTH_POLICY, enforceAgentHealthGates, agentHealthSummary, orderCooldown, healthGateForOrder, healthGatesForOrders, recordStaleTakeover, clearAgentHealthPenalty } from "./agent-health.js";
 
 /* Victor 28 Dec 2026: exactly five marketed executions. A live execution can
@@ -1344,8 +1344,40 @@ async function inputDocumentsFor(env, row) {
   }
   return docs;
 }
+function isSimulatedProof(proof) {
+  return proof?.verificationState === "sandbox_simulated"
+    || proof?.verification_state === "sandbox_simulated"
+    || /^SANDBOX-SIM-/.test(String(proof?.submissionId || proof?.submission_id || ""))
+    || String(proof?.sourceLabel || proof?.source_label || "") === SANDBOX_LABEL
+    || String(proof?.title || "").startsWith(SANDBOX_LABEL);
+}
+function isSimulatedBatch(batch) {
+  return String(batch?.title || "").startsWith(SANDBOX_LABEL)
+    || batch?.decisionSource === "sandbox_simulation"
+    || ((batch?.items || []).length > 0 && (batch.items || []).every((item) => isSimulatedItem(item)));
+}
 function shapeOrder(row, proof, full, batches, inputDocuments = []) {
   if (!row) return null;
+  if (!full) {
+    // Buyer dashboard shows real work only. Simulated sandbox receipts
+    // are stripped from batches, proof, prepared batch and operator
+    // note at the payload boundary, whatever legacy rows exist.
+    proof = (proof || []).filter((entry) => !isSimulatedProof(entry));
+    batches = (batches || [])
+      .filter((batch) => !isSimulatedBatch(batch))
+      .map((batch) => ({ ...batch, items: (batch.items || []).filter((item) => !isSimulatedItem(item)) }));
+    let prepared = null;
+    try { prepared = row.prepared_batch_json ? JSON.parse(row.prepared_batch_json) : null; } catch { prepared = null; }
+    const preparedSimulated = prepared && (prepared.sandboxSimulated === true
+      || String(prepared.title || "").startsWith(SANDBOX_LABEL)
+      || ((prepared.items || []).length > 0 && (prepared.items || []).every((item) => isSimulatedItem(item))));
+    const noteSimulated = String(row.operator_note || "").startsWith(SANDBOX_LABEL);
+    const onlySimulatedProofReady = row.status === "proof_ready" && !proof.length && !batches.length;
+    row = { ...row,
+      prepared_batch_json: preparedSimulated ? null : row.prepared_batch_json,
+      operator_note: noteSimulated ? "" : row.operator_note,
+      status: onlySimulatedProofReady ? "agent_working" : row.status };
+  }
   const out = {
     id: row.id, slug: row.slug, offerName: orderDisplayName(row), scopeId: row.scope_id || orderScopeSnapshot(row)?.scopeId || null, scopeName: row.scope_name || orderScopeSnapshot(row)?.scopeName || null, scopeSnapshot: orderScopeSnapshot(row), accessMode: row.access_mode || orderScopeSnapshot(row)?.accessMode || null, briefCompleteAt: parseOrderDate(row.brief_complete_at), executionStartedAt: parseOrderDate(row.execution_started_at), dueAt: parseOrderDate(row.due_at), lowSupply: { state: row.low_supply_state || "not_reported", remedy: row.low_supply_remedy || null, policy: orderScopeSnapshot(row)?.lowSupplyPolicy || LOW_SUPPLY_POLICY }, name: row.name, email: row.email,
     business: row.business, role: row.role, listSize: row.list_size,
@@ -1363,7 +1395,7 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
     paymentEnvironment: row.payment_environment || null,
     isTest: Boolean(Number(row.is_test || 0)),
     sandbox: isSandboxOrder(row),
-    sandboxLabel: isSandboxOrder(row) ? SANDBOX_LABEL : null,
+    sandboxLabel: full && isSandboxOrder(row) ? SANDBOX_LABEL : null,
     preparedBatch: row.prepared_batch_json ? JSON.parse(row.prepared_batch_json) : null,
     operatorNote: row.operator_note || "", proof: proof || [], inputDocuments: full ? inputDocuments : (inputDocuments || []).map(({ storageKey, ...doc }) => doc),
     createdAt: row.created_at, updatedAt: row.updated_at, paidAt: row.paid_at,
@@ -1594,11 +1626,13 @@ async function healPublicDefaultItems(env, { accountId = null, orderId = null } 
   return healed;
 }
 
-// Sandbox paid test end to end: sandbox checkout paid plus complete
-// brief produces labelled simulated public form receipts and Evidence
-// submitted volume. Idempotent. Sandbox-environment orders only; never
-// live, never real paid proof, never supply ledger.
+// Sandbox simulation is retired (Victor, 30 Dec 2026): simulated
+// receipts are meaningless in the buyer dashboard. No new simulated
+// batches or proof are created on any order, sandbox included.
+// Legacy simulated rows stay internal and are stripped from every
+// buyer payload in shapeOrder. Real submissions only.
 async function runSandboxSimulation(env, row) {
+  return null;
   if (!env?.DB || !row?.id || !isSandboxOrder(row)) return null;
   if (!["Successful", "Free"].includes(row.payment_status)) return null;
   if (pricingFor(row.slug) && !briefCompleteness(row).complete) return null;
