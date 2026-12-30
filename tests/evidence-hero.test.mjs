@@ -98,7 +98,6 @@ test("Evidence page leads with submitted volume and keeps states distinct", () =
     "Ready, not sent",
     "Sent where permitted",
     "Evidence recorded",
-    "Proof files are receipts, not extra submissions.",
     "cmd-submitted-list",
     "Open proof",
     "Receipt pending",
@@ -108,4 +107,8 @@ test("Evidence page leads with submitted volume and keeps states distinct", () =
   assert.match(css, /#4055E8/);
   assert.match(css, /#D7E64B/);
   assert.doesNotMatch(css, /border-top:\s*[2-9]px|backdrop-filter|filter:\s*blur/);
+  for (const clutter of ["Proof files are receipts", "Can move now without you", "Same count as Overview", "Prepared work is never counted"]) assert.ok(!ui.includes(clutter), clutter);
+  const volume = readFileSync(new URL("../src/v102.css", import.meta.url), "utf8");
+  assert.match(volume, /cmd-volume-card/);
+  assert.doesNotMatch(volume, /border-top:\s*[2-9]px/);
 });

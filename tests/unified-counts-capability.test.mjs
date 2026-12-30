@@ -56,5 +56,8 @@ test("catalogue fallback cannot sell stale scopes and account copy is one rule",
   assert.ok(ui.includes("never sign in as you"));
   assert.ok(ui.includes("HOW_CONCRETE"));
   assert.ok(ui.includes("Unknown terms do not move"));
-  assert.ok(ui.includes("Can move now without you"));
+  assert.ok(!ui.includes("Can move now without you"), "volume card clutter removed");
+  assert.ok(ui.includes("cmd-volume-card"));
+  assert.ok(!ui.includes("Same count as Overview and Evidence"));
+  assert.ok(!ui.includes("Prepared work is never counted as submitted"));
 });

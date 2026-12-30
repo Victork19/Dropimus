@@ -1,0 +1,51 @@
+/* Submitted volume card, 30 Dec 2026. Victor eye: jumbled explanatory
+   text removed. Dashboard Overview is visual par: one quiet white surface,
+   header plus three numbers, nothing else. No top strip, no paragraphs. */
+.buyer-app .cmd-volume-card{
+  border-top:0!important;
+  background:rgba(255,255,255,.94)!important;
+  border:1px solid rgba(9,10,13,.1);
+  border-radius:16px!important;
+  box-shadow:0 18px 48px rgba(9,10,13,.07);
+  color:#090A0D;
+  font-family:Geist,system-ui,sans-serif;
+}
+.buyer-app .cmd-volume-card>header{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+}
+.buyer-app .cmd-volume-card>header small{
+  font-size:13px;font-weight:600;letter-spacing:0;color:rgba(9,10,13,.58);
+  text-transform:none;
+}
+.buyer-app .cmd-volume-card>header a{
+  display:inline-flex;align-items:center;min-height:44px;padding:0 16px;
+  border-radius:10px;background:#090A0D;color:#FFFFFF;
+  font-size:14px;font-weight:550;text-decoration:none;white-space:nowrap;
+}
+.buyer-app .cmd-volume-card>header a:focus-visible{outline:3px solid #4055E8;outline-offset:2px}
+.buyer-app .cmd-volume-card dl{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  margin:18px 0 0;padding:18px 0 2px;
+  border-top:1px solid rgba(9,10,13,.12);
+}
+.buyer-app .cmd-volume-card dl>div{padding:0 18px;min-width:0}
+.buyer-app .cmd-volume-card dl>div:first-child{padding-left:0}
+.buyer-app .cmd-volume-card dl>div+div{border-left:1px solid rgba(9,10,13,.12)}
+.buyer-app .cmd-volume-card dd{
+  margin:0;font-size:40px;line-height:1;font-weight:500;
+  letter-spacing:-.045em;font-variant-numeric:tabular-nums;color:#090A0D;
+}
+.buyer-app .cmd-volume-card .is-submitted dd{
+  display:block;width:max-content;padding:3px 10px 5px;margin-left:-10px;
+  background:#D7E64B;border-radius:9px;
+}
+.buyer-app .cmd-volume-card dt{
+  margin-top:8px;font-size:13px;font-weight:500;color:rgba(9,10,13,.58);
+}
+.buyer-app .cmd-volume-card .is-submitted dt{color:#090A0D;font-weight:650}
+@media(max-width:720px){
+  .buyer-app .cmd-volume-card dl>div{padding:0 10px}
+  .buyer-app .cmd-volume-card dl>div:first-child{padding-left:0}
+  .buyer-app .cmd-volume-card dd{font-size:32px}
+  .buyer-app .cmd-volume-card dt{font-size:12px}
+}
