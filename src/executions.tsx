@@ -605,7 +605,7 @@ function CategoryPositioning({ slug }: { slug: string }) {
   const c = CATEGORY_POSITIONING[slug]
   if (!c) return null
   return <section className="category-positioning" aria-label="What we handle, what you receive and what you should know">
-    <section><p className="positioning-kicker">What we handle</p><h2>{c.headline}</h2><p>{c.intro}</p><ul>{c.handle.map((item) => <li key={item}>{item}</li>)}</ul></section>
+    <section><p className="positioning-kicker">What we handle</p><p>{c.intro}</p><ul>{c.handle.map((item) => <li key={item}>{item}</li>)}</ul></section>
     <section><p className="positioning-kicker">What you receive</p><p>{c.receive}</p><p className="positioning-kicker">What you should know</p><p>{c.know}</p>
       <p><strong>{PUBLIC_VOLUME_VALUE}</strong></p><div className="operational-distinction"><strong>Operational distinction</strong><p>Agent can usually handle independently: {c.independent}.</p><p>Where you may be needed: {c.customerNeeded}.</p></div>
     </section>
@@ -671,8 +671,8 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
     <section className="scene approval-scene" id="demo">
       <div className="approval-grid">
         <div className="approval-copy scroll-reveal">
-          <h2>{DROPIMUS_PROMISE}</h2>
-          <p>{DROPIMUS_RESPONSIBILITY} Permitted public no-login work inside your paid brief proceeds. Account access, signing, spending, legal declarations and outside-brief work pause for you.</p>
+          <h2>Movement without approval friction.</h2>
+          <p>{PUBLIC_VOLUME_VALUE} {DROPIMUS_RESPONSIBILITY} Permitted public no-login work inside your paid brief proceeds. Account access, signing, spending, legal declarations and outside-brief work pause for you.</p>
           <div className="execution-actions"><a className="button button-dark" href="/executions/">Choose an execution</a><a className="execution-text-link" href="https://app.dropimus.com/">Open your dashboard</a></div>
         </div>
         <div className="approval-doc scroll-reveal" aria-label="Example approval batch structure">
@@ -795,7 +795,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
           <div>
             <p className="catalog-tag">{offer.category || focusBySlug[offer.slug]?.tag.split('· ')[1]}</p>
             <h2>{offer.name}</h2>
-            <p className="catalog-operator-execution">{CATEGORY_POSITIONING[offer.slug]?.headline || offer.positioning || offer.execution}</p><p>{CATEGORY_POSITIONING[offer.slug]?.receive}</p><p><strong>What you should know:</strong> {CATEGORY_POSITIONING[offer.slug]?.know}</p><p>{PUBLIC_VOLUME_VALUE}</p>
+            <p className="catalog-operator-execution">{CATEGORY_POSITIONING[offer.slug]?.headline || offer.positioning || offer.execution}</p>
           </div>
         </div>
         <div className="catalog-prices catalog-scopes" aria-label={`${offer.name} scope tiers`}>

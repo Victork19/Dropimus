@@ -133,4 +133,8 @@ test("exact catalogue positioning on every surface, no inflated promise", () => 
   assert.match(executions, /<DashboardPromise \/>/);
   assert.match(desk, /PROMISE_TABLE/);
   assert.doesNotMatch(desk, /Prepare approval/);
+  const positioningCss = readFileSync(new URL("../src/positioning.css", import.meta.url), "utf8");
+  assert.match(positioningCss, /dashboard Overview is visual par/);
+  assert.doesNotMatch(positioningCss, /border-top:\s*[1-9]/);
+  assert.doesNotMatch(positioningCss, /rgba\(64,\s*85,\s*232/);
 });
