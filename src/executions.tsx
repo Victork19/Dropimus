@@ -507,16 +507,17 @@ function DashboardPromise() {
   return <section className="dashboard-promise" aria-label="Work states"><strong>Prepared is not submitted.</strong><span>Public applications move first. Account steps pause for you.</span><WorkStates /></section>
 }
 
-function ScholarshipChoices() {
+function ScholarshipChoices({ offer }: { offer?: Offer }) {
+  const prices = (offer as any)?.scholarshipPrices
   return <div className="scholarship-choices" aria-label="Scholarship database and preparation choices">
     <a className="scholarship-choice" href="/scholarships">
       <span>Database only</span>
-      <strong>NGN 4,900</strong>
+      <strong>{prices?.database?.display || 'NGN 4,900'}</strong>
       <small>15,204 routes · watermarked CSV</small>
     </a>
     <a className="scholarship-choice scholarship-choice--featured" href="/scholarships">
       <span>Database + preparation</span>
-      <strong>NGN 14,900</strong>
+      <strong>{prices?.bundle?.display || 'NGN 14,900'}</strong>
       <small>Top 10 prepared · feasibility first</small>
     </a>
   </div>
@@ -539,8 +540,8 @@ function LandingPursuits({ offers }: { offers: Offer[] }) {
           <div className="landing-pursuit-meta"><span>{String(index + 1).padStart(2, '0')}</span><small>{focus.tag.split(' · ')[1]}</small></div>
           <h3>{offer.name}</h3>
           <p>{SIMPLE_RELIEF[offer.slug]}</p>
-          {flagship ? <ScholarshipChoices /> : scope && <SimpleBullets slug={offer.slug} scope={scope} />}
-          <div className="landing-pursuit-foot"><span>{flagship ? 'From NGN 4,900' : scope?.display || offer.pilotDisplay}</span><a href={flagship ? '/scholarships' : canonicalExecutionUrl(offer)}>View</a></div>
+          {flagship ? <ScholarshipChoices offer={offer} /> : scope && <SimpleBullets slug={offer.slug} scope={scope} />}
+          <div className="landing-pursuit-foot"><span>{flagship ? `From ${(offer as any).scholarshipPrices?.database?.display || 'NGN 4,900'}` : scope?.display || offer.pilotDisplay}</span><a href={flagship ? '/scholarships' : canonicalExecutionUrl(offer)}>View</a></div>
         </div>
       </article>
     })}
@@ -778,10 +779,10 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
             <div className="landing-pursuit-meta"><span>{focus?.tag.split(' · ')[0]}</span><small>{focus?.tag.split(' · ')[1]}</small></div>
             <h2>{offer.name}</h2>
             <p>{SIMPLE_RELIEF[offer.slug]}</p>
-            {offer.slug === FLAGSHIP_SLUG ? <ScholarshipChoices /> : scope && <SimpleBullets slug={offer.slug} scope={scope} />}
+            {offer.slug === FLAGSHIP_SLUG ? <ScholarshipChoices offer={offer} /> : scope && <SimpleBullets slug={offer.slug} scope={scope} />}
           </div>
           <div className="simple-offer-action">
-            <strong>{offer.slug === 'scholarship-operator' ? 'From NGN 4,900' : scope?.display || offer.pilotDisplay}</strong>
+            <strong>{offer.slug === 'scholarship-operator' ? `From ${(offer as any).scholarshipPrices?.database?.display || 'NGN 4,900'}` : scope?.display || offer.pilotDisplay}</strong>
             <a className="button catalog-hire" href={offer.slug === 'scholarship-operator' && variant !== 'app' ? '/scholarships' : variant === 'app' ? `#/dashboard/marketplace/execution/${offer.slug}` : canonicalExecutionUrl(offer)} onClick={variant === 'app' ? (event) => { event.preventDefault(); onNavigate(`#/dashboard/marketplace/execution/${offer.slug}`) } : undefined}>View</a>
           </div>
         </article>
@@ -820,7 +821,7 @@ function DetailPage({ offer, currencyNote, onNavigate, variant = 'public', accou
     <section className="execution-price simple-buybox" aria-label="Choose scope">
       <div className="execution-windows execution-scopes simple-scopes" role="radiogroup" aria-label="Choose scope">{scopes.map((scope) => <label key={scope.id} className={selectedScope?.id === scope.id ? 'selected' : ''}>
         <input type="radio" name={`scope-${offer.slug}`} value={scope.id} checked={selectedScope?.id === scope.id} onChange={() => setSelectedScopeId(scope.id)} />
-        <span className="simple-scope-top"><b>{scope.id === 'scholarship-full-access-applications' ? 'Full Access + Preparation Workflows' : scope.name}</b><strong>{scope.id === 'scholarship-full-access-applications' ? 'NGN 14,900' : scope.display || scope.priceLabel}</strong></span>
+        <span className="simple-scope-top"><b>{scope.id === 'scholarship-full-access-applications' ? 'Full Access + Preparation Workflows' : scope.name}</b><strong>{scope.display || scope.priceLabel}</strong></span>
         <SimpleBullets slug={offer.slug} scope={scope} />
       </label>)}</div>
       {capacityClosed && !isBundle && selectedScope && !selectedScope.quoteOnly && <p className="capacity-state" role="status">Capacity full. Waitlist open.</p>}
@@ -1060,7 +1061,7 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
       {step === 2 && <><h2 className="chat-q">{script.volumeQ}</h2>{choices(script.volumes, 'volume')}</>}
       {step === 3 && <><h2 className="chat-q">Anything we must know?</h2><div className="chat-input"><textarea value={answers.notes} onChange={(e) => setAnswers((a) => ({ ...a, notes: e.target.value }))} placeholder={script.example} rows={4} /><div className="chat-nav"><button className="button button-dark" onClick={() => setStep(4)}>Continue</button></div></div></>}
       {step === 4 && <><h2 className="chat-q">Your brief</h2><GuidedInputPack slug={offer.slug} values={{ ...inputPack, ...(offer.slug === 'scholarship-operator' && !inputPack.study_level ? { study_level: answers.goal } : {}), ...(offer.slug === 'job-application-operator' && !inputPack.target_location && /remote|local/i.test(answers.goal) ? { target_location: answers.goal } : {}) }} onChange={setInputPack} onComplete={() => setStep(5)} completeLabel="Continue" supplied={account ? `${account.name || 'Your account'} · ${account.email}` : answers.email || undefined} applicationEmail={account?.email || answers.email || undefined} onBack={() => setStep(3)} /></>}
-      {step === 5 && <><h2 className="chat-q">Choose scope</h2><div className="window-choices scope-choices simple-scopes">{purchasableScopes.map((scope) => <button type="button" key={scope.id} className={scopeId === scope.id ? 'selected' : ''} aria-pressed={scopeId === scope.id} onClick={() => { if (scope.purchasePath) { window.location.href = scope.purchasePath; return } setScopeId(scope.id); if (account) { setStep(8); void parseBrief() } else setStep(6) }}><span className="simple-scope-top"><strong>{scope.id === 'scholarship-full-access-applications' ? 'Full Access + Preparation Workflows' : scope.name}</strong><span>{scope.id === 'scholarship-full-access-applications' ? 'NGN 14,900' : scope.display}</span></span><SimpleBullets slug={offer.slug} scope={scope} /></button>)}</div></>}
+      {step === 5 && <><h2 className="chat-q">Choose scope</h2><div className="window-choices scope-choices simple-scopes">{purchasableScopes.map((scope) => <button type="button" key={scope.id} className={scopeId === scope.id ? 'selected' : ''} aria-pressed={scopeId === scope.id} onClick={() => { if (scope.purchasePath) { window.location.href = scope.purchasePath; return } setScopeId(scope.id); if (account) { setStep(8); void parseBrief() } else setStep(6) }}><span className="simple-scope-top"><strong>{scope.id === 'scholarship-full-access-applications' ? 'Full Access + Preparation Workflows' : scope.name}</strong><span>{scope.display}</span></span><SimpleBullets slug={offer.slug} scope={scope} /></button>)}</div></>}
       {step === 6 && <><h2 className="chat-q">What is your name?</h2><div className="chat-input"><input value={answers.name} onChange={(e) => setAnswers((a) => ({ ...a, name: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter' && answers.name.trim().length >= 2) setStep(7) }} autoComplete="name" placeholder="Your full name" /><div className="chat-nav"><button className="button button-dark" disabled={answers.name.trim().length < 2} onClick={() => setStep(7)}>Continue</button></div></div></>}
       {step === 7 && <><h2 className="chat-q">Your email</h2><div className="chat-input"><input type="email" value={answers.email} onChange={(e) => setAnswers((a) => ({ ...a, email: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(answers.email)) { setStep(8); void parseBrief() } }} autoComplete="email" placeholder="you@example.com" /><div className="chat-nav"><button className="button button-dark" disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(answers.email)} onClick={() => { setStep(8); void parseBrief() }}>Continue</button></div></div></>}
       {step === 8 && <><h2 className="chat-q">Confirm</h2>

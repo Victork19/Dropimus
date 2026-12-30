@@ -20,7 +20,7 @@ test('simple offers, legal truth in disclosure, submitted floor 0', () => {
   assert.match(catalog, /Capacity full\. Waitlist open\./)
   assert.doesNotMatch(catalog, /Flagship|floors first|Queue overloaded|SampleProof|PromiseBand/)
   assert.match(detail, /TermsDisclosure/)
-  assert.match(detail, /NGN 14,900/)
+  assert.match(detail, /scope\.display/); assert.doesNotMatch(detail, /'NGN 14,900'/)
   assert.match(start, /SimpleBullets/)
   assert.match(executions, /Terms, clock and refunds/)
   assert.match(executions, /Caps are ceilings, not quotas/)

@@ -2,6 +2,7 @@ import { SCHOLARSHIP_COUNT, SCHOLARSHIP_DATA_GZIP_BASE64, SCHOLARSHIP_SNAPSHOT }
 import { cachedRead, shouldRunThrottled, ensureReadIndexes, chargeReadBudget, lastBudgetLevel, isD1Emergency } from './d1-reads.js'
 import { resolveBachsConfig } from './bachs.js'
 import { scopeSnapshot, validateInputPack, SCHOLARSHIP_BUNDLE_CONTRACT } from './pricing.js'
+import { priceForCountry, pricingContext } from './currency.js'
 
 // Scholarship Full Access + Preparation Workflows bundle MVP.
 // Compact row schema:
@@ -24,7 +25,9 @@ export const BUNDLE = Object.freeze({
   scopeId: 'scholarship-full-access-applications',
   scopeName: 'Scholarship Pursuit: Full Access + Preparation Workflows',
   priceMinor: 1490000,
+  usdPriceMinor: 1200,
   plannedPriceMinor: 1990000,
+  plannedUsdPriceMinor: 1600,
   currency: 'NGN',
   capacity: 10,
   accessDays: 90,
@@ -46,6 +49,7 @@ export const DATABASE_ACCESS = Object.freeze({
   productId: 'database',
   name: 'Database only',
   priceMinor: 490000,
+  usdPriceMinor: 400,
   currency: 'NGN',
   accessDays: 90,
   partnerRateBps: 4000,
@@ -55,26 +59,47 @@ export const DATABASE_ACCESS = Object.freeze({
   verifiedCount: 6004,
   strictCoreCount: 1434,
   upgradePriceMinor: BUNDLE.priceMinor - 490000,
+  upgradeUsdPriceMinor: BUNDLE.usdPriceMinor - 400,
 })
 export const commissionFor = (amountMinor = BUNDLE.priceMinor) => Math.round(Number(amountMinor) * BUNDLE.partnerRateBps / 10000)
-export function publicDatabase(recordCount = DATABASE_ACCESS.recordCount) {
+// Currency by country, same rule as every other execution: Nigeria
+// NGN 4,900 / 14,900 / 10,000 upgrade, elsewhere USD 4 / 12 / 8
+// charged through Bachs with indicative local display.
+export const SCHOLARSHIP_PRICES = Object.freeze({
+  database: Object.freeze({ ngnMinor: DATABASE_ACCESS.priceMinor, usdMinor: DATABASE_ACCESS.usdPriceMinor }),
+  bundle: Object.freeze({ ngnMinor: BUNDLE.priceMinor, usdMinor: BUNDLE.usdPriceMinor }),
+  upgrade: Object.freeze({ ngnMinor: DATABASE_ACCESS.upgradePriceMinor, usdMinor: DATABASE_ACCESS.upgradeUsdPriceMinor }),
+})
+export function scholarshipPrice(product, country) {
+  return priceForCountry(country, SCHOLARSHIP_PRICES[product] || SCHOLARSHIP_PRICES.bundle)
+}
+export function scholarshipPricing(request) {
+  const ctx = pricingContext(request)
+  return { ...ctx, database: scholarshipPrice('database', ctx.country),
+    bundle: scholarshipPrice('bundle', ctx.country), upgrade: scholarshipPrice('upgrade', ctx.country) }
+}
+export function publicDatabase(recordCount = DATABASE_ACCESS.recordCount, country = 'NG') {
+  const price = scholarshipPrice('database', country); const upgrade = scholarshipPrice('upgrade', country)
   return {
     slug: DATABASE_ACCESS.slug, productId: DATABASE_ACCESS.productId, name: DATABASE_ACCESS.name,
-    priceMinor: DATABASE_ACCESS.priceMinor, currency: DATABASE_ACCESS.currency,
+    priceMinor: price.amountMinor, currency: price.currency, display: price.display, chargeDisplay: price.chargeDisplay,
+    displayCurrency: price.displayCurrency, indicative: price.indicative, country: price.country,
+    ngnPriceMinor: DATABASE_ACCESS.priceMinor, usdPriceMinor: DATABASE_ACCESS.usdPriceMinor,
     accessDays: DATABASE_ACCESS.accessDays, windowEndsAt: DATABASE_ACCESS.windowEndsAt,
     recordCount, savedRoutesCap: DATABASE_ACCESS.savedRoutesCap,
-    upgradePriceMinor: DATABASE_ACCESS.upgradePriceMinor,
+    upgradePriceMinor: upgrade.amountMinor, upgradeDisplay: upgrade.display, upgradeChargeDisplay: upgrade.chargeDisplay,
     preparationWorkflows: 0, feasibilityRequired: false,
     verifiedCount: DATABASE_ACCESS.verifiedCount, strictCoreCount: DATABASE_ACCESS.strictCoreCount,
   }
 }
-export function databaseTerms(metrics = null) {
+export function databaseTerms(metrics = null, country = 'NG') {
+  const price = scholarshipPrice('database', country); const upgrade = scholarshipPrice('upgrade', country)
   const buyerCount = metrics?.totalRoutes ?? DATABASE_ACCESS.recordCount
   return {
     headline: `Database only: watermarked CSV of ${buyerCount.toLocaleString('en-NG')} scholarship routes, labelled by funding tier and verification`,
-    price: 'NGN 4,900 Christmas price until 5 January 2027.',
+    price: `${price.chargeDisplay} Christmas price until 5 January 2027.${price.indicative ? ` Shown as ${price.display} indicative; checkout charges ${price.chargeDisplay} USD.` : ''}`,
     access: 'After payment, download a personal watermarked CSV through a signed link that expires in 15 minutes. Fresh signed links are available for 90 days. Labels separate verified, strict core, broader, partial, conditional and unverified routes. Database only does not include dashboard search.',
-    preparation: 'No preparation workflows, application drafting or submission are included. Upgrade to Full Access + Preparation Workflows for NGN 10,000 more during the Christmas window, after a feasible screen.',
+    preparation: `No preparation workflows, application drafting or submission are included. Upgrade to Full Access + Preparation Workflows for ${upgrade.chargeDisplay} more during the Christmas window, after a feasible screen.`,
     refund: 'Full refund if paid access cannot be activated, or if a material access error is not corrected within 48 hours of notice. Change-of-mind refunds are not offered after database access has been used. Partner commission is clawed back on refund.',
     licence: 'Personal use only. No resale, public posting, login sharing or republishing as a competing list. Every CSV row carries a personal watermark tied to your account email and order.',
     noGuarantee: 'No guaranteed admission, scholarship award, visa or funding. Confirm eligibility and deadlines on the official page.',
@@ -82,12 +107,15 @@ export function databaseTerms(metrics = null) {
 }
 // Public payloads are allowlisted. Planned pricing, partner economics,
 // refund weights and other operator internals never leave the server.
-export function publicBundle(recordCount = BUNDLE.recordCount) {
+export function publicBundle(recordCount = BUNDLE.recordCount, country = 'NG') {
+  const price = scholarshipPrice('bundle', country)
   return {
     slug: BUNDLE.slug, executionSlug: BUNDLE.executionSlug,
     executionName: BUNDLE.executionName, scopeId: BUNDLE.scopeId,
-    scopeName: BUNDLE.scopeName, priceMinor: BUNDLE.priceMinor,
-    currency: BUNDLE.currency, capacity: BUNDLE.capacity,
+    scopeName: BUNDLE.scopeName, priceMinor: price.amountMinor,
+    currency: price.currency, display: price.display, chargeDisplay: price.chargeDisplay,
+    displayCurrency: price.displayCurrency, indicative: price.indicative, country: price.country,
+    ngnPriceMinor: BUNDLE.priceMinor, usdPriceMinor: BUNDLE.usdPriceMinor, capacity: BUNDLE.capacity,
     accessDays: BUNDLE.accessDays, windowEndsAt: BUNDLE.windowEndsAt,
     snapshot: BUNDLE.snapshot, recordCount,
     floors: { ...BUNDLE.floors }, caps: { ...BUNDLE.caps },
@@ -537,7 +565,8 @@ export function dependencyLabel(record) {
   if (record.accountRequired === false) return 'Public route stated'
   return 'Sign-in requirement to confirm'
 }
-export function bundleTerms(metrics = null) {
+export function bundleTerms(metrics = null, country = 'NG') {
+  const price = scholarshipPrice('bundle', country)
   const buyerCount = metrics?.totalRoutes ?? DATABASE_ACCESS.recordCount
   const dataClaim = metrics
     ? `${buyerCount.toLocaleString('en-NG')} buyer routes checked ${BUNDLE.snapshot} (${metrics.shippedRecords.toLocaleString('en-NG')} non-closed deduplicated routes shipped from 16,498 inventory, 1,294 closed-flagged excluded, minus ${metrics.pastExactDeadlinesExcluded} past exact deadlines): ${metrics.verifiedCount.toLocaleString('en-NG')} verified, ${metrics.strictCoreCount.toLocaleString('en-NG')} strict clean core, ${Number(metrics.tiers?.conditional_unverified || 0).toLocaleString('en-NG')} conditional unverified, ${Number(metrics.tiers?.partial_unverified || 0).toLocaleString('en-NG')} partial unverified, ${Number(metrics.tiers?.strict_signalled_unverified || 0).toLocaleString('en-NG')} strict-signalled unverified. Conditional, partial and signalled rows are never labelled strict. ${metrics.deadline.futureExact.toLocaleString('en-NG')} future exact deadlines, ${metrics.deadline.noExactDate.toLocaleString('en-NG')} no exact date. Counts restated live in the offer API.`
@@ -545,7 +574,7 @@ export function bundleTerms(metrics = null) {
   return {
     headline: `Full access to ${buyerCount.toLocaleString('en-NG')} labelled scholarship routes checked ${BUNDLE.snapshot}, closed and past exact deadlines excluded`,
     dataClaim,
-    price: 'NGN 14,900 Christmas launch test price until 5 January 2027 or 10 places fill. Planned test price after launch NGN 19,900.',
+    price: `${price.chargeDisplay} Christmas launch test price until 5 January 2027 or 10 places fill.${price.indicative ? ` Shown as ${price.display} indicative; checkout charges ${price.chargeDisplay} USD.` : ''}`,
     access: '90 days individual database access from activation, search, filters, saved routes and record detail. Completed application proof remains available after access expires.',
     applications: SCHOLARSHIP_BUNDLE_CONTRACT.applicationsTerm,
     scope: 'Each preparation workflow includes eligibility and deadline recheck, requirements review, standard factual responses, one tailored statement draft where required, document checklist, one revision round, and submission where permitted or exact applicant steps.',
@@ -701,9 +730,13 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
   }
   if (path === '/api/scholarships/offer' && request.method === 'GET') { if (!isD1Emergency(env)) await chargeReadBudget(env, 5).catch(() => {}) // static dataset, capacity count cached, ~5 D1 rows
     const dataMetrics = cachedScholarshipMetrics(records)
-    return json({ ok: true, database: publicDatabase(dataMetrics.totalRoutes), bundle: publicBundle(dataMetrics.totalRoutes),
-      offers: [publicDatabase(dataMetrics.totalRoutes), publicBundle(dataMetrics.totalRoutes)],
-      dataMetrics, terms: bundleTerms(dataMetrics), databaseTerms: databaseTerms(dataMetrics), capacity: await capacity(env), facets: ['critical', 'emergency'].includes(lastBudgetLevel(env)) ? {} : cachedFacets(records), readBudgetLevel: lastBudgetLevel(env) }, 200, cors)
+    const pricing = scholarshipPricing(request)
+    return json({ ok: true, country: pricing.country, detectedCountry: pricing.detectedCountry,
+      chargeCurrency: pricing.chargeCurrency, displayCurrency: pricing.displayCurrency, indicative: pricing.indicative,
+      pricing: { database: pricing.database, bundle: pricing.bundle, upgrade: pricing.upgrade },
+      database: publicDatabase(dataMetrics.totalRoutes, pricing.country), bundle: publicBundle(dataMetrics.totalRoutes, pricing.country),
+      offers: [publicDatabase(dataMetrics.totalRoutes, pricing.country), publicBundle(dataMetrics.totalRoutes, pricing.country)],
+      dataMetrics, terms: bundleTerms(dataMetrics, pricing.country), databaseTerms: databaseTerms(dataMetrics, pricing.country), capacity: await capacity(env), facets: ['critical', 'emergency'].includes(lastBudgetLevel(env)) ? {} : cachedFacets(records), readBudgetLevel: lastBudgetLevel(env) }, 200, cors)
   }
   if (path === '/api/scholarships/demo' && request.method === 'GET') {
     const demo = filterRecords(buyerRecords(records).filter((r) => r.strictCore !== false && applicationReady(r)), Object.fromEntries(url.searchParams)).slice(0, 12)
@@ -745,9 +778,9 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     await ensureScholarshipTables(env)
     if (new Date() > new Date(BUNDLE.windowEndsAt)) return json({ ok: false, error: 'The Christmas window has closed. No payment was taken.' }, 400, cors)
     const product = ['database', 'bundle', 'upgrade'].includes(body.product) ? body.product : 'bundle'
-    const amountMinor = product === 'database' ? DATABASE_ACCESS.priceMinor
-      : product === 'upgrade' ? DATABASE_ACCESS.upgradePriceMinor : BUNDLE.priceMinor
-    const priceLabel = `NGN ${(amountMinor / 100).toLocaleString('en-NG')}`
+    let price = scholarshipPrice(product, pricingContext(request).country)
+    let amountMinor = price.amountMinor
+    let priceLabel = price.chargeDisplay
     const activeEntitlement = await entitlementFor(env, account)
     const activeProduct = activeEntitlement?.product_id || (activeEntitlement ? 'bundle' : null)
     if (product === 'database' && activeEntitlement) {
@@ -755,7 +788,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     }
     if (product === 'bundle' && activeProduct === 'database') {
       return json({ ok: false, code: 'upgrade_required', upgradePriceMinor: DATABASE_ACCESS.upgradePriceMinor,
-        error: 'Database access is already paid. Upgrade for NGN 10,000 more after a feasible screen. No payment was taken.' }, 409, cors)
+        error: `Database access is already paid. Upgrade for ${scholarshipPrice('upgrade', pricingContext(request).country).chargeDisplay} more after a feasible screen. No payment was taken.` }, 409, cors)
     }
     if ((product === 'bundle' || product === 'upgrade') && ['bundle', 'upgrade'].includes(activeProduct)) {
       return json({ ok: true, alreadyPaid: true, product: activeProduct, executionOrderId: activeEntitlement.execution_order_id || null,
@@ -779,6 +812,10 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
           AND (o.account_id = ? OR lower(o.email) = ?) ORDER BY o.paid_at DESC LIMIT 1`)
         .bind(new Date().toISOString(), account.id, String(account.email).toLowerCase()).first().catch(() => null)
       if (!baseOrder) return json({ ok: false, code: 'database_required', error: 'Upgrade needs paid, active Database only access first. No payment was taken.' }, 409, cors)
+      // Upgrade is the exact difference in the currency the database
+      // was bought in: NGN 10,000 after NGN 4,900, USD 8 after USD 4.
+      price = scholarshipPrice('upgrade', baseOrder.currency === 'NGN' ? 'NG' : 'US')
+      amountMinor = price.amountMinor; priceLabel = price.chargeDisplay
     }
     const buyerName = clean(feasibility?.name || body.name || account.name || 'Dropimus buyer', 120)
     const buyerEmail = String(account.email).toLowerCase()
@@ -806,6 +843,16 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
         AND (status = 'paid' OR (status = 'awaiting_payment' AND reservation_expires_at > ?))
       ORDER BY created_at DESC LIMIT 1`)
       .bind(product, account.id, buyerEmail, new Date().toISOString()).first().catch(() => null)
+    let reusableExisting = existing
+    if (existing?.status === 'awaiting_payment'
+      && (Number(existing.amount_minor) !== amountMinor || existing.currency !== price.currency)) {
+      // Country or currency changed since the pending checkout opened.
+      // Expire that reservation so the buyer is charged the price for
+      // their country now, never a stale currency session.
+      await env.DB.prepare("UPDATE scholarship_orders SET status='expired', checkout_url=NULL, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='awaiting_payment'").bind(existing.id).run().catch(() => {})
+      if (existing.execution_order_id) await env.DB.prepare("UPDATE outcome_orders SET status='expired', payment_status='Expired', updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status='Unpaid'").bind(existing.execution_order_id).run().catch(() => {})
+      reusableExisting = null
+    }
     if (existing?.status === 'paid') {
       return json({ ok: true, alreadyPaid: true, product, orderId: existing.id, executionOrderId: existing.execution_order_id || null,
         next: product === 'database' ? 'Database access is active.' : 'Open your Scholarship Pursuit execution in the Dropimus dashboard.' }, 200, cors)
@@ -814,10 +861,10 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if (!bachs.ok) return json({ ok: false, error: `${bachs.error} Nothing was charged.`, code: bachs.code }, bachs.status, cors)
     const partnerCode = clean(body.partnerCode, 40) || feasibility.partner_code || baseOrder?.partner_code || ''
     const partner = partnerCode ? await partnerForCode(env, partnerCode) : null
-    const orderId = existing?.id || crypto.randomUUID()
-    const reference = existing?.payment_reference || `drp_sch_${crypto.randomUUID().replaceAll('-', '')}`
+    const orderId = reusableExisting?.id || crypto.randomUUID()
+    const reference = reusableExisting?.payment_reference || `drp_sch_${crypto.randomUUID().replaceAll('-', '')}`
     const commission = partner ? Math.round(amountMinor * Number(partner.rate_bps || 4000) / 10000) : 0
-    if (!existing) {
+    if (!reusableExisting) {
       let executionOrderId = null
       if (product !== 'database') {
         executionOrderId = `drp_${crypto.randomUUID().replaceAll('-', '').slice(0, 24)}`
@@ -836,8 +883,8 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'awaiting_payment','Unpaid',?,14,?,?,?,?,?,?,'customer_account',?,?)`)
           .bind(executionOrderId, BUNDLE.executionSlug, BUNDLE.executionName, feasibility.name, feasibility.email,
             `${feasibility.name} pursuit`,
-            `Scholarship Pursuit Full Access + Preparation Workflows (${product === 'upgrade' ? 'database upgrade, NGN 10,000 difference' : 'NGN 14,900'}): ${inputPack.scholarship_bundle.recordCount} buyer records for 90 days, guaranteed minimum 10 preparation workflows, submitted minimum 0. Feasibility ${feasibility.id}, ${feasibility.ready_count} qualifying routes after hard gates. Intake ${intake.complete ? 'complete from feasibility answers' : `missing ${intake.missing.join(', ')}`}.`,
-            'NGN', priceLabel, priceLabel, amountMinor, BUNDLE.currency,
+            `Scholarship Pursuit Full Access + Preparation Workflows (${product === 'upgrade' ? `database upgrade, ${priceLabel} difference` : priceLabel}): ${inputPack.scholarship_bundle.recordCount} buyer records for 90 days, guaranteed minimum 10 preparation workflows, submitted minimum 0. Feasibility ${feasibility.id}, ${feasibility.ready_count} qualifying routes after hard gates. Intake ${intake.complete ? 'complete from feasibility answers' : `missing ${intake.missing.join(', ')}`}.`,
+            price.currency, priceLabel, priceLabel, amountMinor, price.currency,
             await sha256Hex(crypto.randomUUID()), JSON.stringify(inputPack), intake.complete ? 'complete' : 'missing', account.id,
             BUNDLE.scopeId, BUNDLE.scopeName, JSON.stringify(scopeSnapshot(BUNDLE.executionSlug, BUNDLE.scopeId)),
             partner?.code || null, partner ? 'scholarship_partner' : null).run()
@@ -845,11 +892,11 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       await env.DB.prepare(`INSERT INTO scholarship_orders
         (id,feasibility_id,email,name,amount_minor,currency,status,account_id,environment,payment_reference,partner_code,commission_minor,commission_status,reservation_expires_at,execution_order_id,top_match_ids_json,product_id,base_order_id)
         VALUES (?,?,?,?,?,?,'awaiting_payment',?,?,?,?,?,?,?,?,?,?,?)`)
-        .bind(orderId, feasibility.id, buyerEmail, buyerName, amountMinor, BUNDLE.currency,
+        .bind(orderId, feasibility.id, buyerEmail, buyerName, amountMinor, price.currency,
           account.id, bachs.environment, reference, partner?.code || null, commission, partner ? 'pending_payment' : 'not_earned',
           new Date(Date.now() + 30 * 60000).toISOString(), executionOrderId, feasibility.top_match_ids_json || '[]', product, baseOrder?.id || null).run()
-    } else if (existing.checkout_url) {
-      return json({ ok: true, product, orderId, amountMinor, checkout_url: existing.checkout_url, reusedPendingSession: true, environment: existing.environment || bachs.environment }, 200, cors)
+    } else if (reusableExisting.checkout_url) {
+      return json({ ok: true, product, orderId, amountMinor, currency: price.currency, display: price.display, chargeDisplay: price.chargeDisplay, checkout_url: reusableExisting.checkout_url, reusedPendingSession: true, environment: reusableExisting.environment || bachs.environment }, 200, cors)
     }
     let response
     try {
@@ -857,7 +904,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
         method: 'POST', signal: AbortSignal.timeout(10000),
         headers: { Authorization: `Bearer ${bachs.apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          pricing: { currency: BUNDLE.currency, amount: (amountMinor / 100).toFixed(2) },
+          pricing: { currency: price.currency, amount: (amountMinor / 100).toFixed(2) },
           customer: { email: buyerEmail, name: buyerName }, reference,
           metadata: { scholarship_order_id: orderId, feasibility_id: feasibility.id, partner_code: partner?.code || '',
             product_id: product, base_order_id: baseOrder?.id || '', execution_slug: BUNDLE.executionSlug,
@@ -876,7 +923,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if (!response.ok || !checkoutUrl) return json({ ok: false, error: `Bachs refused checkout (HTTP ${response.status}). Nothing was charged.` }, 502, cors)
     await env.DB.prepare('UPDATE scholarship_orders SET provider_reference = ?, checkout_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
       .bind(checkoutId || null, checkoutUrl, orderId).run()
-    return json({ ok: true, product, orderId, amountMinor, checkout_url: checkoutUrl, environment: bachs.environment }, 200, cors)
+    return json({ ok: true, product, orderId, amountMinor, currency: price.currency, display: price.display, chargeDisplay: price.chargeDisplay, indicative: price.indicative, checkout_url: checkoutUrl, environment: bachs.environment }, 200, cors)
   }
   if (path === '/api/scholarships/partner-codes' && request.method === 'POST') {
     if (!isAdmin) return json({ ok: false, error: 'Unauthorized' }, 401, cors)
@@ -889,7 +936,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       VALUES (?,?,?,?,1,?) ON CONFLICT(code) DO UPDATE SET partner_name=excluded.partner_name,
       partner_email=excluded.partner_email, rate_bps=excluded.rate_bps, active=1, kind=excluded.kind`)
       .bind(code, clean(body.partnerName, 120), clean(body.partnerEmail, 200) || null, 4000, kind).run()
-    return json({ ok: true, code, kind, rateBps: 4000, commissionMinor: commissionFor(), databaseCommissionMinor: commissionFor(DATABASE_ACCESS.priceMinor), upgradeCommissionMinor: commissionFor(DATABASE_ACCESS.upgradePriceMinor), commissionStatusOnPaid: 'pending_delivery_refund_window' }, 200, cors)
+    return json({ ok: true, code, kind, rateBps: 4000, commissionMinor: commissionFor(), databaseCommissionMinor: commissionFor(DATABASE_ACCESS.priceMinor), upgradeCommissionMinor: commissionFor(DATABASE_ACCESS.upgradePriceMinor), commissionUsdMinor: commissionFor(BUNDLE.usdPriceMinor), databaseCommissionUsdMinor: commissionFor(DATABASE_ACCESS.usdPriceMinor), upgradeCommissionUsdMinor: commissionFor(DATABASE_ACCESS.upgradeUsdPriceMinor), commissionStatusOnPaid: 'pending_delivery_refund_window' }, 200, cors)
   }
   if (path === '/api/scholarships/partner-codes' && request.method === 'GET') {
     if (!isAdmin) return json({ ok: false, error: 'Unauthorized' }, 401, cors)
@@ -943,13 +990,17 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
   const account = await buyerFromRequest(request, env)
   const entitlement = await entitlementFor(env, account)
   if (path === '/api/scholarships/me' && request.method === 'GET') {
+    const pricing = scholarshipPricing(request)
+    const upgrade = scholarshipPrice('upgrade', pricing.country)
     return json({ ok: true, account: account ? { email: account.email, name: account.name } : null,
+      country: pricing.country, chargeCurrency: pricing.chargeCurrency, displayCurrency: pricing.displayCurrency, indicative: pricing.indicative,
+      pricing: { database: pricing.database, bundle: pricing.bundle, upgrade: pricing.upgrade },
       entitlement: entitlement ? { status: entitlement.status, productId: entitlement.product_id || 'bundle', activatedAt: entitlement.activated_at, expiresAt: entitlement.expires_at, executionOrderId: entitlement.execution_order_id || null,
-        upgradeAvailable: (entitlement.product_id || 'bundle') === 'database', upgradePriceMinor: DATABASE_ACCESS.upgradePriceMinor } : null,
-      database: publicDatabase(cachedScholarshipMetrics(records).totalRoutes),
-      bundle: publicBundle(cachedScholarshipMetrics(records).totalRoutes),
-      offers: [publicDatabase(cachedScholarshipMetrics(records).totalRoutes), publicBundle(cachedScholarshipMetrics(records).totalRoutes)],
-      dataMetrics: cachedScholarshipMetrics(records), terms: bundleTerms(cachedScholarshipMetrics(records)), databaseTerms: databaseTerms(cachedScholarshipMetrics(records)), capacity: await capacity(env) }, 200, cors)
+        upgradeAvailable: (entitlement.product_id || 'bundle') === 'database', upgradePriceMinor: upgrade.amountMinor, upgradeCurrency: upgrade.currency, upgradeDisplay: upgrade.display, upgradeChargeDisplay: upgrade.chargeDisplay } : null,
+      database: publicDatabase(cachedScholarshipMetrics(records).totalRoutes, pricing.country),
+      bundle: publicBundle(cachedScholarshipMetrics(records).totalRoutes, pricing.country),
+      offers: [publicDatabase(cachedScholarshipMetrics(records).totalRoutes, pricing.country), publicBundle(cachedScholarshipMetrics(records).totalRoutes, pricing.country)],
+      dataMetrics: cachedScholarshipMetrics(records), terms: bundleTerms(cachedScholarshipMetrics(records), pricing.country), databaseTerms: databaseTerms(cachedScholarshipMetrics(records), pricing.country), capacity: await capacity(env) }, 200, cors)
   }
   if (!account) return json({ ok: false, error: 'Log in to Dropimus to open scholarship access.' }, 401, cors)
   if (!entitlement) return json({ ok: false, error: 'No active scholarship database access on this account.', code: 'no_entitlement' }, 403, cors)

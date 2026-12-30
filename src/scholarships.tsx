@@ -191,6 +191,13 @@ export function ScholarshipsPage() {
   }
 
   const terms = offer?.terms || {}
+  const dbPrice = offer?.database?.display || offer?.pricing?.database?.display || 'NGN 4,900'
+  const bundlePrice = offer?.bundle?.display || offer?.pricing?.bundle?.display || 'NGN 14,900'
+  const upgradePrice = offer?.database?.upgradeDisplay || offer?.pricing?.upgrade?.display || 'NGN 10,000'
+  const dbCharge = offer?.database?.chargeDisplay || dbPrice
+  const bundleCharge = offer?.bundle?.chargeDisplay || bundlePrice
+  const upgradeCharge = offer?.database?.upgradeChargeDisplay || upgradePrice
+  const indicativeNote = offer?.indicative ? `Shown in ${offer.displayCurrency} indicative. Checkout charges ${dbCharge} / ${bundleCharge} USD.` : ''
   const remaining = offer?.capacity?.remaining
   /* Claim restate (audit P0): exact metrics from the offer API when it
      sends dataMetrics, honest dated fallback when it does not. The
@@ -230,8 +237,9 @@ export function ScholarshipsPage() {
             <p className="scholarships-lede">Download the labelled CSV yourself, or let Dropimus prepare 10 applications.</p>
             <div className="sch-hero-action">
               <a className="sch-cta" href="#choose">Choose access</a>
-              <div className="scholarships-price"><strong>From NGN 4,900</strong><span>Christmas price until 5 Jan 2027</span></div>
+              <div className="scholarships-price"><strong>From {dbPrice}</strong><span>Christmas price until 5 Jan 2027</span></div>
             </div>
+            {indicativeNote && <p className="sch-hero-truth">{indicativeNote}</p>}
             <p className="sch-hero-truth">{buyerCount.toLocaleString()} routes · {verifiedCount.toLocaleString()} verified · {strictCoreCount.toLocaleString()} strict core</p>
             {entitled && <p className="scholarships-access">Access active until {new Date(me.entitlement.expiresAt).toLocaleDateString('en-NG', { dateStyle: 'long' })}.</p>}
           </div>
@@ -256,7 +264,7 @@ export function ScholarshipsPage() {
         <section className="sch-choices" id="choose" aria-label="Choose scholarship access">
           <article className="sch-choice">
             <p className="scholarships-kicker">Database only</p>
-            <h2>NGN 4,900</h2>
+            <h2>{dbPrice}</h2>
             <ul><li>{buyerCount.toLocaleString()} non-closed routes, watermarked CSV download</li><li>Fresh signed download links for 90 days</li><li>{verifiedCount.toLocaleString()} verified · {strictCoreCount.toLocaleString()} strict core</li><li>Broader, partial, conditional labelled</li><li>No dashboard search or applications prepared</li></ul>
             {entitled
               ? <p className="sch-choice-state">{upgradeAvailable ? 'Active. Download your CSV, or upgrade below.' : 'Included in your access.'}</p>
@@ -264,18 +272,18 @@ export function ScholarshipsPage() {
           </article>
           <article className="sch-choice sch-choice-featured">
             <p className="scholarships-kicker">Full Access + Preparation</p>
-            <h2>NGN 14,900</h2>
+            <h2>{bundlePrice}</h2>
             <ul><li>Same database</li><li>Feasibility first, top 10 prepared</li><li>Checklist, receipts, replacement</li><li>Refund terms in disclosure</li></ul>
             {productId === 'bundle' || productId === 'upgrade'
               ? <p className="sch-choice-state">Active.</p>
-              : <a className="sch-cta" href="#feasibility">{upgradeAvailable ? 'Upgrade for NGN 10,000' : 'Check my routes'}</a>}
+              : <a className="sch-cta" href="#feasibility">{upgradeAvailable ? `Upgrade for ${upgradePrice}` : 'Check my routes'}</a>}
             {typeof remaining === 'number' && <p className="sch-choice-note">{remaining} of 10 preparation places left</p>}
           </article>
         </section>
 
         {!entitled && (
           <section className="scholarships-panel scholarships-feasibility" id="database-checkout">
-            <div><h2>Database only</h2><p>NGN 4,900. No feasibility screen needed.</p></div>
+            <div><h2>Database only</h2><p>{dbPrice}. No feasibility screen needed.</p></div>
             {!me?.account ? (
               <div className="scholarships-guest">
                 <input value={databaseName} onChange={(e) => setDatabaseName(e.target.value)} placeholder="Full name" autoComplete="name" />
@@ -288,7 +296,7 @@ export function ScholarshipsPage() {
                       <button type="button" className="sch-chip" disabled={authBusy} onClick={() => void requestGuestCode()}>Resend</button>
                     </div>}
               </div>
-            ) : <button className="sch-primary" disabled={paying} onClick={() => void checkout('database')}>{paying ? 'Opening checkout...' : 'Pay NGN 4,900'}</button>}
+            ) : <button className="sch-primary" disabled={paying} onClick={() => void checkout('database')}>{paying ? 'Opening checkout...' : `Pay ${dbCharge}`}</button>}
           </section>
         )}
 
@@ -347,7 +355,7 @@ export function ScholarshipsPage() {
 
         {(!entitled || upgradeAvailable) && (
           <section className="scholarships-panel scholarships-feasibility" id="feasibility">
-            <div><h2>{upgradeAvailable ? 'Upgrade to preparation' : 'Check my routes'}</h2><p>{upgradeAvailable ? 'Pay NGN 10,000 more only if 10 routes qualify.' : 'Preparation checkout opens only if 10 routes qualify.'}</p></div>
+            <div><h2>{upgradeAvailable ? 'Upgrade to preparation' : 'Check my routes'}</h2><p>{upgradeAvailable ? `Pay ${upgradePrice} more only if 10 routes qualify.` : 'Preparation checkout opens only if 10 routes qualify.'}</p></div>
             <form onSubmit={checkFeasibility}>
               <input name="name" required placeholder="Full name" autoComplete="name" />
               <input name="email" required type="email" placeholder="Email" autoComplete="email" />
@@ -384,7 +392,7 @@ export function ScholarshipsPage() {
                         </div>}
                   </div>
                 )}
-                {feasibility.feasible && me?.account && <button className="sch-primary" disabled={paying} onClick={() => void checkout(upgradeAvailable ? 'upgrade' : 'bundle')}>{paying ? 'Opening checkout...' : upgradeAvailable ? 'Pay NGN 10,000 upgrade' : 'Pay NGN 14,900'}</button>}
+                {feasibility.feasible && me?.account && <button className="sch-primary" disabled={paying} onClick={() => void checkout(upgradeAvailable ? 'upgrade' : 'bundle')}>{paying ? 'Opening checkout...' : upgradeAvailable ? `Pay ${upgradeCharge} upgrade` : `Pay ${bundleCharge}`}</button>}
               </div>
             )}
           </section>
@@ -394,8 +402,8 @@ export function ScholarshipsPage() {
         <details className="scholarships-terms terms-disclosure">
           <summary>Terms, clock and refunds</summary>
           <div>
-            <p><strong>Database only, NGN 4,900:</strong> watermarked CSV download after payment, fresh signed links for 90 days. No dashboard search or preparation workflows. Full refund if download access cannot be activated or a material access error is not corrected within 48 hours. No change-of-mind refund after download. Personal watermark on every row.</p>
-            <p><strong>Full Access + Preparation, NGN 14,900:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. Database buyers upgrade for NGN 10,000 during the Christmas window after a feasible screen.</p>
+            <p><strong>Database only, {dbPrice}:</strong> watermarked CSV download after payment, fresh signed links for 90 days. No dashboard search or preparation workflows. Full refund if download access cannot be activated or a material access error is not corrected within 48 hours. No change-of-mind refund after download. Personal watermark on every row.</p>
+            <p><strong>Full Access + Preparation, {bundlePrice}:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. Database buyers upgrade for {upgradePrice} during the Christmas window after a feasible screen.</p>
             {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
           </div>
         </details>

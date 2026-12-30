@@ -34,6 +34,7 @@
 // other countries see an indicative conversion and checkout charges the
 // USD anchor covers the full operating window.
 import { resolveBachsConfig, bachsHealth } from "./bachs.js";
+import { CURRENCIES, priceForCountry } from "./currency.js";
 import { pricingFor, windowFor, windowForOffer, windowsForOffer, validateInputPack, containsSecretMaterial, strategyFor, scopeFor, scopeSnapshot, sprintAdmission, sprintRefund, REFUND_POLICY, ACCESS_MODES, LOW_SUPPLY_POLICY, CLOCK_POLICY, CAPACITY as PRICING_CAPACITY, SALE_MODE, CONTRACT_VERSION, CONTRACT_STAGES, ZERO_SUBMITTED_ACKNOWLEDGEMENT, WORKLOAD_WEIGHTS } from "./pricing.js";
 import { listPermissionRoutes, evaluateSaleGate, evaluateSubmissionGate, ledgerCountsAsSubmitted, supplySnapshot, categoryReleaseGate } from "./permission-registry.js";
 import { recordDeliveryEvent, deliverySummary, evaluateFloorDelivery, economicsGateState, invalidateEconomicsGates } from "./delivery-measurement.js";
@@ -199,32 +200,8 @@ function validateOfferPrices(offer) {
     return "Window prices must not fall as the window gets longer: 7 days, then 14, then 30. Nothing was changed.";
   return null;
 }
-// country: [currency, symbol, units per USD, locale, round to nearest]
-// Rates table checked Dec 2026, rounded. Indicative display only.
-const CURRENCIES = {
-  US:["USD","$",1,"en-US",0.01], NG:["NGN","₦",1500,"en-NG",100], GH:["GHS","GH₵",12.5,"en-GH",10],
-  KE:["KES","KSh ",129,"en-KE",10], ZA:["ZAR","R ",17.5,"en-ZA",10], EG:["EGP","E£ ",48,"en-EG",10],
-  MA:["MAD","MAD ",9.9,"en-MA",5], TZ:["TZS","TSh ",2500,"en-TZ",500], UG:["UGX","USh ",3650,"en-UG",500],
-  GB:["GBP","£",0.79,"en-GB",0.5], IE:["EUR","€",0.92,"en-IE",0.5], DE:["EUR","€",0.92,"de-DE",0.5],
-  FR:["EUR","€",0.92,"fr-FR",0.5], ES:["EUR","€",0.92,"es-ES",0.5], IT:["EUR","€",0.92,"it-IT",0.5],
-  NL:["EUR","€",0.92,"nl-NL",0.5], BE:["EUR","€",0.92,"nl-BE",0.5], AT:["EUR","€",0.92,"de-AT",0.5],
-  PT:["EUR","€",0.92,"pt-PT",0.5], FI:["EUR","€",0.92,"fi-FI",0.5], GR:["EUR","€",0.92,"el-GR",0.5],
-  CH:["CHF","CHF ",0.88,"de-CH",0.5], SE:["SEK","kr ",10.4,"sv-SE",5], NO:["NOK","kr ",10.8,"nb-NO",5],
-  DK:["DKK","kr ",6.85,"da-DK",5], PL:["PLN","zł ",3.95,"pl-PL",1], CZ:["CZK","Kč ",23,"cs-CZ",10],
-  HU:["HUF","Ft ",365,"hu-HU",100], RO:["RON","lei ",4.6,"ro-RO",1], TR:["TRY","₺",42,"tr-TR",10],
-  UA:["UAH","₴",42,"uk-UA",10], RU:["RUB","₽",82,"ru-RU",50],
-  IN:["INR","₹",89,"en-IN",10], PK:["PKR","Rs ",280,"en-PK",50], BD:["BDT","৳",122,"bn-BD",10],
-  LK:["LKR","Rs ",300,"en-LK",100], NP:["NPR","Rs ",133,"ne-NP",50],
-  PH:["PHP","₱",59,"en-PH",10], ID:["IDR","Rp ",16500,"id-ID",1000], VN:["VND","₫",26000,"vi-VN",1000],
-  TH:["THB","฿",33,"th-TH",10], MY:["MYR","RM ",4.2,"en-MY",1], SG:["SGD","S$",1.29,"en-SG",0.5],
-  JP:["JPY","¥",155,"ja-JP",10], KR:["KRW","₩",1380,"ko-KR",100], CN:["CNY","¥",7.2,"zh-CN",1],
-  HK:["HKD","HK$",7.8,"en-HK",1], TW:["TWD","NT$",31,"zh-TW",10],
-  AU:["AUD","A$",1.52,"en-AU",0.5], NZ:["NZD","NZ$",1.68,"en-NZ",0.5], CA:["CAD","C$",1.4,"en-CA",0.5],
-  MX:["MXN","Mex$",18.5,"es-MX",5], BR:["BRL","R$",5.4,"pt-BR",1], CO:["COP","COL$",4100,"es-CO",1000],
-  CL:["CLP","CLP$",950,"es-CL",100], PE:["PEN","S/ ",3.4,"es-PE",1],
-  AE:["AED","AED ",3.67,"en-AE",1], SA:["SAR","SAR ",3.75,"en-SA",1], QA:["QAR","QAR ",3.64,"en-QA",1],
-  IL:["ILS","₪",3.3,"he-IL",1],
-};
+// CURRENCIES and priceForCountry live in worker/currency.js, shared
+// by executions, scholarship database and bundle alike.
 
 // Public capacity truth (value P0): one demand pool, one answer.
 // Buyer payloads carry places open or waitlist only. Agent names,
@@ -712,7 +689,12 @@ async function pricing(request, env) {
       chargeDisplay: windows[0]?.chargeDisplay || (isNg ? deposit : "$" + Number(o.pilotUsd).toFixed(2)),
       chargeCurrency: isNg ? "NGN" : "USD", displayCurrency: currency, indicative: !isNg && currency !== "USD",
       subNote: o.subNote, windows, scopes, defaultScopeId: o.defaultScopeId, category: o.category, positioning: o.positioning, accessModes: o.accessModes, lowSupplyPolicy: o.lowSupplyPolicy, clockPolicy: o.clockPolicy,
-      capText: String(o.capText || "").replaceAll("NGN 5,000", isNg ? "NGN 5,000" : `${local} indicative, charged $4.00 USD`),
+      capText: isNg ? String(o.capText || "")
+        : String(o.capText || "")
+          .replaceAll("NGN 5,000", `${local} indicative, charged $4.00 USD`)
+          .replaceAll("NGN 4,900", `${priceForCountry(country, { ngnMinor: 490000, usdMinor: 400 }).display} indicative, charged $4.00 USD`)
+          .replaceAll("NGN 14,900", `${priceForCountry(country, { ngnMinor: 1490000, usdMinor: 1200 }).display} indicative, charged $12.00 USD`)
+          .replaceAll("NGN 10,000", `${priceForCountry(country, { ngnMinor: 1000000, usdMinor: 800 }).display} indicative, charged $8.00 USD`),
       inputPack: o.inputPack, startModel: o.startModel, capacity: o.capacity };
   };
   return {
@@ -723,7 +705,12 @@ async function pricing(request, env) {
       : currency === "USD"
         ? "One 3-day sprint, $4.00 charged in USD, max 2 active sprints. Floors bind controllable work; submitted is capped, never floored. Clock starts after payment and complete accepted brief."
         : `Shown in ${currency} at an indicative rate. Checkout charges $4.00 USD for the one 3-day sprint; your bank converts and may add fees. Max 2 active sprints. Clock starts after payment and complete accepted brief.`,
-    offers: offers.map((o) => ({ slug: o.slug, alternative: o.alternative || '', ...priceSet(o) })),
+    offers: offers.map((o) => ({ slug: o.slug, alternative: o.alternative || '', ...priceSet(o),
+      ...(o.slug === "scholarship-operator" ? { scholarshipPrices: {
+        database: priceForCountry(country, { ngnMinor: 490000, usdMinor: 400 }),
+        bundle: priceForCountry(country, { ngnMinor: 1490000, usdMinor: 1200 }),
+        upgrade: priceForCountry(country, { ngnMinor: 1000000, usdMinor: 800 }),
+      } } : {}) })),
     bundle: null,
   };
 }

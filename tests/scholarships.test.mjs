@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import {
   BUNDLE, DATABASE_ACCESS, accessExpiry, assessFeasibility, cleanFulfilmentMinutes, commissionFor,
   deadlineAlerts, facetsFor, filterRecords, fulfilmentTotal, handleScholarships,
-  isAccessActive, personalWatermark, scholarshipPaymentEvent, scholarshipRecords,
+  isAccessActive, personalWatermark, scholarshipPaymentEvent, scholarshipPrice, scholarshipRecords,
 } from '../worker/scholarships.js'
 
 test('bundle maths and 90 day access', () => {
@@ -178,10 +178,10 @@ function fakeDb(seed = {}) {
   return { tables, prepare: stmt, batch: async (items) => { for (const item of items) await item.run() } }
 }
 const sha256 = async (value) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))].map((b) => b.toString(16).padStart(2, '0')).join('')
-const callScholarships = (env, path, { method = 'GET', body, admin = false, cookie } = {}) => handleScholarships(
+const callScholarships = (env, path, { method = 'GET', body, admin = false, cookie, country = 'NG' } = {}) => handleScholarships(
   new Request(`https://dropimus.com${path}`, {
     method,
-    headers: { 'content-type': 'application/json', origin: 'https://dropimus.com', 'x-dropimus-buyer': '1', ...(cookie ? { cookie } : {}) },
+    headers: { 'content-type': 'application/json', origin: 'https://dropimus.com', 'x-dropimus-buyer': '1', 'cf-ipcountry': country, ...(cookie ? { cookie } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   }), env, new URL(`https://dropimus.com${path}`), {}, admin)
 
@@ -341,5 +341,68 @@ test('database standalone checkout, entitlement, partner commission and NGN 10,0
     assert.equal(upgradePaid.applied, true)
     assert.equal(db.tables.executionOrders[0].status, 'queued')
     assert.ok(db.tables.entitlements.some((e) => e.product_id === 'upgrade' && e.status === 'active'))
+  } finally { globalThis.fetch = realFetch }
+})
+
+
+test('currency by country: Nigeria NGN, elsewhere USD anchor, indicative local display', async () => {
+  assert.deepEqual(
+    ['database', 'bundle', 'upgrade'].map((product) => { const p = scholarshipPrice(product, 'NG'); return [p.currency, p.amountMinor, p.chargeDisplay] }),
+    [['NGN', 490000, '₦4,900'], ['NGN', 1490000, '₦14,900'], ['NGN', 1000000, '₦10,000']])
+  assert.deepEqual(
+    ['database', 'bundle', 'upgrade'].map((product) => { const p = scholarshipPrice(product, 'US'); return [p.currency, p.amountMinor, p.chargeDisplay, p.indicative] }),
+    [['USD', 400, '$4.00', false], ['USD', 1200, '$12.00', false], ['USD', 800, '$8.00', false]])
+  const ghana = scholarshipPrice('bundle', 'GH')
+  assert.equal(ghana.currency, 'USD'); assert.equal(ghana.amountMinor, 1200)
+  assert.equal(ghana.displayCurrency, 'GHS'); assert.equal(ghana.indicative, true)
+  assert.match(ghana.display, /150/)
+  assert.equal(commissionFor(400), 160); assert.equal(commissionFor(1200), 480); assert.equal(commissionFor(800), 320)
+  const offerUs = await (await callScholarships({}, '/api/scholarships/offer', { country: 'US' })).json()
+  assert.equal(offerUs.country, 'US'); assert.equal(offerUs.chargeCurrency, 'USD')
+  assert.equal(offerUs.database.priceMinor, 400); assert.equal(offerUs.database.currency, 'USD')
+  assert.equal(offerUs.bundle.priceMinor, 1200); assert.equal(offerUs.database.upgradePriceMinor, 800)
+  const offerGh = await (await callScholarships({}, '/api/scholarships/offer', { country: 'GH' })).json()
+  assert.equal(offerGh.indicative, true); assert.equal(offerGh.bundle.chargeDisplay, '$12.00')
+})
+
+test('USD database checkout, partner commission and USD 8 upgrade difference', async () => {
+  const account = { id: 'buyer_us', email: 'us@example.com', name: 'US Buyer' }
+  const db = fakeDb({ account, sessionHash: await sha256('us-session-token') })
+  db.tables.partners.push({ code: 'PARTNER40', partner_name: 'Partner', rate_bps: 4000, active: 1, kind: 'partner' })
+  const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test', SESSION_SECRET: 'unit-test-secret' }
+  const cookie = 'dropimus_buyer=us-session-token'
+  const realFetch = globalThis.fetch
+  const bachsBodies = []
+  globalThis.fetch = async (_url, init) => {
+    bachsBodies.push(JSON.parse(init.body))
+    return Response.json({ data: { checkout_id: `chk_us_${bachsBodies.length}`, checkout_url: `https://sandbox.bachs.io/checkout/chk_us_${bachsBodies.length}` } })
+  }
+  try {
+    const checkout = await (await callScholarships(env, '/api/scholarships/checkout', {
+      method: 'POST', cookie, country: 'GH', body: { product: 'database', partnerCode: 'PARTNER40', name: 'US Buyer' },
+    })).json()
+    assert.equal(checkout.amountMinor, 400); assert.equal(checkout.currency, 'USD')
+    assert.deepEqual(bachsBodies[0].pricing, { currency: 'USD', amount: '4.00' })
+    const databaseOrder = db.tables.orders[0]
+    assert.equal(databaseOrder.currency, 'USD'); assert.equal(databaseOrder.commission_minor, 160)
+    const wrongCurrency = await scholarshipPaymentEvent(env, { type: 'collection.succeeded' },
+      { status: 'SUCCEEDED', amount: '4900.00', currency: 'NGN', reference: databaseOrder.payment_reference, metadata: { scholarship_order_id: databaseOrder.id } })
+    assert.equal(wrongCurrency.applied, false)
+    const paid = await scholarshipPaymentEvent(env, { type: 'collection.succeeded' },
+      { status: 'SUCCEEDED', amount: '4.00', currency: 'USD', reference: databaseOrder.payment_reference, metadata: { scholarship_order_id: databaseOrder.id } })
+    assert.equal(paid.applied, true)
+    const feasibility = await (await callScholarships(env, '/api/scholarships/feasibility', {
+      method: 'POST', country: 'GH', body: { name: 'US Buyer', email: 'us@example.com', level: 'masters', field: 'engineering_technology', countries: [], citizenship: 'Ghana', englishTest: 'IELTS 6.5', documentsReady: true, constraints: 'none', currentQualification: 'BSc Engineering', partnerCode: 'PARTNER40' },
+    })).json()
+    assert.equal(feasibility.feasible, true)
+    const upgrade = await (await callScholarships(env, '/api/scholarships/checkout', {
+      method: 'POST', cookie, country: 'NG', body: { product: 'upgrade', feasibilityId: feasibility.feasibilityId },
+    })).json()
+    assert.equal(upgrade.amountMinor, 800, 'upgrade stays in base order currency even if country changes')
+    assert.equal(upgrade.currency, 'USD')
+    assert.deepEqual(bachsBodies[1].pricing, { currency: 'USD', amount: '8.00' })
+    const upgradeOrder = db.tables.orders.find((o) => o.product_id === 'upgrade')
+    assert.equal(upgradeOrder.commission_minor, 320)
+    assert.equal(db.tables.executionOrders[0].deposit_minor, 800)
   } finally { globalThis.fetch = realFetch }
 })
