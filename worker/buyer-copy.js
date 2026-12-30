@@ -14,6 +14,12 @@ const REPLACEMENTS = [
   [/\bsubmits immediately after approval\b/gi, "submits under standing authorization"],
   [/\bafter buyer approval\b/gi, "under standing authorization"],
   [/\bbefore buyer approval\b/gi, "before a buyer decision is needed"],
+  [/Destination terms are being checked before submission\.?/gi, "Ready to submit. Public no-login routes move by default."],
+  [/Verify destination terms, then submit if permitted or replace if not\.?/gi, "Submitting through the browser. No action needed from you."],
+  [/\bunknown terms (?:check|are checked|do not move|means not permitted)\b/gi, "public routes move by default"],
+  [/\bterms unknown means not permitted\.?/gi, "Public no-login routes are permitted by default."],
+  [/\b(\d+) terms check\b/gi, "$1 ready"],
+  [/\bterms check\b/gi, "ready"],
   [/\s{2,}/g, " "],
   [/\s+([,.;:])/g, "$1"],
 ];
@@ -43,4 +49,4 @@ export function scrubBuyerValue(value, depth = 0) {
   return out;
 }
 
-export const BUYER_FORBIDDEN_COPY = /FirstSeen|public-first|Nothing sends without|nothing sends in your name until you approve/i;
+export const BUYER_FORBIDDEN_COPY = /FirstSeen|public-first|Nothing sends without|nothing sends in your name until you approve|terms check|unknown terms do not move|terms unknown means not permitted/i;

@@ -63,7 +63,9 @@ export function redactedActionSummary(action, payload = {}, context = {}) {
       accountBased: items.filter((i) => i.access_scenario === "account_based").length,
       restrictedIdentity: items.filter((i) => i.access_scenario === "restricted_identity").length,
       termsPermitted: items.filter((i) => i.destination_terms_status === "permitted").length,
-      termsUnknownOrProhibited: items.filter((i) => i.destination_terms_status && i.destination_terms_status !== "permitted").length,
+      termsUnknownPublicDefault: items.filter((i) => i.access_scenario === "public_no_login" && i.destination_terms_status === "unknown").length,
+      termsProhibited: items.filter((i) => i.destination_terms_status === "prohibited").length,
+      captcha: items.filter((i) => i.captcha || i.captcha_required || i.risk?.captcha).length,
       expiredDeadlines: items.filter((i) => i.deadline_at && Date.parse(i.deadline_at) < Date.now()).length,
       signing: items.filter((i) => i.risk?.signing || i.signing).length,
       spending: items.filter((i) => Number(i.risk?.spending_amount_minor || i.spending_amount_minor || 0) > 0).length,
@@ -138,7 +140,7 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
         messages: [
           {
             role: "system",
-            content: `You are the Dropimus SCAR reviewer. Deterministic gates already passed. Review only the redacted action summary. Return JSON only: {"verdict":"pass|block|escalate","scar_ids":["..."],"reason":"short"}. If verdict pass scar_ids must be exactly []. If verdict block or escalate scar_ids must contain at least one listed id. Block only for a clear repeat of a listed scar. Deterministic gate facts in flags are authoritative: bound proof evidence defeats completion_without_proof, and source-checked specific-document uploads are genuine buyer action, not derivable questions. prepare_batch records prepared work under standing authorization. It is not a completion claim, not a submission, and not buyer approval friction, so completion_without_proof, approved_public_submit_delay, public_batch_approval_friction and per_site_approval_prompt never apply to prepare_batch. Account items park, unknown terms check, prohibited routes replace, exception items pause alone. Escalate only for genuinely high-consequence spend or operator-report risk. Never invent customer facts.\nSCAR registry:\n${registry}`,
+            content: `You are the Dropimus SCAR reviewer. Deterministic gates already passed. Review only the redacted action summary. Return JSON only: {"verdict":"pass|block|escalate","scar_ids":["..."],"reason":"short"}. If verdict pass scar_ids must be exactly []. If verdict block or escalate scar_ids must contain at least one listed id. Block only for a clear repeat of a listed scar. Deterministic gate facts in flags are authoritative: bound proof evidence defeats completion_without_proof, and source-checked specific-document uploads are genuine buyer action, not derivable questions. prepare_batch records prepared work under standing authorization. It is not a completion claim, not a submission, and not buyer approval friction, so completion_without_proof, approved_public_submit_delay, public_batch_approval_friction and per_site_approval_prompt never apply to prepare_batch. Public no-login items are permitted by default and submit through the browser cursor, unknown terms included. Account items park, explicitly prohibited routes replace, CAPTCHA and exception items pause alone. Escalate only for genuinely high-consequence spend or operator-report risk. Never invent customer facts.\nSCAR registry:\n${registry}`,
           },
           { role: "user", content: JSON.stringify(summary) },
         ],

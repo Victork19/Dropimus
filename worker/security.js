@@ -1,13 +1,13 @@
 // Dropimus Phase 0 security controls. Preparation-first pilot only:
 // no customer credential vault, no assisted-login secret plane.
-export const SECURITY_POLICY_VERSION = "phase0-2026-12-29";
-export const CONSENT_VERSION = "2026-12-30-standing-authorization";
+export const SECURITY_POLICY_VERSION = "phase0-2026-12-30-public-default";
+export const CONSENT_VERSION = "2026-12-30-public-default-browser-cursor";
 export const CONSENT_DEFINITIONS = {
-  processing_notice: "Dropimus processes the brief, documents and evidence supplied for this execution to research, prepare, submit permitted public no-login work under standing authorization, pause for restricted steps and record proof.",
-  standing_authorization: "The paid brief authorizes research, preparation and submission of permitted public no-login work inside scope without per-site, per-item or per-batch approval prompts. This standing authorization applies to every Dropimus AI agent working the paid scope. Account or restricted steps, material deviation, spend or signing, legal declaration and outside-brief work pause for the customer.",
+  processing_notice: "Dropimus processes the brief, documents and evidence supplied for this execution to research, prepare and submit public no-login work, which is permitted by default, through the browser cursor under standing authorization, pause only for explicit prohibition, CAPTCHA, legal declaration, signing, spend or restricted identity/account steps, and record proof.",
+  standing_authorization: "The paid brief authorizes research, preparation and submission of public no-login work inside scope without a permission hunt and without per-site, per-item or per-batch approval prompts. Public no-login routes are permitted by default and agents submit through the browser cursor. This standing authorization applies to every Dropimus AI agent working the paid scope. Only explicit prohibition, CAPTCHA, legal declaration, signing, spend, restricted identity/account steps, material deviation and outside-brief work pause for the customer.",
   external_operator_disclosure: "An approved external operator and its assigned AI agent may process only the minimum brief and documents linked to this order, under confidentiality and no-reuse rules. A referral alone grants no document access.",
   document_access: "The assigned AI agent may access only documents uploaded to or explicitly linked to this order. Passwords, OTPs, recovery codes, seed phrases and private keys are never requested.",
-  customer_led_login: "If a destination requires login, OTP, CAPTCHA, identity verification or a legal declaration, work pauses and the customer completes that step themselves. Prepared is not submitted.",
+  customer_led_login: "If a destination explicitly prohibits agent submission, or requires login, OTP, CAPTCHA, identity verification, signing, spend or a legal declaration, that item pauses or is replaced and the customer completes any restricted step themselves. Unknown terms alone never pause public no-login work. Prepared is not submitted.",
 };
 export const RETENTION_POLICY = {
   version: SECURITY_POLICY_VERSION,
@@ -253,6 +253,8 @@ export const MCP_TOOL_POLICY = {
   propose_profile_facts: { roles: ["top", "worker"], order: true, claimed: true, acknowledged: true },
   prepare_batch: { roles: ["top", "worker"], order: true, claimed: true, acknowledged: true,
     stages: ["queued", "agent_working", "needs_info", "awaiting_approval", "rejected_by_user", "proof_ready", "in_delivery", "approved"] },
+  list_site_approvals: { roles: ["top", "worker"], order: false },
+  record_site_approval: { roles: ["top", "worker"], order: false },
   record_item_outcome: { roles: ["top", "worker"], order: true, claimed: true, acknowledged: true, stages: ["approved", "in_delivery", "proof_ready"] },
   request_input_document_download: { roles: ["top", "worker"], order: true, claimed: true, acknowledged: true, documentConsent: true },
   request_document_upload: { roles: ["top", "worker"], order: true, claimed: true, acknowledged: true,
@@ -271,8 +273,8 @@ export const MCP_TOOL_POLICY = {
 export const ACCESS_SCENARIOS = {
   public_no_login: {
     id: "public_no_login", label: "Public, no login",
-    detail: "No customer account is required. Standing authorization in the paid brief authorises immediate agent submission where destination terms permit third-party or automated submission. No per-site, per-item or per-batch approval or extra confirmation is requested from the customer. Runtime safeguards remain in force.",
-    finalActor: "agent_if_permitted", customerAction: "No action for permitted public items; they submit under standing authorization.",
+    detail: "No customer account is required. Public no-login routes are permitted by default: standing authorization in the paid brief authorises immediate agent submission through the browser cursor with no permission hunt, including where destination terms are unknown. No per-site, per-item or per-batch approval or extra confirmation is requested. Only explicit prohibition, CAPTCHA, legal declaration, signing, spend or restricted identity/account steps stop that item. Runtime safeguards remain in force.",
+    finalActor: "agent", customerAction: "No action for public no-login items; they submit by default under standing authorization.",
   },
   account_based: {
     id: "account_based", label: "Account-based",
@@ -285,7 +287,7 @@ export const ACCESS_SCENARIOS = {
     finalActor: "customer", customerAction: "Complete identity, declaration or restricted step and confirm evidence.",
   },
 };
-export const ITEM_STATUSES = ["researched", "prepared", "approved", "awaiting_terms_check", "awaiting_customer_auth", "awaiting_customer_action", "submitted", "evidence_recorded", "blocked", "replaced", "parked", "failed"];
+export const ITEM_STATUSES = ["researched", "prepared", "approved", "awaiting_terms_check", "awaiting_customer_auth", "awaiting_customer_action", "awaiting_site_approval", "submitted", "evidence_recorded", "blocked", "replaced", "parked", "failed"];
 export function classifyBatchItem(raw, kind) {
   const scenario = String(raw?.access_scenario || raw?.accessScenario || "").trim();
   const terms = String(raw?.destination_terms_status || raw?.destinationTermsStatus || "unknown").trim().toLowerCase();
@@ -299,11 +301,11 @@ export function classifyBatchItem(raw, kind) {
   if (scenario && basis.length < 12)
     return { error: "access_basis must explain why this application is public, account-based or restricted identity." };
   const effectiveScenario = scenario || null;
-  const agentSubmitAllowed = effectiveScenario === "public_no_login" && terms === "permitted";
+  const agentSubmitAllowed = effectiveScenario === "public_no_login" && terms !== "prohibited"; // permitted by default, unknown included
   const statusAfterApproval = !effectiveScenario ? "prepared"
     : effectiveScenario === "account_based" ? "awaiting_customer_auth"
     : effectiveScenario === "restricted_identity" ? "awaiting_customer_action"
-    : agentSubmitAllowed ? "approved" : terms === "prohibited" ? "replaced" : "awaiting_terms_check";
+    : agentSubmitAllowed ? "approved" : "replaced"; // explicit prohibition only
   return {
     access_scenario: effectiveScenario,
     access_label: effectiveScenario ? ACCESS_SCENARIOS[effectiveScenario].label : null,

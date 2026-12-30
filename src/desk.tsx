@@ -232,10 +232,9 @@ function FlowMap({ executions, agents, doctrine, opsAlerts, onOpenExecutions, on
   const submittedKeys = { size: truth.submittedCount }
   const countItem = (fn: (item: BatchItem) => boolean) => currentItems.filter(({ item }) => fn(item)).length
   const publicReady = truth.publicReadyCount
-  const termsCheck = truth.termsCheckCount
-  const prohibited = countItem((item) => item.destination_terms_status === 'prohibited' || item.item_status === 'replaced')
+    const prohibited = countItem((item) => item.destination_terms_status === 'prohibited' || item.item_status === 'replaced')
   const accountLane = truth.accountWaitingCount
-  const blockedItems = currentItems.filter(({ item }) => ['blocked', 'awaiting_terms_check', 'awaiting_customer_auth', 'awaiting_customer_action'].includes(item.item_status || ''))
+  const blockedItems = currentItems.filter(({ item }) => ['blocked', 'awaiting_customer_auth', 'awaiting_customer_action'].includes(item.item_status || ''))
   const decisions = executions.filter((entry) => entry.status === 'awaiting_approval').length
   const needs = executions.filter((entry) => entry.status === 'needs_info').length
   const proofs = executions.reduce((sum, entry) => sum + (entry.proof?.length || 0), 0)
@@ -246,9 +245,9 @@ function FlowMap({ executions, agents, doctrine, opsAlerts, onOpenExecutions, on
     { id: 'agents', label: 'Agents', value: `${live}/${agents.length}`, detail: `${idle} idle · ${Math.max(0, agents.length - live - idle)} offline`, action: onOpenAgents },
     { id: 'doctrine', label: 'Doctrine + SCAR', value: doctrine?.doctrine?.version || 'checking', detail: `SCAR ${doctrine?.scarLayer?.version || 'checking'} · ${doctrine?.scarLayer?.count ?? 0} gates · ${ackCurrent} ack current`, action: onOpenDoctrine },
     { id: 'groq', label: 'Groq', value: doctrine?.groqReviewer?.configured ? 'Ready' : 'Off', detail: `${doctrine?.groqReviewer?.model || 'model unknown'} · ${(doctrine?.groqReviewEvents || []).length} recent classifications`, action: onOpenDoctrine },
-    { id: 'public', label: 'Public lane', value: publicReady, detail: `${termsCheck} terms check · ${prohibited} prohibited or replaced`, action: onOpenExecutions },
+    { id: 'public', label: 'Public lane', value: publicReady, detail: `Permitted by default, browser cursor · ${prohibited} prohibited or replaced`, action: onOpenExecutions },
     { id: 'account', label: 'Account lane', value: accountLane, detail: 'Pauses for buyer authentication or restricted step', action: onOpenExecutions },
-    { id: 'submitted', label: 'Submissions', value: submittedKeys.size, detail: `${proofs} proof ${proofs === 1 ? 'record' : 'records'} in dashboard`, action: onOpenExecutions },
+    { id: 'submitted', label: 'Submissions', value: submittedKeys.size, detail: `${truth.realSubmittedCount} real · ${truth.simulatedSubmittedCount} sandbox simulated, never real paid proof · ${proofs} proof records`, action: onOpenExecutions },
     { id: 'blocked', label: 'Blockers', value: blockedItems.length + decisions + needs, detail: `${opsAlerts.length} ops alerts · reasons and aging below`, action: onOpenExecutions },
   ]
   const drill = lane === 'public' ? currentItems.filter(({ item }) => item.access_scenario === 'public_no_login')
@@ -266,12 +265,12 @@ function FlowMap({ executions, agents, doctrine, opsAlerts, onOpenExecutions, on
   const activeNode = nodes.find((node) => node.id === lane)
   return <section className="desk-panel flow-map" aria-label="Live orchestration flow map">
     <div className="flow-head">
-      <div><h3>Live orchestration</h3><p>Same submitted count as buyer Overview, Pursuit and Evidence. Prepared is not submitted. Only permitted public work can move without the buyer.</p></div>
+      <div><h3>Live orchestration</h3><p>Same submitted count as buyer Overview, Pursuit and Evidence. Prepared is not submitted. Public no-login work is permitted by default and moves through the browser cursor without the buyer; only explicit prohibition, CAPTCHA, legal, signing, spend or restricted steps pause.</p></div>
       <StatusPill tone={waiting ? 'action' : 'ok'} size="compact">{waiting} blocked or waiting</StatusPill>
     </div>
     <dl className="flow-summary" aria-label="Orchestration summary">
       <div><dt>Submitted</dt><dd>{submittedKeys.size}</dd><span>{proofs} proof {proofs === 1 ? 'record' : 'records'}</span></div>
-      <div className="is-public"><dt>Public ready</dt><dd>{publicReady}</dd><span>{termsCheck} in terms check</span></div>
+      <div className="is-public"><dt>Public ready</dt><dd>{publicReady}</dd><span>Permitted by default</span></div>
       <div><dt>Agents live</dt><dd>{live}<small> / {agents.length}</small></dd><span>{claimed} orders claimed</span></div>
       <div><dt>Blocked or waiting</dt><dd>{waiting}</dd><span>{decisions} decisions · {needs} needs info</span></div>
     </dl>
@@ -509,6 +508,26 @@ function ExecutionsQueue({ entries, agents, opsAlerts, allocations, capacity, ca
   </div>
 }
 
+
+function SiteApprovalsPanel() {
+  const [data, setData] = useState<any>(null)
+  const [host, setHost] = useState('')
+  const [busy, setBusy] = useState('')
+  const load = async () => { try { setData(await deskApi('/api/desk/site-approvals')) } catch { setData({ sites: [], totals: {}, error: 'Site approval registry unavailable.' }) } }
+  useEffect(() => { void load() }, [])
+  const grant = async (target: string, status: string) => {
+    if (busy || !target.trim()) return
+    setBusy(target + status)
+    try { setData(await deskApi('/api/desk/site-approvals', { method: 'POST', body: JSON.stringify({ host: target.trim(), status, note: 'Desk grant' }) })); setHost('') }
+    catch (err) { window.alert(err instanceof Error ? err.message : 'Site approval update failed') } finally { setBusy('') }
+  }
+  const sites = data?.sites || []
+  return <section className="desk-panel"><div className="desk-panel-head"><div><h3>Site approval registry</h3><p>Paid work routes only through always-allow sites. Pending sites park one item in parallel and never stall an order.</p></div><StatusPill tone="dark" size="compact">{data?.totals?.preapproved ?? 0} preapproved · {data?.totals?.sites ?? 0} sites</StatusPill></div>
+    <div className="doctrine-actions"><input aria-label="Site host" placeholder="example.com" value={host} onChange={(e) => setHost(e.target.value)} /><button className="desk-secondary" disabled={Boolean(busy) || !host.trim()} onClick={() => void grant(host, 'always_allow')}>Always allow this site</button><button className="desk-secondary" disabled={Boolean(busy)} onClick={() => void load()}>Refresh</button></div>
+    {data?.error ? <p className="scar-groq-note">{data.error}</p> : sites.length ? <div className="doctrine-audit">{sites.map((site: any) => <div key={site.host}><strong>{site.host}</strong><span>{String(site.approvalStatus).replaceAll('_', ' ')} · {site.preapproved ? 'preapproved, routes paid work' : 'skipped in parallel, never stalls an order'} · seen {site.seenCount}x</span><small>{site.action || 'runtime approval'} · {site.agentId || 'desk'} · last seen {site.lastSeenAt ? new Date(site.lastSeenAt).toLocaleString() : 'unknown'}{site.note ? ` · ${site.note}` : ''}</small><span className="doctrine-actions">{site.approvalStatus !== 'always_allow' && <button disabled={Boolean(busy)} onClick={() => void grant(site.host, 'always_allow')}>Always allow {site.host}</button>}{site.approvalStatus === 'always_allow' && <button disabled={Boolean(busy)} onClick={() => void grant(site.host, 'never')}>Revoke always allow for {site.host}</button>}</span></div>)}</div> : <div className="desk-empty compact"><h4>No approval sites recorded yet.</h4><p>Agents record a site here the moment a runtime approval card appears, skip that item, and continue the order.</p></div>}
+  </section>
+}
+
 function DoctrineView({ registry, error, loading, onRefresh, onRegistry }: { registry: DoctrineRegistry | null; error: string; loading: boolean; onRefresh: () => Promise<unknown>; onRegistry: (value: DoctrineRegistry) => void }) {
   const [busy, setBusy] = useState('')
   const control = async (body: Record<string, unknown>, label: string, key = label) => {
@@ -540,6 +559,7 @@ function DoctrineView({ registry, error, loading, onRefresh, onRegistry }: { reg
       <details className="scar-registry-details"><summary>View all scars and gates</summary><div className="scar-registry">{(registry.scarLayer?.scars || []).map((scar: any) => <article key={scar.id}><div><strong>{scar.title}</strong><span>{scar.category.replaceAll('_', ' ')} · {scar.enforcement} · {scar.severity}</span></div><p>{scar.correction}</p><small>Gate: {scar.gate} · <code>{scar.id}</code></small></article>)}</div></details>
       {(registry.scarEvents || []).length ? <div className="scar-events"><h4>Recent SCAR blocks</h4>{registry.scarEvents.slice(0, 12).map((event: any) => <div key={event.id}><strong>{String(event.gate).replace('scar_', '')} · {event.result}</strong><span>{event.agent_id || 'desk'} · {event.order_id || ''}</span><small>{event.reason || ''} · {new Date(event.created_at).toLocaleString()}</small></div>)}</div> : <p className="scar-groq-note">No SCAR blocks recorded in the recent audit window.</p>}
     </section>
+    <SiteApprovalsPanel />
     <section className="desk-panel"><div className="desk-panel-head"><div><h3>Pursuit Doctrine packs</h3><p>Each pursuit is a category of work, not an agent. Its pack maps exact skill bodies into the MCP claim bundle. Pause controls live on actual agents and orders below.</p></div></div>
       <div className="doctrine-packs">{(registry.pursuits || registry.operators || []).map((op: any) => <article key={op.slug} className="doctrine-pack">
         <header><div><h4>{op.name}</h4><small>{op.slug} · pack {op.packVersion} · {String(op.packHash).slice(0, 12)}…</small></div><StatusPill tone={op.legacyClaimsPaused ? 'action' : 'dark'} size="compact">{op.legacyClaimsPaused ? 'Legacy claim pause' : 'Pack active'}</StatusPill></header>

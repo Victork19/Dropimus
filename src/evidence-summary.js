@@ -7,6 +7,10 @@
 // - completed: submitted work whose evidence has been recorded
 // Proof files are receipts for work. A proof file by itself is never
 // counted as a submitted application.
+// Sandbox simulated receipts are labelled and split out: they show
+// submitted volume in the sandbox paid test only, and never count as
+// real paid proof. A simulated item on a non-sandbox order is excluded
+// from every submitted count.
 
 const PREPARED_STATUSES = new Set([
   "prepared",
@@ -106,7 +110,16 @@ export function evidenceSummary(orders = []) {
           batch?.proofAt ||
           null;
 
+        const simulated = item?.simulation?.simulated === true
+          || String(item?.simulation?.label || "") === "SANDBOX SIMULATED"
+          || /^SANDBOX-SIM-/.test(String(item?.simulation?.submissionId || ""))
+          || proof?.verificationState === "sandbox_simulated"
+          || /^SANDBOX-SIM-/.test(String(proof?.submissionId || ""));
+        const sandboxOrder = order?.sandbox === true
+          || String(order?.paymentEnvironment || order?.payment_environment || "").toLowerCase() === "sandbox";
         latestByItem.set(key, {
+          simulated,
+          sandboxOrder,
           key,
           orderId: order.id,
           pursuitName: order.offerName || "Pursuit",
@@ -128,25 +141,32 @@ export function evidenceSummary(orders = []) {
   }
 
   const items = [...latestByItem.values()];
-  const submitted = items
+  const submittedAll = items
     .filter((item) => SUBMITTED_STATUSES.has(item.status))
     .sort((a, b) => String(b.submittedAt || "").localeCompare(String(a.submittedAt || "")));
+  // Simulated receipts count toward the sandbox Evidence submitted
+  // count only on sandbox orders. Real submitted excludes simulation.
+  const submitted = submittedAll.filter((item) => !item.simulated || item.sandboxOrder);
+  const simulatedSubmitted = submitted.filter((item) => item.simulated);
+  const realSubmitted = submitted.filter((item) => !item.simulated);
   const prepared = items.filter((item) => PREPARED_STATUSES.has(item.status));
   const completed = items.filter((item) => COMPLETED_STATUSES.has(item.status));
   // Actual completion capability, from the same latest-item set as the
-  // submitted count. "Can move now" is only permitted public no-login
+  // submitted count. "Can move now" is public no-login permitted by default
   // work an agent may submit without the buyer. Account and restricted
   // items are prepared work waiting on the buyer, never agent volume.
   const capabilityOf = (list) => ({
+    // Public no-login is permitted by default, unknown terms included:
+    // it can move now through the browser cursor. Only explicit
+    // prohibition removes it. Legacy awaiting_terms_check rows heal to
+    // ready server-side; until healed they still count as ready here,
+    // never as a terms-check wait.
     publicReadyCount: list.filter((item) =>
       item.accessScenario === "public_no_login" &&
-      item.destinationTermsStatus === "permitted" &&
+      item.destinationTermsStatus !== "prohibited" &&
       !SUBMITTED_STATUSES.has(item.status) &&
       !["blocked", "replaced", "failed", "parked"].includes(item.status)).length,
-    termsCheckCount: list.filter((item) =>
-      !SUBMITTED_STATUSES.has(item.status) &&
-      (item.status === "awaiting_terms_check" ||
-        (item.accessScenario === "public_no_login" && item.destinationTermsStatus === "unknown"))).length,
+    termsCheckCount: 0,
     accountWaitingCount: list.filter((item) =>
       !SUBMITTED_STATUSES.has(item.status) &&
       ["account_based", "restricted_identity"].includes(item.accessScenario)).length,
@@ -160,6 +180,9 @@ export function evidenceSummary(orders = []) {
     byOrder[order.id] = {
       submitted: ownSubmitted,
       submittedCount: ownSubmitted.length,
+      realSubmittedCount: ownSubmitted.filter((item) => !item.simulated).length,
+      simulatedSubmittedCount: ownSubmitted.filter((item) => item.simulated).length,
+      sandbox: order?.sandbox === true || String(order?.paymentEnvironment || order?.payment_environment || "").toLowerCase() === "sandbox",
       preparedCount: own.filter((item) => PREPARED_STATUSES.has(item.status)).length,
       completedCount: own.filter((item) => COMPLETED_STATUSES.has(item.status)).length,
       proofRecordCount: Number(order?.records?.evidence ?? order?.proof?.length ?? 0),
@@ -170,6 +193,8 @@ export function evidenceSummary(orders = []) {
   return {
     submitted,
     submittedCount: submitted.length,
+    realSubmittedCount: realSubmitted.length,
+    simulatedSubmittedCount: simulatedSubmitted.length,
     preparedCount: prepared.length,
     completedCount: completed.length,
     proofRecordCount: (orders || []).reduce(

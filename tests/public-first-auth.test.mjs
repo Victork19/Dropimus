@@ -9,7 +9,7 @@ const acct=(id='a1')=>({id,title:'Account '+id,destination:'https://example.org/
 test('FirstSeen public-first covers all five executions',()=>{
  assert.deepEqual(PUBLIC_FIRST_SLUGS,['job-application-operator','scholarship-operator','grant-hunter-operator','client-acquisition-operator','airdrop-hunting-operator'])
  for(const slug of PUBLIC_FIRST_SLUGS){const b=canonicalBundleManifest(slug);assert.match(JSON.stringify(b),/FirstSeen public-first/);assert.match(JSON.stringify(b),/Account candidates may be researched and prepared in parallel/)}
- assert.equal(DOCTRINE_VERSION,'1.20.0');assert.equal(SCAR_LAYER_VERSION,'1.7.0')
+ assert.equal(DOCTRINE_VERSION,'1.22.0');assert.equal(SCAR_LAYER_VERSION,'1.7.0')
  assert.ok(SCAR_REGISTRY.some(x=>x.id==='account_before_public_exhausted'))
  assert.ok(SCAR_REGISTRY.some(x=>x.id==='auth_code_trial_abuse'))
  assert.ok(SCAR_REGISTRY.some(x=>x.id==='approval_reauth_excessive'))

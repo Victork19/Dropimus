@@ -1,20 +1,26 @@
 // Dropimus permission registry and submitted-supply engine.
 //
-// Core rule: terms unknown = not permitted. A route may feed a sale or a
-// submission only when employer permission is evidenced, the evidence is
-// unexpired, buyer authorisation covers it, and any buyer-only step the
-// employer requires has actually happened. Agent capability is measured
-// separately from permitted conversion: agents can research, prepare and
-// stage far more than employers currently permit to be submitted, and
-// this module keeps those two numbers apart instead of blending them.
+// Victor explicit policy (30 Dec 2026): public no-login routes are
+// permitted by default. Agents submit through the browser cursor
+// without a permission hunt; unknown terms never block a public route.
+// Only explicit prohibition or revocation, CAPTCHA, legal declaration,
+// signing, spend, or a restricted identity/account step stops an item.
+// Explicit conditional routes keep their named buyer step: a route that
+// itself requires buyer review, confirmation, own-words answer,
+// assessment or account action stays restricted until that step happens.
+//
+// Submission permission and sale guarantee stay separate numbers: a
+// public-default route may be submitted, but only evidenced, unexpired,
+// permitted launchable supply counts toward a guaranteed sale floor.
+// Agent capability is measured separately from conversion.
 //
 // Statuses:
 //   launchable - agent may submit under standing buyer authorisation.
-//   restricted - agent may prepare/stage; a named buyer step (review,
-//                confirmation link, own-words answer, assessment) must
+//   restricted - agent may prepare/stage; a named buyer step must
 //                happen before anything counts as submitted.
-//   blocked    - prohibited, unknown, expired or revoked. Counts as 0
-//                for sale floors and is refused at submission.
+//   blocked    - explicitly prohibited/revoked, or account/restricted
+//                route without evidenced permission. Refused at
+//                submission and counts as 0 for sale floors.
 
 export const REGISTRY_STATUSES = ["launchable", "restricted", "blocked"];
 export const TERMS_STATUSES = ["permitted", "conditional", "unknown", "prohibited"];
@@ -33,7 +39,7 @@ export const PERMISSION_BASES = [
 // and must be re-verified before the route feeds any promise again.
 export const SEED_ROUTES = [
   {
-    id: "we-the-flywheel-operating-partner-nigeria",
+    id: "we-the-flywheel-operating-partner-nigeria", access_scenario: "public_no_login",
     category: "job-application-operator",
     employer_name: "We The Flywheel",
     role_title: "Operating Partner, Nigeria",
@@ -67,7 +73,7 @@ export const SEED_ROUTES = [
     revocation_contact: null,
   },
   {
-    id: "locin-growth-engineer",
+    id: "locin-growth-engineer", access_scenario: "public_no_login",
     category: "job-application-operator",
     employer_name: "LocIn",
     role_title: "Growth Engineer",
@@ -102,7 +108,7 @@ export const SEED_ROUTES = [
     revocation_contact: null,
   },
   {
-    id: "nimblebrain-careers-mcp",
+    id: "nimblebrain-careers-mcp", access_scenario: "public_no_login",
     category: "job-application-operator",
     employer_name: "NimbleBrain",
     role_title: "Open roles listed live by the careers server",
@@ -137,7 +143,7 @@ export const SEED_ROUTES = [
     revocation_contact: "careers@nimblebrain.ai",
   },
   {
-    id: "dev-global-jobs-easy-apply", category: "job-application-operator", employer_name: "Dev Global Jobs",
+    id: "dev-global-jobs-easy-apply", access_scenario: "account_based", category: "job-application-operator", employer_name: "Dev Global Jobs",
     role_title: "Direct Easy Apply roles matched live", role_scope: "Global listings, each role controls country and eligibility; direct Easy Apply only",
     channel_type: "mcp", endpoint_url: "https://devglobaljobs.com/api/v1/mcp",
     evidence_url: "https://devglobaljobs.com/ai-agents", status: "restricted", terms_status: "conditional",
@@ -150,7 +156,7 @@ export const SEED_ROUTES = [
     data_fields: ["profile", "cv", "cover_letters", "consent"], retention_note: null, revocation_contact: null,
   },
   {
-    id: "get-on-board-professional-mcp", category: "job-application-operator", employer_name: "Get on Board",
+    id: "get-on-board-professional-mcp", access_scenario: "account_based", category: "job-application-operator", employer_name: "Get on Board",
     role_title: "Matched professional roles", role_scope: "Primarily Spanish-speaking Latin America and Spain; role eligibility controls",
     channel_type: "mcp", endpoint_url: "https://www.getonbrd.com/mcp/pro", evidence_url: "https://www.getonbrd.com/mcp/pro",
     status: "restricted", terms_status: "conditional", permission_basis: "explicit_agent_route",
@@ -163,7 +169,7 @@ export const SEED_ROUTES = [
     data_fields: ["profile", "cv", "application_draft"], retention_note: null, revocation_contact: null,
   },
   {
-    id: "upwork-mcp-proposals", category: "client-acquisition-operator", employer_name: "Upwork",
+    id: "upwork-mcp-proposals", access_scenario: "account_based", category: "client-acquisition-operator", employer_name: "Upwork",
     role_title: "Matched client jobs", role_scope: "Buyer freelancer account, approved profile, Connects and job eligibility control",
     channel_type: "mcp", endpoint_url: "https://mcp.upwork.com/mcp", evidence_url: "https://www.upwork.com/ai/mcp",
     status: "restricted", terms_status: "conditional", permission_basis: "explicit_agent_route",
@@ -176,7 +182,7 @@ export const SEED_ROUTES = [
     data_fields: ["profile", "proposal", "connects_balance"], retention_note: null, revocation_contact: null,
   },
   {
-    id: "contra-mcp-applications", category: "client-acquisition-operator", employer_name: "Contra",
+    id: "contra-mcp-applications", access_scenario: "account_based", category: "client-acquisition-operator", employer_name: "Contra",
     role_title: "Matched live jobs", role_scope: "Creative, design, development, video and AI automation skew; account approval controls",
     channel_type: "mcp", endpoint_url: "https://contra.com/mcp", evidence_url: "https://contra.com/features/mcp",
     status: "restricted", terms_status: "conditional", permission_basis: "explicit_agent_route",
@@ -199,49 +205,85 @@ const ms = (value) => {
   return Number.isNaN(t) ? null : t;
 };
 
-// Effective status at a moment in time. Stored status is intent; expiry,
-// unknown terms and missing permission evidence demote to blocked here so
-// no caller can accidentally sell or submit on stale clearance.
+// Effective status at a moment in time. Stored status is intent.
+// Public no-login routes are permitted by default: unknown terms,
+// unknown permission basis, missing or expired permission evidence do
+// not block submission. They only keep the route out of guaranteed
+// sale supply (see routeSupply). Explicit prohibition, revocation and
+// named buyer steps still control. Account/restricted routes without
+// evidenced permission stay blocked: default permission is public only.
+export function routeAccessScenario(route) {
+  const raw = String(route?.access_scenario || route?.accessScenario || "").trim();
+  if (["public_no_login", "account_based", "restricted_identity"].includes(raw)) return raw;
+  // Legacy rows without the column: a form/email channel with no buyer
+  // step is a public route; anything with a buyer step is restricted.
+  if (["form", "email"].includes(String(route?.channel_type || "")) && Number(route?.buyer_action_required || 0) !== 1) return "public_no_login";
+  return "account_based";
+}
 export function classifyRoute(route, now = new Date()) {
-  const reasons = [];
-  if (!route) return { status: "blocked", reasons: ["route_not_found"] };
+  if (!route) return { status: "blocked", reasons: ["route_not_found"], accessScenario: null, publicDefault: false, evidenced: false };
   const terms = String(route.terms_status || "unknown").toLowerCase();
   const basis = String(route.permission_basis || "unknown").toLowerCase();
   const expires = ms(route.evidence_expires_at);
-  if (terms === "unknown") reasons.push("terms_unknown");
-  if (terms === "prohibited" || basis === "prohibited") reasons.push("terms_prohibited");
+  const accessScenario = routeAccessScenario(route);
+  const isPublic = accessScenario === "public_no_login";
+  const evidenced = terms === "permitted" && basis !== "unknown" && basis !== "prohibited"
+    && Boolean(route.evidence_url) && expires !== null && expires > now.getTime() && !route.revoked_at;
+  const conditionalEvidenced = ["permitted", "conditional"].includes(terms) && basis !== "unknown" && basis !== "prohibited"
+    && Boolean(route.evidence_url) && expires !== null && expires > now.getTime() && !route.revoked_at;
+  if (terms === "prohibited" || basis === "prohibited") return { status: "blocked", reasons: ["explicit_prohibition"], accessScenario, publicDefault: false, evidenced: false };
+  if (route.revoked_at) return { status: "blocked", reasons: ["permission_revoked"], accessScenario, publicDefault: false, evidenced: false };
+  const buyerStep = Number(route.buyer_action_required || 0) === 1 || terms === "conditional";
+  if (buyerStep) {
+    // Explicit conditional route: the named buyer step is a real stop
+    // for counting submitted, never a permission hunt. Evidence expiry
+    // still demotes conditional supply out of sale promises.
+    if (!isPublic && (terms === "unknown" || basis === "unknown" || !route.evidence_url || expires === null || expires <= now.getTime()))
+      return { status: "blocked", reasons: ["account_route_permission_not_evidenced"], accessScenario, publicDefault: false, evidenced };
+    return { status: "restricted", reasons: ["buyer_step_required"], accessScenario, publicDefault: isPublic, evidenced, conditionalEvidenced };
+  }
+  if (isPublic) {
+    // Permitted by default, including unknown terms and legacy stored
+    // blocked status written by the old terms-unknown policy.
+    return { status: "launchable", reasons: evidenced ? [] : ["public_no_login_permitted_by_default"], accessScenario, publicDefault: !evidenced, evidenced };
+  }
+  const reasons = [];
+  if (terms === "unknown") reasons.push("terms_unknown_account_route");
   if (basis === "unknown") reasons.push("employer_permission_not_evidenced");
   if (!route.evidence_url) reasons.push("evidence_url_missing");
   if (expires === null) reasons.push("evidence_expiry_missing");
   else if (expires <= now.getTime()) reasons.push("evidence_expired");
-  if (route.revoked_at) reasons.push("permission_revoked");
-  if (reasons.length) return { status: "blocked", reasons };
-  const buyerStep = Number(route.buyer_action_required || 0) === 1 || terms === "conditional";
-  if (route.status === "blocked") return { status: "blocked", reasons: ["route_blocked"] };
-  if (buyerStep) return { status: "restricted", reasons: ["buyer_step_required"] };
-  if (route.status === "launchable" && terms === "permitted") return { status: "launchable", reasons: [] };
-  return { status: "restricted", reasons: ["not_cleared_for_unattended_submission"] };
+  if (reasons.length) return { status: "blocked", reasons, accessScenario, publicDefault: false, evidenced };
+  if (route.status === "blocked") return { status: "blocked", reasons: ["route_blocked"], accessScenario, publicDefault: false, evidenced };
+  if (route.status === "launchable" && terms === "permitted") return { status: "launchable", reasons: [], accessScenario, publicDefault: false, evidenced };
+  return { status: "restricted", reasons: ["not_cleared_for_unattended_submission"], accessScenario, publicDefault: false, evidenced };
 }
 
 export function routeSupply(route, now = new Date()) {
-  const { status, reasons } = classifyRoute(route, now);
+  const { status, reasons, accessScenario, publicDefault, evidenced, conditionalEvidenced } = classifyRoute(route, now);
   const cap = Number(route?.per_buyer_cap || 1);
   return {
     id: route?.id || null,
     status,
     reasons,
-    // Guaranteed submitted supply counts launchable routes only.
-    guaranteedPerBuyer: status === "launchable" ? cap : 0,
+    accessScenario,
+    publicDefault: Boolean(publicDefault),
+    evidenced: Boolean(evidenced),
+    // Submission supply: public-default routes may be submitted now.
+    submissionPerBuyer: status === "launchable" ? cap : 0,
+    // Guaranteed sale supply counts evidenced launchable routes only.
+    // Public-default permission alone never inflates a sale floor.
+    guaranteedPerBuyer: status === "launchable" && evidenced ? cap : 0,
     // Restricted routes are real supply, but only convert when the buyer
     // completes the employer-required step inside its window.
-    conditionalPerBuyer: status === "restricted" ? cap : 0,
+    conditionalPerBuyer: status === "restricted" && conditionalEvidenced ? cap : 0,
     buyerActionWindowMinutes: route?.buyer_action_window_minutes ?? null,
   };
 }
 
-// Sale gate: a submitted floor may be sold only from supply that exists
-// for this category right now. Unknown, blocked and expired routes add
-// zero. Restricted routes add only up to the buyer confirmation capacity
+// Sale gate: a submitted floor may be sold only from evidenced supply
+// that exists for this category right now. Public-default routes may be
+// submitted but add zero to the guaranteed floor until evidenced. Restricted routes add only up to the buyer confirmation capacity
 // the buyer has actually committed to, and never into the guaranteed
 // floor. This is the check checkout must pass before taking money for a
 // submitted-volume promise.
@@ -256,8 +298,10 @@ export function evaluateSaleGate({ routes = [], category = null, promisedSubmitt
   if (floor > guaranteed) reasons.push(`guaranteed_launchable_supply_${guaranteed}_below_promised_floor_${floor}`);
   if (conditional > 0 && conditionalUsable < conditional) reasons.push("restricted_supply_needs_buyer_confirmation_capacity");
   const blocked = supply.filter((s) => s.status === "blocked");
-  if (blocked.length) reasons.push(`${blocked.length}_routes_blocked_or_unknown_count_zero`);
+  if (blocked.length) reasons.push(`${blocked.length}_routes_blocked_count_zero`);
   return {
+    publicDefaultSupply: supply.reduce((sum, x) => sum + (x.publicDefault ? x.submissionPerBuyer : 0), 0),
+    submissionSupply: supply.reduce((sum, x) => sum + x.submissionPerBuyer, 0),
     decision: floor <= guaranteed ? "allow" : "deny",
     saleMode: "open_capacity_controlled",
     ordinaryCheckoutSupply: guaranteed,
@@ -278,14 +322,16 @@ export function evaluateSaleGate({ routes = [], category = null, promisedSubmitt
   };
 }
 
-// Submission gate: the last check before an agent stages or submits.
-// Restricted routes may stage, but may not be recorded submitted until
-// the buyer step is evidenced. Caps are enforced from the ledger count
-// the caller supplies for this buyer and route inside the cap window.
+// Submission gate: the last check before an agent stages or submits
+// through the browser cursor. Public no-login routes pass by default,
+// unknown terms included. Restricted routes may stage, but may not be
+// recorded submitted until the buyer step is evidenced. Explicit
+// prohibition and unevidenced account routes are refused. Caps are
+// enforced from the ledger count inside the cap window.
 export function evaluateSubmissionGate({ route, buyerAuthorization = null, buyerStepCompleted = false, priorSubmissionsInWindow = 0, now = new Date() } = {}) {
   const { status, reasons } = classifyRoute(route, now);
   const deny = (extra) => ({ decision: "deny", status, mayStage: false, mayRecordSubmitted: false, reasons: [...reasons, ...extra] });
-  if (status === "blocked") return deny(["submission_refused_blocked_or_unknown_terms"]);
+  if (status === "blocked") return deny(["submission_refused_explicit_prohibition_or_restricted_route"]);
   if (!buyerAuthorization?.grantedAt || buyerAuthorization?.revokedAt) return deny(["buyer_authorisation_missing_or_revoked"]);
   const authExpiry = ms(buyerAuthorization.expiresAt);
   if (authExpiry !== null && authExpiry <= now.getTime()) return deny(["buyer_authorisation_expired"]);
@@ -334,7 +380,7 @@ export function summariseLedger(events = []) {
 }
 
 // Submitted Supply Score, 0 to 100, for one category at one moment.
-// Deliberately hard to inflate: guaranteed launchable supply dominates,
+// Deliberately hard to inflate: evidenced guaranteed supply dominates,
 // restricted supply earns partial credit only with buyer capacity, stale
 // evidence earns nothing, and verified receipts are the only proof term.
 export function submittedSupplyScore({ routes = [], category = null, buyerConfirmationCapacity = 0, ledgerEvents = [], targetFloor = 20, now = new Date() } = {}) {
@@ -398,7 +444,7 @@ export function agentCapabilityConversion({ discovered = 0, matched = 0, prepare
     endToEndSubmittedPercent: rate(submittedVerified, discovered),
     bottleneck,
     reading: bottleneck === "prepared_to_permitted"
-      ? "Agent throughput is not the constraint. Employer permission supply is."
+      ? "Agent throughput is not the constraint. Explicit route conditions and buyer steps are."
       : bottleneck === "staged_to_buyer_step"
         ? "Agents staged the work. Buyer confirmation capacity is the constraint."
         : "Read the stage rates. The lowest stage is the constraint.",
@@ -409,18 +455,18 @@ export function supplySnapshot({ routes = [], category = null, buyerConfirmation
   const gate = evaluateSaleGate({ routes, category, promisedSubmittedFloor: 0, buyerConfirmationCapacity, now });
   return {
     version: 1, capturedAt: now.toISOString(), category,
-    guaranteedSupply: gate.guaranteedSupply, conditionalSupply: gate.conditionalSupply,
+    guaranteedSupply: gate.guaranteedSupply, conditionalSupply: gate.conditionalSupply, publicDefaultSupply: gate.publicDefaultSupply, submissionSupply: gate.submissionSupply,
     conditionalUsable: gate.conditionalUsable, ordinaryCheckoutSupply: gate.guaranteedSupply,
     restrictedExcludedFromOrdinaryCheckout: gate.conditionalSupply,
     launchableRoutes: gate.launchableRoutes, restrictedRoutes: gate.restrictedRoutes, blockedRoutes: gate.blockedRoutes,
     routes: routes.filter((r) => !category || r.category === category).map((r) => {
       const supply = routeSupply(r, now);
       return { id: r.id, employerName: r.employer_name, status: supply.status, perBuyerCap: Number(r.per_buyer_cap || 1),
-        guaranteedPerBuyer: supply.guaranteedPerBuyer, conditionalPerBuyer: supply.conditionalPerBuyer,
+        guaranteedPerBuyer: supply.guaranteedPerBuyer, conditionalPerBuyer: supply.conditionalPerBuyer, submissionPerBuyer: supply.submissionPerBuyer, publicDefault: supply.publicDefault, evidenced: supply.evidenced, accessScenario: supply.accessScenario,
         buyerAction: r.buyer_action || null, buyerActionWindowMinutes: r.buyer_action_window_minutes ?? null,
         evidenceUrl: r.evidence_url || null, evidenceExpiresAt: r.evidence_expires_at || null, blockReasons: supply.reasons };
     }),
-    rule: "Snapshot freezes supply truth at purchase. Restricted supply is conditional buyer-step supply, never ordinary-checkout submitted supply.",
+    rule: "Snapshot freezes supply truth at purchase. Public no-login routes submit by default through the browser cursor; only evidenced launchable supply feeds a guaranteed floor. Restricted supply is conditional buyer-step supply, never ordinary-checkout submitted supply.",
   };
 }
 export function categoryReleaseGate(snapshots = [], now = new Date()) {
@@ -435,14 +481,14 @@ export function categoryReleaseGate(snapshots = [], now = new Date()) {
 // session plus employer permission created ahead of demand.
 export function supplyCreationPlan() {
   return {
-    principle: "Create permission before demand, stage at agent volume, compress buyer action into one relief session, count only receipts.",
+    principle: "Public no-login routes move by default through the browser cursor. Stage explicit conditional routes at agent volume, compress buyer action into one relief session, count only receipts.",
     lanes: [
       { id: "employer_permission_passport", owner: "Partnerships", action: "One-page employer consent: agent may submit buyer-authorised applications, rate cap, data fields, retention, revocation contact, receipt format. Signed or published consent becomes a launchable route.", proof: "Permission record plus test receipt" },
       { id: "ats_partner_keys", owner: "Product", action: "Ask Greenhouse, Lever, Ashby and Workable employers for candidate-side API keys or partner submission access, starting with employers already inviting agents.", proof: "Employer-issued key scope and sandbox receipt" },
       { id: "buyer_relief_session", owner: "Delivery", action: "Stage Dev Global Easy Apply up to 10, then one buyer Send. Queue Upwork and Contra confirmations into one timed session with exact drafts, costs and receipts.", proof: "Buyer minutes, confirmations completed, receipts per item" },
-      { id: "demand_led_route_acquisition", owner: "Research", action: "Cluster paid briefs by role and country, recruit permission from employers matching live demand instead of generic boards.", proof: "Routes added per demand cluster, matched supply snapshot" },
+      { id: "demand_led_route_acquisition", owner: "Research", action: "Cluster paid briefs by role and country, gather public no-login routes matching live demand first; recruit explicit permission only where a route itself requires it.", proof: "Routes added per demand cluster, matched supply snapshot" },
       { id: "receipt_oracle", owner: "QA", action: "Every route needs a receipt shape before sale: destination id, timestamp, buyer, role and status. No receipt shape, no submitted count.", proof: "Ledger receipt_verified rows only" },
-      { id: "permission_expiry_ops", owner: "Operations", action: "Reverify evidence every 14 days, demote expired routes automatically, snapshot each category three times over at least 7 days before general sale.", proof: "Append-only supply snapshots" },
+      { id: "permission_expiry_ops", owner: "Operations", action: "Reverify evidence every 14 days for guaranteed supply; expired evidence leaves the sale floor but never parks a public no-login submission. Snapshot each category three times over at least 7 days before general sale.", proof: "Append-only supply snapshots" },
     ],
   };
 }
@@ -454,7 +500,7 @@ export function deskSupplyContract({ routes = [], ledgerEvents = [], buyerConfir
   return {
     contract: "dropimus.permission_registry.desk.v1",
     generatedAt: now.toISOString(),
-    rule: "terms unknown = not permitted; submitted = receipt verified",
+    rule: "public no-login permitted by default through the browser cursor; explicit prohibition, CAPTCHA, legal, signing, spend and restricted steps stop; guaranteed sale supply needs evidence; submitted = receipt verified",
     totals: {
       routes: routes.length,
       launchable: routes.filter((r) => classifyRoute(r, now).status === "launchable").length,
@@ -482,6 +528,10 @@ export function deskSupplyContract({ routes = [], ledgerEvents = [], buyerConfir
         status: supply.status,
         storedStatus: route.status,
         termsStatus: route.terms_status,
+        accessScenario: supply.accessScenario,
+        publicDefault: supply.publicDefault,
+        evidenced: supply.evidenced,
+        submissionPerBuyer: supply.submissionPerBuyer,
         permissionBasis: route.permission_basis,
         employerPermissionRef: route.employer_permission_ref,
         evidenceCapturedAt: route.evidence_captured_at,

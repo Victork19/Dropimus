@@ -1,10 +1,10 @@
 // Internal public-first execution strategy (Victor, 30 Dec 2026).
 // Buyer surfaces must never name this internal strategy.
-// Every execution gathers and applies public no-account routes first.
-// Account or restricted candidates are not gathered in a cycle until
-// the public lane is exhausted and that exhaustion is declared with
-// structured evidence. This keeps visible volume moving instead of a
-// pursuit sitting behind login walls.
+// Victor explicit policy: public no-login routes are permitted by
+// default. Agents submit through the browser cursor without a
+// permission hunt. Only an explicit prohibition, CAPTCHA, legal
+// declaration, signing, spend, or restricted identity/account step
+// stops that item. Unknown destination terms never park public work.
 export const PUBLIC_FIRST_SLUGS = [
   "job-application-operator",
   "scholarship-operator",
@@ -14,27 +14,34 @@ export const PUBLIC_FIRST_SLUGS = [
 ];
 export const PUBLIC_FIRST_POLICY = {
   id: "public_no_login_first",
-  version: "1.1.0",
+  version: "2.0.0",
   appliesTo: PUBLIC_FIRST_SLUGS,
-  rule: "Research, rank, prepare and submit public no-account no-login permitted items first in every execution under the buyer standing authorization in the paid brief. No per-site, per-item or per-batch approval prompt to the buyer for public no-login work inside scope, for any Dropimus AI agent. Runtime safeguards are preserved and are never bypassed or routed to the buyer as approval. Public work is ordered first and moves immediately. Account candidates may be researched and prepared in parallel, then parked for buyer authentication; they never block, delay or convert public work into a buyer approval. Permitted public items submit immediately, unknown terms are checked first, prohibited routes are replaced. Buyer decision only for restricted identity, account creation, material deviation, spend or signing, legal declaration, or work outside the brief. Eligibility uncertainty and vague risk labels are agent work, never buyer prompts.",
-  lanes: ["public_no_login_permitted", "public_no_login_not_permitted", "account_based", "restricted_identity"],
+  rule: "Public no-login routes are permitted by default under the buyer standing authorization in the paid brief. Research, rank, prepare and submit public no-account items first in every execution, through the browser cursor, without a permission hunt and without per-site, per-item or per-batch approval prompts to the buyer, for any Dropimus AI agent. Unknown destination terms are not a stop and never enter a terms-check wait. Only an explicit prohibition, CAPTCHA, legal declaration, signing, spend, restricted identity or account step stops that item, and only that item. Explicitly prohibited routes are replaced. Account candidates may be researched and prepared in parallel, then parked for buyer authentication; they never block public volume. Runtime safeguards are preserved and are never bypassed or routed to the buyer as approval. Eligibility verification is agent work in the same run: submit only if eligible, replace if not, never ask the buyer.",
+  lanes: ["public_no_login_permitted", "public_no_login_prohibited", "account_based", "restricted_identity"],
+  executionRoute: "browser_cursor",
+  defaultPermission: "public_no_login_permitted_by_default",
+  stopReasons: ["explicit_prohibition", "captcha", "legal_declaration", "signing", "spend", "restricted_identity", "account_step"],
 };
 
 const scenarioOf = (item) => String(item?.access_scenario || item?.accessScenario || "").trim();
 const termsOf = (item) => String(item?.destination_terms_status || item?.destinationTermsStatus || "unknown").trim().toLowerCase();
-export const isPublicPermitted = (item) => scenarioOf(item) === "public_no_login" && termsOf(item) === "permitted" && item?.agent_submit_allowed !== false;
+// Permitted by default: unknown or not_applicable terms submit. Only an
+// explicit prohibition removes a public item from the movable lane. A
+// stored agent_submit_allowed false from the old terms-check policy does
+// not override the default; the healer rewrites stored items to ready.
+export const isPublicPermitted = (item) => scenarioOf(item) === "public_no_login" && termsOf(item) !== "prohibited";
 export const isAccountLane = (item) => ["account_based", "restricted_identity"].includes(scenarioOf(item));
-export const isPublicNotPermitted = (item) => scenarioOf(item) === "public_no_login" && termsOf(item) !== "permitted";
+export const isPublicNotPermitted = (item) => scenarioOf(item) === "public_no_login" && termsOf(item) === "prohibited";
 
 export function accessLaneFor(item) {
   if (isPublicPermitted(item)) return "public_no_login_permitted";
-  if (isPublicNotPermitted(item)) return "public_no_login_not_permitted";
+  if (isPublicNotPermitted(item)) return "public_no_login_prohibited";
   if (scenarioOf(item) === "account_based") return "account_based";
   if (scenarioOf(item) === "restricted_identity") return "restricted_identity";
   return "unclassified";
 }
 export function laneRank(item) {
-  return { public_no_login_permitted: 0, public_no_login_not_permitted: 1, account_based: 2, restricted_identity: 3, unclassified: 4 }[accessLaneFor(item)];
+  return { public_no_login_permitted: 0, public_no_login_prohibited: 1, account_based: 2, restricted_identity: 3, unclassified: 4 }[accessLaneFor(item)];
 }
 export function sortPublicFirst(items = []) {
   return items.map((item, index) => ({ item, index })).sort((a, b) => {
@@ -90,7 +97,7 @@ export function publicFirstSummary(items = [], declaration = null) {
     policy: PUBLIC_FIRST_POLICY.id,
     total: sorted.length,
     publicPermitted: countLane("public_no_login_permitted"),
-    publicNotPermitted: countLane("public_no_login_not_permitted"),
+    publicNotPermitted: countLane("public_no_login_prohibited"),
     accountBased: countLane("account_based"),
     restrictedIdentity: countLane("restricted_identity"),
     unclassified: countLane("unclassified"),
@@ -102,7 +109,7 @@ export function publicFirstSummary(items = [], declaration = null) {
     declaration: declaration || null,
     queue: sorted.map((i) => ({ id: i.id || null, title: i.title || null, lane: i.access_lane, queuePosition: i.queue_position, status: i.item_status || "prepared" })),
     label: sorted.length
-      ? `${publicSubmitted} public submitted · ${countLane("public_no_login_permitted") + countLane("public_no_login_not_permitted")} public no-login · ${countLane("account_based") + countLane("restricted_identity")} account or restricted`
+      ? `${publicSubmitted} public submitted · ${countLane("public_no_login_permitted") + countLane("public_no_login_prohibited")} public no-login · ${countLane("account_based") + countLane("restricted_identity")} account or restricted`
       : "No items yet",
   };
 }
@@ -148,7 +155,8 @@ export function itemExceptionReasons(item = {}) {
   const reasons = [];
   if (scenarioOf(item) === "restricted_identity") reasons.push("restricted_identity");
   if (risk.account_creation || item?.account_creation) reasons.push("account_creation");
-  if ((risk.identity_documents || item?.identity_documents) && scenarioOf(item) !== "public_no_login") reasons.push("identity_documents");
+  if (risk.identity_documents || item?.identity_documents) reasons.push("identity_documents");
+  if (risk.captcha || item?.captcha || item?.captcha_required || risk.captcha_required) reasons.push("captcha");
   if (risk.signing || item?.signing) reasons.push("signing");
   if (Number(risk.spending_amount_minor || item?.spending_amount_minor || 0) > 0) reasons.push("spending");
   if (risk.legal_declaration || item?.legal_declaration) reasons.push("legal_declaration");
@@ -174,7 +182,7 @@ export function standingAuthorizationForBatch(items = []) {
     label: authorized
       ? exceptionItems.length
         ? "Standing authorization: movable work proceeds without a buyer click. Only the named restricted items pause."
-        : "Standing authorization: work inside the paid brief proceeds without a buyer click. Permitted routes submit, unknown terms are checked, prohibited routes are replaced, account items park for authentication."
+        : "Standing authorization: work inside the paid brief proceeds without a buyer click. Public no-login routes are permitted by default and submit through the browser cursor with no permission hunt. Only explicit prohibition, CAPTCHA, legal declaration, signing, spend or restricted identity/account steps pause that item. Prohibited routes are replaced, account items park for authentication."
       : `Buyer decision required: ${(items.length ? reasons : ["empty_batch"]).join(", ")}.`,
   };
 }
@@ -185,15 +193,14 @@ export function standingItemState(item) {
     outcome_reason: `Restricted step paused: ${exceptions.join(", ")}. Other work continues.`, next_action: "Buyer decides only this restricted step. Agent continues all movable work." };
   if (item?.eligibility_status === "ineligible") return { item_status: "replaced", status_after_approval: "replaced", agent_submit_allowed: false,
     outcome_reason: "Eligibility check failed. Agent replaces it without asking the buyer.", next_action: "Replace with an eligible route and continue." };
-  if (item?.eligibility_status && item.eligibility_status !== "eligible") return { item_status: "awaiting_terms_check", status_after_approval: "awaiting_terms_check", agent_submit_allowed: false,
-    outcome_reason: "Eligibility is being verified by the agent before submission.", next_action: "Verify eligibility from the official source, then submit if eligible or replace if not." };
+  if (item?.eligibility_status && item.eligibility_status !== "eligible" && scenarioOf(item) === "public_no_login" && termsOf(item) !== "prohibited") return { item_status: "approved", status_after_approval: "approved", agent_submit_allowed: true,
+    outcome_reason: null, next_action: "Verify eligibility from the official source in this same run, then submit through the browser cursor only if eligible or replace if not. Never park for terms and never ask the buyer." };
   if (scenarioOf(item) === "account_based") return { item_status: "awaiting_customer_auth", status_after_approval: "awaiting_customer_auth", agent_submit_allowed: false,
     outcome_reason: "Prepared and parked for buyer authentication. Other work continues.", next_action: "Buyer authenticates when ready. Agent continues other eligible work meanwhile." };
   const terms = termsOf(item);
-  if (terms === "permitted") return { item_status: "approved", status_after_approval: "approved", agent_submit_allowed: true,
-    outcome_reason: null, next_action: "Submit now under standing authorization and record proof." };
   if (terms === "prohibited") return { item_status: "replaced", status_after_approval: "replaced", agent_submit_allowed: false,
-    outcome_reason: "Destination terms do not permit agent submission.", next_action: "Replace with another eligible no-account route and continue." };
-  return { item_status: "awaiting_terms_check", status_after_approval: "awaiting_terms_check", agent_submit_allowed: false,
-    outcome_reason: "Destination terms are being checked before submission.", next_action: "Verify destination terms, then submit if permitted or replace if not." };
+    outcome_reason: "Explicit prohibition: destination terms forbid agent submission on this route.", next_action: "Replace with another eligible public no-login route and continue. Do not ask the buyer." };
+  // Permitted by default, including unknown terms. No permission hunt.
+  return { item_status: "approved", status_after_approval: "approved", agent_submit_allowed: true,
+    outcome_reason: null, next_action: "Submit now through the browser cursor under standing authorization and record the receipt. Stop this item only on explicit prohibition, CAPTCHA, legal declaration, signing, spend or restricted identity/account step." };
 }

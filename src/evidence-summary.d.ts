@@ -19,6 +19,8 @@ export type EvidenceSubmittedItem = {
 export type EvidenceCounts = {
   submitted: EvidenceSubmittedItem[]
   submittedCount: number
+  realSubmittedCount: number
+  simulatedSubmittedCount: number
   preparedCount: number
   completedCount: number
   proofRecordCount: number
