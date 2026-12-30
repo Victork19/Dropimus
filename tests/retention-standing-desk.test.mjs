@@ -117,7 +117,7 @@ test("distilled positioning, Desk operator only, no landing blur or horizontal t
   assert.doesNotMatch(desk, /from '\.\/positioning'|You buy execution|PROMISE_TABLE|CATEGORY_POSITIONING/);
   assert.match(desk, /Live orchestration/);
   assert.doesNotMatch(executions, /process-count|process-hint|data-ghost|panel-blur|Nothing moves|before anything sends/);
-  assert.match(executions, /simple-steps/);
+  assert.match(executions, /landing-how/);
   assert.match(executions, /Public applications move/);
   assert.doesNotMatch(css, /backdrop-filter|filter:\s*blur|border-top:\s*[1-9]|rgba\(64,\s*85,\s*232/);
   assert.match(css, /dashboard Overview is visual par/);

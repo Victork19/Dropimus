@@ -5,7 +5,7 @@ const css = readFileSync(new URL('../src/v91.css', import.meta.url), 'utf8')
 const desk = readFileSync(new URL('../src/desk.tsx', import.meta.url), 'utf8')
 const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
 test('desk parity layer imported last', () => {
-  assert.ok(main.trimEnd().endsWith("import './v96.css'"))
+  assert.ok(main.trimEnd().endsWith("import './v97.css'"))
 })
 test('desk glass, grainient, Geist and palette', () => {
   for (const token of ['Geist','backdrop-filter:blur(22px)','rgba(215,230,75','rgba(64,85,232','#090A0D']) assert.ok(css.includes(token), token)

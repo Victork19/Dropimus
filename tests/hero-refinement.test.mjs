@@ -11,7 +11,7 @@ test('hero copy is Victor exact refinement copy', () => {
   assert.match(executions, /DROPIMUS_PROMISE_DETAIL/)
   assert.match(executions, /Prepared\. Submitted\.<br \/>Completed\./)
   assert.match(executions, /href="\/executions\/">Explore executions<\/a>/)
-  assert.match(executions, /className="hero-text-link" href="#how">Discover how it works<\/a>/)
+  assert.match(executions, /className="hero-text-link" href="#how">How it works<\/a>/)
   const hero = executions.slice(executions.indexOf('<section className="execution-hero">'), executions.indexOf('</section>', executions.indexOf('<section className="execution-hero">')))
   assert.doesNotMatch(hero, /works your pursuit daily|Nothing moves without your approval|Hire an AI agent/)
 })

@@ -182,14 +182,8 @@ function useMotion(hash: string) {
 function ExecutionShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [mastheadScrolled, setMastheadScrolled] = useState(false)
-  const menuButtonRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && menuOpen) {
-        setMenuOpen(false)
-        menuButtonRef.current?.focus()
-      }
-    }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
     let frame = 0
     const onScroll = () => {
       if (frame) return
@@ -206,7 +200,7 @@ function ExecutionShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('scroll', onScroll)
     }
-  }, [menuOpen])
+  }, [])
   // Cross-domain navigation (Victor, 28 Dec 2026): on app.dropimus.com
   // relative links stay trapped in dashboard mode, because the app host
   // renders the dashboard for every path. Marketing links must be
@@ -233,7 +227,7 @@ function ExecutionShell({ children }: { children: React.ReactNode }) {
         <a href={`${app}/`}>Dashboard</a>
       </nav>
       <div className="masthead-actions">
-        <button ref={menuButtonRef} className="nav-menu-btn" aria-expanded={menuOpen} aria-controls="masthead-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}><span className="menu-word">{menuOpen ? 'CLOSE' : 'MENU'}</span><span className="menu-divider" aria-hidden="true" /><span className="menu-lines" aria-hidden="true"><i /><i /></span></button>
+        <button className="nav-menu-btn" aria-expanded={menuOpen} aria-controls="masthead-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}><span className="menu-word">{menuOpen ? 'CLOSE' : 'MENU'}</span><span className="menu-divider" aria-hidden="true" /><span className="menu-lines" aria-hidden="true"><i /><i /></span></button>
       </div>
       <nav className="nav-links" id="masthead-menu" aria-label="Main navigation" aria-hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
         {item(`${site}/`, '01', 'Home')}
@@ -457,7 +451,7 @@ export function ExecutionsPage({ mode = 'catalog' }: { mode?: 'landing' | 'catal
   else if (path === '/AI agent') content = <OperatorPage />
   else if (path.startsWith('/start/')) { const slug = path.split('/')[2]; const offer = offers.find((o) => o.slug === slug); content = offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={navigate} /> : <CatalogPage offers={offers} onNavigate={navigate} /> }
   else if (selected) content = <DetailPage offer={selected} currencyNote={currencyNote} onNavigate={navigate} />
-  else content = executionSlug && offersLoaded && !selected ? <main className="execution-page detail-page"><div className="execution-page-inner"><a className="execution-back" href="/executions/">← All executions</a><h1>Execution unavailable.</h1><p>This execution is archived or does not exist. Historical orders are preserved in the dashboard.</p></div></main> : mode === 'landing' && !window.location.pathname.startsWith('/executions') ? <LandingPage offers={offers} onNavigate={navigate} /> : <CatalogPage offers={offers} onNavigate={navigate} offersError={offersError} />
+  else content = executionSlug && offersLoaded && !selected ? <main className="execution-page detail-page"><div className="execution-page-inner"><a className="execution-back" href="/executions/">← All executions</a><h1>Execution unavailable.</h1><p>This execution is archived or does not exist. Historical orders are preserved in the dashboard.</p></div></main> : mode === 'landing' && !window.location.pathname.startsWith('/executions') ? <LandingPage offers={offers} /> : <CatalogPage offers={offers} onNavigate={navigate} offersError={offersError} />
   const shell = isAppRoute ? <BuyerAppShell route={path === '/setup' ? 'setup' : 'dashboard'} page={dashboardPage}>{content}</BuyerAppShell> : path === '/status' ? <PaymentShell>{content}</PaymentShell> : <ExecutionShell>{content}</ExecutionShell>
   return <LazyMotion features={loadMotionFeatures} strict><MotionConfig reducedMotion="user">{shell}</MotionConfig></LazyMotion>
 }
@@ -487,44 +481,6 @@ const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity';
   { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '05 · Eligible programmes and rewards', image: '/img/airdrop-wallet-v2.svg', alt: 'Airdrop parachutes, wallet and eligibility checklist', record: ['Eligibility checked', 'Task monitored', 'Claim announcements tracked'], title: <>{EXECUTION_NAMES['airdrop-hunting-operator']}</> },
 ]
 
-function OperatorCard({ offer, focus, onNavigate, showSuppliedImage = false }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void; showSuppliedImage?: boolean }) {
-  return <article className={`op-row op-${focus.variant} scroll-reveal`} onPointerMove={(e)=>{const r=e.currentTarget.getBoundingClientRect();e.currentTarget.style.setProperty('--rx',String(-((e.clientY-r.top)/r.height-.5)*5));e.currentTarget.style.setProperty('--ry',String(((e.clientX-r.left)/r.width-.5)*7))}} onPointerLeave={(e)=>{e.currentTarget.style.setProperty('--rx','0');e.currentTarget.style.setProperty('--ry','0')}}>
-    <div className="op-evidence" aria-label={`${offer.name} evidence structure`}>
-      {showSuppliedImage && focus.image && <div className={`op-supplied-visual op-supplied-${focus.slug}`}>
-        <img src={focus.image} alt={focus.alt} loading="lazy" />
-        <span className="op-record-lines">{focus.record.map((line, i) => <span key={line}><b>{String(i + 1).padStart(2, '0')}</b>{line}</span>)}</span>
-      </div>}
-      <div className="op-ev-head"><span>{focus.tag}</span><span>Evidence record structure</span></div>
-      {offer.proof.map((item, i) => <div className="op-ev-row" key={item}><span className="op-ev-no">{String(i + 1).padStart(2, '0')}</span><span>{item}</span><span className="op-ev-state">{i === offer.proof.length - 1 ? 'Tracked' : 'Shown'}</span></div>)}
-      <div className="op-ev-foot"><span>Structure only, not a buyer result</span><strong>Evidence recorded for submitted work</strong></div>
-    </div>
-    <div className="op-row-copy">
-      <span className="op-index">{focus.tag}</span>
-      <h3>{focus.title}</h3>
-      <p>{offer.execution || offer.outcome}</p>
-      <ul>{offer.included.slice(0,3).map(i=><li key={i}>{i}</li>)}</ul>
-      <div className="op-row-foot">
-        <div className="op-price"><strong>{offer.pilotDisplay}</strong><span>{offer.scope}</span></div>
-        <div className="op-row-actions">
-          <a className="button button-dark" href={canonicalExecutionUrl(offer)}>View execution</a>
-          <ShareExecution offer={offer} compact />
-
-        </div>
-      </div>
-    </div>
-  </article>
-}
-
-function OperatorGrid({ offers, onNavigate, showSuppliedImages = false }: { offers: Offer[]; onNavigate: (hash: string) => void; showSuppliedImages?: boolean }) {
-  return <div className="operator-grid">
-    {OPERATOR_FOCUS.map((focus) => {
-      const offer = offers.find((o) => o.slug === focus.slug)
-      return offer ? <OperatorCard key={focus.slug} offer={offer} focus={focus} onNavigate={onNavigate} showSuppliedImage={showSuppliedImages} /> : null
-    })}
-  </div>
-}
-
-
 function WorkStates() {
   return <div className="work-state-grid" aria-label="Prepared submitted completed distinction">{WORK_STATES.map(([title, detail]) => <article key={title}><h3>{title}</h3><p>{detail}</p></article>)}</div>
 }
@@ -534,20 +490,6 @@ function PromiseBand() {
     <p className="public-volume-line"><strong>{PUBLIC_VOLUME_VALUE}</strong></p>
     <WorkStates />
     <p className="promise-note">Execution is promised. Third-party outcomes are not.</p>
-  </section>
-}
-function LandingProofBand() {
-  return <section className="landing-proof-band" aria-label="Execution record">
-    <div className="landing-proof-copy">
-      <p className="section-kicker">The record is the product</p>
-      <h2>Nothing disappears<br /><em>between steps.</em></h2>
-      <p>Each pursuit leaves a visible trail: what was found, what was prepared, what moved, and what still needs you.</p>
-    </div>
-    <div className="landing-proof-states">
-      <article><strong>Prepared</strong><span>Drafts and fit checks are visible before anything moves.</span></article>
-      <article><strong>Submitted</strong><span>Only permitted public work is sent. Restricted steps pause.</span></article>
-      <article><strong>Completed</strong><span>The work closes with evidence in your dashboard.</span></article>
-    </div>
   </section>
 }
 function CategoryPositioning({ slug }: { slug: string }) {
@@ -562,17 +504,37 @@ function DashboardPromise() {
   return <section className="dashboard-promise" aria-label="Work states"><strong>Prepared is not submitted.</strong><span>Public applications move first. Account steps pause for you.</span><WorkStates /></section>
 }
 
-function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
+function LandingPursuits({ offers }: { offers: Offer[] }) {
+  return <div className="landing-pursuits">
+    {OPERATOR_FOCUS.map((focus, index) => {
+      const offer = offers.find((item) => item.slug === focus.slug)
+      if (!offer) return null
+      const positioning = CATEGORY_POSITIONING[offer.slug]
+      return <article className="landing-pursuit-card" key={offer.slug}>
+        <div className="landing-pursuit-media">{focus.image && <img src={focus.image} alt={focus.alt} loading="lazy" />}</div>
+        <div className="landing-pursuit-copy">
+          <div className="landing-pursuit-meta"><span>{String(index + 1).padStart(2, '0')}</span><small>{focus.tag.split(' · ')[1]}</small></div>
+          <h3>{offer.name}</h3>
+          <p>{positioning?.intro}</p>
+          <strong>{positioning?.handle[2]}</strong>
+          <div className="landing-pursuit-foot"><span>From {offer.pilotDisplay}</span><a href={canonicalExecutionUrl(offer)}>View scopes</a></div>
+        </div>
+      </article>
+    })}
+  </div>
+}
+
+function LandingPage({ offers }: { offers: Offer[] }) {
   return <main className="landing-page">
     <section className="execution-hero">
       <GrainientBackground className="hero-section-grainient" />
       <div className="hero-flow-dissolve" aria-hidden="true" />
       <div className="execution-hero-copy">
-        <h1><span className="hero-line-a">Stop searching.</span><span className="hero-line-b">Start pursuing.</span></h1>
+        <h1><span className="hero-line-a">You buy execution.</span><span className="hero-line-b">We show the work.</span></h1>
         <p className="execution-lede"><span>{DROPIMUS_PROMISE_DETAIL}</span></p>
         <div className="execution-actions">
           <a className="button button-dark" href="/executions/">Explore executions</a>
-          <a className="hero-text-link" href="#how">Discover how it works</a>
+          <a className="hero-text-link" href="#how">How it works</a>
         </div>
       </div>
       <m.aside className="hero-record" aria-label="How an operating window runs" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
@@ -589,63 +551,41 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       </m.aside>
     </section>
 
-    <div className="landing-flow">
+    <div className="landing-flow landing-flow--clean">
       <GrainientBackground className="flow-grainient" variant="light" />
-    <section className="scene operators-scene" id="executions">
-      <div className="scene-head scroll-reveal">
-        <div><h2>Five pursuits.</h2></div><p>Public applications first, in volume. Account applications follow.</p>
-      </div>
-      <OperatorGrid offers={offers} onNavigate={onNavigate} showSuppliedImages />
-      <p className="scene-more"><a className="execution-text-link" href="/executions/">Compare all five executions</a></p>
-    </section>
+      <section className="landing-section" id="executions">
+        <header className="landing-section-head"><h2>Five pursuits.</h2><p>Public applications first, in volume. Account applications follow.</p></header>
+        <LandingPursuits offers={offers} />
+        <p className="landing-more"><a href="/executions/">Compare all five executions</a></p>
+      </section>
 
-    <section className="scene process-scene simple-process" id="how">
-      <div className="scene-head"><div><p className="section-kicker">The operating model</p><h2>One clear path.</h2></div><p>Choose the work. Let it move. See what happened.</p></div>
-      <div className="how-accordion">{HOW_DROPIMUS_WORKS.map(([title, detail], index) => <details className="how-item" key={title} open={index === 0}>
-        <summary><span className="how-step-number">0{index + 1}</span><strong>{title}</strong><i aria-hidden="true" /></summary>
-        <p>{detail}</p>
-      </details>)}</div>
-    </section>
-
-    <section className="scene approval-scene" id="demo">
-      <div className="approval-grid">
-        <div className="approval-copy scroll-reveal">
-          <h2>The public lane moves first.</h2><p>The agent clears permitted public work in volume. Your login, signature or judgment is requested only when the work truly needs you.</p>
-          <div className="execution-actions"><a className="button button-dark" href="/executions/">Choose an execution</a><a className="execution-text-link" href="https://app.dropimus.com/">Open your dashboard</a></div>
+      <section className="landing-section landing-how" id="how">
+        <div className="landing-how-panel">
+          <header><h2>How it works.</h2><p>{PUBLIC_VOLUME_VALUE}</p></header>
+          <ol>{HOW_DROPIMUS_WORKS.map(([title, detail], index) => <li key={title} className={index === 2 ? 'is-public' : undefined}><span>{String(index + 1).padStart(2, '0')}</span><div><strong>{title}</strong><p>{detail}</p></div></li>)}</ol>
         </div>
-        <div className="approval-doc scroll-reveal" aria-label="Example approval batch structure">
-          <div className="approval-doc-head"><span>Execution ledger</span><span>Evidence trail</span></div><h3>Every handoff is visible.</h3>
-          <div className="approval-doc-lines">
-            <div><span>Researched and screened</span><b>Shown</b></div>
-            <div><span>Prepared</span><b>Not submitted</b></div>
-            <div><span>Submitted</span><b>Only where permitted</b></div>
-            <div><span>Completed</span><b>Evidence recorded</b></div>
-          </div>
-          <span className="approval-stamp">Standing authorization</span>
+      </section>
+
+      <section className="landing-section landing-proof">
+        <div className="landing-proof-panel">
+          <div><h2>Public applications move.</h2><p>No batch approval friction. Account, signing, spending and legal steps pause.</p><a className="button landing-proof-button" href="/executions/">Choose an execution</a></div>
+          <dl>{WORK_STATES.map(([title, detail]) => <div key={title}><dt>{title}</dt><dd>{detail}</dd></div>)}</dl>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <LandingProofBand />
-    <section className="scene faq-scene" id="story">
-      <div className="scene-head scroll-reveal">
-        <div><p className="section-kicker">Before you commit</p><h2>The questions that matter.</h2></div>
-      </div>
-      <div className="acc-stack">
-        <Accordion title="What am I buying?" open><p>Execution in a clear scope. Prepared, submitted and completed stay distinct.</p></Accordion>
-        <Accordion title="What happens after checkout?"><p>Create your password from the email link. Work and evidence appear in your dashboard.</p></Accordion>
-        <Accordion title="Do I approve every batch?"><p>No. Public applications move. Account, signing, spending and legal steps pause.</p></Accordion>
-        <Accordion title="Is a result guaranteed?"><p>No. You buy visible execution and evidence, not a third-party decision.</p></Accordion>
-      </div>
-    </section>
+      <section className="landing-section landing-faq" id="story">
+        <header className="landing-section-head"><h2>Questions.</h2></header>
+        <div className="acc-stack">
+          <Accordion title="What am I buying?" open><p>Execution in a clear scope. Prepared, submitted and completed stay distinct.</p></Accordion>
+          <Accordion title="What happens after checkout?"><p>Create your password from the email link. Work and evidence appear in your dashboard.</p></Accordion>
+          <Accordion title="Do I approve every batch?"><p>No. Public applications move. Account, signing, spending and legal steps pause.</p></Accordion>
+          <Accordion title="Is a result guaranteed?"><p>No. You buy visible execution and evidence, not a third-party decision.</p></Accordion>
+        </div>
+      </section>
 
-    <section className="scene final-scene" id="start">
-      <div className="final-copy scroll-reveal">
-        <h2>{DROPIMUS_PRINCIPLE}</h2>
-        <p><strong>{DROPIMUS_PROMISE}</strong></p>
-        <a className="button button-dark" href="/executions/">Choose an execution</a>
-      </div>
-    </section>
+      <section className="landing-section landing-final" id="start">
+        <div><h2>{DROPIMUS_PRINCIPLE}</h2><p>{DROPIMUS_PROMISE}</p><a className="button button-dark" href="/executions/">Explore executions</a></div>
+      </section>
     </div>
   </main>
 }
@@ -719,12 +659,11 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
     {variant !== 'app' && <section className="catalog-intro">
       <div className="catalog-intro-copy">
         <p className="catalog-kicker">Execution catalogue · Five categories</p>
-        <h1>Choose the work.<br /><em>See the proof.</em></h1>
-        <p>{DROPIMUS_PROMISE_DETAIL} Every scope tells you what is included, what you supply and what stays yours.</p>
+        <h1>{DROPIMUS_PROMISE}</h1>
+        <p>{DROPIMUS_PROMISE_DETAIL} Prepared, submitted and completed stay distinct.</p>
       </div>
       <p className="catalog-rule-line">Pilot discovery from ₦5,000 <span>·</span> Clock after complete brief <span>·</span> No result guaranteed</p>
     </section>}
-    {variant !== 'app' && <div className="catalog-list-intro"><strong>Pick the problem you want moved forward.</strong><span>Open a category to compare its scopes, caps, access mode and exact next step.</span></div>}
     <section className="catalog-list" id="executions" aria-label="The five Dropimus execution categories">
       {five.map((offer, i) => <article className="catalog-operator" key={offer.slug}>
         <div className="catalog-operator-main">
@@ -745,7 +684,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
         </div>
       </article>)}
     </section>
-    <LandingProofBand />
+    <PromiseBand />
     <p className="catalog-note">Caps are maximum ceilings, not quotas.</p>
   </Root>
 }

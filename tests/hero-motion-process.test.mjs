@@ -18,6 +18,6 @@ test('hero grainient visibly moves, citron and ultramarine flow',()=>{
 })
 
 test('process is simple vertical, no horizontal blur theatre',()=>{
-  assert.match(executions,/simple-steps/)
+  assert.match(executions,/landing-how/)
   assert.doesNotMatch(executions,/process-count|data-ghost|--panel-blur|snapTo/)
 })
