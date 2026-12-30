@@ -600,8 +600,11 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
     </section>
 
     <section className="scene process-scene simple-process" id="how">
-      <div className="scene-head"><div><p className="section-kicker">The operating model</p><h2>Simple by design.</h2></div><p>One brief. One operating window. Clear evidence at every stage.</p></div>
-      <ol className="simple-steps">{HOW_DROPIMUS_WORKS.map(([title, detail], index) => <li key={title}><span className="how-step-number">0{index + 1}</span><strong>{title}</strong><span>{detail}</span></li>)}</ol>
+      <div className="scene-head"><div><p className="section-kicker">The operating model</p><h2>One clear path.</h2></div><p>Choose the work. Let it move. See what happened.</p></div>
+      <div className="how-accordion">{HOW_DROPIMUS_WORKS.map(([title, detail], index) => <details className="how-item" key={title} open={index === 0}>
+        <summary><span className="how-step-number">0{index + 1}</span><strong>{title}</strong><i aria-hidden="true" /></summary>
+        <p>{detail}</p>
+      </details>)}</div>
     </section>
 
     <section className="scene approval-scene" id="demo">
