@@ -247,10 +247,23 @@ export async function activeClaim(env, orderId, agentId) {
     ORDER BY c.loaded_at DESC LIMIT 1`).bind(orderId, agentId).first();
 }
 const ACTIVE_ORDER_SQL = `payment_status IN ('Successful','Free')
-    AND status IN ('queued','agent_working','awaiting_approval','approved','in_delivery','needs_info','rejected_by_user','proof_ready')
+    AND status IN ('queued','agent_working','awaiting_approval','approved','in_delivery','needs_info','rejected_by_user')
     AND ((scope_snapshot_json IS NOT NULL AND execution_started_at IS NULL)
       OR COALESCE(execution_started_at, paid_at) IS NULL
       OR datetime(replace(COALESCE(execution_started_at, paid_at),'T',' '), '+' || CASE WHEN window_days IN (3,7,14,30) THEN window_days ELSE 7 END || ' days') > datetime('now'))`;
+const capacitySettingsColumnsReady = new WeakMap();
+async function ensureCapacitySettingsColumns(env) {
+  if (!env?.DB) return;
+  if (!capacitySettingsColumnsReady.has(env.DB)) {
+    capacitySettingsColumnsReady.set(env.DB, (async () => {
+      for (const sql of [
+        "ALTER TABLE capacity_settings ADD COLUMN economics_gate_cleared_at TEXT",
+        "ALTER TABLE capacity_settings ADD COLUMN sales_pause_reason TEXT",
+      ]) await env.DB.prepare(sql).run().catch(() => {});
+    })());
+  }
+  await capacitySettingsColumnsReady.get(env.DB);
+}
 export async function capacitySettings(env, { forceFresh = false } = {}) {
   return cachedRead(env, "capacity-settings", 30000, () => capacitySettingsFresh(env), { forceFresh, budgetAware: true });
 }
@@ -261,6 +274,7 @@ async function capacitySettingsFresh(env) {
     minimum_minutes_per_execution INTEGER NOT NULL DEFAULT 25, max_queue_wait_hours INTEGER NOT NULL DEFAULT 48,
     connection_window_minutes INTEGER NOT NULL DEFAULT 30, manual_extra_daily_minutes INTEGER NOT NULL DEFAULT 0,
     sales_paused INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run().catch(() => {});
+  await ensureCapacitySettingsColumns(env);
   const row = await env.DB.prepare("SELECT * FROM capacity_settings WHERE id = 1").first().catch(() => null);
   return {
     mode: "dynamic",
@@ -270,10 +284,13 @@ async function capacitySettingsFresh(env) {
     connectionWindowMinutes: Number(row?.connection_window_minutes || CAPACITY.connectionWindowMinutes),
     manualExtraDailyMinutes: Number(row?.manual_extra_daily_minutes || 0),
     salesPaused: Boolean(row?.sales_paused),
+    salesPauseReason: row?.sales_pause_reason || null,
+    economicsGateClearedAt: row?.economics_gate_cleared_at || null,
     updatedAt: row?.updated_at || null,
   };
 }
 export async function updateCapacitySettings(env, patch = {}) {
+  await ensureCapacitySettingsColumns(env);
   const current = await capacitySettings(env, { forceFresh: true });
   const intIn = (value, fallback, min, max) => {
     const n = Math.round(Number(value));
@@ -286,21 +303,29 @@ export async function updateCapacitySettings(env, patch = {}) {
     connectionWindowMinutes: intIn(patch.connectionWindowMinutes, current.connectionWindowMinutes, 8, 240),
     manualExtraDailyMinutes: intIn(patch.manualExtraDailyMinutes, current.manualExtraDailyMinutes, 0, 100000),
     salesPaused: patch.salesPaused === undefined ? current.salesPaused : Boolean(patch.salesPaused),
+    salesPauseReason: patch.salesPauseReason === undefined ? current.salesPauseReason
+      : patch.salesPauseReason ? String(patch.salesPauseReason).slice(0, 300) : null,
+    economicsGateClearedAt: patch.clearEconomicsGate === true ? new Date().toISOString()
+      : patch.economicsGateClearedAt === undefined ? current.economicsGateClearedAt
+      : patch.economicsGateClearedAt || null,
   };
   if (next.minimumMinutesPerExecution > next.targetMinutesPerExecution)
     next.minimumMinutesPerExecution = next.targetMinutesPerExecution;
   await env.DB.prepare(`INSERT INTO capacity_settings
     (id, target_minutes_per_execution, minimum_minutes_per_execution, max_queue_wait_hours,
-     connection_window_minutes, manual_extra_daily_minutes, sales_paused, updated_at)
-    VALUES (1, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+     connection_window_minutes, manual_extra_daily_minutes, sales_paused, sales_pause_reason,
+     economics_gate_cleared_at, updated_at)
+    VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     ON CONFLICT(id) DO UPDATE SET target_minutes_per_execution=excluded.target_minutes_per_execution,
       minimum_minutes_per_execution=excluded.minimum_minutes_per_execution,
       max_queue_wait_hours=excluded.max_queue_wait_hours,
       connection_window_minutes=excluded.connection_window_minutes,
       manual_extra_daily_minutes=excluded.manual_extra_daily_minutes,
-      sales_paused=excluded.sales_paused, updated_at=CURRENT_TIMESTAMP`)
+      sales_paused=excluded.sales_paused, sales_pause_reason=excluded.sales_pause_reason,
+      economics_gate_cleared_at=excluded.economics_gate_cleared_at, updated_at=CURRENT_TIMESTAMP`)
     .bind(next.targetMinutesPerExecution, next.minimumMinutesPerExecution, next.maxQueueWaitHours,
-      next.connectionWindowMinutes, next.manualExtraDailyMinutes, next.salesPaused ? 1 : 0).run();
+      next.connectionWindowMinutes, next.manualExtraDailyMinutes, next.salesPaused ? 1 : 0,
+      next.salesPauseReason, next.economicsGateClearedAt).run();
   invalidateCachedReads(env, "capacity-");
   return capacitySettings(env, { forceFresh: true });
 }
@@ -417,21 +442,26 @@ async function capacityStateFresh(env, excludeOrderId = null, slug = null) {
     : queueEtaHours === 0 ? "Starts in the next agent check"
     : queueEtaHours <= 24 ? "First work slice within 24 hours"
     : `Estimated start in about ${Math.ceil(queueEtaHours / 24)} days`;
-  const eligibleAgentsBySlug = {}; const eligibleSupplyBySlug = {}; const purchasableBySlug = {};
+  // One pool (value P0): every active order and unexpired reservation
+  // draws on the same connected-agent minutes, whatever its slug or
+  // scope. Supply is counted once, never once per slug. A slug is
+  // purchasable only when an eligible agent can serve it AND the one
+  // pool still has a place. Desk keeps the internal numbers; public
+  // payloads strip them in worker/executions.js.
+  const poolLimit = dynamicCapacity;
+  const poolPlacesOpen = Math.max(0, poolLimit - demand);
+  const eligibleAgentsBySlug = {}; const purchasableBySlug = {};
   for (const packSlug of Object.keys(OPERATOR_PACKS)) {
     const eligible = agents.filter((agent) => agentCanServe(agent, packSlug));
     eligibleAgentsBySlug[packSlug] = eligible.length;
-    eligibleSupplyBySlug[packSlug] = eligible.reduce((sum, agent) => sum + agent.dailySupplyMinutes, 0)
-      + (eligible.length ? settings.manualExtraDailyMinutes : 0);
-    const slugDemand = bySlug[packSlug] || 0;
-    const slugCapacity = Math.floor(eligibleSupplyBySlug[packSlug] / settings.minimumMinutesPerExecution);
     purchasableBySlug[packSlug] = !settings.salesPaused && eligible.length > 0
-      && eligibleSupplyBySlug[packSlug] > 0 && slugDemand < slugCapacity;
+      && supplyMinutesPerDay > 0 && demand < poolLimit;
   }
   return {
-    mode: "dynamic", state, purchasable, waitlist: !purchasable,
-    eligibleAgentsBySlug, eligibleSupplyBySlug, purchasableBySlug,
-    slugCapacity: slug ? Math.floor(eligibleSupplyMinutesPerDay / settings.minimumMinutesPerExecution) : null,
+    mode: "dynamic", pool: "one_pool", state, purchasable, waitlist: !purchasable,
+    eligibleAgentsBySlug, purchasableBySlug,
+    poolDemand: demand, poolLimit, poolPlacesOpen,
+    slugCapacity: slug ? poolLimit : null,
     slugDemand: slug ? (bySlug[slug] || 0) : null,
     active, activeWindows: active, demand, queuePosition,
     bySlug, reservations: reservationRows.length,
@@ -451,7 +481,7 @@ async function capacityStateFresh(env, excludeOrderId = null, slug = null) {
 // supply. Reservations expire after 30 minutes; payment converts the
 // reservation into active demand. One buyer may hold many scopes when
 // supply and queue ETA allow it.
-export async function reserveCapacity(env, orderId, slug, minutes = 30) {
+export async function reserveCapacity(env, orderId, slug, minutes = 30, { poolLimit = null } = {}) {
   await ensureDoctrine(env);
   const expires = new Date(Date.now() + minutes * 60000).toISOString();
   const existing = await env.DB.prepare("SELECT order_id, slug, expires_at, created_at FROM capacity_reservations WHERE order_id = ?").bind(orderId).first().catch(() => null);
@@ -465,22 +495,26 @@ export async function reserveCapacity(env, orderId, slug, minutes = 30) {
     return { ok: true, expiresAt: expires, renewed: true, capacity: capNow };
   }
   const capacity = await capacityState(env, orderId, slug, { forceFresh: true });
-  if (!capacity.purchasableBySlug?.[slug]) return { ok: false, capacityFull: true, capacity, preservedReservation: existing || null };
+  // Optional stricter pool limit (controlled sprint max active) is
+  // enforced in the same conditional insert, so parallel checkouts
+  // cannot race past it after both pass the admission gate.
+  const effectivePoolLimit = poolLimit == null ? capacity.poolLimit
+    : Math.min(capacity.poolLimit, Math.max(0, Math.floor(Number(poolLimit) || 0)));
+  if (!capacity.purchasableBySlug?.[slug] || capacity.poolDemand >= effectivePoolLimit)
+    return { ok: false, capacityFull: true, capacity, preservedReservation: existing || null };
   if (existing) await env.DB.prepare("DELETE FROM capacity_reservations WHERE order_id = ?").bind(orderId).run();
   const activeCount = `(SELECT COUNT(*) FROM outcome_orders WHERE ${ACTIVE_ORDER_SQL})`;
   const reservationCount = `(SELECT COUNT(*) FROM capacity_reservations r LEFT JOIN outcome_orders o ON o.id = r.order_id
     WHERE datetime(r.expires_at) > datetime('now') AND (o.id IS NULL OR o.payment_status NOT IN ('Successful','Free')))`;
-  const slugActiveCount = `(SELECT COUNT(*) FROM outcome_orders WHERE slug = ? AND ${ACTIVE_ORDER_SQL})`;
-  const slugReservationCount = `(SELECT COUNT(*) FROM capacity_reservations r LEFT JOIN outcome_orders o ON o.id = r.order_id
-    WHERE r.slug = ? AND datetime(r.expires_at) > datetime('now') AND (o.id IS NULL OR o.payment_status NOT IN ('Successful','Free')))`;
+  // One pool: the conditional count is total demand across every
+  // slug and scope. There is no per-slug supply to oversell.
   let inserted;
   try {
     inserted = await env.DB.prepare(`INSERT INTO capacity_reservations (order_id, slug, expires_at)
       SELECT ?, ?, ? WHERE ${activeCount} + ${reservationCount} < ?
-        AND ${slugActiveCount} + ${slugReservationCount} < ?
       ON CONFLICT(order_id) DO UPDATE SET expires_at = excluded.expires_at, updated_at = CURRENT_TIMESTAMP
         WHERE capacity_reservations.slug = excluded.slug`)
-      .bind(orderId, slug, expires, capacity.dynamicCapacity, slug, slug, capacity.slugCapacity).run();
+      .bind(orderId, slug, expires, effectivePoolLimit).run();
   } catch (error) {
     if (!String(error?.message || error).includes("UNIQUE")) throw error;
     const readback = await env.DB.prepare("SELECT order_id, slug, expires_at FROM capacity_reservations WHERE order_id = ?").bind(orderId).first().catch(() => null);

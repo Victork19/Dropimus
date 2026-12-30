@@ -34,6 +34,6 @@ test("migration and proof/capacity wiring fail closed", () => {
   assert.match(readFileSync("migrations/0040_doctrine_authoritative_ack.sql","utf8"),/doctrine_acknowledgements/);
   const ex=readFileSync("worker/executions.js","utf8"), doc=readFileSync("worker/doctrine.js","utf8");
   assert.match(ex,/Proof must name batch_id/); assert.match(ex,/Proof must name item_ids/);
-  assert.match(doc,/slugActiveCount/); assert.match(doc,/Doctrine migration incomplete/);
+  assert.match(doc,/poolDemand/); assert.match(doc,/one_pool/); assert.doesNotMatch(doc,/slugActiveCount/); assert.match(doc,/Doctrine migration incomplete/);
   assert.match(ex,/needs_info_fields/);
 });

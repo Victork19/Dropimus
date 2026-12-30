@@ -27,7 +27,7 @@ async function call(env, path, { method = "GET", body, headers = {} } = {}) {
 async function seed(db, id = "drp_doctrine000001", slug = "scholarship-operator") {
   db.prepare(`INSERT INTO outcome_orders (id, slug, offer_name, name, email, business, details, deposit_minor, checkout_currency, status, payment_status, token_hash, paid_at, window_days, input_pack_status, input_pack_json)
     VALUES (?, ?, ?, 'Buyer', 'buyer@example.com', 'Pursuit', 'Profile and documents supplied once for multiple scholarships.', 750000, 'NGN', 'queued', 'Successful', ?, CURRENT_TIMESTAMP, 7, 'complete', ?)`)
-    .run(id, slug, slug, await sha("token"), JSON.stringify(slug === 'scholarship-operator' ? { study_level:'Masters degree', intended_field:'Data science', destination_countries:'Open worldwide', current_qualification:'BSc Computer Science' } : { target_role:'Remote support', target_location:'Remote worldwide', experience_context:'Three years customer support with live chat proof' }));
+    .run(id, slug, slug, await sha("token"), JSON.stringify(slug === 'scholarship-operator' ? { study_level:'Masters degree', intended_field:'Data science', destination_countries:'Open worldwide', current_qualification:'BSc Computer Science', citizenship:'Nigeria', english_test_status:'IELTS 6.5', documents_ready_status:'ready', constraints_or_none:'none' } : { target_role:'Remote support', target_location:'Remote worldwide', experience_context:'Three years customer support with live chat proof' }));
 }
 async function credential(db, id = "agent-one") {
   const token = `drp_agent_${id}_testtoken1234567890`;

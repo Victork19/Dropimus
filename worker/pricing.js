@@ -1,6 +1,6 @@
 // Dropimus work-pack truth, controlled sprint validation 30 Dec 2026.
 // One purchasable sprint pack per category: NGN 5,000, 3 days, max 2 active.
-// Scholarship Pursuit additionally sells its Full Access + Applications
+// Scholarship Pursuit additionally sells its Full Access + Preparation Workflows
 // execution scope (Victor, 30 Dec 2026): part of the execution, never a
 // separate product. Feasibility gates its purchase at /scholarships.
 // sprints. Floors bind only work agents control (research, screening,
@@ -66,6 +66,22 @@ export function sprintEconomics({ priceMinor = 500000, currency = "NGN", tokenCo
     decision: !known ? "unmeasured_no_general_sale" : stressedContributionMinor > 0 ? "positive_under_20_percent_cost_stress" : "suspend_category_negative_margin" };
 }
 export const REFUND_POLICY = "Each positive floor stage has a frozen refund weight. Refund = price x sum(stage weight x (floor - delivered) / floor), in the currency charged. Submitted minimum is explicitly 0 with no refund allocation. No controllable work delivered means a full refund.";
+// Scholarship bundle contract, single source for pricing, terms and
+// checkout snapshot (value audit P0, 30 Dec 2026). No-account supply is
+// not proven at qualifying scale (27 of 1,434 buyer records state no
+// account; 4 classified ready routes), so the sold unit is a preparation
+// workflow: prepared floor 10, submitted floor 0, submission only where
+// permitted with a receipt. Refund weights sum to 1: prepared owns 80%.
+export const SCHOLARSHIP_BUNDLE_CONTRACT = Object.freeze({
+  workflowName: "preparation workflows",
+  floors: Object.freeze({ researched: 10, screened: 10, prepared: 10, submitted: 0 }),
+  caps: Object.freeze({ researched: 10, screened: 10, prepared: 10, submitted: 10 }),
+  refundStageWeights: Object.freeze({ researched: 0.1, screened: 0.1, prepared: 0.8 }),
+  refundPolicy: "Bundle refund = NGN 14,900 x (0.1 x researched shortfall/10 + 0.1 x screened shortfall/10 + 0.8 x prepared shortfall/10). Prepared floor is 10 preparation workflows. Submitted floor is 0 with no refund allocation; submission happens only where permitted and counts only with a receipt.",
+  applicationsTerm: "10 qualifying preparation workflows over 14 days from complete intake and documents: guaranteed minimum 10 researched, 10 screened and 10 prepared. Submitted cap 10, minimum explicitly 0. Public no-login applications are submitted with proof where permitted; sign-in applications are prepared for you to submit yourself. Prepared is not submitted, and customer-submitted is never labelled agent proof.",
+  dataClaim: "1,434 buyer records checked 30 December 2026 (1,465 shipped records minus 31 past exact deadlines excluded from the buyer count): 54 with a future exact deadline, 1,380 with no exact deadline date, 413 with no level classification, 1,034 with no field classification, 242 with both level and field classified, 1,197 account-or-portal dependent and 27 stating no account. The live offer API restates these counts from the shipped data on every request, so the claim moves as deadlines pass.",
+  snapshotMetrics: Object.freeze({ asOf: "2026-12-30", shippedRecords: 1465, buyerRecords: 1434, pastExactDeadlinesExcluded: 31, futureExactDeadlines: 54, noExactDeadlineDate: 1380, emptyLevels: 413, emptyFields: 1034, bothLevelAndFieldClassified: 242, accountOrPortalDependent: 1197, noAccountStated: 27, qualifyingClassifiedReady: 212 }),
+});
 export const LADDER_HYPOTHESES = [
   { id: "ladder-standard-7d", name: "Standard Execution, 7 days", ngn: 7500, days: 7, purchasable: false, validationState: "hypothesis_not_sold", gate: "Sell only after sprint floors, refund rate and support minutes are measured on paid sprints." },
   { id: "ladder-intensive-14d", name: "Intensive Execution, 14 days", ngn: 15000, days: 14, purchasable: false, validationState: "hypothesis_not_sold", gate: "Sell only after sprint validation and measured preparation quality at volume." },
@@ -99,13 +115,13 @@ export const CATALOG_STRATEGY = {
     positioning: "Matched from ready public inventory to your profile and brief. Work starts immediately.", startModel: "inventory_match",
     scopes: [
       { id: "scholarship-sprint-3d", name: "3-Day Scholarship Sprint", kind: "sprint", pilot: true, purchasable: true, renewable: true, days: 3, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 30, screened: 12, prepared: 4, submitted: 4 }, floors: { researched: 8, screened: 4, prepared: 2, submitted: 0 }, deliverable: "3 days: guaranteed minimum 8 scholarships researched, 4 eligibility-screened and 2 application packs prepared. Agents work toward caps of 30, 12 and 4. Submitted cap 4, minimum explicitly 0, public routes by default, receipts only.", accessMode: "customer_account" },
-      { id: "scholarship-full-access-applications", name: "Scholarship Pursuit: Full Access + Applications", kind: "execution_bundle", purchasable: true, renewable: false, days: 14, accessDays: 90, recordCount: 1465, capacity: 10, partnerRateBps: 4000, purchasePath: "/scholarships", ngn: 14900, usd: 12, priceLabel: "₦14,900", caps: { researched: 1465, screened: 10, prepared: 10, submitted: 10 }, floors: { researched: 10, screened: 10, prepared: 0, submitted: 0 }, deliverable: "Inside your Scholarship Pursuit execution: 90 days access to 1,465 live, strict-classified, verified scholarship records with search, filters, saved routes and deadline alerts, plus up to 10 qualifying application workflows over 14 days from complete intake. Feasibility is checked before payment. Public no-login applications are submitted with proof where permitted; sign-in applications are prepared for you to submit yourself. Awards are not guaranteed.", accessMode: "customer_account" },
+      { id: "scholarship-full-access-applications", name: "Scholarship Pursuit: Full Access + Preparation Workflows", kind: "execution_bundle", purchasable: true, renewable: false, days: 14, accessDays: 90, recordCount: 1434, shippedRecordCount: 1465, dataSnapshot: "2026-12-30", dataMetrics: SCHOLARSHIP_BUNDLE_CONTRACT.snapshotMetrics, capacity: 10, partnerRateBps: 4000, purchasePath: "/scholarships", ngn: 14900, usd: 12, priceLabel: "₦14,900", caps: { ...SCHOLARSHIP_BUNDLE_CONTRACT.caps }, floors: { ...SCHOLARSHIP_BUNDLE_CONTRACT.floors }, refundStageWeights: { ...SCHOLARSHIP_BUNDLE_CONTRACT.refundStageWeights }, refundPolicy: SCHOLARSHIP_BUNDLE_CONTRACT.refundPolicy, deliverable: `Inside your Scholarship Pursuit execution: 90 days access to the scholarship database (${SCHOLARSHIP_BUNDLE_CONTRACT.dataClaim}) with search, filters and saved routes, plus ${SCHOLARSHIP_BUNDLE_CONTRACT.applicationsTerm} Feasibility with hard gates is checked before payment. Awards are not guaranteed.`, accessMode: "customer_account" },
       { id: "scholarship-discovery", name: "Scholarship Discovery", validationState: "hypothesis_not_sold", kind: "discovery", purchasable: false, days: 7, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 15, screened: 5, prioritised: 3 }, deliverable: "Up to 15 opportunities researched, 5 eligibility-screened and 3 prioritised with deadlines, requirements and links.", accessMode: "customer_account" },
       { id: "scholarship-application-preparation", name: "Scholarship Application Preparation", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, days: 7, ngn: 15000, usd: 12, priceLabel: "From ₦15,000", priceType: "from", caps: { prepared: 1 }, deliverable: "One application prepared with requirements checklist, document review and tailored responses in your voice.", accessMode: "customer_account" },
       { id: "scholarship-multiple-applications", name: "Multiple Applications", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, days: 14, ngn: 25000, usd: 20, priceLabel: "From ₦25,000", priceType: "from", caps: { prepared: 3 }, deliverable: "Two or three applications prepared, subject to essay and document complexity confirmed before work starts.", accessMode: "customer_account" },
     ],
-    capText: "Scholarship Pursuit scopes: 3-Day Scholarship Sprint NGN 5,000, or Full Access + Applications NGN 14,900 with 1,465 records for 90 days and up to 10 application workflows over 14 days, feasibility before payment, 10 places.",
-    inputPack: ["study_level", "intended_field", "destination_countries", "current_qualification"],
+    capText: "Scholarship Pursuit scopes: 3-Day Scholarship Sprint NGN 5,000, or Full Access + Preparation Workflows NGN 14,900 with 1,434 buyer records for 90 days (31 past exact deadlines excluded, live counts in the offer API) and a guaranteed minimum of 10 preparation workflows over 14 days, submitted minimum 0, hard-gate feasibility before payment, 10 places.",
+    inputPack: ["study_level", "intended_field", "destination_countries", "current_qualification", "citizenship", "english_test_status", "documents_ready_status", "constraints_or_none"],
     legacyWindows: [
       { days: 7, ngn: 7500, usd: 6, caps: { researched: 15, screened: 5, prepared: 3 } },
       { days: 14, ngn: 13500, usd: 10.8, caps: { researched: 30, screened: 10, prepared: 6 } },
@@ -181,14 +197,14 @@ export function scopeFor(slug, scopeId) {
 export function scopeSnapshot(slug, scopeId) {
   const entry = strategyFor(slug); const scope = scopeFor(slug, scopeId);
   if (!entry || !scope) return null;
-  return { version: 5, startModel: entry.startModel, startModelDetail: startModelFor(slug), contractVersion: CONTRACT_VERSION, saleMode: SALE_MODE, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, restrictedSupplyOrdinaryCheckout: false, floorsFrozenAtPurchase: true, floorBasis: "conservative_minimum_caps_are_ceilings", refundStageWeights: REFUND_STAGE_WEIGHTS, workloadWeight: WORKLOAD_WEIGHTS[slug] || 1, slug, category: entry.category, outcomeName: entry.name, scopeId: scope.id, scopeName: scope.name,
+  return { version: 5, startModel: entry.startModel, startModelDetail: startModelFor(slug), contractVersion: CONTRACT_VERSION, saleMode: SALE_MODE, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, restrictedSupplyOrdinaryCheckout: false, floorsFrozenAtPurchase: true, floorBasis: "conservative_minimum_caps_are_ceilings", refundStageWeights: scope.refundStageWeights || REFUND_STAGE_WEIGHTS, workloadWeight: WORKLOAD_WEIGHTS[slug] || 1, slug, category: entry.category, outcomeName: entry.name, scopeId: scope.id, scopeName: scope.name,
     kind: scope.kind, pilot: Boolean(scope.pilot), upsell: Boolean(scope.upsell), purchasable: Boolean(scope.purchasable),
     validationState: scope.validationState || (scope.kind === "sprint" ? "open_capacity_controlled" : null),
     quoteOnly: Boolean(scope.quoteOnly), renewable: Boolean(scope.renewable), days: scope.days, ngn: scope.ngn, usd: scope.usd,
     priceLabel: scope.priceLabel, priceType: scope.priceType || "exact", caps: scope.caps, floors: scope.floors || null,
     submittedFloor: scope.floors ? 0 : null, deliverable: scope.deliverable,
     accessMode: scope.accessMode, accessModeDetail: ACCESS_MODES[scope.accessMode]?.detail || "",
-    lowSupplyPolicy: LOW_SUPPLY_POLICY, clockPolicy: CLOCK_POLICY, refundPolicy: REFUND_POLICY,
+    lowSupplyPolicy: LOW_SUPPLY_POLICY, clockPolicy: CLOCK_POLICY, refundPolicy: scope.refundPolicy || REFUND_POLICY, dataMetrics: scope.dataMetrics || null, dataSnapshot: scope.dataSnapshot || null, shippedRecordCount: scope.shippedRecordCount || null,
     purchasePath: scope.purchasePath || null, accessDays: scope.accessDays || null, recordCount: scope.recordCount || null,
     sprintCapacity: scope.kind === "sprint" ? SPRINT_CAPACITY : null };
 }
@@ -225,7 +241,9 @@ const INPUT_ALIASES = {
   target_role: ["target_roles", "role", "roles"], target_location: ["locations", "location", "market_location"],
   experience_context: ["experience", "experience_summary", "profile_summary"],
   study_level: ["study_goals", "level"], intended_field: ["field", "course", "intended_course"],
-  destination_countries: ["countries", "destinations", "destination"], current_qualification: ["qualification", "current_degree"],
+  destination_countries: ["countries", "destinations", "destination"], current_qualification: ["qualification", "current_degree", "currentQualification"],
+  citizenship: ["nationality", "citizenship_country"], english_test_status: ["englishTest", "english_test", "english_status"],
+  documents_ready_status: ["documentsReady", "documents_ready", "documents_status"], constraints_or_none: ["constraints", "hard_constraints"],
   applicant_type: ["applicant", "organisation_type", "organization_type"], funding_purpose: ["funding_need", "purpose"],
   sector: ["industry", "field_sector"], operating_country: ["country", "operatingCountry"],
   service_offered: ["offer", "service"], ideal_client: ["idealClient", "client", "buyer", "audience"], proof_or_assets: ["proof", "assets", "case_studies", "testimonials"], offer_pricing: ["pricing", "price", "offer_price", "deal_size"],
@@ -233,7 +251,7 @@ const INPUT_ALIASES = {
   ecosystem_preference: ["chains", "ecosystems", "ecosystem"], participation_profile: ["participation", "task_profile"],
   region_country: ["region", "country", "participation_country"],
 };
-const INPUT_MINIMUMS = { experience_context: 12, current_qualification: 4, funding_purpose: 12, service_offered: 8, ideal_client: 4, proof_or_assets: 8, offer_pricing: 3, participation_profile: 8, target_location: 2, operating_country: 2, region_country: 2 };
+const INPUT_MINIMUMS = { experience_context: 12, current_qualification: 4, citizenship: 2, english_test_status: 3, documents_ready_status: 3, constraints_or_none: 3, funding_purpose: 12, service_offered: 8, ideal_client: 4, proof_or_assets: 8, offer_pricing: 3, participation_profile: 8, target_location: 2, operating_country: 2, region_country: 2 };
 const OPTIONAL_INPUT_KEYS = ["documents", "cv_or_profile", "profile", "public_wallet", "constraints", "budget", "channel", "notes",
   // Application execution pack (Victor, 29 Dec 2026): agents run the
   // applications, so the brief carries where applications go and what
@@ -255,7 +273,7 @@ export const IDENTITY_DOCUMENTS_STATUS = [
 const LEGACY_COUNTRIES = ["United Kingdom","United States","Canada","Germany","France","Netherlands","Ireland","Australia","New Zealand","Nigeria","Ghana","Kenya","South Africa","Europe","Open worldwide","worldwide"];
 function legacyDetails(details) {
   const text = String(details || ""); const out = {};
-  const labels = ["Goal","Readiness","Volume","Notes","Brief","Role","Location","Experience","Field","Countries","Qualification","Applicant","Purpose","Sector","Country","Service","Offer","Client","Market","Proof","Pricing","Price","Channel","Ecosystem","Chains","Participation","Region"];
+  const labels = ["Goal","Readiness","Volume","Notes","Brief","Role","Location","Experience","Field","Countries","Qualification","Applicant","Purpose","Sector","Country","Service","Offer","Client","Market","Proof","Pricing","Price","Channel","Ecosystem","Chains","Participation","Region","Citizenship","English","Documents","Constraints"];
   labels.forEach((label, i) => {
     const start = text.search(new RegExp(`(?:^|\\.\\s*)${label}:\\s*`, "i"));
     if (start < 0) return;
@@ -319,6 +337,14 @@ export function canonicalizeInputPack(slug, inputPack, details = "") {
     else if (/^(data science|computer science|public health|business|engineering|law|medicine|education|economics|finance|quantum|physics|mathematics|artificial intelligence|cybersecurity)/i.test(field) || (field && !firstCountry(combined))) set("intended_field", field);
     set("current_qualification", pack.qualification || legacy.qualification || qualification(pack.profile) || qualification(legacy.readiness) || qualification(legacy.notes));
     if (/documents ready|transcripts.*ready/i.test(legacy.readiness || "")) set("identity_documents_status", "Ready to upload when a specific application needs them");
+    // Deciding facts (value audit P0): feasibility keys carry into the
+    // brief unchanged, so bundle intake is continuous, never re-asked.
+    set("citizenship", pack.nationality || legacy.citizenship);
+    set("english_test_status", pack.englishTest || pack.english_test || legacy.english);
+    if (pack.documentsReady === true) set("documents_ready_status", "ready");
+    else if (pack.documentsReady === false) set("documents_ready_status", "not_ready");
+    set("documents_ready_status", pack.documents_ready || legacy.documents || (/documents ready|transcripts.*ready/i.test(legacy.readiness || "") ? "ready" : ""));
+    set("constraints_or_none", pack.constraints || legacy.constraints);
   } else if (slug === "job-application-operator") {
     set("target_role", pack.target_roles || pack.role || legacy.role);
     set("target_location", pack.locations || pack.location || legacy.location || (/remote/i.test(legacy.goal || "") ? "Remote worldwide" : /local/i.test(legacy.goal || "") ? "Local roles near me" : firstCountry(legacy.goal)));
@@ -348,6 +374,8 @@ export function canonicalizeInputPack(slug, inputPack, details = "") {
 export function validateInputPack(slug, inputPack, details = "") {
   const required = pricingFor(slug)?.inputPack || [];
   const pack = canonicalizeInputPack(slug, inputPack, details);
+  if (typeof pack.documents_ready_status === "boolean") pack.documents_ready_status = pack.documents_ready_status ? "ready" : "not_ready";
+  if (Array.isArray(pack.destination_countries)) pack.destination_countries = pack.destination_countries.filter(Boolean).join(", ");
   const clean = {}; const missing = [];
   const usedAliases = new Set();
   for (const key of required) {

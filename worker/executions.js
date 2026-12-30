@@ -34,9 +34,9 @@
 // other countries see an indicative conversion and checkout charges the
 // USD anchor covers the full operating window.
 import { resolveBachsConfig, bachsHealth } from "./bachs.js";
-import { pricingFor, windowFor, windowForOffer, windowsForOffer, validateInputPack, containsSecretMaterial, strategyFor, scopeFor, scopeSnapshot, sprintAdmission, REFUND_POLICY, ACCESS_MODES, LOW_SUPPLY_POLICY, CLOCK_POLICY, CAPACITY as PRICING_CAPACITY, SALE_MODE, CONTRACT_VERSION, CONTRACT_STAGES, ZERO_SUBMITTED_ACKNOWLEDGEMENT, WORKLOAD_WEIGHTS } from "./pricing.js";
+import { pricingFor, windowFor, windowForOffer, windowsForOffer, validateInputPack, containsSecretMaterial, strategyFor, scopeFor, scopeSnapshot, sprintAdmission, sprintRefund, REFUND_POLICY, ACCESS_MODES, LOW_SUPPLY_POLICY, CLOCK_POLICY, CAPACITY as PRICING_CAPACITY, SALE_MODE, CONTRACT_VERSION, CONTRACT_STAGES, ZERO_SUBMITTED_ACKNOWLEDGEMENT, WORKLOAD_WEIGHTS } from "./pricing.js";
 import { listPermissionRoutes, evaluateSaleGate, evaluateSubmissionGate, ledgerCountsAsSubmitted, supplySnapshot, categoryReleaseGate } from "./permission-registry.js";
-import { recordDeliveryEvent, deliverySummary, evaluateFloorDelivery } from "./delivery-measurement.js";
+import { recordDeliveryEvent, deliverySummary, evaluateFloorDelivery, economicsGateState, invalidateEconomicsGates } from "./delivery-measurement.js";
 import { deskMetrics, ensureMetricsSchema, isTestEmail, cleanAttributionRef, recordExecutionEvent } from "./metrics.js";
 import { compensationSnapshot, markAssignedOperator, markCompletedOperator, associatedAgentIds, operatorEligibility, operatorForAgent, operatorAssociationForAgent, operatorForRef, operatorStatement, upsertOperator, associateOperatorAgent, recordOperatorSettlement, syncExecutionLedger, ALLOCATION_BASIS } from "./operators.js";
 import { storageConfig, documentKey, validDocumentKey, presignR2, verifyStoredObject } from "./storage.js";
@@ -87,7 +87,8 @@ const canonicalOffer = (offer) => {
   // and history only; they are never listed, priced or sold here.
   const sprint = (strategy?.scopes || []).find((scope) => scope.purchasable && scope.kind === "sprint") || null;
   const scopes = (strategy?.scopes || []).filter((scope) => scope.purchasable)
-    .map((scope) => ({ ...scope, accessModeDetail: ACCESS_MODES[scope.accessMode]?.detail || "" }));
+    .map((scope) => { const { partnerRateBps, ...pub } = scope;
+      return { ...pub, accessModeDetail: ACCESS_MODES[scope.accessMode]?.detail || "" }; });
   const windows = scopes.map((scope) => ({ ...scope }));
   return { ...offer, rank: canonical.rank, name: strategy?.name || canonical.name,
     category: strategy?.category || "", positioning: strategy?.positioning || "",
@@ -96,7 +97,7 @@ const canonicalOffer = (offer) => {
     canonicalUrl: `https://dropimus.com/executions/${canonical.slug}`,
     shareUrl: `https://dropimus.com/executions/${canonical.slug}`,
     pain: canonical.pain, buyer: canonical.buyer,
-    scope: canonical.slug === "scholarship-operator" ? "3-Day Scholarship Sprint NGN 5,000, or Full Access + Applications NGN 14,900 inside Scholarship Pursuit" : sprint ? `${sprint.name}, NGN 5,000, 3 days, max 2 active sprints` : canonical.scope,
+    scope: canonical.slug === "scholarship-operator" ? "3-Day Scholarship Sprint NGN 5,000, or Full Access + Preparation Workflows NGN 14,900 inside Scholarship Pursuit" : sprint ? `${sprint.name}, NGN 5,000, 3 days, max 2 active sprints` : canonical.scope,
     subNote: "open-capacity 3-day sprint, submitted minimum 0, clock after payment and complete accepted brief",
     pilotNgn: sprint?.ngn ?? canonical.pilotNgn, depositNgn: sprint?.ngn ?? canonical.depositNgn,
     pilotUsd: sprint?.usd ?? canonical.pilotUsd,
@@ -107,7 +108,7 @@ const canonicalOffer = (offer) => {
     accessModes: Object.values(ACCESS_MODES), lowSupplyPolicy: LOW_SUPPLY_POLICY, clockPolicy: CLOCK_POLICY, refundPolicy: REFUND_POLICY, saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, admissionRequired: false,
     included: canonical.included, notIncluded: canonical.notIncluded, proof: canonical.proof,
     youSupply: canonical.youSupply,
-    alternative: canonical.slug === "scholarship-operator" ? "Full Access + Applications is part of Scholarship Pursuit: feasibility first at /scholarships, then database access, saved routes, top-10 workflows, decisions and proof live on your execution order in the dashboard." : "Open while live capacity lasts, at most 2 active sprints. Separate scopes are hypotheses, not sold until floors, refunds, economics and support load are measured.",
+    alternative: canonical.slug === "scholarship-operator" ? "Full Access + Preparation Workflows is part of Scholarship Pursuit: feasibility first at /scholarships, then database access, saved routes, top-10 workflows, decisions and proof live on your execution order in the dashboard." : "Open while live capacity lasts, at most 2 active sprints. Separate scopes are hypotheses, not sold until floors, refunds, economics and support load are measured.",
     bundle: false };
 };
 let catalogReady;
@@ -225,26 +226,45 @@ const CURRENCIES = {
   IL:["ILS","₪",3.3,"he-IL",1],
 };
 
-function executionAvailability(offer, capacity) {
-  if (!offer || offer.active === false) return { state: "unavailable", label: "Unavailable", purchasable: false, waitlist: false };
+// Public capacity truth (value P0): one demand pool, one answer.
+// Buyer payloads carry places open or waitlist only. Agent names,
+// agent ids, last-seen, supply minutes, queue composition, per-slug
+// supply and Desk settings never leave in a public or account payload.
+export function publicCapacity(capacity, admission = null, economicsPaused = false) {
+  const cap = capacity || {};
+  const sprintPlaces = admission ? Math.max(0, Number(admission.maxActiveSprints || 0) - Number(admission.activeSprints || 0)) : null;
+  const purchasable = !economicsPaused && cap.purchasable !== false
+    && (admission ? Boolean(admission.admitted) : true);
+  return {
+    state: economicsPaused ? "economics_paused"
+      : admission && !admission.admitted ? "sprint_full"
+      : cap.state || "available",
+    purchasable, waitlist: !purchasable,
+    placesOpen: purchasable ? sprintPlaces : 0,
+    maxActiveSprints: admission?.maxActiveSprints ?? null,
+    label: economicsPaused ? "Sales paused while delivery economics are reviewed. Join the waitlist, no payment is taken."
+      : admission && !admission.admitted ? "Sprint capacity full, waitlist open"
+      : cap.queueEtaLabel || "Available",
+  };
+}
+function executionAvailability(offer, capacity, admission = null, economicsPaused = false) {
+  if (!offer || offer.active === false) return { state: "unavailable", label: "Unavailable", purchasable: false, waitlist: false, placesOpen: 0 };
   const cap = capacity || {};
   const slugPurchasable = cap.purchasableBySlug?.[offer.slug];
-  const purchasable = slugPurchasable === undefined ? cap.purchasable !== false : Boolean(slugPurchasable);
-  const label = cap.state === "busy" ? `Busy, ${String(cap.queueEtaLabel || "queue moving").toLowerCase()}`
-    : cap.state === "paused" ? "Purchases paused in Desk"
+  const poolPurchasable = slugPurchasable === undefined ? cap.purchasable !== false : Boolean(slugPurchasable);
+  const purchasable = poolPurchasable && !economicsPaused && (admission ? Boolean(admission.admitted) : true);
+  const label = economicsPaused ? "Sales paused while delivery economics are reviewed. Join the waitlist, no payment is taken."
+    : admission && !admission.admitted ? "Sprint capacity full, waitlist open"
+    : cap.state === "busy" ? `Busy, ${String(cap.queueEtaLabel || "queue moving").toLowerCase()}`
+    : cap.state === "paused" ? "Purchases paused"
     : cap.state === "no_connected_agents" || slugPurchasable === false && cap.state === "available" ? "Waiting for a connected agent"
     : cap.state === "overloaded" ? `Queue full, ${String(cap.queueEtaLabel || "waitlist open").toLowerCase()}`
     : "Available";
   return {
-    state: purchasable ? (cap.state || "available") : "capacity_full",
-    capacityState: cap.state || "available", label, purchasable, waitlist: !purchasable,
-    activeWindows: Number(cap.active ?? cap.activeWindows ?? 0), demand: Number(cap.demand || 0),
-    queuePosition: cap.queuePosition || null, queueEtaHours: cap.queueEtaHours ?? null,
-    queueEtaLabel: cap.queueEtaLabel || null, connectedAgents: cap.connectedAgents ?? null,
-    supplyMinutesPerDay: cap.supplyMinutesPerDay ?? null, targetSlots: cap.targetSlots ?? null,
-    dynamicCapacity: cap.dynamicCapacity ?? null,
-    projectedMinutesPerExecution: cap.projectedMinutesPerExecution ?? null,
-    capacity: cap,
+    state: purchasable ? (cap.state || "available") : economicsPaused ? "economics_paused" : admission && !admission.admitted ? "sprint_full" : "capacity_full",
+    label, purchasable, waitlist: !purchasable,
+    placesOpen: purchasable && admission ? Math.max(0, admission.maxActiveSprints - admission.activeSprints) : purchasable ? null : 0,
+    queueEtaLabel: purchasable ? cap.queueEtaLabel || null : null,
   };
 }
 
@@ -258,11 +278,28 @@ async function activeSprintRows(env, { forceFresh = false } = {}) {
   return cachedRead(env, "active-sprints", 30000, () => activeSprintRowsFresh(env), { forceFresh, budgetAware: true });
 }
 async function activeSprintRowsFresh(env) {
-  const rows = await env.DB.prepare(`SELECT slug FROM outcome_orders
-    WHERE scope_id IN (${placeholders(SPRINT_SCOPE_IDS)}) AND COALESCE(is_test,0)=0 AND COALESCE(payment_environment,'live') != 'sandbox'
-      AND ((payment_status IN ('Successful','Free') AND status IN ('queued','agent_working','awaiting_approval','approved','in_delivery','needs_info','rejected_by_user'))
-        OR (payment_status = 'Unpaid' AND status = 'awaiting_payment' AND EXISTS (SELECT 1 FROM outcome_checkout_sessions s WHERE s.order_id = outcome_orders.id AND s.status = 'Pending' AND (s.expires_at IS NULL OR s.expires_at > datetime('now')))))`).bind(...SPRINT_SCOPE_IDS).all().catch(() => ({ results: [] }));
+  // One pool: legacy, bundle and sprint orders all consume the same
+  // agent minutes, so all of them count against sprint admission.
+  // Test and sandbox orders never block a real buyer. proof_ready is
+  // delivered work and frees its place.
+  const rows = await env.DB.prepare(`SELECT slug, scope_id FROM outcome_orders
+    WHERE COALESCE(is_test,0)=0 AND COALESCE(payment_environment,'live') != 'sandbox'
+      AND ((payment_status IN ('Successful','Free') AND status IN ('queued','agent_working','awaiting_approval','approved','in_delivery','needs_info','rejected_by_user')
+        AND ((scope_snapshot_json IS NOT NULL AND execution_started_at IS NULL)
+          OR COALESCE(execution_started_at, paid_at) IS NULL
+          OR datetime(replace(COALESCE(execution_started_at, paid_at),'T',' '), '+' || CASE WHEN window_days IN (3,7,14,30) THEN window_days ELSE 7 END || ' days') > datetime('now')))
+        OR (payment_status = 'Unpaid' AND status = 'awaiting_payment' AND EXISTS (SELECT 1 FROM outcome_checkout_sessions s WHERE s.order_id = outcome_orders.id AND s.status = 'Pending' AND (s.expires_at IS NULL OR s.expires_at > datetime('now')))))`).all().catch(() => ({ results: [] }));
   return rows.results || [];
+}
+async function poolAdmission(env, slug = null, { forceFresh = false } = {}) {
+  const activeRows = await activeSprintRows(env, { forceFresh });
+  const activeWeight = activeRows.reduce((sum,row)=>sum+(WORKLOAD_WEIGHTS[row.slug]||1),0);
+  return { activeRows, admission: sprintAdmission(activeRows.length, activeWeight, slug) };
+}
+async function economicsPausedFor(env, slug) {
+  const settings = await capacitySettings(env).catch(() => null);
+  const gate = await economicsGateState(env, { clearedAt: settings?.economicsGateClearedAt || null }).catch(() => null);
+  return { paused: Boolean(gate?.pausedSlugs?.includes(slug)), gate, settings };
 }
 async function activeSprintCount(env) { return (await activeSprintRows(env)).length; }
 const controlledReleaseReady = new WeakMap();
@@ -310,9 +347,9 @@ async function recordGateDecision(env, { gate, category = null, routeId = null, 
     .bind(crypto.randomUUID(), gate, category, routeId, orderId, promisedSubmittedFloor, guaranteedSupply, conditionalSupply, decision, JSON.stringify(reasons)).run().catch(() => {});
 }
 async function checkoutGate(env, slug, selectedWindow, body = {}) {
-  const activeRows = await activeSprintRows(env, { forceFresh: true });
-  const activeWeight = activeRows.reduce((sum,row)=>sum+(WORKLOAD_WEIGHTS[row.slug]||1),0);
-  const admission = sprintAdmission(activeRows.length, activeWeight, slug);
+  const { admission } = await poolAdmission(env, slug, { forceFresh: true });
+  const economics = await economicsPausedFor(env, slug);
+  const capacity = await capacityState(env, null, slug).catch(() => null);
   const routes = await listPermissionRoutes(env).catch(() => []);
   const promisedSubmittedFloor = Number(selectedWindow?.floors?.submitted || 0);
   const buyerConfirmationCapacity = Math.max(0, Math.min(20, Math.floor(Number(body.buyerConfirmationCapacity || 0))));
@@ -321,7 +358,10 @@ async function checkoutGate(env, slug, selectedWindow, body = {}) {
   await recordGateDecision(env, { gate: "sale", category: slug, promisedSubmittedFloor,
     guaranteedSupply: saleGate.guaranteedSupply, conditionalSupply: saleGate.conditionalSupply,
     decision: saleGate.decision, reasons: saleGate.reasons });
+  if (economics.paused) return { ok: false, status: 409, admission: { ...admission, admitted: false, waitlist: true, reason: "Sales for this execution are paused while measured delivery economics are reviewed. Join the waitlist; no payment is taken." }, saleGate, supplySnapshot: snapshot, economicsGate: economics.gate?.bySlug?.[slug] || null, error: "Sales for this execution are paused while measured delivery economics are reviewed. Join the waitlist; no payment is taken." };
   if (!admission.admitted) return { ok: false, status: 409, admission, saleGate, supplySnapshot: snapshot, error: admission.reason };
+  if (capacity && capacity.purchasableBySlug?.[slug] === false)
+    return { ok: false, status: 409, admission: { ...admission, admitted: false, waitlist: true, reason: capacity.queueEtaLabel || "Capacity full. Join the waitlist; no payment is taken." }, saleGate, supplySnapshot: snapshot, capacity: publicCapacity(capacity, admission), error: `${capacity.queueEtaLabel || "Capacity full"}. Join the waitlist; no payment is taken.` };
   if (saleGate.decision !== "allow")
     return { ok: false, status: 409, admission, saleGate, supplySnapshot: snapshot, error: "Submitted-volume promise exceeds permitted supply right now. No payment was taken. Join the waitlist." };
   const bachs = resolveBachsConfig(env);
@@ -341,6 +381,294 @@ async function deliveryEventForOrder(env, row, type, options = {}) {
   const ctx = deliveryContext(row, options.environment);
   return recordDeliveryEvent(env, { orderId: row.id, type, environment: ctx.environment, isTest: ctx.isTest,
     idempotencyKey: options.idempotencyKey || null, metadata: options.metadata || {}, measurement: options.measurement || {} }).catch(() => false);
+}
+
+// ---- Refund operations (value P0) ----
+// Floor shortfall is calculated from the frozen snapshot, queued in
+// Desk, initiated through Bachs POST /v1/refunds with the stored
+// charge_id, and tracked to refund.paid / refund.failed. Buyer sees
+// status, SLA and partner clawback on the order payload. Initiation
+// is Desk-only and idempotent: one live attempt per order, a unique
+// reference and idempotency key per attempt, and no blind retry after
+// an unknown provider outcome.
+export const REFUND_SLA = { initiateWithinHours: 48, providerWindowLabel: "Card refunds usually appear 5 to 7 working days after Bachs sends the money back. Your bank controls that final step." };
+const refundSchemaReady = new WeakMap();
+export async function ensureRefundSchema(env) {
+  if (!env?.DB) return false;
+  if (!refundSchemaReady.has(env.DB)) {
+    refundSchemaReady.set(env.DB, (async () => {
+      for (const sql of [
+        "ALTER TABLE outcome_orders ADD COLUMN bachs_charge_id TEXT",
+        "ALTER TABLE outcome_orders ADD COLUMN refund_due_minor INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE outcome_orders ADD COLUMN refund_status TEXT NOT NULL DEFAULT 'none'",
+        "ALTER TABLE outcome_orders ADD COLUMN refund_requested_at TEXT",
+        "ALTER TABLE outcome_orders ADD COLUMN refund_initiated_at TEXT",
+        "ALTER TABLE outcome_orders ADD COLUMN refund_provider_id TEXT",
+        "ALTER TABLE outcome_orders ADD COLUMN refund_reference TEXT",
+        "ALTER TABLE outcome_orders ADD COLUMN refund_sla_due_at TEXT",
+        "ALTER TABLE outcome_orders ADD COLUMN partner_commission_minor INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE outcome_orders ADD COLUMN partner_clawback_minor INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE outcome_orders ADD COLUMN partner_clawback_status TEXT NOT NULL DEFAULT 'none'",
+        `CREATE TABLE IF NOT EXISTS refund_requests (
+          id TEXT PRIMARY KEY, order_id TEXT NOT NULL, amount_minor INTEGER NOT NULL,
+          currency TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', reason TEXT,
+          charge_id TEXT, provider_refund_id TEXT, provider_reference TEXT UNIQUE,
+          environment TEXT, is_test INTEGER NOT NULL DEFAULT 0, sla_due_at TEXT,
+          initiated_at TEXT, completed_at TEXT, error_code TEXT, error_detail TEXT,
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_refund_requests_one_live_per_order ON refund_requests(order_id) WHERE status IN ('queued','initiating','processing')",
+        "CREATE INDEX IF NOT EXISTS idx_refund_requests_queue_read ON refund_requests(status, sla_due_at, created_at)",
+        "CREATE INDEX IF NOT EXISTS idx_orders_refund_queue_read ON outcome_orders(refund_status, refund_sla_due_at) WHERE refund_status != 'none'",
+      ]) await env.DB.prepare(sql).run().catch(() => {});
+      return true;
+    })().catch(() => false));
+  }
+  return refundSchemaReady.get(env.DB);
+}
+export function buyerRefund(row) {
+  const dueMinor = Math.max(0, Number(row?.refund_due_minor || 0));
+  const refundedMinor = Math.max(0, Number(row?.refunded_minor || 0));
+  const stored = String(row?.refund_status || "none");
+  const status = stored !== "none" ? stored
+    : refundedMinor > 0 && dueMinor > refundedMinor ? "partially_paid"
+    : refundedMinor > 0 ? "paid"
+    : dueMinor > 0 ? "queued" : "none";
+  const slaDueAt = row?.refund_sla_due_at || null;
+  return {
+    status, dueMinor, refundedMinor,
+    outstandingMinor: Math.max(0, dueMinor - refundedMinor),
+    currency: row?.checkout_currency || row?.currency || null,
+    requestedAt: row?.refund_requested_at || null,
+    initiatedAt: row?.refund_initiated_at || null,
+    refundedAt: row?.refunded_at || null,
+    providerReference: row?.refund_reference || null,
+    sla: { initiateWithinHours: REFUND_SLA.initiateWithinHours, initiateBy: slaDueAt,
+      breached: Boolean(slaDueAt && ["queued","manual_required","failed"].includes(status) && Date.parse(slaDueAt) < Date.now()),
+      providerWindowLabel: REFUND_SLA.providerWindowLabel },
+    clawback: {
+      partnerCommissionMinor: Math.max(0, Number(row?.partner_commission_minor || 0)),
+      clawbackMinor: Math.max(0, Number(row?.partner_clawback_minor || 0)),
+      status: row?.partner_clawback_status || "none",
+    },
+  };
+}
+async function partnerCommissionFor(env, order) {
+  const stored = Math.max(0, Number(order?.partner_commission_minor || 0));
+  if (stored > 0) return stored;
+  const row = await env.DB.prepare("SELECT commission_minor FROM scholarship_orders WHERE execution_order_id = ? ORDER BY created_at DESC LIMIT 1")
+    .bind(order.id).first().catch(() => null);
+  return Math.max(0, Number(row?.commission_minor || 0));
+}
+function clawbackFor(commissionMinor, refundMinor, priceMinor) {
+  if (!commissionMinor || !priceMinor) return 0;
+  return Math.min(commissionMinor, Math.round(commissionMinor * Math.min(1, refundMinor / priceMinor)));
+}
+export async function queueRefundDue(env, order, dueMinor, reason = "floor_shortfall") {
+  await ensureRefundSchema(env);
+  const due = Math.max(0, Math.round(Number(dueMinor) || 0));
+  const refunded = Math.max(0, Number(order?.refunded_minor || 0));
+  if (!order?.id || due <= refunded) return { queued: false, dueMinor: due, outstandingMinor: 0 };
+  const now = new Date().toISOString();
+  const slaDueAt = order.refund_sla_due_at || new Date(Date.now() + REFUND_SLA.initiateWithinHours * 3600000).toISOString();
+  const commission = await partnerCommissionFor(env, order);
+  const clawback = clawbackFor(commission, due, Number(order.deposit_minor || 0));
+  await env.DB.prepare(`UPDATE outcome_orders SET refund_due_minor = MAX(refund_due_minor, ?),
+      refund_status = CASE WHEN refund_status IN ('processing','initiating') THEN refund_status ELSE 'queued' END,
+      refund_requested_at = COALESCE(refund_requested_at, ?), refund_sla_due_at = COALESCE(refund_sla_due_at, ?),
+      partner_commission_minor = MAX(partner_commission_minor, ?),
+      partner_clawback_minor = MAX(partner_clawback_minor, ?),
+      partner_clawback_status = CASE WHEN ? > 0 THEN 'pending' ELSE partner_clawback_status END,
+      updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+    .bind(due, now, slaDueAt, commission, clawback, clawback, order.id).run().catch(() => {});
+  const requestId = "rfr_" + crypto.randomUUID().replaceAll("-", "").slice(0, 20);
+  await env.DB.prepare(`INSERT OR IGNORE INTO refund_requests
+      (id, order_id, amount_minor, currency, status, reason, charge_id, environment, is_test, sla_due_at)
+      VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)`)
+    .bind(requestId, order.id, due - refunded, order.checkout_currency || order.currency || "NGN",
+      String(reason).slice(0, 200), order.bachs_charge_id || null,
+      order.payment_environment || null, Number(order.is_test || 0) ? 1 : 0, slaDueAt).run().catch(() => {});
+  await deliveryEventForOrder(env, order, "window_completed", {
+    idempotencyKey: `${order.id}:refund_due:${due}`,
+    metadata: { refundDueMinor: due, reason },
+    measurement: { refundDueMinor: due },
+  }).catch(() => false);
+  return { queued: true, dueMinor: due, outstandingMinor: due - refunded, slaDueAt, clawbackMinor: clawback };
+}
+export async function assessRefundDue(env, orderId) {
+  await ensureRefundSchema(env);
+  const order = await getOrder(env, orderId);
+  if (!order) return { ok: false, status: 404, error: "Order not found." };
+  const snapshot = orderScopeSnapshot(order) || {};
+  const ledger = await workLedgerFor(env, order.id).catch(() => ({ funnel: {} }));
+  const delivered = { researched: Number(ledger.funnel?.researched || 0), screened: Number(ledger.funnel?.screened || 0),
+    qualified: Number(ledger.funnel?.screened || 0), eligibilityChecked: Number(ledger.funnel?.screened || 0),
+    prepared: Number(ledger.funnel?.prepared || 0), monitoringBatches: Number(ledger.funnel?.monitoringBatches || 0),
+    submitted: Number(ledger.funnel?.submitted || 0) };
+  const floor = evaluateFloorDelivery({ snapshot, delivered, priceMinor: Number(order.deposit_minor || 0) });
+  const storedDue = Math.max(0, Number(order.refund_due_minor || 0));
+  const dueMinor = Math.max(storedDue, floor.refund.refundMinor);
+  const queued = dueMinor > Number(order.refunded_minor || 0)
+    ? await queueRefundDue(env, order, dueMinor, "floor_shortfall_assessed") : { queued: false };
+  return { ok: true, orderId: order.id, slug: order.slug, floors: snapshot.floors || null,
+    delivered, floorMet: floor.floorMet, missed: floor.refund.missed,
+    refundDueMinor: dueMinor, refundedMinor: Number(order.refunded_minor || 0),
+    outstandingMinor: Math.max(0, dueMinor - Number(order.refunded_minor || 0)),
+    currency: order.checkout_currency || order.currency || null, queued: queued.queued };
+}
+export async function refundQueue(env, { limit = 50 } = {}) {
+  await ensureRefundSchema(env);
+  const rows = ((await env.DB.prepare(`SELECT o.id, o.slug, o.offer_name, o.scope_id, o.status, o.payment_status,
+      o.payment_environment, o.is_test, o.deposit_minor, o.checkout_currency, o.refunded_minor,
+      o.refund_due_minor, o.refund_status, o.refund_requested_at, o.refund_initiated_at,
+      o.refund_sla_due_at, o.refund_reference, o.bachs_charge_id,
+      o.partner_commission_minor, o.partner_clawback_minor, o.partner_clawback_status,
+      r.id AS request_id, r.status AS request_status, r.amount_minor AS request_amount_minor,
+      r.error_code AS request_error_code, r.provider_refund_id
+    FROM outcome_orders o
+    LEFT JOIN refund_requests r ON r.id = (
+      SELECT id FROM refund_requests WHERE order_id = o.id ORDER BY created_at DESC LIMIT 1)
+    WHERE o.refund_due_minor > o.refunded_minor
+       OR o.refund_status IN ('queued','initiating','processing','manual_required','failed')
+    ORDER BY COALESCE(o.refund_sla_due_at, o.updated_at) ASC LIMIT ?`)
+    .bind(Math.max(1, Math.min(100, Math.floor(Number(limit) || 50)))).all().catch(() => ({ results: [] }))).results || []);
+  const queue = rows.map((row) => ({ orderId: row.id, slug: row.slug, offerName: row.offer_name,
+    scopeId: row.scope_id || null, status: row.status, paymentStatus: row.payment_status,
+    environment: row.payment_environment || null, isTest: Boolean(Number(row.is_test || 0)),
+    priceMinor: Number(row.deposit_minor || 0), currency: row.checkout_currency || null,
+    chargeIdPresent: Boolean(row.bachs_charge_id),
+    refund: buyerRefund(row),
+    request: row.request_id ? { id: row.request_id, status: row.request_status,
+      amountMinor: Number(row.request_amount_minor || 0), errorCode: row.request_error_code || null,
+      providerRefundId: row.provider_refund_id || null } : null }));
+  return { queue, exposureMinorByCurrency: queue.reduce((acc, item) => {
+      const currency = item.currency || "NGN";
+      acc[currency] = (acc[currency] || 0) + item.refund.outstandingMinor; return acc;
+    }, {}), slaBreached: queue.filter((item) => item.refund.sla.breached).length };
+}
+async function resolveBachsChargeId(env, order, bachs, fetchImpl) {
+  if (order.bachs_charge_id) return order.bachs_charge_id;
+  const session = await env.DB.prepare(`SELECT provider_reference FROM outcome_checkout_sessions
+    WHERE order_id = ? AND provider_reference IS NOT NULL AND provider_reference != ''
+    ORDER BY created_at DESC LIMIT 1`).bind(order.id).first().catch(() => null);
+  const checkoutId = session?.provider_reference || order.provider_reference;
+  if (!checkoutId) return null;
+  try {
+    const response = await fetchImpl(`${bachs.baseUrl}/v1/checkout-sessions/${encodeURIComponent(checkoutId)}`, {
+      headers: { Authorization: `Bearer ${bachs.apiKey}` }, signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return null;
+    const result = await response.json().catch(() => ({}));
+    const payload = result && typeof result.data === "object" && result.data ? result.data : result;
+    const chargeId = payload.charge_id || payload.charge?.id || payload.payment_id || payload.payment?.id || null;
+    if (chargeId) await env.DB.prepare("UPDATE outcome_orders SET bachs_charge_id = COALESCE(bachs_charge_id, ?) WHERE id = ?")
+      .bind(String(chargeId).slice(0, 200), order.id).run().catch(() => {});
+    return chargeId ? String(chargeId) : null;
+  } catch { return null; }
+}
+export async function initiateBachsRefund(env, orderId, { amountMinor = null, fetchImpl = null } = {}) {
+  await ensureRefundSchema(env);
+  let order = await getOrder(env, orderId);
+  if (!order) return { ok: false, status: 404, error: "Order not found." };
+  if (!["Successful", "Refunded"].includes(order.payment_status))
+    return { ok: false, status: 409, error: "Only a paid order can be refunded. Nothing was sent to Bachs." };
+  if (amountMinor == null && !(Number(order.refund_due_minor || 0) > Number(order.refunded_minor || 0))) {
+    await assessRefundDue(env, order.id).catch(() => null);
+    order = await getOrder(env, order.id) || order;
+  }
+  const priceMinor = Number(order.deposit_minor || 0);
+  const alreadyRefunded = Number(order.refunded_minor || 0);
+  const outstandingDue = Math.max(0, Number(order.refund_due_minor || 0) - alreadyRefunded);
+  const amount = amountMinor == null ? outstandingDue : Math.round(Number(amountMinor) || 0);
+  if (!(amount > 0)) return { ok: false, status: 409, error: "No refund is due on this order. Assess the floor shortfall first. Nothing was sent to Bachs." };
+  if (amount > priceMinor - alreadyRefunded)
+    return { ok: false, status: 400, error: "Refund amount exceeds the amount still refundable on this order. Nothing was sent to Bachs." };
+  const live = await env.DB.prepare(`SELECT * FROM refund_requests WHERE order_id = ?
+    AND status IN ('queued','initiating','processing') ORDER BY created_at DESC LIMIT 1`)
+    .bind(order.id).first().catch(() => null);
+  if (live && ["initiating", "processing"].includes(live.status))
+    return { ok: true, idempotentReplay: true, status: 200, refund: { requestId: live.id, status: live.status,
+      amountMinor: Number(live.amount_minor), currency: live.currency, providerRefundId: live.provider_refund_id || null,
+      reference: live.provider_reference || null } };
+  const requestId = live?.id || ("rfr_" + crypto.randomUUID().replaceAll("-", "").slice(0, 20));
+  const reference = `drp_refund_${order.id}_${amount}_${requestId.slice(4, 12)}`.slice(0, 128);
+  const slaDueAt = order.refund_sla_due_at || new Date(Date.now() + REFUND_SLA.initiateWithinHours * 3600000).toISOString();
+  if (live) {
+    const claimed = await env.DB.prepare(`UPDATE refund_requests SET status = 'initiating',
+        amount_minor = ?, provider_reference = ?, sla_due_at = COALESCE(sla_due_at, ?), updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND status = 'queued'`).bind(amount, reference, slaDueAt, requestId).run().catch(() => null);
+    if (!claimed?.meta?.changes) return { ok: false, status: 409, error: "This refund is already being initiated. Nothing new was sent to Bachs." };
+  } else {
+    const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO refund_requests
+        (id, order_id, amount_minor, currency, status, reason, provider_reference, environment, is_test, sla_due_at)
+        VALUES (?, ?, ?, ?, 'initiating', 'desk_initiated', ?, ?, ?, ?)`)
+      .bind(requestId, order.id, amount, order.checkout_currency || "NGN", reference,
+        order.payment_environment || null, Number(order.is_test || 0) ? 1 : 0, slaDueAt).run().catch(() => null);
+    if (!inserted?.meta?.changes) return { ok: false, status: 409, error: "A live refund attempt already exists for this order. Nothing new was sent to Bachs." };
+  }
+  const fail = async (status, code, error, manual = false) => {
+    await env.DB.prepare(`UPDATE refund_requests SET status = ?, error_code = ?, error_detail = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+      .bind(manual ? "manual_required" : "failed", code, String(error).slice(0, 500), requestId).run().catch(() => {});
+    await env.DB.prepare(`UPDATE outcome_orders SET refund_status = ?, refund_due_minor = MAX(refund_due_minor, ?),
+        refund_requested_at = COALESCE(refund_requested_at, CURRENT_TIMESTAMP),
+        refund_sla_due_at = COALESCE(refund_sla_due_at, ?), updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+      .bind(manual ? "manual_required" : "failed", alreadyRefunded + amount, slaDueAt, order.id).run().catch(() => {});
+    return { ok: false, status, code, error, refund: { requestId, status: manual ? "manual_required" : "failed", amountMinor: amount, currency: order.checkout_currency || "NGN", reference } };
+  };
+  const bachs = resolveBachsConfig(env);
+  if (!bachs.ok) return fail(503, bachs.code, `${bachs.error} Refund stays queued for Desk.`, true);
+  if (order.payment_environment && order.payment_environment !== bachs.environment)
+    return fail(409, "bachs-environment-mismatch", `Order was paid in Bachs ${order.payment_environment} but the configured key is ${bachs.environment}. Refund not sent.`, true);
+  const doFetch = fetchImpl || fetch;
+  const chargeId = await resolveBachsChargeId(env, order, bachs, doFetch);
+  if (!chargeId) return fail(409, "charge-id-missing", "Bachs charge_id is not recorded for this order and could not be read from its checkout session. Refund not sent; Desk must reconcile the charge in Bachs first.", true);
+  let response;
+  try {
+    response = await doFetch(`${bachs.baseUrl}/v1/refunds`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${bachs.apiKey}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ charge_id: chargeId, reference, idempotency_key: reference,
+        ...(amount < priceMinor - alreadyRefunded ? { amount: (amount / 100).toFixed(2) } : {}) }),
+    });
+  } catch {
+    return fail(502, "bachs-refund-unknown-outcome", "Bachs refund request outcome is unknown. Do not retry blindly; reconcile by charge in Bachs first.", true);
+  }
+  const result = await response.json().catch(() => ({}));
+  const payload = result && typeof result.data === "object" && result.data ? result.data : result;
+  if (!response.ok) {
+    const rawMessage = String((result && (result.message || result.error?.message || result.error)) || payload.message || "").slice(0, 200);
+    const safeMessage = rawMessage.replace(/Bearer\s+\S+/gi, "Bearer [redacted]").replace(/sk_[A-Za-z0-9_-]+/g, "[redacted]");
+    const providerCode = String((result && (result.error_code || result.code || result.error?.code)) || payload.error_code || payload.code || "").slice(0, 60);
+    return fail(502, providerCode || `bachs-${response.status}`,
+      `Bachs refused the refund (HTTP ${response.status}${providerCode ? ", " + providerCode : ""})${safeMessage ? ": " + safeMessage : ""}.`,
+      response.status >= 500);
+  }
+  const providerRefundId = payload.id || payload.refund_id || null;
+  const now = new Date().toISOString();
+  const commission = await partnerCommissionFor(env, order);
+  const clawback = clawbackFor(commission, alreadyRefunded + amount, priceMinor);
+  await env.DB.prepare(`UPDATE refund_requests SET status = 'processing', charge_id = ?,
+      provider_refund_id = ?, environment = ?, initiated_at = ?, error_code = NULL, error_detail = NULL,
+      updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+    .bind(chargeId, providerRefundId, bachs.environment, now, requestId).run().catch(() => {});
+  await env.DB.prepare(`UPDATE outcome_orders SET refund_status = 'processing',
+      refund_due_minor = MAX(refund_due_minor, ?), refund_initiated_at = ?,
+      refund_provider_id = ?, refund_reference = ?, bachs_charge_id = COALESCE(bachs_charge_id, ?),
+      partner_commission_minor = MAX(partner_commission_minor, ?),
+      partner_clawback_minor = MAX(partner_clawback_minor, ?),
+      partner_clawback_status = CASE WHEN ? > 0 THEN 'pending' ELSE partner_clawback_status END,
+      updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+    .bind(alreadyRefunded + amount, now, providerRefundId, reference, chargeId, commission, clawback, clawback, order.id).run().catch(() => {});
+  if (clawback > 0) await env.DB.prepare(`UPDATE scholarship_orders SET commission_status = 'clawback_pending', updated_at = CURRENT_TIMESTAMP
+      WHERE execution_order_id = ? AND commission_status NOT IN ('clawed_back','paid')`)
+    .bind(order.id).run().catch(() => {});
+  await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: "refund.initiated",
+    orderId: order.id, metadata: { requestId, amountMinor: amount, currency: order.checkout_currency,
+      environment: bachs.environment, providerRefundId, clawbackMinor: clawback } }).catch(() => {});
+  return { ok: true, status: 200, refund: { requestId, status: "processing", amountMinor: amount,
+    currency: order.checkout_currency || "NGN", providerRefundId, reference,
+    environment: bachs.environment, sla: { initiateBy: slaDueAt, providerWindowLabel: REFUND_SLA.providerWindowLabel },
+    clawbackMinor: clawback } };
 }
 async function pricing(request, env) {
   const offers = await catalogOffers(env);
@@ -372,11 +700,11 @@ async function pricing(request, env) {
       return amount;
     };
     const chargeFor = (scope) => isNg ? ngn(scope.ngn) : "$" + Number(scope.usd).toFixed(2);
-    const windows = (o.windows || []).map((window) => ({ ...window,
+    const windows = (o.windows || []).map(({ partnerRateBps, ...window }) => ({ ...window,
       display: displayFor(window), localDisplay: displayFor(window), chargeDisplay: chargeFor(window),
       chargeCurrency: isNg ? "NGN" : "USD", displayCurrency: currency, indicative: !isNg && currency !== "USD",
       ngnDisplay: ngn(window.ngn), usdDisplay: "$" + Number(window.usd).toFixed(2) }));
-    const scopes = (o.scopes || []).map((scope) => ({ ...scope, display: displayFor(scope), localDisplay: displayFor(scope), chargeDisplay: chargeFor(scope),
+    const scopes = (o.scopes || []).map(({ partnerRateBps, ...scope }) => ({ ...scope, display: displayFor(scope), localDisplay: displayFor(scope), chargeDisplay: chargeFor(scope),
       chargeCurrency: isNg ? "NGN" : "USD", displayCurrency: currency, indicative: !isNg && currency !== "USD",
       ngnDisplay: scope.ngn ? ngn(scope.ngn) : scope.priceLabel, usdDisplay: scope.usd ? "$" + Number(scope.usd).toFixed(2) : scope.priceLabel }));
     const local = windows[0]?.display || pilot;
@@ -1667,6 +1995,7 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
       promoCode: row.promo_code || null,
       promoDiscountMinor: Number(row.promo_discount_minor || 0),
     },
+    refund: buyerRefund(row),
     window: (() => {
       const snapshot = orderScopeSnapshot(row);
       const startsAt = parseOrderDate(row.execution_started_at) || (!snapshot ? parseOrderDate(row.paid_at) : null);
@@ -1715,8 +2044,19 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
       label: items.length ? `${submitted} submitted · ${ready + awaitingTerms} ready to submit · ${blocked} blocked · ${replaced} replaced · ${awaitingCustomer} awaiting you · ${pending} pending` : "No work items yet",
       items: sortPublicFirst(items).map((i) => ({ id: i.id, title: i.title, status: i.item_status || "prepared", accessScenario: i.access_scenario || null, accessLane: i.access_lane, queuePosition: i.queue_position, reason: i.outcome_reason || i.access_basis || null, nextAction: i.next_action || i.customer_action || null, outcomeAt: i.outcome_at || null })) }; })();
   if (!full) {
-    out.batches = (batches || []).map(({ agentId, agentName, ...batch }) => batch);
+    const stripAgent = (value) => {
+      if (Array.isArray(value)) return value.map(stripAgent);
+      if (!value || typeof value !== "object") return value;
+      const clean = {};
+      for (const [key, item] of Object.entries(value)) {
+        if (["agentId","agentName","agent_id","agent_name","assignedAgentId","assignedAgentName","actorAgentId"].includes(key)) continue;
+        clean[key] = stripAgent(item);
+      }
+      return clean;
+    };
+    out.batches = stripAgent(batches || []);
     out.currentBatch = out.batches.length ? out.batches[out.batches.length - 1] : null;
+    if (out.preparedBatch) out.preparedBatch = stripAgent(out.preparedBatch);
   }
   if (full) {
     out.details = row.details;
@@ -1734,14 +2074,9 @@ function shapeOrder(row, proof, full, batches, inputDocuments = []) {
     out.detailsPreview = String(row.details || "").slice(0, 240);
     const a = assignmentOf(row);
     const doing = { queued: a ? "AI agent assigned, starting work" : "Waiting for an AI agent", agent_working: "AI agent is researching and preparing work", awaiting_approval: "Decision needed for a restricted step", approved: "AI agent delivering", in_delivery: "AI agent delivering under standing authorization", proof_ready: "Evidence uploaded", needs_info: "AI agent needs one thing from you", rejected_by_user: "Batch rejected, AI agent revising" }[row.status] || row.status;
-    out.operatorActivity = { operatorName: a ? a.agentName : null, startedAt: a ? a.claimedAt : null, doing, updatedAt: row.updated_at };
-    out.operatorFacts = {
-      acquiredByOperatorId: row.acquired_by_operator_id || row.attribution_operator_id || null,
-      assignedToOperatorId: row.assigned_to_operator_id || row.executing_operator_id || null,
-      completedByOperatorId: row.completed_by_operator_id || null,
-      assignmentFallbackReason: row.assignment_fallback_reason || null,
-      allocationBasis: row.allocation_basis || ALLOCATION_BASIS,
-    };
+    // No agent internals on buyer payloads: no agent name or id, no
+    // operator ids, no allocation basis. Desk/full shapes keep them.
+    out.operatorActivity = { operatorName: a ? "AI agent" : null, startedAt: a ? a.claimedAt : null, doing, updatedAt: row.updated_at };
   }
   return full ? out : scrubBuyerValue(out);
 }
@@ -2769,6 +3104,14 @@ export async function executionsPaymentEvent(env, body, event) {
     : await env.DB.prepare("SELECT * FROM outcome_orders WHERE provider_reference = ? OR payment_reference = ?")
       .bind(checkoutId, reference).first();
   if (!order && metadataOrderId) order = await getOrder(env, metadataOrderId).catch(() => null);
+  if (!order && String(body.type || "").startsWith("refund.")) {
+    await ensureRefundSchema(env);
+    const refundRow = await env.DB.prepare(`SELECT order_id FROM refund_requests
+      WHERE provider_refund_id = ? OR provider_reference = ? OR charge_id = ?
+      ORDER BY created_at DESC LIMIT 1`)
+      .bind(event.id || "", reference, event.charge_id || event.charge?.id || "").first().catch(() => null);
+    if (refundRow?.order_id) order = await getOrder(env, refundRow.order_id).catch(() => null);
+  }
   const isSuccess = (body.type === "collection.succeeded" && ["SUCCEEDED", "ACCEPTED", "OVERPAID"].includes(event.status))
     || (body.type === "checkout.completed" && event.payment_status === "paid");
   if (!order) return { matched: false, applied: false, reason: isSuccess ? "order_not_found" : "ignored" };
@@ -2783,10 +3126,28 @@ export async function executionsPaymentEvent(env, body, event) {
       if (reconciled?.payment_status === "Successful") return { matched: true, applied: true, reason: "reconciled" };
       return { matched: true, applied: false, reason: "amount_or_currency_mismatch" };
     }
+    const chargeId = event.charge_id || event.charge?.id || event.payment_id || event.payment?.id || null;
+    if (chargeId) {
+      await ensureRefundSchema(env);
+      await env.DB.prepare("UPDATE outcome_orders SET bachs_charge_id = COALESCE(bachs_charge_id, ?) WHERE id = ?")
+        .bind(String(chargeId).slice(0, 200), order.id).run().catch(() => {});
+    }
     const result = await markOrderPaid(env, order, { session, amountMinor: expectedMinor, currency: expectedCurrency });
     return { matched: true, applied: result.applied || result.alreadyPaid, reason: result.applied ? "paid" : "already_paid" };
   }
-  if (["collection.refunded", "refund.succeeded", "collection.refund_succeeded"].includes(body.type) || event.status === "REFUNDED") {
+  if (["refund.created", "refund.failed"].includes(body.type)) {
+    await ensureRefundSchema(env);
+    const failed = body.type === "refund.failed";
+    await env.DB.prepare(`UPDATE refund_requests SET status = ?, provider_refund_id = COALESCE(provider_refund_id, ?),
+        completed_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE completed_at END, updated_at = CURRENT_TIMESTAMP
+      WHERE order_id = ? AND status IN ('queued','initiating','processing')
+        AND (provider_refund_id = ? OR provider_reference = ? OR provider_refund_id IS NULL)`)
+      .bind(failed ? "failed" : "processing", event.id || null, failed ? 1 : 0, order.id, event.id || "", reference).run().catch(() => {});
+    await env.DB.prepare("UPDATE outcome_orders SET refund_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND refund_status IN ('queued','initiating','processing','none')")
+      .bind(failed ? "failed" : "processing", order.id).run().catch(() => {});
+    return { matched: true, applied: true, reason: failed ? "refund_failed" : "refund_processing" };
+  }
+  if (["collection.refunded", "refund.succeeded", "collection.refund_succeeded", "refund.paid"].includes(body.type) || event.status === "REFUNDED") {
     await ensureMetricsSchema(env);
     if (body.id) {
       const seen = await env.DB.prepare("SELECT id FROM payment_events WHERE provider_event_id = ?").bind(body.id).first().catch(() => null);
@@ -2797,7 +3158,14 @@ export async function executionsPaymentEvent(env, body, event) {
     if (refundCurrency && expectedCurrency && refundCurrency !== String(expectedCurrency).toUpperCase())
       return { matched: true, applied: false, reason: "refund_currency_mismatch" };
     const collected = Number(order.deposit_minor || 0);
-    const thisRefund = minorOf(event.amount); if (!thisRefund) return { matched: true, applied: false, reason: "refund_amount_missing" };
+    let thisRefund = minorOf(event.amount);
+    if (!thisRefund) {
+      await ensureRefundSchema(env);
+      const liveRequest = await env.DB.prepare(`SELECT amount_minor FROM refund_requests WHERE order_id = ?
+        AND status IN ('initiating','processing') ORDER BY created_at DESC LIMIT 1`).bind(order.id).first().catch(() => null);
+      thisRefund = Number(liveRequest?.amount_minor || 0) || null;
+    }
+    if (!thisRefund) return { matched: true, applied: false, reason: "refund_amount_missing" };
     const totalRefunded = Math.min(collected, Number(order.refunded_minor || 0) + thisRefund);
     const full = totalRefunded >= collected && collected > 0;
     if (full) {
@@ -2811,7 +3179,27 @@ export async function executionsPaymentEvent(env, body, event) {
       await env.DB.prepare("UPDATE outcome_orders SET refunded_minor = ?, refunded_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(totalRefunded, order.id).run();
     }
-    await deliveryEventForOrder(env, order, "refund_recorded", { environment: session?.environment || order.payment_environment || null, idempotencyKey: `${order.id}:refund_recorded:${totalRefunded}`, metadata: { refundMinor: totalRefunded, currency: refundCurrency, full }, measurement: { refundMinor: totalRefunded } });
+    await ensureRefundSchema(env);
+    const commission = await partnerCommissionFor(env, order).catch(() => 0);
+    const clawback = clawbackFor(commission, totalRefunded, collected);
+    await env.DB.prepare(`UPDATE refund_requests SET status = 'paid', provider_refund_id = COALESCE(provider_refund_id, ?),
+        completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+      WHERE order_id = ? AND status IN ('queued','initiating','processing')`)
+      .bind(event.id || null, order.id).run().catch(() => {});
+    await env.DB.prepare(`UPDATE outcome_orders SET refund_status = ?,
+        refund_due_minor = MAX(refund_due_minor, ?),
+        partner_commission_minor = MAX(partner_commission_minor, ?),
+        partner_clawback_minor = MAX(partner_clawback_minor, ?),
+        partner_clawback_status = CASE WHEN ? > 0 AND ? >= MAX(refund_due_minor, ?) THEN 'clawed_back'
+          WHEN ? > 0 THEN 'pending' ELSE partner_clawback_status END,
+        updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+      .bind(full || totalRefunded >= Math.max(0, Number(order.refund_due_minor || 0)) ? "paid" : "partially_paid",
+        totalRefunded, commission, clawback, clawback, totalRefunded, totalRefunded, clawback, order.id).run().catch(() => {});
+    if (clawback > 0) await env.DB.prepare(`UPDATE scholarship_orders SET
+        commission_status = CASE WHEN ? THEN 'clawed_back' ELSE 'clawback_pending' END,
+        refunded_at = COALESCE(refunded_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP
+      WHERE execution_order_id = ?`).bind(full ? 1 : 0, order.id).run().catch(() => {});
+    await deliveryEventForOrder(env, order, "refund_recorded", { environment: session?.environment || order.payment_environment || null, idempotencyKey: `${order.id}:refund_recorded:${totalRefunded}`, metadata: { refundMinor: totalRefunded, currency: refundCurrency, full, clawbackMinor: clawback }, measurement: { refundMinor: totalRefunded, refundDueMinor: Math.max(totalRefunded, Number(order.refund_due_minor || 0)) } });
     return { matched: true, applied: true, reason: full ? "refunded" : "partially_refunded" };
   }
   if (["collection.chargeback", "chargeback.created", "dispute.created", "collection.disputed"].includes(body.type) || event.status === "CHARGEBACK") {
@@ -3417,7 +3805,9 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
       const ledger = await workLedgerFor(env, id).catch(() => ({ funnel: {} }));
       const delivered = { researched: Number(ledger.funnel?.researched || 0), screened: Number(ledger.funnel?.screened || 0), qualified: Number(ledger.funnel?.screened || 0), eligibilityChecked: Number(ledger.funnel?.screened || 0), prepared: Number(ledger.funnel?.prepared || proofRecord.itemIds.length || 0), monitoringBatches: Number(ledger.funnel?.monitoringBatches || 0), submitted: Number(ledger.funnel?.submitted || 0) };
       const floor = evaluateFloorDelivery({ snapshot: orderScopeSnapshot(fresh) || {}, delivered, priceMinor: Number(fresh.deposit_minor || 0) });
-      await deliveryEventForOrder(env, fresh, "window_completed", { metadata: { delivered, floorMet: floor.floorMet, refundDueMinor: floor.refund.refundMinor }, measurement: { floorMet: floor.floorMet } });
+      await deliveryEventForOrder(env, fresh, "window_completed", { metadata: { delivered, floorMet: floor.floorMet, refundDueMinor: floor.refund.refundMinor }, measurement: { floorMet: floor.floorMet, refundDueMinor: floor.refund.refundMinor } });
+      if (floor.refund.refundMinor > Number(fresh.refunded_minor || 0))
+        await queueRefundDue(env, fresh, floor.refund.refundMinor, "floor_shortfall_window_completed").catch(() => null);
     }
   }
   let needsInfoHistoryId = null;
@@ -5084,9 +5474,12 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const offers = await catalogOffers(env);
       const p = await pricing(request, env);
       const capacity = await capacityState(env).catch(() => null);
-      const activeRows = await activeSprintRows(env); const admission = sprintAdmission(activeRows.length, activeRows.reduce((sum,row)=>sum+(WORKLOAD_WEIGHTS[row.slug]||1),0));
+      const { activeRows, admission } = await poolAdmission(env);
+      const activeWeight = activeRows.reduce((sum,row)=>sum+(WORKLOAD_WEIGHTS[row.slug]||1),0);
+      const settings = await capacitySettings(env).catch(() => null);
+      const economics = await economicsGateState(env, { clearedAt: settings?.economicsGateClearedAt || null }).catch(() => null);
       await chargeReadBudget(env, 120).catch(() => {});
-      return json({ ok: true, currency: p.currency, note: p.note, capacity, saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, sprintAdmission: admission, offers: offers.map((o, i) => ({ ...o, ...p.offers[i], sprintAdmission: admission, availability: admission.admitted ? executionAvailability(o, capacity) : { state: "sprint_full", label: "Sprint capacity full, waitlist open", purchasable: false, waitlist: true, reason: admission.reason } })) }, 200, cors);
+      return json({ ok: true, currency: p.currency, note: p.note, capacity: publicCapacity(capacity, admission, Boolean(economics?.salesPaused)), saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, sprintAdmission: admission, offers: offers.map((o, i) => { const offerAdmission = sprintAdmission(activeRows.length, activeWeight, o.slug); return { ...o, ...p.offers[i], sprintAdmission: offerAdmission, availability: executionAvailability(o, capacity, offerAdmission, Boolean(economics?.pausedSlugs?.includes(o.slug))) }; }) }, 200, cors);
     }
     if ((path === "/api/outcomes/event" || path === "/api/outcomes/executions/event") && request.method === "POST") {
       if (!env.DB) return json({ ok: false, error: "Analytics unavailable." }, 503, cors);
@@ -5110,8 +5503,10 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const p = await pricing(request, env);
       const priced = p.offers.find((o) => o.slug === slug) || {};
       const capacity = await capacityState(env, null, slug).catch(() => null);
+      const { admission } = await poolAdmission(env, slug);
+      const economics = await economicsPausedFor(env, slug);
       const browsingRef = cleanAttributionRef(url.searchParams.get("ref"));
-      return json({ ok: true, currency: p.currency, note: p.note, capacity, offer: { ...offer, ...priced, availability: executionAvailability(offer, capacity) } }, 200,
+      return json({ ok: true, currency: p.currency, note: p.note, capacity: publicCapacity(capacity, admission, economics.paused), sprintAdmission: admission, offer: { ...offer, ...priced, sprintAdmission: admission, availability: executionAvailability(offer, capacity, admission, economics.paused) } }, 200,
         browsingRef ? { ...cors, "Set-Cookie": attributionCookie(browsingRef) } : cors);
     }
 
@@ -5202,7 +5597,9 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       if (name.length < 2 || !emailOk(email)) return json({ ok: false, error: "Your name and a working email are needed for the waitlist." }, 400, cors);
       await ensureMetricsSchema(env);
       const capacity = await capacityState(env, null, offer.slug).catch(() => null);
-      const availability = executionAvailability(offer, capacity);
+      const { admission } = await poolAdmission(env, offer.slug);
+      const economics = await economicsPausedFor(env, offer.slug);
+      const availability = executionAvailability(offer, capacity, admission, economics.paused);
       const reason = scope.quoteOnly ? "custom_quote" : availability.purchasable ? "interest" : "capacity_full";
       const id = "wait_" + randomHex(10);
       const ref = cleanAttributionRef(body.attributionRef || body.ref) || attributionFromCookie(request);
@@ -5254,7 +5651,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       if (body.scopeId && (!requestedScope || requestedScope.id !== body.scopeId))
         return json({ ok: false, error: "Choose a valid execution scope first. Nothing was stored." }, 400, cors);
       if (requestedScope?.kind === "execution_bundle")
-        return json({ ok: false, error: "Scholarship Pursuit Full Access + Applications starts with the feasibility screen, then creates your execution order. No payment was taken.", purchasePath: requestedScope.purchasePath || "/scholarships", scopeId: requestedScope.id }, 409, cors);
+        return json({ ok: false, error: "Scholarship Pursuit Full Access + Preparation Workflows starts with the feasibility screen, then creates your execution order. No payment was taken.", purchasePath: requestedScope.purchasePath || "/scholarships", scopeId: requestedScope.id }, 409, cors);
       if (requestedScope?.quoteOnly)
         return json({ ok: false, error: "This scope is quoted by complexity. Join the quote list and no payment will be taken.", quoteOnly: true, scopeId: requestedScope.id }, 409, cors);
       const selectedWindow = requestedScope || windowForOffer(offer, body.windowDays, offer.defaultScopeId);
@@ -5277,8 +5674,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
             return json({ ok: false, error: "This checkout session was already used for a different order. Refresh before buying again. Nothing new was stored." }, 409, cors);
           if (["Successful", "Free"].includes(existing.payment_status))
             return json({ ok: true, stored: true, id: existing.id, idempotentReplay: true, checkout_url: null, accountLinked: Boolean(existing.account_id), returnTo: existing.account_id || buyerAccount ? "app" : "public", next: existing.account_id || buyerAccount ? "Order already confirmed in your signed-in dashboard." : "Order already confirmed. Check your email for the create-password link, then log in at app.dropimus.com." }, 200, cors);
-          const replayReservation = await reserveCapacity(env, existing.id, existing.slug);
-          if (!replayReservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${replayReservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken.`, capacityFull: true, capacity: replayReservation.capacity || null }, 409, cors);
+          const replayReservation = await reserveCapacity(env, existing.id, existing.slug, 30, { poolLimit: SPRINT_SCOPE_IDS.includes(existing.scope_id) ? PRICING_CAPACITY.maxActiveSprints : null });
+          if (!replayReservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${replayReservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken.`, capacityFull: true, capacity: publicCapacity(replayReservation.capacity) }, 409, cors);
           const replayToken = randomToken(32);
           const replayCheckout = await createCheckout(env, existing, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), replayToken, existing.account_id || buyerAccount ? "app" : "public");
           if (!replayCheckout.checkout_url) await releaseCapacity(env, existing.id);
@@ -5303,8 +5700,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         : priced.depositDisplay;
       const id = "drp_" + randomHex(12);
       const statusToken = randomToken(32);
-      const capacityReservation = await reserveCapacity(env, id, body.slug);
-      if (!capacityReservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${capacityReservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken and no place is guaranteed.`, capacityFull: true, capacity: capacityReservation.capacity || null }, 409, cors);
+      const capacityReservation = await reserveCapacity(env, id, body.slug, 30, { poolLimit: SPRINT_SCOPE_IDS.includes(selectedWindow.id) ? PRICING_CAPACITY.maxActiveSprints : null });
+      if (!capacityReservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${capacityReservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken and no place is guaranteed.`, capacityFull: true, capacity: publicCapacity(capacityReservation.capacity) }, 409, cors);
       if (!(await consumeAdmissionCode(env, gate.admissionCodeRow))) {
         await releaseCapacity(env, id);
         return json({ ok: false, error: "That admission code was just used or expired. No payment was taken. Join the waitlist.", waitlist: true, admissionRequired: false, saleMode: SALE_MODE }, 403, cors);
@@ -5434,8 +5831,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       }
       const buyerAccount = await buyerFromRequest(request, env).catch(() => null);
       const returnTo = row.account_id || (buyerAccount && String(row.email || "").toLowerCase() === String(buyerAccount.email || "").toLowerCase()) ? "app" : "public";
-      const reservation = await reserveCapacity(env, row.id, row.slug);
-      if (!reservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${reservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken.`, capacityFull: true, capacity: reservation.capacity || null }, 409, cors);
+      const reservation = await reserveCapacity(env, row.id, row.slug, 30, { poolLimit: SPRINT_SCOPE_IDS.includes(row.scope_id) ? PRICING_CAPACITY.maxActiveSprints : null });
+      if (!reservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${reservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken.`, capacityFull: true, capacity: publicCapacity(reservation.capacity) }, 409, cors);
       const checkout = await createCheckout(env, row, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), statusToken, returnTo);
       if (!checkout.checkout_url) { await releaseCapacity(env, row.id); return json({ ok: false, error: checkout.error, checkout_code: checkout.code || null }, checkout.status || 502, cors); }
       const sandboxCheckout = resolveBachsConfig(env).environment === "sandbox";
@@ -5462,7 +5859,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         entry: { id: row.id, offerName: orderDisplayName(row), scopeName: row.scope_name || null, status: row.status,
           statusLabel: orderStates(row).payment.verified && !orderStates(row).brief.complete ? "Brief incomplete" : STATUS_LABELS[row.status] || row.status,
           states: orderStates(row),
-          paymentStatus: row.payment_status, depositDisplay: row.deposit_display,
+          paymentStatus: row.payment_status, depositDisplay: row.deposit_display, refund: buyerRefund(row),
           pilotDisplay: row.pilot_display, inputPackStatus: briefCompleteness(row).complete ? "complete" : "missing",
           missingInputPack: briefCompleteness(row).missing },
         returnTo: row.account_id || account ? "app" : "public",
@@ -6048,7 +6445,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           WHERE parent_order_id = ? AND account_id = ? AND payment_status NOT IN ('Successful','Free')
           ORDER BY created_at DESC LIMIT 1`).bind(parent.id, account.id).first().catch(() => null);
         const childId = child?.id || ("drp_" + randomHex(12));
-        const renewalReservation = await reserveCapacity(env, childId, parent.slug);
+        const renewalReservation = await reserveCapacity(env, childId, parent.slug, 30, { poolLimit: SPRINT_SCOPE_IDS.includes(price.scopeId) ? PRICING_CAPACITY.maxActiveSprints : null });
         if (!renewalReservation.ok) return json({ ok: false, error: "AI agent queue is overloaded right now. No payment was taken and nothing auto-renews.", capacityFull: true, capacity: null }, 409, cors);
         if (child) {
           await env.DB.prepare(`UPDATE outcome_orders SET deposit_minor = ?,
@@ -6085,7 +6482,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         }
         if (child.id !== childId) {
           await releaseCapacity(env, childId);
-          const actualReservation = await reserveCapacity(env, child.id, parent.slug);
+          const actualReservation = await reserveCapacity(env, child.id, parent.slug, 30, { poolLimit: SPRINT_SCOPE_IDS.includes(price.scopeId) ? PRICING_CAPACITY.maxActiveSprints : null });
           if (!actualReservation.ok) return json({ ok: false, error: "AI agent queue is overloaded right now. No payment was taken and nothing auto-renews.", capacityFull: true, capacity: null }, 409, cors);
         }
         await env.DB.prepare(`UPDATE outcome_orders SET offer_name = ?, scope_id = ?, scope_name = ?, scope_snapshot_json = ?, access_mode = ?, brief_complete_at = NULL, execution_started_at = NULL, due_at = NULL WHERE id = ?`)
@@ -6283,7 +6680,29 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const byCategory = {};
       for (const row of snapshots) (byCategory[row.category] ||= []).push({ capturedAt: row.captured_at, guaranteedSupply: row.guaranteed_supply, conditionalSupply: row.conditional_supply, conditionalUsable: row.conditional_usable, ordinaryCheckoutSupply: row.ordinary_checkout_supply });
       const releaseGates = Object.fromEntries(Object.entries(byCategory).map(([category, rows]) => [category, categoryReleaseGate(rows)]));
-      return json({ ok: true, saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, delivery: await deliverySummary(env), admissionCodes: codes, supplySnapshots: snapshots, releaseGates }, 200, cors);
+      const settings = await capacitySettings(env).catch(() => null);
+      const economics = await economicsGateState(env, { clearedAt: settings?.economicsGateClearedAt || null, forceFresh: true }).catch(() => null);
+      return json({ ok: true, saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, delivery: await deliverySummary(env), refunds: await refundQueue(env), economics, capacitySettings: settings, admissionCodes: codes, supplySnapshots: snapshots, releaseGates }, 200, cors);
+    }
+    if (path === "/api/desk/refunds" && request.method === "GET") {
+      if (!controlRoomAdmin) return json({ ok: false, error: "Refund queue is Desk only." }, 403, cors);
+      if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
+      return json({ ok: true, ...(await refundQueue(env)) }, 200, cors);
+    }
+    if (path === "/api/desk/refunds/assess" && request.method === "POST") {
+      if (!controlRoomAdmin) return json({ ok: false, error: "Refund assessment is Desk only." }, 403, cors);
+      const parsed = await readJsonBody(request, 4096); if (parsed.error) return json({ ok: false, error: "Refund request could not be read." }, 400, cors);
+      const assessed = await assessRefundDue(env, String(parsed.body.orderId || ""));
+      return json(assessed, assessed.ok ? 200 : assessed.status || 400, cors);
+    }
+    if (path === "/api/desk/refunds/initiate" && request.method === "POST") {
+      if (!controlRoomAdmin) return json({ ok: false, error: "Refund initiation is Desk only." }, 403, cors);
+      const parsed = await readJsonBody(request, 4096); if (parsed.error) return json({ ok: false, error: "Refund request could not be read." }, 400, cors);
+      if (parsed.body.confirm !== true)
+        return json({ ok: false, error: "Confirm the exact refund before initiation. Nothing was sent to Bachs." }, 400, cors);
+      const initiated = await initiateBachsRefund(env, String(parsed.body.orderId || ""), {
+        amountMinor: parsed.body.amountMinor == null || parsed.body.amountMinor === "" ? null : Number(parsed.body.amountMinor) });
+      return json(initiated, initiated.ok ? 200 : initiated.status || 400, cors);
     }
     if (path === "/api/desk/admission-codes" && request.method === "POST") {
       if (!controlRoomAdmin) return json({ ok: false, error: "Admission codes are Desk only." }, 403, cors);
@@ -6313,11 +6732,15 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const row = await getOrder(env, String(parsed.body.orderId || "")); if (!row) return json({ ok: false, error: "Order not found." }, 404, cors);
       const type = ["support_started","support_ended","refund_recorded","window_completed"].includes(parsed.body.type) ? parsed.body.type : "support_ended";
       const measurement = {};
-      for (const key of ["tokenInput","tokenOutput","tokenCostMinor","supportMinutes","refundMinor"]) if (parsed.body[key] != null && parsed.body[key] !== "") measurement[key] = Number(parsed.body[key]);
+      for (const key of ["tokenInput","tokenOutput","tokenCostMinor","supportMinutes","refundMinor","fulfilmentMinutes","partnerCommissionMinor","paymentFeeMinor","hardErrorCount","startDelayHours","refundDueMinor"]) if (parsed.body[key] != null && parsed.body[key] !== "") measurement[key] = Number(parsed.body[key]);
+      if (parsed.body.stageMinutes && typeof parsed.body.stageMinutes === "object") measurement.stageMinutes = parsed.body.stageMinutes;
       if (parsed.body.tokenCostCurrency) measurement.tokenCostCurrency = String(parsed.body.tokenCostCurrency).toUpperCase().slice(0, 8);
       if (parsed.body.floorMet != null) measurement.floorMet = parsed.body.floorMet === true;
       const recorded = await deliveryEventForOrder(env, row, type, { idempotencyKey: String(parsed.body.idempotencyKey || `${row.id}:${type}:${Date.now()}`).slice(0, 160), metadata: { source: "desk_measurement" }, measurement });
-      return json({ ok: true, recorded, delivery: await deliverySummary(env) }, 200, cors);
+      invalidateEconomicsGates(env);
+      const settings = await capacitySettings(env).catch(() => null);
+      const economics = await economicsGateState(env, { clearedAt: settings?.economicsGateClearedAt || null, forceFresh: true }).catch(() => null);
+      return json({ ok: true, recorded, economics, delivery: await deliverySummary(env) }, 200, cors);
     }
     if (path === "/api/desk/metrics" && request.method === "GET") {
       if (!controlRoomAdmin) return json({ ok: false, error: "Desk metrics are Desk only." }, 403, cors);

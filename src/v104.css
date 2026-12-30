@@ -1,0 +1,84 @@
+/* Value P0 frontend, 30 Dec 2026 audit. Art direction: preserve the
+   Overview treatment Victor approved. Geist, ink #090A0D, white,
+   ultramarine #4055E8, acid citron #D7E64B as the single visible
+   accent. Grainient ground and liquid glass nav are untouched.
+   Floors read first and heavier than caps. Flagship hierarchy is
+   weight and a citron edge, never deletion. No decorative dots,
+   no duplicate chrome, no new colour. */
+
+.scope-floor-cap{display:grid;gap:3px;margin:8px 0;font-family:Geist,system-ui,sans-serif}
+.scope-floor-cap strong{color:#090A0D;font-size:14px;line-height:1.45;font-weight:650}
+.scope-floor-cap span{color:rgba(9,10,13,.62);font-size:13px;line-height:1.45;font-weight:500}
+.catalog-v4 .catalog-floors{display:block;margin-top:6px;color:#090A0D;font-size:13px;line-height:1.45;font-weight:650}
+.catalog-v4 .catalog-scopes em{display:block;margin-top:3px;font-style:normal}
+
+/* Flagship focus hierarchy: scholarship leads, five kept. */
+.catalog-v4 .catalog-operator.is-flagship{border-left:6px solid #D7E64B!important}
+.catalog-v4 .catalog-operator.is-flagship .catalog-tag{color:#4055E8!important;font-weight:700!important}
+.landing-pursuit-card.is-flagship{border-left:6px solid #D7E64B}
+.landing-pursuit-card.is-flagship .landing-pursuit-meta small{color:#4055E8;font-weight:700}
+
+/* Public redacted sample proof. */
+.sample-proof{box-sizing:border-box;background:#FFFFFF;color:#090A0D;border:1px solid rgba(9,10,13,.10);border-radius:26px;padding:clamp(24px,4vw,44px);box-shadow:0 14px 38px rgba(9,10,13,.06);font-family:Geist,system-ui,sans-serif;text-align:left}
+.sample-proof>header p{margin:0;color:#4055E8;font-size:13px;font-weight:700}
+.sample-proof>header h2{margin:8px 0 10px;font-size:clamp(28px,4vw,44px);line-height:1.05;letter-spacing:-.035em;font-weight:600}
+.sample-proof>header span{display:block;max-width:72ch;color:rgba(9,10,13,.66);font-size:15px;line-height:1.55}
+.sample-proof-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:24px}
+.sample-proof-sections article{box-sizing:border-box;min-width:0;padding:16px;border:1px solid rgba(9,10,13,.10);border-radius:16px;background:rgba(9,10,13,.03)}
+.sample-proof-sections article header{display:flex;align-items:flex-start;gap:10px}
+.sample-proof-sections h3{flex:1;min-width:0;margin:2px 0 0;font-size:14px;line-height:1.4;font-weight:650}
+.sample-proof-sections button{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 10px;border:1px solid #4055E8;border-radius:9px;background:#FFFFFF;color:#4055E8;font:600 12px/1.2 Geist,system-ui,sans-serif;cursor:pointer}
+.sample-proof-sections button svg{width:15px;height:15px}
+.sample-proof-sections button.is-copied{border-color:#D7E64B;background:#D7E64B;color:#090A0D}
+.sample-proof-sections button:focus-visible{outline:3px solid #4055E8;outline-offset:2px}
+.sample-proof-sections article p{margin:10px 0 0;color:rgba(9,10,13,.78);font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.sample-proof-note{margin:18px 0 0;padding:14px;border-left:4px solid #D7E64B;background:#FFFFFF;color:rgba(9,10,13,.74);font-size:14px;line-height:1.55}
+.catalog-page .sample-proof{max-width:1276px;margin:14px auto}
+.scholarships-shell .sample-proof{margin:28px 0}
+
+/* Overview value strip inside the existing pursuit card. */
+.buyer-app .cmd-overview-value{box-sizing:border-box;margin:18px 0;padding:18px;border:1px solid rgba(9,10,13,.12);border-left:4px solid #D7E64B;border-radius:14px;background:#FFFFFF;color:#090A0D;font-family:Geist,system-ui,sans-serif}
+.buyer-app .cmd-overview-value-head{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.buyer-app .cmd-overview-value-head>div{min-width:0}
+.buyer-app .cmd-overview-value-head span{display:block;color:rgba(9,10,13,.58);font-size:12px;line-height:1.4;font-weight:600}
+.buyer-app .cmd-overview-value-head strong{display:block;margin-top:5px;color:#090A0D;font-size:15px;line-height:1.45;font-weight:600;overflow-wrap:anywhere}
+.buyer-app .cmd-overview-value-head small{display:block;margin-top:5px;color:rgba(9,10,13,.62);font-size:13px;line-height:1.45}
+.buyer-app .cmd-floor-rows{list-style:none;margin:18px 0 0;padding:14px 0 0;border-top:1px solid rgba(9,10,13,.10);display:grid;gap:12px}
+.buyer-app .cmd-floor-rows li{display:grid;grid-template-columns:minmax(110px,.8fr) minmax(120px,.9fr) minmax(120px,1.4fr) minmax(150px,1fr);gap:12px;align-items:center;min-width:0}
+.buyer-app .cmd-floor-rows li>span:first-child{color:rgba(9,10,13,.66);font-size:13px;font-weight:600;text-transform:capitalize}
+.buyer-app .cmd-floor-rows strong{color:#090A0D;font-size:14px;font-weight:650}
+.buyer-app .cmd-floor-rows small{color:rgba(9,10,13,.58);font-size:12px;line-height:1.4}
+.buyer-app .cmd-floor-bar{display:block;height:8px;border-radius:999px;background:rgba(9,10,13,.10);overflow:hidden}
+.buyer-app .cmd-floor-bar i{display:block;height:100%;border-radius:999px;background:#4055E8}
+.buyer-app .cmd-floor-rows li.is-met .cmd-floor-bar i{background:#D7E64B}
+.buyer-app .cmd-overview-value-note{margin:16px 0 0;color:rgba(9,10,13,.62);font-size:13px;line-height:1.55}
+.buyer-app .sk-overview-value .cmd-floor-bar{background:transparent;overflow:visible}
+.buyer-app .sk-floor-bar-shape{display:block;width:100%;height:8px;border-radius:999px}
+
+/* Scholarship claim restate and intake continuity. */
+.scholarships-shell .scholarships-claim{margin-top:36px;max-width:980px;padding:22px;border:1px solid rgba(255,255,255,.18);border-left:4px solid #D7E64B;border-radius:18px;background:rgba(255,255,255,.06);color:#FFFFFF}
+.scholarships-shell .scholarships-claim h2{margin:0 0 10px;font-size:clamp(24px,3vw,36px);line-height:1.1;letter-spacing:-.03em;font-weight:600}
+.scholarships-shell .scholarships-claim p{color:rgba(255,255,255,.76);font-size:15px;line-height:1.6}
+.scholarships-shell .scholarships-claim dl{display:grid;gap:0;margin:18px 0 0}
+.scholarships-shell .scholarships-claim dl>div{display:grid;grid-template-columns:minmax(150px,.7fr) minmax(0,1.6fr);gap:16px;padding:12px 0;border-top:1px solid rgba(255,255,255,.14)}
+.scholarships-shell .scholarships-claim dt{color:#D7E64B;font-size:13px;font-weight:700}
+.scholarships-shell .scholarships-claim dd{margin:0;color:rgba(255,255,255,.86);font-size:14px;line-height:1.55}
+.scholarships-shell .scholarships-intake-note{grid-column:1/-1;margin:0;padding:14px;border-left:4px solid #D7E64B;background:rgba(9,10,13,.04);color:rgba(9,10,13,.74);font-size:14px;line-height:1.55}
+
+@media(max-width:900px){
+  .buyer-app .cmd-overview-value-head{grid-template-columns:1fr;gap:14px}
+  .buyer-app .cmd-floor-rows li{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+  .buyer-app .cmd-floor-rows .cmd-floor-bar{grid-column:1/-1}
+  .buyer-app .cmd-floor-rows small{grid-column:1/-1}
+}
+@media(max-width:640px){
+  .sample-proof{border-radius:22px;padding:22px 18px}
+  .sample-proof-sections{grid-template-columns:1fr}
+  .catalog-v4 .catalog-prices .catalog-floors{grid-column:1}
+  .buyer-app .cmd-overview-value{padding:16px}
+  .scholarships-shell .scholarships-claim{padding:18px}
+  .scholarships-shell .scholarships-claim dl>div{grid-template-columns:1fr;gap:4px}
+}
+@media(prefers-reduced-motion:reduce){
+  .sample-proof-sections button{transition:none}
+}

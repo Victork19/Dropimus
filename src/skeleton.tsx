@@ -86,6 +86,15 @@ function OverviewSkeleton() {
             <Sk className="sk-shape sk-text-line sk-w-92" />
             <Sk className="sk-shape sk-text-line sk-w-68" />
           </div>
+          <section className="cmd-overview-value sk-overview-value">
+            <div className="cmd-overview-value-head">
+              {[0, 1, 2].map((i) => <div key={i}><Sk className="sk-shape sk-fact-label" /><Sk className="sk-shape sk-text-line sk-w-92" /><Sk className="sk-shape sk-text-line sk-w-68" /></div>)}
+            </div>
+            <ol className="cmd-floor-rows">
+              {[0, 1, 2, 3].map((i) => <li key={i}><Sk className="sk-shape sk-fact-label" /><Sk className="sk-shape sk-fact-value" /><span className="cmd-floor-bar"><Sk className="sk-shape sk-floor-bar-shape" /></span><Sk className="sk-shape sk-text-line sk-w-68" /></li>)}
+            </ol>
+            <Sk className="sk-shape sk-text-line sk-w-92" />
+          </section>
           <Sk className="sk-shape sk-approve-shape" />
         </section>
       </div>
@@ -225,6 +234,8 @@ function CatalogCardSkeleton() {
         <Sk className="sk-shape sk-price-value" />
         <Sk className="sk-shape sk-price-cap" />
         <Sk className="sk-shape sk-price-cap sk-price-cap--short" />
+        <Sk className="sk-shape sk-price-cap sk-price-cap--mid" />
+        <Sk className="sk-shape sk-price-cap" />
         <Sk className="sk-shape sk-price-cap sk-price-cap--mid" />
       </span>)}
     </div>

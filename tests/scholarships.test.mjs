@@ -16,10 +16,11 @@ test('bundle maths and 90 day access', () => {
   assert.equal(isAccessActive({ status: 'active', expires_at: '2027-03-30T00:00:00.000Z' }, new Date('2027-03-31T00:00:00Z')), false)
 })
 
-test('embedded database is exactly 1465 clean unique records with facets', async () => {
+test('embedded database ships 1465 records, buyer count 1434 after past deadlines, with facets', async () => {
   const records = await scholarshipRecords()
   assert.equal(records.length, 1465)
-  assert.equal(BUNDLE.recordCount, 1465)
+  assert.equal(BUNDLE.recordCount, 1434)
+  assert.equal(BUNDLE.shippedRecordCount, 1465)
   assert.equal(new Set(records.map((r) => r.id)).size, 1465)
   const heldStrengths = ['official_source_gathered_url_check_stopped', 'listing_seen_not_individually_checked', 'historical_closed_flag']
   const heldFlags = ['verification_url_check_stopped', 'detail_url_not_individually_checked', 'historical_closed_evidence_but_live_flag']
@@ -37,11 +38,17 @@ test('search filters and feasibility gate', async () => {
   const masters = filterRecords(records, { level: 'masters' })
   assert.equal(masters.length, 576)
   assert.ok(masters.every((r) => r.levels.includes('masters')))
-  const feasible = assessFeasibility(records, { level: 'masters' })
+  const generic = assessFeasibility(records, { level: 'masters' })
+  assert.equal(generic.feasible, false, 'deciding facts are hard gates')
+  assert.equal(generic.applicationReadyCount, 0)
+  assert.deepEqual(generic.missingDecidingFacts, ['citizenship', 'englishTest', 'documentsReady', 'constraints'])
+  const profile = { level: 'masters', field: 'engineering_technology', countries: [], citizenship: 'Nigeria', englishTest: 'IELTS 6.5', documentsReady: true, constraints: 'none', currentQualification: 'BSc Engineering, Second Class Upper' }
+  const feasible = assessFeasibility(records, profile)
   assert.equal(feasible.feasible, true)
-  assert.equal(feasible.applicationReadyCount, 844)
+  assert.ok(feasible.applicationReadyCount >= 10, String(feasible.applicationReadyCount))
   assert.equal(feasible.topMatches.length, 10)
-  const impossible = assessFeasibility(records, { level: 'masters', countries: ['No Such Country'] })
+  assert.ok(feasible.topMatches.every((m) => m.masked && !('officialUrl' in m)), 'prepayment matches masked')
+  const impossible = assessFeasibility(records, { ...profile, countries: ['No Such Country'] })
   assert.equal(impossible.feasible, false)
   assert.equal(impossible.applicationReadyCount, 0)
 })
@@ -103,7 +110,8 @@ test('guest email-code account creation is wired for feasible scholarship guests
   assert.match(worker, /scholarship_orders WHERE lower\(email\) = \? AND status = 'paid'/)
   assert.match(page, /Create your account to pay/)
   assert.match(page, /api\/executions\/account\/code\/verify/)
-  assert.match(page, /1,465 live/)
+  assert.match(page, /1,434 in the 30 Dec 2026 audit count/)
+  assert.doesNotMatch(page, /1,465 live|strict-classified, verified/)
   assert.doesNotMatch(page, /1,548|deadline alerts by email|email alerts/i)
 })
 
@@ -141,7 +149,7 @@ function fakeDb(seed = {}) {
     async run() {
       const a = this.args
       if (/INSERT INTO scholarship_feasibility/.test(sql)) tables.feasibility.push({ id: a[0], email: a[1], name: a[2], profile_json: a[3], feasible: a[4], ready_count: a[5], partner_code: a[6], expires_at: a[7], top_match_ids_json: a[8] })
-      else if (/INSERT INTO outcome_orders/.test(sql)) tables.executionOrders.push({ id: a[0], slug: a[1], offer_name: a[2], email: a[4], deposit_minor: a[10], status: 'awaiting_payment', payment_status: 'Unpaid', account_id: a[14], scope_id: a[15], attribution_ref: a[18] })
+      else if (/INSERT INTO outcome_orders/.test(sql)) tables.executionOrders.push({ id: a[0], slug: a[1], offer_name: a[2], email: a[4], deposit_minor: a[10], status: 'awaiting_payment', payment_status: 'Unpaid', account_id: a[15], scope_id: a[16], attribution_ref: a[19] })
       else if (/UPDATE outcome_orders SET payment_status='Successful'/.test(sql)) { const o = tables.executionOrders.find((x) => x.id === a[2]); if (o) { o.payment_status = 'Successful'; o.status = 'queued' } }
       else if (/UPDATE outcome_orders SET payment_status='Refunded'/.test(sql)) { const o = tables.executionOrders.find((x) => x.id === a[0]); if (o) { o.payment_status = 'Refunded'; o.status = 'refunded' } }
       else if (/INSERT INTO scholarship_partner_codes/.test(sql)) {
@@ -184,10 +192,10 @@ test('buyer journey: internal test partner, sandbox checkout, webhook entitlemen
   assert.equal(created.commissionMinor, 596000)
 
   const feasibility = await (await callScholarships(env, '/api/scholarships/feasibility', {
-    method: 'POST', body: { name: 'Guest Buyer', email: 'guest@example.com', level: 'masters', partnerCode: 'INTERNAL-TEST-40' },
+    method: 'POST', body: { name: 'Guest Buyer', email: 'guest@example.com', level: 'masters', field: 'engineering_technology', countries: [], citizenship: 'Nigeria', englishTest: 'IELTS 6.5', documentsReady: true, constraints: 'none', currentQualification: 'BSc Engineering, Second Class Upper', partnerCode: 'INTERNAL-TEST-40' },
   })).json()
   assert.equal(feasibility.feasible, true)
-  assert.equal(feasibility.applicationReadyCount, 844)
+  assert.ok(feasibility.applicationReadyCount >= 10, String(feasibility.applicationReadyCount))
   assert.equal(feasibility.partner.code, 'INTERNAL-TEST-40')
 
   const realFetch = globalThis.fetch

@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Check, FileText, ShieldCheck, Target } from 'lucide-react'
 import { Mark } from './logo'
 import { CustomSelect } from './custom-select'
+import { SampleProof } from './executions'
 import './scholarships.css'
 
 type RecordItem = {
   id: string; title: string; institution: string; country: string; levels: string[]; fields: string[]
   deadlineRaw?: string; deadlineDate?: string; applicationState: string; stateLabel: string
   funding?: string; coverage: string[]; eligibility?: string; dependencyLabel: string
-  officialUrl: string; lastChecked: string; qualityFlags: string[]; verificationStrength: string
+  officialUrl?: string; lastChecked?: string; qualityFlags?: string[]; verificationStrength?: string; masked?: boolean; fitScore?: number
   completenessScore: number; saved?: boolean; watermark?: string; daysLeft?: number
 }
 type Facet = { value: string; count: number }
@@ -101,11 +102,16 @@ export function ScholarshipsPage() {
         body: JSON.stringify({
           name: form.get('name'), email: form.get('email'), level: form.get('level'), field: form.get('field'),
           countries, citizenship: form.get('citizenship'), englishTest: form.get('englishTest'),
-          documentsReady: form.get('documentsReady') === 'on', constraints: form.get('constraints'), partnerCode,
+          documentsReady: form.get('documentsReady') === 'on', constraints: form.get('constraints'),
+          currentQualification: form.get('currentQualification'), grade: form.get('grade'),
+          budget: form.get('budget'), deadlineWindow: form.get('deadlineWindow'),
+          documentsMissing: form.get('documentsMissing'), ownWordsReady: form.get('ownWordsReady') === 'on',
+          intakeContinuity: true, partnerCode,
         }),
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data.ok) throw new Error(data.error || 'Feasibility screen failed.')
+      try { sessionStorage.setItem('drp_scholarship_intake', JSON.stringify(Object.fromEntries([...form.entries()].map(([k, v]) => [k, String(v)])))) } catch { /* storage unavailable */ }
       setFeasibility(data); setGuestEmail(String(form.get('email') || '').trim().toLowerCase())
     } catch (e) { setError(e instanceof Error ? e.message : 'Feasibility screen failed.') }
     finally { setChecking(false) }
@@ -173,6 +179,26 @@ export function ScholarshipsPage() {
 
   const terms = offer?.terms || {}
   const remaining = offer?.capacity?.remaining
+  /* Claim restate (audit P0): exact metrics from the offer API when it
+     sends dataMetrics, honest dated fallback when it does not. The
+     fallback is the 30 Dec 2026 audit count of the shipped snapshot,
+     labelled as such, never presented as a live recount. */
+  const metrics = offer?.dataMetrics || offer?.metrics || offer?.bundle?.dataMetrics || null
+  const buyerCount = Number(metrics?.buyerRecordCount || 1434)
+  const shippedCount = Number(metrics?.shippedRecords || 1465)
+  const claimRows: [string, string][] = metrics ? [
+    ['Buyer records', `${buyerCount.toLocaleString()} (${shippedCount.toLocaleString()} shipped minus ${Number(metrics.pastExactDeadlinesExcluded || 0)} past exact deadlines excluded)`],
+    ['Future exact deadline', `${Number(metrics.deadline?.futureExact || 0).toLocaleString()} · ${Number(metrics.deadline?.noExactDate || 0).toLocaleString()} with no exact date`],
+    ['Level and field', `${Number(metrics.level?.empty || 0).toLocaleString()} with no level · ${Number(metrics.field?.empty || 0).toLocaleString()} with no field · ${Number(metrics.bothLevelAndFieldClassified || 0).toLocaleString()} with both classified`],
+    ['Sign-in dependency', `${Number(metrics.dependency?.accountOrPortal || 0).toLocaleString()} account-or-portal dependent · ${Number(metrics.dependency?.noAccountStated || 0).toLocaleString()} stating no account`],
+    ['Classified and ready', `${Number(metrics.qualifyingClassifiedReady || 0).toLocaleString()} classified routes passing the ready screen before your deciding facts`],
+  ] : [
+    ['Buyer records', '1,434 in the 30 Dec 2026 audit count (1,465 shipped minus 31 past exact deadlines). Live recount not in this response.'],
+    ['Future exact deadline', '54 · 1,380 with no exact date'],
+    ['Level and field', '413 with no level · 1,034 with no field · 242 with both classified'],
+    ['Sign-in dependency', '1,197 account-or-portal dependent · 27 stating no account'],
+    ['Classified and ready', '212 classified routes passing the ready screen before your deciding facts'],
+  ]
   return (
     <div className="scholarships-shell">
       <header className="scholarships-bar">
@@ -181,23 +207,28 @@ export function ScholarshipsPage() {
       </header>
       <main>
         <section className="scholarships-hero">
-          <p className="scholarships-kicker">Scholarship Pursuit execution · Full Access + Applications</p>
+          <p className="scholarships-kicker">Flagship · Scholarship Pursuit · Full Access + Preparation Workflows</p>
           <h1>Your Scholarship Pursuit, <em>with the full database inside it.</em></h1>
-          <p className="scholarships-lede">Search 1,465 live, strict-classified, verified scholarship opportunities inside your Scholarship Pursuit execution. We rank your top matches and prepare up to 10 qualifying application workflows on the same order, with saved routes, decisions and proof in your Dropimus dashboard.</p>
+          <p className="scholarships-lede">Search {buyerCount.toLocaleString()} buyer scholarship records inside your Scholarship Pursuit execution, from {shippedCount.toLocaleString()} live records counted in the dated snapshot with past exact deadlines excluded. A record is not proof it is open today or eligible for you. We recheck the official page, rank your matches, and guarantee a minimum of 10 qualifying preparation workflows on the same order. Submitted minimum is 0. Public routes are submitted with a receipt where permitted. Sign-in routes are prepared for you to submit.</p>
           <div className="scholarships-price">
             <strong>NGN 14,900</strong><span>Christmas launch test price until 5 Jan 2027{typeof remaining === 'number' ? ` · ${remaining} of 10 places left` : ''}</span>
           </div>
           <div className="scholarships-proof">
-            <span><ShieldCheck /> Existence, funding, deadline and eligibility checked</span>
-            <span><Target /> Top 10 workflows, public ones submitted with proof</span>
-            <span><Check /> Feasibility before payment, no guaranteed award</span>
+            <span><ShieldCheck /> Official page rechecked before preparation</span>
+            <span><Target /> Minimum 10 preparation workflows, submitted minimum 0</span>
+            <span><Check /> Feasibility with deciding facts before payment, no guaranteed award</span>
           </div>
           {entitled && <p className="scholarships-access">Access active until {new Date(me.entitlement.expiresAt).toLocaleDateString('en-NG', { dateStyle: 'long' })}.</p>}
+          <section className="scholarships-claim" aria-label="What the record count means">
+            <h2>What the count means, exactly.</h2>
+            <p>{metrics ? `Counts restated from the offer API${metrics.asOf ? ` as of ${new Date(metrics.asOf).toLocaleDateString('en-NG', { dateStyle: 'long' })}` : ''}.` : 'Counts below are the dated audit fallback because this response carried no live metrics.'} We do not call every record live, strict-classified or verified today. Deadline alerts only fire for saved routes with an exact date.</p>
+            <dl>{claimRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+          </section>
         </section>
 
         <section className="scholarships-panel" aria-label="Scholarship search">
           <div className="scholarships-panel-head">
-            <div><h2>{entitled ? 'Scholarship Pursuit database' : 'Demo records'}</h2><p>{entitled ? `${total.toLocaleString()} matching records` : 'A 12-record sample. Full search opens inside your Scholarship Pursuit execution.'}</p></div>
+            <div><h2>{entitled ? 'Scholarship Pursuit database' : 'Demo records'}</h2><p>{entitled ? `${total.toLocaleString()} matching records` : 'A masked 12-record sample, no official URLs before payment. Full search opens inside your Scholarship Pursuit execution.'}</p></div>
             {entitled && <button type="button" className={savedOnly ? 'sch-chip active' : 'sch-chip'} onClick={() => { const next = !savedOnly; setSavedOnly(next); void loadRecords(filters, next, true) }}><FileText /> Saved</button>}
           </div>
           <form className="scholarships-filters" onSubmit={search}>
@@ -221,7 +252,7 @@ export function ScholarshipsPage() {
                   <p>{record.deadlineRaw || 'Deadline to confirm on official page'}</p>
                   <div className="scholarship-tags">{[...record.levels, ...record.fields, ...record.coverage].slice(0, 5).map((tag) => <span key={tag}>{label(tag)}</span>)}</div>
                   <div className="scholarship-card-actions">
-                    <button type="button" onClick={() => setSelected(record)}>View record</button>
+                    <button type="button" onClick={() => setSelected(record)}>{(record as any).masked ? 'View masked record' : 'View record'}</button>
                     {entitled && <button type="button" aria-label={record.saved ? 'Remove saved route' : 'Save route'} onClick={() => void toggleSaved(record)}><FileText /></button>}
                   </div>
                 </article>
@@ -241,24 +272,32 @@ export function ScholarshipsPage() {
 
         {!entitled && (
           <section className="scholarships-panel scholarships-feasibility">
-            <div><h2>Check feasibility before payment</h2><p>We only open checkout if at least 10 qualifying application workflows look realistic for your profile. New here? Your account is created with an email code after the screen, no password needed.</p></div>
+            <div><h2>Check feasibility before payment</h2><p>We only open checkout if at least 10 qualifying preparation workflows survive the hard gates for your profile. Citizenship, English status, documents and constraints are deciding facts, not optional notes. These answers carry into your Scholarship Pursuit brief after payment, so the 14-day clock does not restart with a second intake. The clock starts after payment, complete intake and documents. New here? Your account is created with an email code after the screen, no password needed.</p></div>
             <form onSubmit={checkFeasibility}>
               <input name="name" required placeholder="Full name" autoComplete="name" />
               <input name="email" required type="email" placeholder="Email" autoComplete="email" />
               <CustomSelect label="Level" name="level" required value={feasibilityLevel} onChange={setFeasibilityLevel} placeholder="Choose level" options={(facets.levels || []).map((f) => ({ value: f.value, label: label(f.value) }))} />
               <CustomSelect label="Field, optional" name="field" value={feasibilityField} onChange={setFeasibilityField} placeholder="Any field" options={[{ value: '', label: 'Any field' }, ...(facets.fields || []).map((f) => ({ value: f.value, label: label(f.value) }))]} />
-              <input name="countries" placeholder="Countries, comma separated" />
-              <input name="citizenship" placeholder="Citizenship" />
-              <input name="englishTest" placeholder="English test or medium of instruction" />
-              <textarea name="constraints" placeholder="Hard constraints, budget for fees, documents missing" />
-              <label className="sch-check"><input name="documentsReady" type="checkbox" /> Core documents are ready</label>
+              <input name="countries" required placeholder="Destination countries, comma separated, or open worldwide" />
+              <input name="citizenship" required placeholder="Citizenship, deciding fact" autoComplete="country-name" />
+              <input name="englishTest" required placeholder="English test or medium of instruction, deciding fact" />
+              <input name="currentQualification" required placeholder="Current qualification, for example BSc Computer Science 2024" />
+              <input name="grade" required placeholder="Grade, GPA or degree class" />
+              <input name="budget" required placeholder="Fees budget, or full funding only" />
+              <input name="deadlineWindow" placeholder="Deadline window, for example next 6 months" />
+              <input name="documentsMissing" placeholder="Documents missing, or none" />
+              <textarea name="constraints" required placeholder="Hard constraints, or write none. Example: fully funded only, no portal, cannot pay application fees" />
+              <label className="sch-check"><input name="documentsReady" type="checkbox" /> Core documents are ready, deciding fact</label>
+              <label className="sch-check"><input name="ownWordsReady" type="checkbox" /> I can supply own-words answers when a route requires them</label>
+              <p className="scholarships-intake-note">Intake continuity: level, field, countries, citizenship, English status, documents status, constraints and current qualification carry into the paid brief under the same facts. Grade, budget, deadline window and missing documents stay with this intake on this device and in the feasibility request.</p>
               <button className="sch-primary" disabled={checking}>{checking ? 'Checking routes...' : 'Check my routes'}</button>
             </form>
             {feasibility && (
               <div className="scholarships-result">
-                <h3>{feasibility.feasible ? `${feasibility.applicationReadyCount} application-ready routes found` : 'Not enough qualifying routes yet'}</h3>
-                <p>{feasibility.feasible ? 'Top matches are ranked after payment and complete intake. Create your account with an email code, then pay NGN 14,900.' : feasibility.widening?.join(' ')}</p>
-                {feasibility.topMatches?.slice(0, 3).map((record: RecordItem) => <p key={record.id}><strong>{record.title}</strong> · {record.institution}</p>)}
+                <h3>{feasibility.feasible ? `${feasibility.applicationReadyCount} qualifying routes after hard gates` : 'Not enough qualifying routes yet'}</h3>
+                <p>{feasibility.feasible ? 'Guaranteed floors first: minimum 10 preparation workflows, submitted minimum 0. Top matches stay masked before payment, with no official URLs or full names. They are ranked and named after payment and complete intake. Create your account with an email code, then pay NGN 14,900.' : feasibility.widening?.join(' ')}</p>
+                {feasibility.missingDecidingFacts?.length > 0 && <p>Missing deciding facts: {feasibility.missingDecidingFacts.join(', ')}.</p>}
+                {feasibility.topMatches?.slice(0, 3).map((record: any) => <p key={record.id}><strong>{record.title}</strong> · {record.institution}{record.fitScore !== undefined ? ` · fit ${record.fitScore}` : ''}</p>)}
                 {feasibility.feasible && !me?.account && (
                   <div className="scholarships-guest">
                     <p><strong>Create your account to pay.</strong> We email a 6-digit code to {guestEmail || 'your feasibility email'}. No password needed.</p>
@@ -277,8 +316,10 @@ export function ScholarshipsPage() {
           </section>
         )}
 
+        <SampleProof />
         <section className="scholarships-terms">
           <h2>Exact execution scope terms</h2>
+          <p>Guaranteed floors first: minimum 10 researched, 10 screened and 10 preparation workflows. Submitted cap 10 ceiling, minimum explicitly 0. Database access is a ceiling on records you can search, not research done for you.</p>
           {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
         </section>
       </main>
@@ -294,12 +335,12 @@ export function ScholarshipsPage() {
               <div><dt>Coverage</dt><dd>{selected.coverage.map(label).join(', ') || 'Confirm on official page'}</dd></div>
               <div><dt>Eligibility</dt><dd>{selected.eligibility || 'Confirm on official page'}</dd></div>
               <div><dt>Dependency</dt><dd>{selected.dependencyLabel}</dd></div>
-              <div><dt>Last checked</dt><dd>{selected.lastChecked} · {label(selected.verificationStrength)}</dd></div>
+              <div><dt>Last checked</dt><dd>{selected.lastChecked ? `${selected.lastChecked} · ${label(selected.verificationStrength || 'checked')}` : 'Revealed and rechecked after payment'}</dd></div>
             </dl>
-            {!!selected.qualityFlags.length && <p className="scholarship-flags">Review flags: {selected.qualityFlags.map(label).join(', ')}</p>}
+            {!!selected.qualityFlags?.length && <p className="scholarship-flags">Review flags: {selected.qualityFlags.map(label).join(', ')}</p>}
             {selected.watermark && <p className="scholarship-watermark">{selected.watermark}</p>}
             <div className="scholarship-detail-actions">
-              <a className="sch-primary" href={selected.officialUrl} target="_blank" rel="noopener noreferrer">Official page</a>
+              {selected.officialUrl ? <a className="sch-primary" href={selected.officialUrl} target="_blank" rel="noopener noreferrer">Official page</a> : <span className="sch-primary" aria-disabled="true">Official page after payment</span>}
               {entitled && <button type="button" onClick={() => void toggleSaved(selected)}><FileText /> {selected.saved ? 'Saved' : 'Save route'}</button>}
               {entitled && <button type="button" onClick={() => void reportCorrection()}>Report correction</button>}
             </div>

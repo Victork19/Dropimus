@@ -37,7 +37,7 @@ async function call(env, path, { method = "GET", body, headers = {} } = {}) {
 }
 const packs = {
   "job-application-operator": { target_role: "Full-stack engineer", target_location: "Remote worldwide", experience_context: "Five years Python FastAPI React" },
-  "scholarship-operator": { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science" },
+  "scholarship-operator": { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science", citizenship: "Nigeria", english_test_status: "IELTS 6.5", documents_ready_status: "ready", constraints_or_none: "none" },
   "grant-hunter-operator": { applicant_type: "Individual", funding_purpose: "Build product", sector: "Technology", operating_country: "Nigeria" },
   "client-acquisition-operator": { service_offered: "Automation", ideal_client: "Clinics", target_market: "Remote" },
   "airdrop-hunting-operator": { ecosystem_preference: "Open", participation_profile: "Developer", region_country: "Nigeria" },
@@ -72,7 +72,7 @@ async function tool(env, headers, name, args) {
   return r.json.result.structuredContent;
 }
 
-test("dynamic capacity: five active scopes and category mix do not block another purchase", async () => {
+test("one-pool capacity: five active scopes fill the pool and block another purchase in every category", async () => {
   const { env, db } = makeEnv();
   await seedAgent(db, "agent-jacky-test");
   await seedAgent(db, "agent-beans-test");
@@ -88,11 +88,16 @@ test("dynamic capacity: five active scopes and category mix do not block another
   assert.equal(capacity.purchasable, true);
   assert.equal(capacity.purchasableBySlug["client-acquisition-operator"], true);
   assert.equal(capacity.purchasableBySlug["scholarship-operator"], true);
-  const reservation = await reserveCapacity(env, "drp_dynreserve01", "job-application-operator");
-  assert.equal(reservation.ok, true, JSON.stringify(reservation));
+  assert.equal(capacity.pool, "one_pool");
+  assert.equal(capacity.poolDemand, 5);
+  const reservation = await reserveCapacity(env, "drp_dynreserve01", "job-application-operator", 30, { poolLimit: 2 });
+  assert.equal(reservation.ok, false, "controlled sprint pool cap binds across every slug");
   const offers = await call(env, "/api/outcomes/offers");
   assert.equal(offers.status, 200, offers.text);
-  assert.ok(offers.json.offers.every((offer) => offer.availability.purchasable), JSON.stringify(offers.json.offers.map((o) => o.availability)));
+  assert.equal(offers.json.sprintAdmission.activeSprints, 5);
+  assert.equal(offers.json.sprintAdmission.admitted, false);
+  assert.equal(offers.json.capacity.placesOpen, 0);
+  assert.ok(offers.json.offers.every((offer) => offer.availability.purchasable === false && offer.availability.waitlist === true), JSON.stringify(offers.json.offers.map((o) => o.availability)));
 });
 
 test("dynamic capacity: waitlist only when Desk minimum makes queue truly overloaded", async () => {

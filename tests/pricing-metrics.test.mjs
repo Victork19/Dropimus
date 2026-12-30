@@ -73,7 +73,7 @@ test("checkout requires input pack and selected scope price", async () => {
   const ladder = await call(env, "/api/outcomes/checkout", { method: "POST", body: {
     slug: "scholarship-operator", scopeId: "scholarship-multiple-applications", name: "Buyer One", email: "buyer@real.test",
     details: "Masters scholarship pursuit with documents ready.", consent: true,
-    inputPack: { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science" } } });
+    inputPack: { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science", citizenship: "Nigeria", english_test_status: "IELTS 6.5", documents_ready_status: "ready", constraints_or_none: "none" } } });
   assert.equal(ladder.status, 400, ladder.text); assert.match(ladder.json.error, /purchasable/);
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ checkout_url: "https://bachs.test/checkout", checkout_id: "chk_1" });
@@ -81,7 +81,7 @@ test("checkout requires input pack and selected scope price", async () => {
     const ok = await call(env, "/api/outcomes/checkout", { method: "POST", body: {
       slug: "scholarship-operator", scopeId: "scholarship-sprint-3d", name: "Buyer One", email: "buyer@real.test",
       details: "Masters scholarship pursuit with documents ready.", consent: true,
-      inputPack: { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science" } } });
+      inputPack: { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science", citizenship: "Nigeria", english_test_status: "IELTS 6.5", documents_ready_status: "ready", constraints_or_none: "none" } } });
     assert.equal(ok.status, 200, ok.text);
     assert.equal(ok.json.depositDisplay, "₦5,000"); assert.equal(ok.json.scopeId, "scholarship-sprint-3d");
     assert.equal(ok.json.windowDays, 3);
@@ -117,7 +117,7 @@ test("desk metrics exclude sandbox test unpaid free and legacy, refunds net by c
 test("legal contact and desk metrics source use current pricing system", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
-  assert.match(app, /one 3-day sprint scope for NGN 5,000/); assert.match(app, /Full Access \+ Applications for NGN 14,900 inside the same execution/);
+  assert.match(app, /one 3-day sprint scope for NGN 5,000/); assert.match(app, /Full Access \+ Preparation Workflows for NGN 14,900 inside the same execution/);
   assert.match(app, /at most 2 active sprints/);
   assert.match(app, /unused time or cap does not roll over/);
   assert.match(app, /contact-card/);

@@ -56,7 +56,7 @@ function makeEnv({ throughMigration = "9999" } = {}) {
 
 const INPUT_PACKS = {
   "job-application-operator": { target_role: "Remote support", target_location: "Remote worldwide", experience_context: "Three years customer support with live chat proof" },
-  "scholarship-operator": { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science" },
+  "scholarship-operator": { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science", citizenship: "Nigeria", english_test_status: "IELTS 6.5", documents_ready_status: "ready", constraints_or_none: "none" },
   "grant-hunter-operator": { applicant_type: "Community project", funding_purpose: "Equipment and training for youth coding programme", sector: "Education", operating_country: "Nigeria" },
   "client-acquisition-operator": { service_offered: "Website redesign for clinics", ideal_client: "Private clinics", target_market: "Nigeria" },
   "airdrop-hunting-operator": { ecosystem_preference: "Base", participation_profile: "Free tasks only, no spending, 30 minutes daily", region_country: "Nigeria" },
@@ -1588,6 +1588,9 @@ test("Bachs key prefix routes sandbox and live hosts; unknown prefix never calls
     assert.equal(calls.at(-1).url, "https://sandbox-api.bachs.io/v1/checkout-sessions");
     assert.equal(calls.at(-1).authorization, "Bearer sk_sandbox_fakekey");
 
+    // One pool: free the sandbox checkout place before the next routing check.
+    db.prepare("UPDATE outcome_orders SET status = 'proof_ready', payment_status = 'Successful'").run();
+    db.prepare("DELETE FROM capacity_reservations").run();
     // Live key goes only to the live host.
     env.BACHS_API_KEY = " 'sk_live_fakekey' ";
     res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
@@ -1595,6 +1598,8 @@ test("Bachs key prefix routes sandbox and live hosts; unknown prefix never calls
     assert.equal(calls.at(-1).url, "https://api.bachs.io/v1/checkout-sessions");
     assert.equal(calls.at(-1).authorization, "Bearer sk_live_fakekey");
 
+    db.prepare("UPDATE outcome_orders SET status = 'proof_ready', payment_status = 'Successful'").run();
+    db.prepare("DELETE FROM capacity_reservations").run();
     // Unknown prefix: clear non-secret error, no provider call, no key echo.
     env.BACHS_API_KEY = "not-a-bachs-key-value";
     const before = calls.length;
@@ -1816,7 +1821,7 @@ test("scope taxonomy: exact five, stable slugs, pilot prices, scholarship distin
   ]);
   const scholarship = r.json.offers[1];
   assert.match(scholarship.outcome, /guaranteed minimum 8 scholarships researched/i);
-  assert.match(scholarship.outcome, /Personal education funding/i); assert.equal(scholarship.scopes.length, 2); assert.equal(scholarship.scopes[1].id, "scholarship-full-access-applications"); assert.equal(scholarship.scopes[1].recordCount, 1465);
+  assert.match(scholarship.outcome, /Personal education funding/i); assert.equal(scholarship.scopes.length, 2); assert.equal(scholarship.scopes[1].id, "scholarship-full-access-applications"); assert.equal(scholarship.scopes[1].recordCount, 1434); assert.equal(scholarship.scopes[1].shippedRecordCount, 1465); assert.equal(scholarship.scopes[1].floors.prepared, 10); assert.equal(scholarship.scopes[1].partnerRateBps, undefined);
   assert.match(scholarship.notIncluded.join(" "), /Project or business funding/i);
   const grant = r.json.offers[2];
   assert.match(grant.outcome, /guaranteed minimum 5 funding opportunities researched/i);
@@ -1991,6 +1996,10 @@ test("edge: sprint renewal returns app host and resume host follows account link
     assert.match(calls.at(-1).cancel_url, /^https:\/\/app\.dropimus\.com\/outcomes\/status\?/);
     const child = db.prepare("SELECT token_hash FROM outcome_orders WHERE id = ?").get(r.json.id);
     assert.ok(child.token_hash);
+    // Parent plus renewal child fill the one pool (max 2); deliver both
+    // so the public checkout below tests host routing, not capacity.
+    db.prepare("UPDATE outcome_orders SET status = 'proof_ready', payment_status = 'Successful'").run();
+    db.prepare("DELETE FROM capacity_reservations").run();
     // Public unlinked order cannot force app host by claiming app source.
     const pub = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { Origin: "https://dropimus.com" }, body: { slug: "airdrop-hunting-operator", name: "Public Buyer", email: "public2@example.com", details: "Daily eligibility and tasks for one public wallet only.", consent: true, source: "public" } });
     assert.equal(pub.status, 200, pub.text);
@@ -2021,14 +2030,17 @@ test("edge: checkout idempotency replays one order, rejects key reuse for differ
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("edge: dynamic capacity allows sixth scope, overload blocks checkout; input pack owner-only completion; expired session refused", async () => {
+test("edge: one-pool capacity blocks sixth scope, overload blocks checkout; input pack owner-only completion; expired session refused", async () => {
   const { env, db } = makeEnv();
   for (let i = 0; i < 5; i++) await seedOrder(db, { id: `vo_capacity0000000${i}`, email: `cap${i}@example.com`, payment_reference: `cap_pay_${i}`, provider_reference: `cap_chk_${i}` });
   db.prepare("INSERT INTO agent_credentials (id, agent_id, name, role, token_hash) VALUES ('cred-capacity', 'agent-capacity', 'Capacity', 'worker', 'hash-capacity')").run();
   db.prepare("INSERT INTO mcp_agents (id, name, status, last_seen_at, first_seen_at, updated_at) VALUES ('agent-capacity', 'Capacity', 'connected', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").run();
   db.prepare("INSERT INTO agent_allocation_settings (agent_id, daily_minutes_per_execution, slice_minutes, max_concurrent_executions) VALUES ('agent-capacity', 120, 25, 5)").run();
   let r = await call(env, "/api/outcomes/checkout", { method: "POST", body: { slug: "job-application-operator", name: "Buyer One", email: "buyer@example.com", details: "Remote roles in my field, CV ready, strongest matches first.", consent: true } });
-  assert.notEqual(r.json.capacityFull, true, r.text);
+  assert.equal(r.status, 409, r.text);
+  assert.equal(r.json.capacityFull, true, "five active orders already fill the one pool (max 2)");
+  assert.equal(r.json.sprintAdmission.activeSprints, 5);
+  assert.equal(db.prepare("SELECT count(*) AS c FROM outcome_orders WHERE email = 'buyer@example.com'").get().c, 0, "no order, no payment");
   db.prepare("INSERT INTO capacity_settings (id, target_minutes_per_execution, minimum_minutes_per_execution) VALUES (1, 600, 600) ON CONFLICT(id) DO UPDATE SET target_minutes_per_execution=600, minimum_minutes_per_execution=600").run();
   r = await call(env, "/api/outcomes/checkout", { method: "POST", body: { slug: "job-application-operator", name: "Buyer Two", email: "buyer2@example.com", details: "Remote roles in my field, CV ready, strongest matches first.", consent: true } });
   assert.equal(r.status, 409, r.text);

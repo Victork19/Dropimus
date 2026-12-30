@@ -28,7 +28,7 @@ async function call(env, path, { method = "GET", body, headers = {} } = {}) {
 async function seed(db, id = "drp_phase00000001") {
   db.prepare(`INSERT INTO outcome_orders (id, slug, offer_name, name, email, business, details, deposit_minor, checkout_currency, status, payment_status, token_hash, paid_at, window_days, input_pack_status, input_pack_json)
     VALUES (?, 'scholarship-operator', 'Scholarship Pursuit', 'Buyer', 'buyer@example.com', 'Pursuit', 'Profile supplied.', 750000, 'NGN', 'queued', 'Successful', ?, CURRENT_TIMESTAMP, 7, 'complete', ?)`)
-    .run(id, await sha("token"), JSON.stringify({ study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science" }));
+    .run(id, await sha("token"), JSON.stringify({ study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science", citizenship: "Nigeria", english_test_status: "IELTS 6.5", documents_ready_status: "ready", constraints_or_none: "none" }));
 }
 async function credential(db, id = "phase-agent") {
   const token = `drp_agent_${id}_testtoken1234567890`;
