@@ -101,7 +101,7 @@ export function publicFirstSummary(items = [], declaration = null) {
     declaration: declaration || null,
     queue: sorted.map((i) => ({ id: i.id || null, title: i.title || null, lane: i.access_lane, queuePosition: i.queue_position, status: i.item_status || "prepared" })),
     label: sorted.length
-      ? `${publicSubmitted} public submitted · ${countLane("public_no_login_permitted")} public no-login · ${countLane("account_based") + countLane("restricted_identity")} account or restricted`
+      ? `${publicSubmitted} public submitted · ${countLane("public_no_login_permitted") + countLane("public_no_login_not_permitted")} public no-login · ${countLane("account_based") + countLane("restricted_identity")} account or restricted`
       : "No items yet",
   };
 }
