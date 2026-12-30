@@ -17,7 +17,7 @@
     "proof",
     "follow_through"
   ],
-  "name": "operator_doctrine",
+  "name": "operator_doctrine_archive",
   "operators": {
     "airdrop": {
       "approved_7_day_price_ngn": 6500,
@@ -161,7 +161,7 @@
     "path": "workspace/custom-skills/operator_doctrine/SKILL.md",
     "sha256": "a4f2a4b2c484db81a2faa5df6e7bc48262e1b1d79b137ef94e4506134b46adad"
   },
-  "status": "prepared_for_chatgpt_review_and_victor_approval",
+  "status": "superseded_archive_do_not_load",
   "version": "1.5.0",
   "doctrine_hash": "a6a103205bab9456947c6914ad469fc2829882051e70002e407b7692fa07c8cb",
   "access_scenarios": [
@@ -169,5 +169,7 @@
     "account_based",
     "restricted_identity"
   ],
-  "confidentiality_nda_version": "nda-2026-12-29"
+  "confidentiality_nda_version": "nda-2026-12-29",
+  "runtime_doctrine_version": "1.14.1",
+  "runtime_authority": "worker/doctrine.js"
 }

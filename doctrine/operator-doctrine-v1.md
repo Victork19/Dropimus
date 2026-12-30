@@ -1,9 +1,11 @@
 ---
-name: operator_doctrine
-description: Dropimus Operator Doctrine. Use whenever an agent connects through MCP, claims an operator task, executes a paid operator window, prepares an approval batch, uploads proof, or when Desk displays operator skills, versions, decision layers, guardrails and audit. Loads operator-specific existing skills, hard rules, decision layers, prompt-injection defence, approval, proof, capacity and kill rules for Career, Scholarship, Grant, Client Pipeline and Airdrop operators.
+name: operator_doctrine_archive
+description: SUPERSEDED ARCHIVE, do not load for customer work. Runtime Doctrine 1.14.1 in worker/doctrine.js is sole authority. Historical text only. Use whenever an agent connects through MCP, claims an operator task, executes a paid operator window, prepares an approval batch, uploads proof, or when Desk displays operator skills, versions, decision layers, guardrails and audit. Loads operator-specific existing skills, hard rules, decision layers, prompt-injection defence, approval, proof, capacity and kill rules for Career, Scholarship, Grant, Client Pipeline and Airdrop operators.
 ---
 
 # Dropimus Operator Doctrine
+
+> SUPERSEDED ARCHIVE (30 Dec 2026). Do not load for customer work. Runtime Doctrine 1.14.1 plus SCAR Layer 1.2.0 in worker/doctrine.js and worker/scar-layer.js is sole authority. Fixed ceilings, heartbeat-first, old names, prices and caps below are dead rules kept for audit history only.
 
 Version: 1.0.0
 Status: prepared for ChatGPT major-decision review and Victor approval. Desk implementation follows pricing and legal-page sequence.
