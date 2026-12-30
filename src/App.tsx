@@ -4,7 +4,7 @@ import { ExecutionsPage } from './executions'
 import { Mark } from './logo'
 import { CustomSelect } from './custom-select'
 import { EXECUTION_NAME_LIST } from './names'
-import { DROPIMUS_PROMISE, DROPIMUS_PROMISE_DETAIL } from './positioning'
+import { DROPIMUS_PROMISE, DROPIMUS_PROMISE_DETAIL, PUBLIC_VOLUME_VALUE } from './positioning'
 
 function App() {
   const path = window.location.pathname
@@ -114,7 +114,7 @@ function ContactPage() {
             <h2>Before you write</h2>
             <p><strong>Five execution categories:</strong> {EXECUTION_NAME_LIST.slice(0,4).join(', ')} and {EXECUTION_NAME_LIST[4]}.</p>
             <p><strong>Scopes:</strong> discovery, preparation, managed execution and monitoring are separate. Execution window and caps sit underneath. Caps are ceilings, not quotas.</p>
-            <p><strong>Standing authorization:</strong> permitted public no-login work inside your paid brief proceeds automatically. Account, signing, spending, legal or outside-brief steps pause for you.</p>
+            <p><strong>Standing authorization:</strong> {PUBLIC_VOLUME_VALUE} Signing, spending, legal or outside-brief steps pause for you.</p>
             <p><strong>Never send:</strong> seed phrases, private keys, passwords, one-time codes or card details.</p>
           </aside>
           <form className="contact-form" action="mailto:contact@dropimus.com" method="post" encType="text/plain">
@@ -142,7 +142,7 @@ const TERMS_SECTIONS: [string, string[]][] = [
   ['How the work runs', [
     'You choose the outcome and scope, complete the brief, confirm the summary and pay. The execution clock starts only after payment is confirmed, required intake is complete, required documents are supplied, authorisation is confirmed and Dropimus accepts the brief as executable. Capacity is dynamic, based on connected eligible AI agents, daily allocation, active scopes and queue ETA. There is no fixed five-scope ceiling. Checkout closes only when the queue is truly overloaded, and the waitlist takes no payment and guarantees no place.',
     'Caps are maximum ceilings, not guaranteed quantities. Job Search Shortlist: up to 30 researched, 10 screened and 5 recommended. Scholarship Discovery: up to 15 researched, 5 screened and 3 prioritised. Client Prospect Discovery: 25 researched and up to 10 qualified. Grant Discovery: up to 10 researched and 3 screened. Preparation, managed outreach and monitoring caps are shown on the exact scope before checkout. If eligible supply is below the cap, Dropimus reports what was found and why other options did not qualify, offers extended search at no extra charge where more time is likely to help, and offers an appropriate partial refund or another clearly agreed remedy if the contracted work cannot reasonably be delivered.',
-    'Your paid brief authorizes permitted public no-login work inside scope to proceed automatically, with proof in your dashboard. No money decision is made for you. Account, signing, spending, legal or outside-brief steps pause for your decision.',
+    'Some opportunities have public applications agents can submit directly. Agents prioritise and submit those in volume within your paid scope, with submitted work and proof visible in your dashboard. Account-based or restricted opportunities come later, only when your participation is genuinely necessary. No money decision is made for you. Account, signing, spending, legal or outside-brief steps pause for your decision.',
     'Evidence of work done, approvals, files and action tracking live in your dashboard. Email only notifies you that something needs your attention or that new evidence is ready. Proof itself is not sent by email.',
   ]],
   ['No result is guaranteed', [

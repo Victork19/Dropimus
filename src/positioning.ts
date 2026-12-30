@@ -1,6 +1,7 @@
 export const DROPIMUS_PROMISE = 'You buy execution. We show the work.'
 export const DROPIMUS_PROMISE_DETAIL = 'Dropimus uses AI agents to research opportunities, evaluate suitability, prepare applications, conduct authorised actions and monitor progress. You bring the objective. Dropimus handles the work involved in pursuing it.'
 export const DROPIMUS_PRINCIPLE = "You shouldn't have to spend all your time searching for opportunities, researching requirements, filling out forms, tracking deadlines and chasing possibilities. That's the work Dropimus is built to take on."
+export const PUBLIC_VOLUME_VALUE = 'Some opportunities have public applications agents can submit directly. Agents prioritise and submit those in volume within your paid scope, so submitted work and proof become visible value. Account-based or restricted opportunities come later, only when your participation is genuinely necessary.'
 export const DROPIMUS_RESPONSIBILITY = 'Our responsibility is to do the work, report what happened and make the next required action clear.'
 export const WORK_STATES = [
   ['Prepared', 'Researched, screened or drafted. Not submitted.'],

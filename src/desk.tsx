@@ -1,7 +1,7 @@
 import { Component, useEffect, useMemo, useState, type ErrorInfo, type FormEvent, type ReactNode } from 'react'
 import { PasswordInput } from './password-input'
 import './desk.css'
-import { CATEGORY_POSITIONING, DROPIMUS_PROMISE, DROPIMUS_RESPONSIBILITY, PROMISE_TABLE, WORK_STATES } from './positioning'
+import { CATEGORY_POSITIONING, DROPIMUS_PROMISE, DROPIMUS_RESPONSIBILITY, PROMISE_TABLE, PUBLIC_VOLUME_VALUE, WORK_STATES } from './positioning'
 import './positioning.css'
 import './control-room.css'
 import { Mark } from './logo'
@@ -266,7 +266,7 @@ function Overview({ invoices, totals, executions, agents, doctrine, opsAlerts, m
   const pct = (value: number | null | undefined) => value === null || value === undefined ? 'No denominator yet' : `${(value * 100).toFixed(1)}%`
   const moneyMinor = (minor: number, currency: string) => `${currency} ${(minor / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   return <div className="desk-content">
-    <section className="desk-panel" aria-label="Dropimus promise"><div className="desk-panel-head"><div><h3>{DROPIMUS_PROMISE}</h3><p>{DROPIMUS_RESPONSIBILITY} Prepared is not submitted. Submitted is not a guaranteed outcome. Completed means agreed execution finished with evidence.</p></div></div><div className="work-state-grid">{WORK_STATES.map(([title, detail]) => <article key={title}><span>{title}</span><p>{detail}</p></article>)}</div><table className="promise-table"><thead><tr><th>We can promise</th><th>We cannot guarantee</th></tr></thead><tbody>{PROMISE_TABLE.map(([can, cannot]) => <tr key={can}><td>{can}</td><td>{cannot}</td></tr>)}</tbody></table><div className="flow-drill-list">{Object.values(CATEGORY_POSITIONING).map((c) => <div key={c.slug}><b>{c.headline}</b><small>Independent: {c.independent}. Customer may be needed: {c.customerNeeded}.</small></div>)}</div></section>
+    <section className="desk-panel" aria-label="Dropimus promise"><div className="desk-panel-head"><div><h3>{DROPIMUS_PROMISE}</h3><p>{PUBLIC_VOLUME_VALUE}</p><p>{DROPIMUS_RESPONSIBILITY} Prepared is not submitted. Submitted is not a guaranteed outcome. Completed means agreed execution finished with evidence.</p></div></div><div className="work-state-grid">{WORK_STATES.map(([title, detail]) => <article key={title}><span>{title}</span><p>{detail}</p></article>)}</div><table className="promise-table"><thead><tr><th>We can promise</th><th>We cannot guarantee</th></tr></thead><tbody>{PROMISE_TABLE.map(([can, cannot]) => <tr key={can}><td>{can}</td><td>{cannot}</td></tr>)}</tbody></table><div className="flow-drill-list">{Object.values(CATEGORY_POSITIONING).map((c) => <div key={c.slug}><b>{c.headline}</b><small>Independent: {c.independent}. Customer may be needed: {c.customerNeeded}.</small></div>)}</div></section>
     <FlowMap executions={executions} agents={agents} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={onOpenExecutions} onOpenAgents={onOpenAgents} onOpenDoctrine={onOpenDoctrine} />
     <section className="desk-panel metrics-panel" aria-label="Verified users and revenue">
       <div className="desk-panel-head"><div><h3>Total users and generated revenue</h3><p>Verified live payments only. Sandbox, test, unpaid, free and legacy unknown-environment rows are excluded.</p></div></div>

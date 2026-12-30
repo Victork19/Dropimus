@@ -14,7 +14,7 @@ const PlasmaOrb = lazy(() => import('./vendor/horizonx/plasma-orb'))
 import { Mark } from './logo'
 import { StatusPill } from './status-pill'
 import { EXECUTION_NAMES, executionName } from './names'
-import { CATEGORY_POSITIONING, DROPIMUS_PRINCIPLE, DROPIMUS_PROMISE, DROPIMUS_PROMISE_DETAIL, DROPIMUS_RESPONSIBILITY, HOW_DROPIMUS_WORKS, PROMISE_TABLE, WORK_STATES } from './positioning'
+import { CATEGORY_POSITIONING, DROPIMUS_PRINCIPLE, DROPIMUS_PROMISE, DROPIMUS_PROMISE_DETAIL, DROPIMUS_RESPONSIBILITY, HOW_DROPIMUS_WORKS, PROMISE_TABLE, PUBLIC_VOLUME_VALUE, WORK_STATES } from './positioning'
 import './positioning.css'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
@@ -591,7 +591,7 @@ function PromiseBand({ compact = false }: { compact?: boolean }) {
   return <section className="positioning-band" aria-label="Dropimus promise">
     <p className="positioning-kicker">The promise</p>
     <h2>{DROPIMUS_PROMISE}</h2>
-    <p>{DROPIMUS_PROMISE_DETAIL}</p>
+    <p>{DROPIMUS_PROMISE_DETAIL}</p><p><strong>{PUBLIC_VOLUME_VALUE}</strong></p>
     <WorkStates />
     {!compact && <><h2 style={{ marginTop: 56 }}>How Dropimus works</h2><div className="how-grid">{HOW_DROPIMUS_WORKS.map(([title, detail], i) => <article key={title}><span>{String(i + 1).padStart(2, '0')}</span><h3>{title}</h3><p>{detail}</p></article>)}</div>
     <h2 style={{ marginTop: 56 }}>What Dropimus does and does not promise</h2>
@@ -607,12 +607,12 @@ function CategoryPositioning({ slug }: { slug: string }) {
   return <section className="category-positioning" aria-label="What we handle, what you receive and what you should know">
     <section><p className="positioning-kicker">What we handle</p><h2>{c.headline}</h2><p>{c.intro}</p><ul>{c.handle.map((item) => <li key={item}>{item}</li>)}</ul></section>
     <section><p className="positioning-kicker">What you receive</p><p>{c.receive}</p><p className="positioning-kicker">What you should know</p><p>{c.know}</p>
-      <div className="operational-distinction"><strong>Operational distinction</strong><p>Agent can usually handle independently: {c.independent}.</p><p>Where you may be needed: {c.customerNeeded}.</p></div>
+      <p><strong>{PUBLIC_VOLUME_VALUE}</strong></p><div className="operational-distinction"><strong>Operational distinction</strong><p>Agent can usually handle independently: {c.independent}.</p><p>Where you may be needed: {c.customerNeeded}.</p></div>
     </section>
   </section>
 }
 function DashboardPromise() {
-  return <section className="dashboard-promise" aria-label="Dropimus promise and work states"><p className="positioning-kicker">The promise</p><h3>{DROPIMUS_PROMISE}</h3><p>{DROPIMUS_RESPONSIBILITY} Prepared is not submitted. A researched prospect is not a client acquired.</p><WorkStates /></section>
+  return <section className="dashboard-promise" aria-label="Dropimus promise and work states"><p className="positioning-kicker">The promise</p><h3>{DROPIMUS_PROMISE}</h3><p>{PUBLIC_VOLUME_VALUE}</p><p>{DROPIMUS_RESPONSIBILITY} Prepared is not submitted. A researched prospect is not a client acquired.</p><WorkStates /></section>
 }
 
 function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
@@ -795,7 +795,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
           <div>
             <p className="catalog-tag">{offer.category || focusBySlug[offer.slug]?.tag.split('· ')[1]}</p>
             <h2>{offer.name}</h2>
-            <p className="catalog-operator-execution">{CATEGORY_POSITIONING[offer.slug]?.headline || offer.positioning || offer.execution}</p><p>{CATEGORY_POSITIONING[offer.slug]?.receive}</p><p><strong>What you should know:</strong> {CATEGORY_POSITIONING[offer.slug]?.know}</p>
+            <p className="catalog-operator-execution">{CATEGORY_POSITIONING[offer.slug]?.headline || offer.positioning || offer.execution}</p><p>{CATEGORY_POSITIONING[offer.slug]?.receive}</p><p><strong>What you should know:</strong> {CATEGORY_POSITIONING[offer.slug]?.know}</p><p>{PUBLIC_VOLUME_VALUE}</p>
           </div>
         </div>
         <div className="catalog-prices catalog-scopes" aria-label={`${offer.name} scope tiers`}>

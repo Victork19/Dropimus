@@ -26,3 +26,6 @@
 .dashboard-promise .work-state-grid{margin-top:16px}
 .dashboard-promise .work-state-grid article{min-height:0;background:#F7F7F7}
 @media(max-width:900px){.work-state-grid,.how-grid,.category-positioning{grid-template-columns:1fr}.promise-table th,.promise-table td{padding:11px}.positioning-band{padding:42px 20px}}
+.category-positioning h2{font-size:clamp(30px,4vw,46px);line-height:1.02;overflow-wrap:normal;word-break:normal}
+.category-positioning .positioning-kicker{color:#4055E8!important}
+.dashboard-promise .positioning-kicker{color:#4055E8!important}
