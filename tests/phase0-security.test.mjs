@@ -91,7 +91,7 @@ test("consent records, marketing off, audit append-only", async () => {
   assert.throws(() => db.prepare("DELETE FROM security_audit_events WHERE id=?").run(id), /append-only/);
 });
 
-test("NDA gate blocks work, mixed batch prepares, breach flag audits without content", async () => {
+test("NDA gate blocks work, mixed batch refused public-first, public batch prepares, breach flag audits without content", async () => {
   const { env, db } = makeEnv(); await seed(db); const auth = await credential(db);
   const claim = await tool(env, auth, "claim_order", { id: "drp_phase00000001", agent_id: "phase-agent" });
   assert.equal(claim.ok, true, JSON.stringify(claim));
@@ -109,14 +109,17 @@ test("NDA gate blocks work, mixed batch prepares, breach flag audits without con
     detail: `Exact prepared application ${n} for buyer approval.`,
     access_scenario: scenario, access_basis: "Classification checked against destination access and terms",
     destination_terms_status: terms });
-  const prepared = await tool(env, auth, "prepare_batch", { id: "drp_phase00000001", title: "Mixed batch",
+  const mixed = await tool(env, auth, "prepare_batch", { id: "drp_phase00000001", title: "Mixed batch",
     summary: "Three applications with different access scenarios", count: 3,
     items: [item(1, "public_no_login", "permitted"), item(2, "account_based", "unknown"), item(3, "restricted_identity", "unknown")],
     agent_id: "phase-agent" });
+  assert.equal(mixed.ok, false, JSON.stringify(mixed)); assert.match(mixed.error, /FirstSeen public-first/);
+  const prepared = await tool(env, auth, "prepare_batch", { id: "drp_phase00000001", title: "Public batch",
+    summary: "Public application first", count: 1,
+    items: [item(1, "public_no_login", "permitted")], agent_id: "phase-agent" });
   assert.equal(prepared.ok, true, JSON.stringify(prepared));
   assert.equal(prepared.batch.items[0].agent_submit_allowed, true);
-  assert.equal(prepared.batch.items[1].status_after_approval, "awaiting_customer_auth");
-  assert.equal(prepared.batch.items[2].status_after_approval, "awaiting_customer_action");
+  assert.equal(prepared.batch.publicFirst.publicPermitted, 1);
   const breach = await tool(env, auth, "report_confidentiality_breach", { id: "drp_phase00000001",
     category: "document", channel: "operator report", containment: "Stopped work, revoked link, escalated to Desk", agent_id: "phase-agent" });
   assert.equal(breach.ok, true, JSON.stringify(breach));

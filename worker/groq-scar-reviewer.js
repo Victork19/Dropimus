@@ -68,6 +68,8 @@ export function redactedActionSummary(action, payload = {}, context = {}) {
       proofItemCount: Array.isArray(payload.item_ids) ? payload.item_ids.length : 0,
       needsInfoSourceCheckedCount: Array.isArray(payload.needsInfoFields) ? payload.needsInfoFields.filter((f) => f?.source_checked === true).length : 0,
       needsInfoDuplicateCategoryCount: Array.isArray(payload.needsInfoFields) ? payload.needsInfoFields.length - new Set(payload.needsInfoFields.map((f) => f?.category)).size : 0,
+      publicLaneExhausted: payload.public_lane?.exhausted === true || payload.publicLane?.exhausted === true,
+      publicLaneSourcesChecked: Array.isArray(payload.public_lane?.sources_checked) ? payload.public_lane.sources_checked.length : 0,
       unknownAccessScenarioCount: items.filter((i) => i.access_scenario && !["public_no_login","account_based","restricted_identity"].includes(i.access_scenario)).length,
 
     },

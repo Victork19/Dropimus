@@ -1,0 +1,40 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { validatePublicFirstItems, sortPublicFirst, publicFirstSummary, PUBLIC_FIRST_SLUGS } from '../worker/public-first.js'
+import { DOCTRINE_VERSION, canonicalBundleManifest } from '../worker/doctrine.js'
+import { SCAR_LAYER_VERSION, SCAR_REGISTRY } from '../worker/scar-layer.js'
+const pub=(id='p1')=>({id,title:'Public '+id,destination:'https://example.org/'+id,access_scenario:'public_no_login',destination_terms_status:'permitted',deadline_at:'2027-01-10'})
+const acct=(id='a1')=>({id,title:'Account '+id,destination:'https://example.org/'+id,access_scenario:'account_based',destination_terms_status:'permitted'})
+test('FirstSeen public-first covers all five executions',()=>{
+ assert.deepEqual(PUBLIC_FIRST_SLUGS,['job-application-operator','scholarship-operator','grant-hunter-operator','client-acquisition-operator','airdrop-hunting-operator'])
+ for(const slug of PUBLIC_FIRST_SLUGS){const b=canonicalBundleManifest(slug);assert.match(JSON.stringify(b),/FirstSeen public-first/);assert.match(JSON.stringify(b),/Do not gather account-based/)}
+ assert.equal(DOCTRINE_VERSION,'1.17.0');assert.equal(SCAR_LAYER_VERSION,'1.4.0')
+ assert.ok(SCAR_REGISTRY.some(x=>x.id==='account_before_public_exhausted'))
+ assert.ok(SCAR_REGISTRY.some(x=>x.id==='auth_code_trial_abuse'))
+ assert.ok(SCAR_REGISTRY.some(x=>x.id==='approval_reauth_excessive'))
+})
+test('mixed public and account batch refused, account never blocks public volume',()=>{
+ const r=validatePublicFirstItems([pub(),acct()],{slug:'job-application-operator'})
+ assert.equal(r.ok,false);assert.match(r.errors.join(' '),/split the batch/)
+})
+test('account-only batch requires fresh structured public lane exhaustion',()=>{
+ let r=validatePublicFirstItems([acct()],{slug:'grant-hunter-operator'})
+ assert.equal(r.ok,false);assert.match(r.errors.join(' '),/public_lane/)
+ r=validatePublicFirstItems([acct()],{slug:'grant-hunter-operator',publicLane:{exhausted:true,searched_at:new Date().toISOString(),sources_checked:['A','B','C'],public_candidates_checked:12,public_permitted_found:0,reason:'Public permitted lane searched and exhausted for this batch.'}})
+ assert.equal(r.ok,true,r.errors.join(' '))
+})
+test('public-first sorting and submitted public metrics',()=>{
+ const sorted=sortPublicFirst([acct('a'),pub('p2'),pub('p1')])
+ assert.deepEqual(sorted.map(x=>x.id),['p2','p1','a']);assert.equal(sorted[0].queue_position,1)
+ const summary=publicFirstSummary([{...pub(),item_status:'submitted'},{...pub('p2'),item_status:'prepared'}])
+ assert.equal(summary.publicSubmitted,1);assert.match(summary.label,/1 public submitted/)
+})
+test('server and dashboard wire public-first, supersede, code cap, no reauth',()=>{
+ const worker=readFileSync(new URL('../worker/executions.js',import.meta.url),'utf8')
+ const ui=readFileSync(new URL('../src/executions.tsx',import.meta.url),'utf8')
+ assert.match(worker,/validatePublicFirstItems/);assert.match(worker,/agent_superseded_before_approval/)
+ assert.match(worker,/publicSubmitted/);assert.match(worker,/AUTH_CODE_MAX_TRIALS = 3/)
+ assert.match(ui,/FirstSeen public-first/);assert.match(ui,/public submitted total/)
+ assert.doesNotMatch(ui,/approvalReauth/)
+})

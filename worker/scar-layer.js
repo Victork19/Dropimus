@@ -3,8 +3,9 @@
 // note that hopes. Registry is versioned, shipped in every Doctrine
 // bundle, shown in Desk, and enforced in MCP paths plus release tests.
 import { validateNeedsInfo } from "./needs-info-policy.js";
+import { validatePublicFirstItems } from "./public-first.js";
 
-export const SCAR_LAYER_VERSION = "1.3.0";
+export const SCAR_LAYER_VERSION = "1.4.0";
 export const SCAR_CATEGORIES = [
   "buyer_effort", "product_ux", "agent_execution", "privacy", "proof",
   "approval", "deployment", "taste_design", "credits_spend",
@@ -14,6 +15,8 @@ export const SCAR_CATEGORIES = [
 // [id, category, title, correction, gate, enforcement, severity]
 const ROWS = [
   ["cv_first_no_work_questions","buyer_effort","Questions made the buyer do agent work","CV, documents, brief and profile are source first. Extract years, stack, links and history. Research market pay. Replace eligibility mismatches. Ask only missing personal or legal facts that truly block a named item.","needs_info validator rejects derivable, salary and eligibility questions, caps one interruption at three blocking fields","runtime","critical"],
+  ["auth_code_trial_abuse","operations","Authentication code requests repeated without cap","Login code requests maximum 3 trials total in current unauthenticated cycle, each after 60 second window. Verification attempts maximum 3. Server returns trials remaining and retry seconds, client disables and counts down.","login code endpoint and client countdown tests","runtime","high"],
+  ["approval_reauth_excessive","buyer_effort","Logged-in buyer forced password or code reauth to approve","Approve button is enough while logged in. Server requires authenticated session plus exact batch id and items hash only. No password or email-code reauth for approval.","decide endpoint and dashboard source tests ban approval reauth","runtime","high"],
   ["duplicate_asks","buyer_effort","Duplicate needs-info walls","One current structured ask per pursuit. Supersede stale asks, dedupe across sibling pursuits, reuse answers and attached documents.","duplicate category and sibling ask rejection plus UI dedupe test","integration","critical"],
   ["known_data_reasked","buyer_effort","Known account or brief data asked again","Prefill or omit name, email and every answer already supplied. Guided brief asks minimum now, documents later only for a specific item.","intake schema and known-data tests","test","high"],
   ["wall_of_text_intake","buyer_effort","Raw fields and wall-of-text forms","One question at a time, human labels, choices with full text, numbered missing fields, upload progress and retry, review with edit.","intake lint bans raw keys, generic placeholders and native file text","test","high"],
@@ -32,6 +35,7 @@ const ROWS = [
   ["heartbeat_as_work","agent_execution","Heartbeat counted as working","Working requires exact holder, exact order, meaningful recent tool work and recent heartbeat. Notifications, initialize, ping, list, heartbeat, claim and queue reads never count or reset deadlines.","activity and health deadline tests","integration","critical"],
   ["approved_work_idle","agent_execution","Approved work sat idle","Acknowledge Doctrine and NDA within 8 minutes. Meaningful work within 20 minutes approved, 45 general. Buyer-waiting states exempt. Release immediately if unable.","hard gate force-release and reassign","integration","critical"],
   ["approved_public_submit_delay","agent_execution","Approved public item waited for extra confirmation","Approved permitted public no-login items submit immediately. Blocked items are named in Dropimus with exact blocker and next action. No extra procedure confirmation.","access scenario and proof actor gate","integration","critical"],
+  ["account_before_public_exhausted","agent_execution","Account-required candidates gathered before public lane","FirstSeen public-first in every execution: research, rank, prepare and submit public no-account no-login permitted items first. Do not gather account-based or restricted candidates in a cycle until public lane is exhausted and declared. Account items never block public volume.","prepare_batch and record_work_items validate lane order, split mixed batches and require structured public_lane exhaustion declaration","runtime","critical"],
   ["access_scenario_confusion","agent_execution","Every application treated as login work","Classify per item public no-login, account-based or restricted identity. Mixed batches keep per-item status. Customer handles only genuine auth, identity or declaration steps.","batch classification validator","integration","critical"],
   ["cross_order_status_bleed","agent_execution","Another pursuit title shown on wrong order","Batch title authority is the order own latest batch. Agent current title never crosses orders. Actual minutes separate from planned allocation.","cross-order regression test","test","high"],
   ["prepared_called_submitted","proof","Prepared described as submitted","Researched, screened, recommended, prepared, awaiting customer, submitted and evidence recorded stay distinct. Partial proof stays in delivery.","proof coverage and stage transition gate","runtime","critical"],
@@ -139,7 +143,18 @@ export function validateScarAction(action, payload = {}, context = {}) {
       if (context.applicationBatch && item.access_scenario && (!item.access_basis || !item.destination_terms_status))
         blockers.push(block("access_scenario_confusion", `Complete access basis and destination terms per item before approval: ${item.title || "untitled"}.`));
     }
+    if (context.publicFirst) {
+      const check = validatePublicFirstItems(items, { slug: context.slug, publicLane: payload.public_lane || payload.publicLane, phase: "prepare_batch" });
+      for (const error of check.errors) blockers.push(block("account_before_public_exhausted", error));
+    }
     blockers.push(...scanScarText(payload, context));
+  }
+  if (action === "record_work_items") {
+    const items = (Array.isArray(payload.items) ? payload.items : []).filter((i) => ["researched", "screened"].includes(i.stage));
+    if (context.publicFirst && items.length) {
+      const check = validatePublicFirstItems(items, { slug: context.slug, publicLane: payload.public_lane || payload.publicLane, phase: "record_work_items research" });
+      for (const error of check.errors) blockers.push(block("account_before_public_exhausted", error));
+    }
   }
   if (action === "upload_proof") {
     const detail = String(payload.detail || "");
