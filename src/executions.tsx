@@ -14,7 +14,7 @@ const PlasmaOrb = lazy(() => import('./vendor/horizonx/plasma-orb'))
 import { Mark } from './logo'
 import { StatusPill } from './status-pill'
 import { EXECUTION_NAMES, executionName } from './names'
-import { CATEGORY_POSITIONING, DROPIMUS_PRINCIPLE, DROPIMUS_PROMISE, DROPIMUS_PROMISE_DETAIL, DROPIMUS_RESPONSIBILITY, HOW_DROPIMUS_WORKS, PROMISE_TABLE, PUBLIC_VOLUME_VALUE, WORK_STATES } from './positioning'
+import { CATEGORY_POSITIONING, DROPIMUS_PRINCIPLE, DROPIMUS_PROMISE, DROPIMUS_PROMISE_DETAIL, HOW_DROPIMUS_WORKS, PUBLIC_VOLUME_VALUE, WORK_STATES } from './positioning'
 import './positioning.css'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
@@ -139,7 +139,7 @@ function ShareExecution({ offer, compact = false }: { offer: Offer; compact?: bo
 
 function useMotion(hash: string) {
   useEffect(() => {
-    document.querySelectorAll('.scroll-reveal,.execution-step').forEach(el=>el.classList.add('is-in'))
+    document.querySelectorAll('.scroll-reveal').forEach(el=>el.classList.add('is-in'))
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     gsap.registerPlugin(ScrollTrigger)
     /* Mobile URL bar show/hide must not refresh pins mid-scroll: that
@@ -153,71 +153,6 @@ function useMotion(hash: string) {
       /* No hero pin (Victor, 29 Dec 2026): pinning inserted a dead
          scroll stretch and a white gap before the next section.
          The hero simply scrolls away over its Grainient field. */
-      if (document.querySelector('.process-scene')) {
-        const process = document.querySelector<HTMLElement>('.process-scene')
-        const steps = document.querySelector<HTMLElement>('.process-scene .execution-steps')
-        if (process && steps) {
-          /* Cinematic horizontal narrative (Victor, 29 Dec 2026): pinned
-             scrub with snap, per-panel depth, ghost numeral parallax and
-             a live counter. Works on mobile too; reduced motion keeps
-             the stacked fallback above. */
-          const panels = gsap.utils.toArray<HTMLElement>('.process-scene .execution-step')
-          const counter = process.querySelector<HTMLElement>('.process-count b')
-          /* Mobile smoothness (Victor, 29 Dec 2026): full-viewport blur
-             plus seven CSS vars per panel per frame repainted the whole
-             stage and made the scroll jumpy. On mobile paint only GPU
-             compositor properties, transform and opacity, set directly
-             with no custom-property invalidation, no blur, no rotateY,
-             gentler depth. Desktop keeps the full film-frame treatment. */
-          const mobileStage = window.matchMedia('(max-width: 760px)').matches
-          const copies = panels.map(panel => panel.querySelector<HTMLElement>(':scope > div'))
-          const paint = (progress: number) => {
-            const pos = progress * (panels.length - 1)
-            panels.forEach((panel, i) => {
-              const offset = i - pos
-              const depth = Math.min(Math.abs(offset), 1)
-              if (mobileStage) {
-                panel.style.transform = `translate3d(0,0,0) scale(${1 - depth * 0.05})`
-                panel.style.opacity = String(1 - depth * 0.45)
-                const copy = copies[i]
-                if (copy) copy.style.transform = `translate3d(${offset * -28}px,0,0)`
-                return
-              }
-              panel.style.setProperty('--panel-scale', String(1 - depth * 0.14))
-              panel.style.setProperty('--panel-opacity', String(1 - depth * 0.55))
-              panel.style.setProperty('--panel-rotate', `${offset * -11}deg`)
-              panel.style.setProperty('--panel-blur', `${depth * 9}px`)
-              panel.style.setProperty('--ghost-x', `${offset * 140}px`)
-              panel.style.setProperty('--ring-x', `${offset * 70}px`)
-              panel.style.setProperty('--copy-x', `${offset * -64}px`)
-            })
-            if (counter) counter.textContent = String(Math.round(pos) + 1).padStart(2, '0')
-          }
-          paint(0)
-          const scrub = mobileStage ? 0.45 : 0.6
-          gsap.to(steps, {
-            xPercent: -66.6667,
-            ease: 'none',
-            scrollTrigger: {
-              trigger: process,
-              start: 'top top',
-              end: () => `+=${window.innerHeight * 1.9}`,
-              scrub,
-              pin: true,
-              anticipatePin: 1,
-              invalidateOnRefresh: true,
-              /* Mobile snap waits for momentum to die (delay) and lands
-                 faster, so it never fights the finger. */
-              snap: mobileStage
-                ? { snapTo: 1 / (panels.length - 1), duration: { min: 0.18, max: 0.45 }, delay: 0.12, ease: 'power2.out', directional: false, inertia: false }
-                : { snapTo: 1 / (panels.length - 1), duration: { min: 0.25, max: 0.7 }, ease: 'power2.inOut', directional: false, inertia: false },
-              onUpdate: (self) => paint(self.progress),
-            },
-          })
-          gsap.fromTo('.process-progress span', { scaleX: 0 }, { scaleX: 1, ease: 'none',
-            scrollTrigger: { trigger: process, start: 'top top', end: () => `+=${window.innerHeight * 1.9}`, scrub } })
-        }
-      }
       gsap.to('.scroll-progress span', { scaleX: 1, ease: 'none',
         scrollTrigger: { start: 0, end: 'max', scrub: .3 } })
       gsap.utils.toArray<HTMLElement>('.scroll-reveal').forEach(el => {
@@ -310,8 +245,8 @@ function ExecutionShell({ children }: { children: React.ReactNode }) {
       <div className="ledger-grid">
         <div className="ledger-brand">
           <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus</span></a>
-          <p className="ledger-statement">Nothing moves<br />without your <em>approval.</em></p>
-          <p className="ledger-sub">You buy execution. We show the work, in your dashboard, before anything sends in your name.</p>
+          <p className="ledger-statement">Public work moves.<br />Restricted work <em>pauses.</em></p>
+          <p className="ledger-sub">You buy execution. We show the work.</p>
         </div>
         <nav className="ledger-index" aria-label="Footer">
           {[[`${site}/`, '01', 'Home'], [`${site}/executions/`, '02', 'Executions'], [`${site}/#how`, '03', 'How it works'], [`${app}/`, '04', 'Dashboard'], [`${site}/contact`, '05', 'Contact'], [`${site}/privacy`, '06', 'Privacy'], [`${site}/terms`, '07', 'Terms']].map(([href, num, label]) => (
@@ -321,7 +256,7 @@ function ExecutionShell({ children }: { children: React.ReactNode }) {
         </nav>
         <div className="ledger-note">
           <span className="ledger-note-label">The ledger</span>
-          <p>Every batch, decision, evidence file and action is recorded in your dashboard. Email only notifies you. The record itself lives there.</p>
+          <p>Work, decisions and evidence live in your dashboard.</p>
           <a href={`${app}/`}>Open your dashboard</a>
         </div>
       </div>
@@ -585,34 +520,26 @@ function OperatorGrid({ offers, onNavigate, showSuppliedImages = false }: { offe
 
 
 function WorkStates() {
-  return <div className="work-state-grid" aria-label="Prepared submitted completed distinction">{WORK_STATES.map(([title, detail], i) => <article key={title}><span>{String(i + 1).padStart(2, '0')}</span><h3>{title}</h3><p>{detail}</p></article>)}</div>
+  return <div className="work-state-grid" aria-label="Prepared submitted completed distinction">{WORK_STATES.map(([title, detail]) => <article key={title}><h3>{title}</h3><p>{detail}</p></article>)}</div>
 }
-function PromiseBand({ compact = false }: { compact?: boolean }) {
+function PromiseBand() {
   return <section className="positioning-band" aria-label="Dropimus promise">
-    <p className="positioning-kicker">The promise</p>
     <h2>{DROPIMUS_PROMISE}</h2>
-    <p>{DROPIMUS_PROMISE_DETAIL}</p><p><strong>{PUBLIC_VOLUME_VALUE}</strong></p>
+    <p className="public-volume-line"><strong>{PUBLIC_VOLUME_VALUE}</strong></p>
     <WorkStates />
-    {!compact && <><h2 style={{ marginTop: 56 }}>How Dropimus works</h2><div className="how-grid">{HOW_DROPIMUS_WORKS.map(([title, detail], i) => <article key={title}><span>{String(i + 1).padStart(2, '0')}</span><h3>{title}</h3><p>{detail}</p></article>)}</div>
-    <h2 style={{ marginTop: 56 }}>What Dropimus does and does not promise</h2>
-    <p>Dropimus promises execution of the agreed work, not outcomes controlled by third parties. The number of opportunities found, applications prepared or tasks completed depends on availability, eligibility, requirements and the execution package purchased.</p>
-    <table className="promise-table"><thead><tr><th>We can promise</th><th>We cannot guarantee</th></tr></thead><tbody>{PROMISE_TABLE.map(([can, cannot]) => <tr key={can}><td>{can}</td><td>{cannot}</td></tr>)}</tbody></table>
-    <p><strong>{DROPIMUS_RESPONSIBILITY}</strong></p>
-    <h2 style={{ marginTop: 56 }}>The Dropimus principle</h2><p>{DROPIMUS_PRINCIPLE}</p><p><strong>{DROPIMUS_PROMISE}</strong></p></>}
+    <p className="promise-note">Execution is promised. Third-party outcomes are not.</p>
   </section>
 }
 function CategoryPositioning({ slug }: { slug: string }) {
   const c = CATEGORY_POSITIONING[slug]
   if (!c) return null
-  return <section className="category-positioning" aria-label="What we handle, what you receive and what you should know">
-    <section><p className="positioning-kicker">What we handle</p><p>{c.intro}</p><ul>{c.handle.map((item) => <li key={item}>{item}</li>)}</ul></section>
-    <section><p className="positioning-kicker">What you receive</p><p>{c.receive}</p><p className="positioning-kicker">What you should know</p><p>{c.know}</p>
-      <p><strong>{PUBLIC_VOLUME_VALUE}</strong></p><div className="operational-distinction"><strong>Operational distinction</strong><p>Agent can usually handle independently: {c.independent}.</p><p>Where you may be needed: {c.customerNeeded}.</p></div>
-    </section>
+  return <section className="category-positioning" aria-label="What agents handle">
+    <div><h2>Agents handle</h2><ul>{c.handle.map((item) => <li key={item}>{item}</li>)}</ul></div>
+    <div><h2>You receive</h2><p>{c.receive}</p><p className="category-know">{c.know}</p></div>
   </section>
 }
 function DashboardPromise() {
-  return <section className="dashboard-promise" aria-label="Dropimus promise and work states"><p className="positioning-kicker">The promise</p><h3>{DROPIMUS_PROMISE}</h3><p>{PUBLIC_VOLUME_VALUE}</p><p>{DROPIMUS_RESPONSIBILITY} Prepared is not submitted. A researched prospect is not a client acquired.</p><WorkStates /></section>
+  return <section className="dashboard-promise" aria-label="Work states"><strong>Prepared is not submitted.</strong><span>Public applications move first. Account steps pause for you.</span><WorkStates /></section>
 }
 
 function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
@@ -646,38 +573,25 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       <GrainientBackground className="flow-grainient" variant="light" />
     <section className="scene operators-scene" id="executions">
       <div className="scene-head scroll-reveal">
-        <div><h2>Five categories.<br />One execution philosophy.</h2></div>
-        <p>Dropimus takes on the research, preparation, monitoring and execution work required to pursue opportunities. Scholarship is personal education funding. Funding &amp; Grant Pursuit is project or business funding.</p>
+        <div><h2>Five pursuits.</h2></div><p>Public applications first, in volume. Account applications follow.</p>
       </div>
       <OperatorGrid offers={offers} onNavigate={onNavigate} showSuppliedImages />
       <p className="scene-more"><a className="execution-text-link" href="/executions/">Compare all five executions</a></p>
     </section>
 
-    <section className="scene process-scene" id="how">
-      <div className="scene-head scroll-reveal">
-        <div><h2>How it works.</h2></div>
-        <p>Choose, provide, agents work, follow execution, participate only when necessary.</p>
-      </div>
-      <div className="process-progress" aria-hidden="true"><span /></div>
-      <div className="process-hint" aria-hidden="true">Scroll</div>
-      <div className="process-count" aria-hidden="true"><b>01</b><span>/ 05</span></div>
-      <div className="process-rail">
-        <div className="execution-steps">
-          {HOW_DROPIMUS_WORKS.map(([title, detail], i) => <article className="execution-step" data-ghost={String(i + 1).padStart(2, '0')} key={title}><span className="stage-number" data-kicker={title}>{String(i + 1).padStart(2, '0')}</span><div><h3>{title}</h3><p>{detail}</p></div></article>)}
-        </div>
-      </div>
+    <section className="scene process-scene simple-process" id="how">
+      <div className="scene-head"><div><h2>How it works.</h2></div></div>
+      <ol className="simple-steps">{HOW_DROPIMUS_WORKS.map(([title, detail]) => <li key={title}><strong>{title}</strong><span>{detail}</span></li>)}</ol>
     </section>
 
     <section className="scene approval-scene" id="demo">
       <div className="approval-grid">
         <div className="approval-copy scroll-reveal">
-          <h2>Movement without approval friction.</h2>
-          <p>{PUBLIC_VOLUME_VALUE} {DROPIMUS_RESPONSIBILITY} Permitted public no-login work inside your paid brief proceeds. Account access, signing, spending, legal declarations and outside-brief work pause for you.</p>
+          <h2>Public applications move.</h2><p>{PUBLIC_VOLUME_VALUE}</p>
           <div className="execution-actions"><a className="button button-dark" href="/executions/">Choose an execution</a><a className="execution-text-link" href="https://app.dropimus.com/">Open your dashboard</a></div>
         </div>
         <div className="approval-doc scroll-reveal" aria-label="Example approval batch structure">
-          <div className="approval-doc-head"><span>Prepared batch</span><span>In delivery</span></div>
-          <h3>Ready, checked, submitted</h3>
+          <div className="approval-doc-head"><span>Live work</span><span>In delivery</span></div><h3>Prepared. Submitted. Completed.</h3>
           <div className="approval-doc-lines">
             <div><span>Researched and screened</span><b>Shown</b></div>
             <div><span>Prepared</span><b>Not submitted</b></div>
@@ -692,21 +606,20 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
     <PromiseBand />
     <section className="scene faq-scene" id="story">
       <div className="scene-head scroll-reveal">
-        <div><h2>Before you hand it over.</h2></div>
-        <p>Straight answers. If an AI agent does not fit your pursuit, we say so plainly.</p>
+        <div><h2>Questions.</h2></div>
       </div>
       <div className="acc-stack">
-        <Accordion title="What exactly am I buying?" open><p>{DROPIMUS_PROMISE} {DROPIMUS_PROMISE_DETAIL} Scope, caps and window are shown before checkout. Prepared, submitted and completed stay distinct.</p></Accordion>
-        <Accordion title="What happens after checkout?"><p>After payment is verified, we send your order confirmation email with a create-password link. Create your password, then log in at app.dropimus.com. AI agent activity, decisions, evidence and files live in that dashboard. Email only notifies you.</p></Accordion>
-        <Accordion title="Do I approve every batch?"><p>No. Permitted public no-login work inside your paid brief proceeds automatically. Account access, signing, spending, legal declarations and outside-brief work pause for you.</p></Accordion>
-        <Accordion title="What if it does not work?"><p>No result is guaranteed, and anyone promising one is lying. What you buy is properly worked execution, visible submitted volume, and evidence you own. Renew only if the evidence earns it.</p></Accordion>
+        <Accordion title="What am I buying?" open><p>Execution in a clear scope. Prepared, submitted and completed stay distinct.</p></Accordion>
+        <Accordion title="What happens after checkout?"><p>Create your password from the email link. Work and evidence appear in your dashboard.</p></Accordion>
+        <Accordion title="Do I approve every batch?"><p>No. Public applications move. Account, signing, spending and legal steps pause.</p></Accordion>
+        <Accordion title="Is a result guaranteed?"><p>No. You buy visible execution and evidence, not a third-party decision.</p></Accordion>
       </div>
     </section>
 
     <section className="scene final-scene" id="start">
       <div className="final-copy scroll-reveal">
         <h2>{DROPIMUS_PRINCIPLE}</h2>
-        <p><strong>{DROPIMUS_PROMISE}</strong> Not sure which category fits? Describe what you are pursuing and we will point you to the right scope.</p>
+        <p><strong>{DROPIMUS_PROMISE}</strong></p>
         <a className="button button-dark" href="mailto:contact@dropimus.com">contact@dropimus.com</a>
       </div>
     </section>
@@ -784,7 +697,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
       <div className="catalog-intro-copy">
         <p className="catalog-kicker">Execution catalogue · Five categories</p>
         <h1>{DROPIMUS_PROMISE}</h1>
-        <p>{DROPIMUS_PROMISE_DETAIL} Discovery, preparation, managed execution and monitoring are separate scopes. Prepared, submitted and completed stay distinct.</p>
+        <p>{DROPIMUS_PROMISE_DETAIL} Prepared, submitted and completed stay distinct.</p>
       </div>
       <p className="catalog-rule-line">Pilot discovery from ₦5,000 <span>·</span> Clock after complete brief <span>·</span> No result guaranteed</p>
     </section>}
@@ -809,7 +722,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
       </article>)}
     </section>
     <PromiseBand />
-    <p className="catalog-note">Caps are maximum ceilings, not quotas or guaranteed quantities. If eligible supply is short, Dropimus reports what was found and why other options did not qualify, extends the search where useful, or offers a partial refund or agreed remedy where the contracted work cannot reasonably be delivered.</p>
+    <p className="catalog-note">Caps are maximum ceilings, not quotas.</p>
   </Root>
 }
 
@@ -841,26 +754,18 @@ function DetailPage({ offer, currencyNote, onNavigate, variant = 'public', accou
     <header className="execution-head">
       <p className="execution-eyebrow">{offer.category || 'Execution'} · scope-led</p>
       <h1>{offer.name}</h1>
-      <p className="execution-value">{CATEGORY_POSITIONING[offer.slug]?.headline || offer.positioning || r.relief}</p><p className="execution-for"><strong>{DROPIMUS_PROMISE}</strong> {DROPIMUS_PROMISE_DETAIL}</p>
-      <p className="execution-for">For {offer.buyer.toLowerCase()}. {r.pain}</p>
+      <p className="execution-value">{CATEGORY_POSITIONING[offer.slug]?.intro || r.relief}</p><p className="execution-for"><strong>{PUBLIC_VOLUME_VALUE}</strong></p>
     </header>
     <CategoryPositioning slug={offer.slug} />
     <section className="execution-price" aria-label="Scope and price">
       <div className="execution-price-head"><div><span>From</span><strong>{scopes.find((scope) => scope.purchasable)?.display || offer.pilotDisplay}</strong></div>{capacityClosed ? <p className="execution-capacity-chip">Capacity full · waitlist open</p> : <p>{offer.availability?.label || 'Availability checked at checkout'}</p>}</div>
       <div className="execution-windows execution-scopes" role="radiogroup" aria-label="Choose execution scope">{scopes.map((scope) => <label key={scope.id} className={selectedScope?.id === scope.id ? 'selected' : ''}><input type="radio" name={`scope-${offer.slug}`} value={scope.id} checked={selectedScope?.id === scope.id} onChange={() => setSelectedScopeId(scope.id)} /><b>{scope.pilot ? 'Pilot · ' : scope.upsell ? 'Upsell · ' : ''}{scope.name}</b><strong>{scope.display || scope.priceLabel}</strong><span>{scope.deliverable}</span><span>{scope.days} day execution window · {capLine(scope.caps)}</span>{selectedScope?.id === scope.id && <em>Selected</em>}</label>)}</div>
-      <p className="execution-selected-summary" role="status">Selected: {selectedScope?.name} for {selectedScope?.display}. {selectedScope?.deliverable} Caps: {capLine(selectedScope?.caps)}.</p>
+      <p className="execution-selected-summary" role="status">Selected: {selectedScope?.name} · {selectedScope?.display}</p>
       <p className="execution-cap-note">{offer.clockPolicy}</p>
       <p className="execution-cap-note">{offer.lowSupplyPolicy}</p>
       <div className="execution-actions">{buy}</div>
-      <p className="execution-trust">{currencyNote} {selectedScope?.priceType === 'from' ? 'Base scope price is charged now. Complexity is confirmed before work starts; any balance is quoted and agreed before work, never charged silently. ' : ''}Permitted public no-login work inside the paid brief proceeds under standing authorization. Restricted steps pause for you. No result is guaranteed.</p>
+      <p className="execution-trust">{currencyNote} No result guaranteed.</p>
     </section>
-    <section className="execution-section"><h2>Access mode</h2><p><strong>{offer.accessModes?.find((mode) => mode.id === selectedScope?.accessMode)?.label || selectedScope?.accessMode}</strong></p><p>{selectedScope?.accessModeDetail}</p><ul className="execution-list">{(offer.accessModes || []).map((mode) => <li key={mode.id}><strong>{mode.label}:</strong> {mode.detail}</li>)}</ul></section>
-    <section className="execution-section"><h2>What you receive</h2><ul className="execution-list">{offer.included.map((item) => <li key={item}>{item}</li>)}</ul></section>
-    <section className="execution-section"><h2>What you supply</h2><p className="execution-supply">{offer.youSupply}</p><p>Give it once. Work starts only after payment and a complete accepted brief.</p></section>
-    <section className="execution-section"><h2>Proof you keep</h2><div className="execution-proof">{offer.proof.map((item, i) => <div key={item}><span>{String(i + 1).padStart(2, '0')}</span><strong>{item}</strong></div>)}</div><p>Prepared is not submitted. Submitted is not a guaranteed third-party outcome. Completed means the agreed execution task is finished and evidence is recorded.</p><WorkStates /></section>
-    <section className="execution-section"><h2>How Dropimus works</h2><ol className="execution-process">{HOW_DROPIMUS_WORKS.map(([title, detail]) => <li key={title}><div><b>{title}</b><span>{detail}</span></div></li>)}</ol></section>
-    <PromiseBand />
-    <section className="execution-section"><h2>What we never do</h2><ul className="execution-list negative">{offer.notIncluded.map((item) => <li key={item}>{item}</li>)}</ul></section>
     <section className="execution-section execution-faq"><h2>Questions</h2><div className="acc-stack">
       <Accordion title="When does the clock start?"><p>{offer.clockPolicy}</p></Accordion>
       <Accordion title="What if eligible supply is low?"><p>{offer.lowSupplyPolicy}</p></Accordion>

@@ -4,7 +4,7 @@ import { ExecutionsPage } from './executions'
 import { Mark } from './logo'
 import { CustomSelect } from './custom-select'
 import { EXECUTION_NAME_LIST } from './names'
-import { DROPIMUS_PROMISE, DROPIMUS_PROMISE_DETAIL, PUBLIC_VOLUME_VALUE } from './positioning'
+import { DROPIMUS_PROMISE, PUBLIC_VOLUME_VALUE } from './positioning'
 
 function App() {
   const path = window.location.pathname
@@ -108,13 +108,13 @@ function ContactPage() {
       <main className="route-main">
         <p className="route-kicker">Contact Dropimus</p>
         <h1>Tell us what you are<br /><em>pursuing.</em></h1>
-        <p className="route-intro"><strong>{DROPIMUS_PROMISE}</strong> {DROPIMUS_PROMISE_DETAIL} Tell us what execution you need over the next period. We will point you to the right category and scope, or say plainly if none fits. Capacity follows connected AI agents and their daily allocation, so a clear brief matters. You can buy multiple scopes when the queue allows it. The waitlist opens only on true overload: no payment and no guaranteed place.</p>
+        <p className="route-intro"><strong>{DROPIMUS_PROMISE}</strong> Tell us what you are pursuing.</p>
         <div className="contact-grid">
           <aside className="contact-card">
             <h2>Before you write</h2>
             <p><strong>Five execution categories:</strong> {EXECUTION_NAME_LIST.slice(0,4).join(', ')} and {EXECUTION_NAME_LIST[4]}.</p>
-            <p><strong>Scopes:</strong> discovery, preparation, managed execution and monitoring are separate. Execution window and caps sit underneath. Caps are ceilings, not quotas.</p>
-            <p><strong>Standing authorization:</strong> {PUBLIC_VOLUME_VALUE} Signing, spending, legal or outside-brief steps pause for you.</p>
+            <p><strong>Scopes:</strong> clear caps, shown before checkout.</p>
+            <p>{PUBLIC_VOLUME_VALUE}</p>
             <p><strong>Never send:</strong> seed phrases, private keys, passwords, one-time codes or card details.</p>
           </aside>
           <form className="contact-form" action="mailto:contact@dropimus.com" method="post" encType="text/plain">

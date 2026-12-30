@@ -9,7 +9,7 @@ const main = read('src/main.tsx')
 
 test('hero composition: one centre axis, no pin, no white gap', () => {
   assert.doesNotMatch(executions, /pin: window\.innerWidth/, 'hero pin removed at root')
-  assert.equal((executions.match(/anticipatePin/g) || []).length, 1, 'only the process horizontal pin, never the hero')
+  assert.equal((executions.match(/anticipatePin/g) || []).length, 0, 'no pin anywhere, Victor killed horizontal process')
   assert.match(css, /\.execution-hero-copy\{align-self:center/)
   assert.match(css, /\.execution-hero \.hero-record\{[^}]*align-self:center;justify-self:end;margin-top:0/)
   assert.match(css, /\.executions-shell\{background:#090A0D\}/)

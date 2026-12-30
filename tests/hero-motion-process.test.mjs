@@ -17,14 +17,7 @@ test('hero grainient visibly moves, citron and ultramarine flow',()=>{
   assert.ok(main.indexOf("import './v68.css'")>main.indexOf("import './v67.css'"))
 })
 
-test('process horizontal cinematic: snap, depth, ghost, counter',()=>{
-  assert.match(executions,/snapTo: 1 \/ \(panels\.length - 1\)/)
-  assert.match(executions,/--panel-scale/)
-  assert.match(executions,/--ghost-x/)
-  assert.match(executions,/process-count/)
-  assert.match(executions,/data-ghost=\{String\(i \+ 1\)/)
-  assert.match(css,/content:attr\(data-ghost\)/)
-  assert.match(css,/-webkit-text-stroke/)
-  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/)
-  assert.match(css,/@media\(max-width:760px\)/)
+test('process is simple vertical, no horizontal blur theatre',()=>{
+  assert.match(executions,/simple-steps/)
+  assert.doesNotMatch(executions,/process-count|data-ghost|--panel-blur|snapTo/)
 })

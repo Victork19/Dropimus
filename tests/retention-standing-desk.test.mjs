@@ -96,45 +96,31 @@ test("Doctrine 1.18 SCAR 1.5 identity and runtime buyer-copy gates", () => {
   assert.equal(validateScarAction("agent_output", { text: "Nothing sends without approval" }).ok, false);
 });
 
-test("exact catalogue positioning on every surface, no inflated promise", () => {
+test("distilled positioning, Desk operator only, no landing blur or horizontal theatre", () => {
   const positioning = readFileSync(new URL("../src/positioning.ts", import.meta.url), "utf8");
   const executions = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/positioning.css", import.meta.url), "utf8");
   for (const phrase of [
     "You buy execution. We show the work.",
+    "Public applications first: agents submit permitted ones in volume. Account applications follow when you are needed.",
+    "Prepared", "Submitted", "Completed",
     "Spend less time searching. Put more opportunities within reach.",
     "Stop searching. Start pursuing.",
     "Find funding opportunities worth pursuing. We'll handle the groundwork.",
     "Spend less time hunting for clients. Focus on winning business.",
     "Stay ahead of opportunities. Let us handle the monitoring.",
-    "What we handle",
-    "What you receive",
-    "What you should know",
-    "Choose what you",
-    "Participate when necessary",
-    "We can promise",
-    "We cannot guarantee",
-    "The Dropimus principle",
-    "Operational distinction",
-    "Some opportunities have public applications agents can submit directly",
-    "submit those in volume within your paid scope",
-    "Account-based or restricted opportunities come later",
-    "Prepared",
-    "Submitted",
-    "Completed",
-  ]) assert.ok(positioning.includes(phrase) || executions.includes(phrase), phrase);
-  for (const source of [executions, app, desk]) {
-    assert.match(source, /DROPIMUS_PROMISE|You buy execution\. We show the work\./);
-    assert.doesNotMatch(source, /\bFirstSeen\b|public-first|Nothing sends without|approve every batch before anything sends in your name|Buy execution\. Approve the work/i);
-  }
-  assert.match(executions, /<PromiseBand \/>/);
-  assert.match(executions, /<CategoryPositioning slug=\{offer\.slug\} \/>/);
-  assert.match(executions, /<DashboardPromise \/>/);
-  assert.match(desk, /PROMISE_TABLE/);
-  assert.doesNotMatch(desk, /Prepare approval/);
-  const positioningCss = readFileSync(new URL("../src/positioning.css", import.meta.url), "utf8");
-  assert.match(positioningCss, /dashboard Overview is visual par/);
-  assert.doesNotMatch(positioningCss, /border-top:\s*[1-9]/);
-  assert.doesNotMatch(positioningCss, /rgba\(64,\s*85,\s*232/);
+  ]) assert.ok(positioning.includes(phrase), phrase);
+  // Buyer copy budget: no rendered positioning string may become a wall.
+  for (const match of positioning.matchAll(/'([^'\n]{121,})'/g)) assert.fail(`positioning wall: ${match[1].slice(0, 80)}`);
+  assert.doesNotMatch(desk, /from '\.\/positioning'|You buy execution|PROMISE_TABLE|CATEGORY_POSITIONING/);
+  assert.match(desk, /Live orchestration/);
+  assert.doesNotMatch(executions, /process-count|process-hint|data-ghost|panel-blur|Nothing moves|before anything sends/);
+  assert.match(executions, /simple-steps/);
+  assert.match(executions, /Public applications move/);
+  assert.doesNotMatch(css, /backdrop-filter|filter:\s*blur|border-top:\s*[1-9]|rgba\(64,\s*85,\s*232/);
+  assert.match(css, /dashboard Overview is visual par/);
+  assert.match(css, /\.faq-scene \.acc-stack\{display:flex;flex-direction:column/);
+  for (const source of [executions, app]) assert.doesNotMatch(source, /\bFirstSeen\b|public-first|Nothing sends without/i);
 });
