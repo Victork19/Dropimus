@@ -109,7 +109,8 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
       body: JSON.stringify({
         model: status.model,
         temperature: 0,
-        max_completion_tokens: 300,
+        max_completion_tokens: 2000,
+        reasoning_effort: "low",
         response_format: { type: "json_object" },
         messages: [
           {

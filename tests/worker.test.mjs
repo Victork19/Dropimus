@@ -1346,13 +1346,13 @@ test("buyer dashboard: paid order setup link, password, login session, approvals
   r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: { ...buyer, Cookie: cookie },
     body: { id: "vo_abcdef0123456789", decision: "approve", batchId: dashBatch.id, itemsHash: dashBatch.itemsHash, reauthToken: dashReauth.json.reauthToken } });
   assert.equal(r.json.orders[0].status, "approved");
-  assert.equal(r.json.orders[0].operatorState.label, "Agent queued", "no fresh heartbeat, never claim working");
+  assert.equal(r.json.orders[0].operatorState.label, "No submissions yet", "approved items show exact submission truth");
   db.prepare("INSERT INTO mcp_agents (id, name, status, current_order_id, current_batch_title, last_seen_at) VALUES ('op1', 'Operator', 'connected', 'vo_abcdef0123456789', 'Batch 2', CURRENT_TIMESTAMP)").run();
   r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
-  assert.equal(r.json.orders[0].operatorState.label, "AI agent working", "fresh heartbeat on this order");
+  assert.equal(r.json.orders[0].operatorState.label, "No submissions yet", "fresh heartbeat never hides zero submissions");
   db.prepare("UPDATE mcp_agents SET last_seen_at = datetime('now', '-40 minutes') WHERE id = 'op1'").run();
   r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
-  assert.equal(r.json.orders[0].operatorState.label, "Agent queued", "stale heartbeat never claims working");
+  assert.equal(r.json.orders[0].operatorState.label, "No submissions yet", "stale heartbeat never claims working");
   db.prepare("UPDATE outcome_orders SET status = 'proof_ready' WHERE id = 'vo_abcdef0123456789'").run();
   r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   assert.equal(r.json.orders[0].operatorState.label, "Evidence ready");
