@@ -95,3 +95,39 @@ test("Doctrine 1.18 SCAR 1.5 identity and runtime buyer-copy gates", () => {
   assert.equal(validateScarAction("public_copy", { text: "FirstSeen public-first" }).ok, false);
   assert.equal(validateScarAction("agent_output", { text: "Nothing sends without approval" }).ok, false);
 });
+
+test("exact catalogue positioning on every surface, no inflated promise", () => {
+  const positioning = readFileSync(new URL("../src/positioning.ts", import.meta.url), "utf8");
+  const executions = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
+  for (const phrase of [
+    "You buy execution. We show the work.",
+    "Spend less time searching. Put more opportunities within reach.",
+    "Stop searching. Start pursuing.",
+    "Find funding opportunities worth pursuing. We'll handle the groundwork.",
+    "Spend less time hunting for clients. Focus on winning business.",
+    "Stay ahead of opportunities. Let us handle the monitoring.",
+    "What we handle",
+    "What you receive",
+    "What you should know",
+    "Choose what you",
+    "Participate when necessary",
+    "We can promise",
+    "We cannot guarantee",
+    "The Dropimus principle",
+    "Operational distinction",
+    "Prepared",
+    "Submitted",
+    "Completed",
+  ]) assert.ok(positioning.includes(phrase) || executions.includes(phrase), phrase);
+  for (const source of [executions, app, desk]) {
+    assert.match(source, /DROPIMUS_PROMISE|You buy execution\. We show the work\./);
+    assert.doesNotMatch(source, /\bFirstSeen\b|public-first|Nothing sends without|approve every batch before anything sends in your name|Buy execution\. Approve the work/i);
+  }
+  assert.match(executions, /<PromiseBand \/>/);
+  assert.match(executions, /<CategoryPositioning slug=\{offer\.slug\} \/>/);
+  assert.match(executions, /<DashboardPromise \/>/);
+  assert.match(desk, /PROMISE_TABLE/);
+  assert.doesNotMatch(desk, /Prepare approval/);
+});

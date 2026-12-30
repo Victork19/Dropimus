@@ -14,6 +14,8 @@ const PlasmaOrb = lazy(() => import('./vendor/horizonx/plasma-orb'))
 import { Mark } from './logo'
 import { StatusPill } from './status-pill'
 import { EXECUTION_NAMES, executionName } from './names'
+import { CATEGORY_POSITIONING, DROPIMUS_PRINCIPLE, DROPIMUS_PROMISE, DROPIMUS_PROMISE_DETAIL, DROPIMUS_RESPONSIBILITY, HOW_DROPIMUS_WORKS, PROMISE_TABLE, WORK_STATES } from './positioning'
+import './positioning.css'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
@@ -41,18 +43,18 @@ function normalizeOffer(offer: Offer): Offer {
   const included = offer.included?.length ? offer.included : [
     'Set up once from what you supply',
     'Worked daily across your operating window',
-    'Batches prepared for your approval before anything sends',
+    'Prepared, submitted and completed shown separately',
     'Replies and responses tracked',
-    'Evidence of every action, yours to keep',
+    'Evidence recorded for submitted and completed work',
   ]
   const proof = offer.proof?.length ? offer.proof : [
     'Work prepared, with dates',
-    'Batches you approved',
+    'Restricted-step decisions recorded',
     'Submissions and replies received',
     'Next actions queued',
   ]
   const notIncluded = offer.notIncluded?.length ? offer.notIncluded : [
-    'Sending anything in your name without approval',
+    'Restricted, signing, spending or outside-brief action without your decision',
     'Inventing facts, documents or credentials',
     'Guaranteeing a result nobody can guarantee',
   ]
@@ -537,11 +539,11 @@ function Beams(){return <svg className="beams" aria-hidden="true" viewBox="0 0 1
 </svg>}
 
 const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; image?: string; alt?: string; record: string[]; title: React.ReactNode }[] = [
-  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Career applications', image: '/img/career-application.svg', alt: 'Career application checklist, briefcase, magnifying glass and rising chart', record: ['Role matched', 'CV tailored', 'Submitted with proof'], title: <>{EXECUTION_NAMES['job-application-operator']}</> },
-  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Personal education funding', image: '/img/scholarship-checklist.svg', alt: 'Graduation cap, books, diploma and scholarship checklist', record: ['Documents once', 'Multiple scholarships', 'Deadline tracked'], title: <>{EXECUTION_NAMES['scholarship-operator']}</> },
+  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Career applications', image: '/img/career-application.svg', alt: 'Career application checklist, briefcase, magnifying glass and rising chart', record: ['Role matched', 'CV tailored', 'Submitted where permitted'], title: <>{EXECUTION_NAMES['job-application-operator']}</> },
+  { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Personal education funding', image: '/img/scholarship-checklist.svg', alt: 'Graduation cap, books, diploma and scholarship checklist', record: ['Documents once', 'Eligibility screened', 'Deadline tracked'], title: <>{EXECUTION_NAMES['scholarship-operator']}</> },
   { slug: 'grant-hunter-operator', variant: 'grant', tag: '03 · Project and business funding', image: '/img/grant-proposal.svg', alt: 'Grant proposal document with coins, approval seal and rising arrow', record: ['Fit checked', 'Budget prepared', 'Declaration paused'], title: <>{EXECUTION_NAMES['grant-hunter-operator']}</> },
-  { slug: 'client-acquisition-operator', variant: 'opportunity', tag: '04 · Client pipeline', image: '/img/client-pipeline.svg', alt: 'Client funnel, prospect checklist and rising pipeline chart', record: ['Prospect researched', 'Outreach worked', 'Reply tracked'], title: <>{EXECUTION_NAMES['client-acquisition-operator']}</> },
-  { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '05 · Eligible programmes and rewards', image: '/img/airdrop-wallet-v2.svg', alt: 'Airdrop parachutes, wallet and eligibility checklist', record: ['Eligibility checked', 'Task monitored', 'Claim tracked'], title: <>{EXECUTION_NAMES['airdrop-hunting-operator']}</> },
+  { slug: 'client-acquisition-operator', variant: 'opportunity', tag: '04 · Client pipeline', image: '/img/client-pipeline.svg', alt: 'Client funnel, prospect checklist and rising pipeline chart', record: ['Prospect researched', 'Outreach prepared or conducted', 'Reply tracked'], title: <>{EXECUTION_NAMES['client-acquisition-operator']}</> },
+  { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '05 · Eligible programmes and rewards', image: '/img/airdrop-wallet-v2.svg', alt: 'Airdrop parachutes, wallet and eligibility checklist', record: ['Eligibility checked', 'Task monitored', 'Claim announcements tracked'], title: <>{EXECUTION_NAMES['airdrop-hunting-operator']}</> },
 ]
 
 function OperatorCard({ offer, focus, onNavigate, showSuppliedImage = false }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void; showSuppliedImage?: boolean }) {
@@ -553,7 +555,7 @@ function OperatorCard({ offer, focus, onNavigate, showSuppliedImage = false }: {
       </div>}
       <div className="op-ev-head"><span>{focus.tag}</span><span>Evidence record structure</span></div>
       {offer.proof.map((item, i) => <div className="op-ev-row" key={item}><span className="op-ev-no">{String(i + 1).padStart(2, '0')}</span><span>{item}</span><span className="op-ev-state">{i === offer.proof.length - 1 ? 'Tracked' : 'Shown'}</span></div>)}
-      <div className="op-ev-foot"><span>Structure only, not a buyer result</span><strong>Proof for every submission</strong></div>
+      <div className="op-ev-foot"><span>Structure only, not a buyer result</span><strong>Evidence recorded for submitted work</strong></div>
     </div>
     <div className="op-row-copy">
       <span className="op-index">{focus.tag}</span>
@@ -581,14 +583,46 @@ function OperatorGrid({ offers, onNavigate, showSuppliedImages = false }: { offe
   </div>
 }
 
+
+function WorkStates() {
+  return <div className="work-state-grid" aria-label="Prepared submitted completed distinction">{WORK_STATES.map(([title, detail], i) => <article key={title}><span>{String(i + 1).padStart(2, '0')}</span><h3>{title}</h3><p>{detail}</p></article>)}</div>
+}
+function PromiseBand({ compact = false }: { compact?: boolean }) {
+  return <section className="positioning-band" aria-label="Dropimus promise">
+    <p className="positioning-kicker">The promise</p>
+    <h2>{DROPIMUS_PROMISE}</h2>
+    <p>{DROPIMUS_PROMISE_DETAIL}</p>
+    <WorkStates />
+    {!compact && <><h2 style={{ marginTop: 56 }}>How Dropimus works</h2><div className="how-grid">{HOW_DROPIMUS_WORKS.map(([title, detail], i) => <article key={title}><span>{String(i + 1).padStart(2, '0')}</span><h3>{title}</h3><p>{detail}</p></article>)}</div>
+    <h2 style={{ marginTop: 56 }}>What Dropimus does and does not promise</h2>
+    <p>Dropimus promises execution of the agreed work, not outcomes controlled by third parties. The number of opportunities found, applications prepared or tasks completed depends on availability, eligibility, requirements and the execution package purchased.</p>
+    <table className="promise-table"><thead><tr><th>We can promise</th><th>We cannot guarantee</th></tr></thead><tbody>{PROMISE_TABLE.map(([can, cannot]) => <tr key={can}><td>{can}</td><td>{cannot}</td></tr>)}</tbody></table>
+    <p><strong>{DROPIMUS_RESPONSIBILITY}</strong></p>
+    <h2 style={{ marginTop: 56 }}>The Dropimus principle</h2><p>{DROPIMUS_PRINCIPLE}</p><p><strong>{DROPIMUS_PROMISE}</strong></p></>}
+  </section>
+}
+function CategoryPositioning({ slug }: { slug: string }) {
+  const c = CATEGORY_POSITIONING[slug]
+  if (!c) return null
+  return <section className="category-positioning" aria-label="What we handle, what you receive and what you should know">
+    <section><p className="positioning-kicker">What we handle</p><h2>{c.headline}</h2><p>{c.intro}</p><ul>{c.handle.map((item) => <li key={item}>{item}</li>)}</ul></section>
+    <section><p className="positioning-kicker">What you receive</p><p>{c.receive}</p><p className="positioning-kicker">What you should know</p><p>{c.know}</p>
+      <div className="operational-distinction"><strong>Operational distinction</strong><p>Agent can usually handle independently: {c.independent}.</p><p>Where you may be needed: {c.customerNeeded}.</p></div>
+    </section>
+  </section>
+}
+function DashboardPromise() {
+  return <section className="dashboard-promise" aria-label="Dropimus promise and work states"><p className="positioning-kicker">The promise</p><h3>{DROPIMUS_PROMISE}</h3><p>{DROPIMUS_RESPONSIBILITY} Prepared is not submitted. A researched prospect is not a client acquired.</p><WorkStates /></section>
+}
+
 function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (hash: string) => void }) {
   return <main>
     <section className="execution-hero">
       <GrainientBackground className="hero-section-grainient" />
       <div className="hero-flow-dissolve" aria-hidden="true" />
       <div className="execution-hero-copy">
-        <h1><span className="hero-line-a">Choose an</span><span className="hero-line-b">EXECUTION.</span></h1>
-        <p className="execution-lede"><span>An AI agent executes over your paid period.</span><span>Public no-login work proceeds. Restricted steps pause for you.</span></p>
+        <h1><span className="hero-line-a">You buy execution.</span><span className="hero-line-b">We show the work.</span></h1>
+        <p className="execution-lede"><span>{DROPIMUS_PROMISE_DETAIL}</span></p>
         <div className="execution-actions">
           <a className="button button-dark" href="/executions/">Explore executions</a>
           <a className="hero-text-link" href="#how">Discover how it works</a>
@@ -597,7 +631,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       <m.aside className="hero-record" aria-label="How an operating window runs" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
         <div className="hero-record-copy">
           <p>Illustrative operating window</p>
-          <h2>Work submitted.<br />Proof shown.</h2>
+          <h2>Prepared. Submitted.<br />Completed.</h2>
         </div>
         <ol className="hero-record-rows">
           <li><span>01</span><div><b>AI agent works daily</b><small>Search, preparation and follow-through</small></div></li>
@@ -612,8 +646,8 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       <GrainientBackground className="flow-grainient" variant="light" />
     <section className="scene operators-scene" id="executions">
       <div className="scene-head scroll-reveal">
-        <div><h2>AI agents, not<br />another app.</h2></div>
-        <p>Five distinct pursuits. Scholarship is personal education funding. Grant is project or business funding. Each is worked daily under standing authorization, with evidence at every step.</p>
+        <div><h2>Five categories.<br />One execution philosophy.</h2></div>
+        <p>Dropimus takes on the research, preparation, monitoring and execution work required to pursue opportunities. Scholarship is personal education funding. Funding &amp; Grant Pursuit is project or business funding.</p>
       </div>
       <OperatorGrid offers={offers} onNavigate={onNavigate} showSuppliedImages />
       <p className="scene-more"><a className="execution-text-link" href="/executions/">Compare all five executions</a></p>
@@ -622,16 +656,14 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
     <section className="scene process-scene" id="how">
       <div className="scene-head scroll-reveal">
         <div><h2>How it works.</h2></div>
-        <p>Simple enough to explain in one breath. That is the point.</p>
+        <p>Choose, provide, agents work, follow execution, participate only when necessary.</p>
       </div>
       <div className="process-progress" aria-hidden="true"><span /></div>
       <div className="process-hint" aria-hidden="true">Scroll</div>
-      <div className="process-count" aria-hidden="true"><b>01</b><span>/ 03</span></div>
+      <div className="process-count" aria-hidden="true"><b>01</b><span>/ 05</span></div>
       <div className="process-rail">
         <div className="execution-steps">
-          <article className="execution-step" data-ghost="01" ><span className="stage-number" data-kicker="Set up">01</span><div><h3>We set up your AI agent</h3><p>You explain the pursuit once: CV, profile or objective, plus the boundaries we must respect.</p></div></article>
-          <article className="execution-step" data-ghost="02" ><span className="stage-number" data-kicker="Worked daily">02</span><div><h3>Your AI agent works</h3><p>Daily search, eligibility checks, preparation and execution across your operating window.</p></div></article>
-          <article className="execution-step" data-ghost="03" ><span className="stage-number" data-kicker="Evidence">03</span><div><h3>You see the evidence</h3><p>Every submission, reply and next action in your dashboard at app.dropimus.com. Yours to inspect and keep.</p></div></article>
+          {HOW_DROPIMUS_WORKS.map(([title, detail], i) => <article className="execution-step" data-ghost={String(i + 1).padStart(2, '0')} key={title}><span className="stage-number" data-kicker={title}>{String(i + 1).padStart(2, '0')}</span><div><h3>{title}</h3><p>{detail}</p></div></article>)}
         </div>
       </div>
     </section>
@@ -639,31 +671,32 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
     <section className="scene approval-scene" id="demo">
       <div className="approval-grid">
         <div className="approval-copy scroll-reveal">
-          <h2>Movement without approval friction.</h2>
-          <p>Your paid brief authorizes permitted public no-login work to proceed. Account access, signing, spending, legal declarations and outside-brief work pause for you. Volume and proof stay visible.</p>
-          <div className="execution-actions"><a className="button button-dark" href="/executions/">Hire an AI agent</a><a className="execution-text-link" href="https://app.dropimus.com/">Open your dashboard</a></div>
+          <h2>{DROPIMUS_PROMISE}</h2>
+          <p>{DROPIMUS_RESPONSIBILITY} Permitted public no-login work inside your paid brief proceeds. Account access, signing, spending, legal declarations and outside-brief work pause for you.</p>
+          <div className="execution-actions"><a className="button button-dark" href="/executions/">Choose an execution</a><a className="execution-text-link" href="https://app.dropimus.com/">Open your dashboard</a></div>
         </div>
         <div className="approval-doc scroll-reveal" aria-label="Example approval batch structure">
           <div className="approval-doc-head"><span>Prepared batch</span><span>In delivery</span></div>
           <h3>Ready, checked, submitted</h3>
           <div className="approval-doc-lines">
-            <div><span>What was found</span><b>Matched</b></div>
-            <div><span>What was prepared</span><b>Drafted</b></div>
-            <div><span>What sends next</span><b>Permitted public work</b></div>
-            <div><span>Evidence after</span><b>Shown to you</b></div>
+            <div><span>Researched and screened</span><b>Shown</b></div>
+            <div><span>Prepared</span><b>Not submitted</b></div>
+            <div><span>Submitted</span><b>Only where permitted</b></div>
+            <div><span>Completed</span><b>Evidence recorded</b></div>
           </div>
           <span className="approval-stamp">Standing authorization</span>
         </div>
       </div>
     </section>
 
+    <PromiseBand />
     <section className="scene faq-scene" id="story">
       <div className="scene-head scroll-reveal">
         <div><h2>Before you hand it over.</h2></div>
         <p>Straight answers. If an AI agent does not fit your pursuit, we say so plainly.</p>
       </div>
       <div className="acc-stack">
-        <Accordion title="What exactly am I buying?" open><p>An operating window: a set period where your AI agent researches, prepares and executes across your paid period. Not software access, not a course, not a list of links.</p></Accordion>
+        <Accordion title="What exactly am I buying?" open><p>{DROPIMUS_PROMISE} {DROPIMUS_PROMISE_DETAIL} Scope, caps and window are shown before checkout. Prepared, submitted and completed stay distinct.</p></Accordion>
         <Accordion title="What happens after checkout?"><p>After payment is verified, we send your order confirmation email with a create-password link. Create your password, then log in at app.dropimus.com. AI agent activity, decisions, evidence and files live in that dashboard. Email only notifies you.</p></Accordion>
         <Accordion title="Do I approve every batch?"><p>No. Permitted public no-login work inside your paid brief proceeds automatically. Account access, signing, spending, legal declarations and outside-brief work pause for you.</p></Accordion>
         <Accordion title="What if it does not work?"><p>No result is guaranteed, and anyone promising one is lying. What you buy is properly worked execution, visible submitted volume, and evidence you own. Renew only if the evidence earns it.</p></Accordion>
@@ -672,8 +705,8 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
 
     <section className="scene final-scene" id="start">
       <div className="final-copy scroll-reveal">
-        <h2>Tell us where work gets stuck.</h2>
-        <p>Not sure which outcome fits? Describe what you are pursuing and we will point you to the right scope.</p>
+        <h2>{DROPIMUS_PRINCIPLE}</h2>
+        <p><strong>{DROPIMUS_PROMISE}</strong> Not sure which category fits? Describe what you are pursuing and we will point you to the right scope.</p>
         <a className="button button-dark" href="mailto:contact@dropimus.com">contact@dropimus.com</a>
       </div>
     </section>
@@ -749,20 +782,20 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
     {offersError && <p className="catalog-note" role="alert">{offersError}</p>}
     {variant !== 'app' && <section className="catalog-intro">
       <div className="catalog-intro-copy">
-        <p className="catalog-kicker">Five outcome categories</p>
-        <h1>Choose the outcome. Pick the scope.</h1>
-        <p>Discovery, preparation, managed execution and monitoring are separate scopes. The execution window and caps sit underneath, with approval and evidence in your dashboard.</p>
+        <p className="catalog-kicker">Execution catalogue · Five categories</p>
+        <h1>{DROPIMUS_PROMISE}</h1>
+        <p>{DROPIMUS_PROMISE_DETAIL} Discovery, preparation, managed execution and monitoring are separate scopes. Prepared, submitted and completed stay distinct.</p>
       </div>
       <p className="catalog-rule-line">Pilot discovery from ₦5,000 <span>·</span> Clock after complete brief <span>·</span> No result guaranteed</p>
     </section>}
-    <section className="catalog-list" id="executions" aria-label="The five Dropimus outcome categories">
+    <section className="catalog-list" id="executions" aria-label="The five Dropimus execution categories">
       {five.map((offer, i) => <article className="catalog-operator" key={offer.slug}>
         <div className="catalog-operator-main">
           <span className="catalog-index">{String(i + 1).padStart(2, '0')}</span>
           <div>
             <p className="catalog-tag">{offer.category || focusBySlug[offer.slug]?.tag.split('· ')[1]}</p>
             <h2>{offer.name}</h2>
-            <p className="catalog-operator-execution">{offer.positioning || RELIEF[offer.slug]?.relief || offer.execution || offer.outcome}</p>
+            <p className="catalog-operator-execution">{CATEGORY_POSITIONING[offer.slug]?.headline || offer.positioning || offer.execution}</p><p>{CATEGORY_POSITIONING[offer.slug]?.receive}</p><p><strong>What you should know:</strong> {CATEGORY_POSITIONING[offer.slug]?.know}</p>
           </div>
         </div>
         <div className="catalog-prices catalog-scopes" aria-label={`${offer.name} scope tiers`}>
@@ -775,6 +808,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
         </div>
       </article>)}
     </section>
+    <PromiseBand />
     <p className="catalog-note">Caps are maximum ceilings, not quotas or guaranteed quantities. If eligible supply is short, Dropimus reports what was found and why other options did not qualify, extends the search where useful, or offers a partial refund or agreed remedy where the contracted work cannot reasonably be delivered.</p>
   </Root>
 }
@@ -807,9 +841,10 @@ function DetailPage({ offer, currencyNote, onNavigate, variant = 'public', accou
     <header className="execution-head">
       <p className="execution-eyebrow">{offer.category || 'Execution'} · scope-led</p>
       <h1>{offer.name}</h1>
-      <p className="execution-value">{offer.positioning || r.relief}</p>
+      <p className="execution-value">{CATEGORY_POSITIONING[offer.slug]?.headline || offer.positioning || r.relief}</p><p className="execution-for"><strong>{DROPIMUS_PROMISE}</strong> {DROPIMUS_PROMISE_DETAIL}</p>
       <p className="execution-for">For {offer.buyer.toLowerCase()}. {r.pain}</p>
     </header>
+    <CategoryPositioning slug={offer.slug} />
     <section className="execution-price" aria-label="Scope and price">
       <div className="execution-price-head"><div><span>From</span><strong>{scopes.find((scope) => scope.purchasable)?.display || offer.pilotDisplay}</strong></div>{capacityClosed ? <p className="execution-capacity-chip">Capacity full · waitlist open</p> : <p>{offer.availability?.label || 'Availability checked at checkout'}</p>}</div>
       <div className="execution-windows execution-scopes" role="radiogroup" aria-label="Choose execution scope">{scopes.map((scope) => <label key={scope.id} className={selectedScope?.id === scope.id ? 'selected' : ''}><input type="radio" name={`scope-${offer.slug}`} value={scope.id} checked={selectedScope?.id === scope.id} onChange={() => setSelectedScopeId(scope.id)} /><b>{scope.pilot ? 'Pilot · ' : scope.upsell ? 'Upsell · ' : ''}{scope.name}</b><strong>{scope.display || scope.priceLabel}</strong><span>{scope.deliverable}</span><span>{scope.days} day execution window · {capLine(scope.caps)}</span>{selectedScope?.id === scope.id && <em>Selected</em>}</label>)}</div>
@@ -817,24 +852,19 @@ function DetailPage({ offer, currencyNote, onNavigate, variant = 'public', accou
       <p className="execution-cap-note">{offer.clockPolicy}</p>
       <p className="execution-cap-note">{offer.lowSupplyPolicy}</p>
       <div className="execution-actions">{buy}</div>
-      <p className="execution-trust">{currencyNote} {selectedScope?.priceType === 'from' ? 'Base scope price is charged now. Complexity is confirmed before work starts; any balance is quoted and agreed before work, never charged silently. ' : ''}You approve every batch before anything sends in your name. No result is guaranteed.</p>
+      <p className="execution-trust">{currencyNote} {selectedScope?.priceType === 'from' ? 'Base scope price is charged now. Complexity is confirmed before work starts; any balance is quoted and agreed before work, never charged silently. ' : ''}Permitted public no-login work inside the paid brief proceeds under standing authorization. Restricted steps pause for you. No result is guaranteed.</p>
     </section>
     <section className="execution-section"><h2>Access mode</h2><p><strong>{offer.accessModes?.find((mode) => mode.id === selectedScope?.accessMode)?.label || selectedScope?.accessMode}</strong></p><p>{selectedScope?.accessModeDetail}</p><ul className="execution-list">{(offer.accessModes || []).map((mode) => <li key={mode.id}><strong>{mode.label}:</strong> {mode.detail}</li>)}</ul></section>
-    <section className="execution-section"><h2>What you get</h2><ul className="execution-list">{offer.included.map((item) => <li key={item}>{item}</li>)}</ul></section>
+    <section className="execution-section"><h2>What you receive</h2><ul className="execution-list">{offer.included.map((item) => <li key={item}>{item}</li>)}</ul></section>
     <section className="execution-section"><h2>What you supply</h2><p className="execution-supply">{offer.youSupply}</p><p>Give it once. Work starts only after payment and a complete accepted brief.</p></section>
-    <section className="execution-section"><h2>Proof you keep</h2><div className="execution-proof">{offer.proof.map((item, i) => <div key={item}><span>{String(i + 1).padStart(2, '0')}</span><strong>{item}</strong></div>)}</div><p>Prepared, awaiting customer action, submitted and submission evidence received stay distinct. Activity and evidence live in your dashboard.</p></section>
-    <section className="execution-section"><h2>How it works</h2><ol className="execution-process">
-      <li><div><b>Choose a scope</b><span>Discovery, preparation, managed execution or monitoring.</span></div></li>
-      <li><div><b>Complete the brief</b><span>Payment plus complete accepted brief starts the clock.</span></div></li>
-      <li><div><b>Work is executed</b><span>Research and preparation stay inside snapshot caps.</span></div></li>
-      <li><div><b>You approve and act</b><span>Login-only actions and declarations stay with you or your authorised representative.</span></div></li>
-      <li><div><b>Evidence lands</b><span>Deliverables, dates, replies and downloads stay in your dashboard.</span></div></li>
-    </ol></section>
+    <section className="execution-section"><h2>Proof you keep</h2><div className="execution-proof">{offer.proof.map((item, i) => <div key={item}><span>{String(i + 1).padStart(2, '0')}</span><strong>{item}</strong></div>)}</div><p>Prepared is not submitted. Submitted is not a guaranteed third-party outcome. Completed means the agreed execution task is finished and evidence is recorded.</p><WorkStates /></section>
+    <section className="execution-section"><h2>How Dropimus works</h2><ol className="execution-process">{HOW_DROPIMUS_WORKS.map(([title, detail]) => <li key={title}><div><b>{title}</b><span>{detail}</span></div></li>)}</ol></section>
+    <PromiseBand />
     <section className="execution-section"><h2>What we never do</h2><ul className="execution-list negative">{offer.notIncluded.map((item) => <li key={item}>{item}</li>)}</ul></section>
     <section className="execution-section execution-faq"><h2>Questions</h2><div className="acc-stack">
       <Accordion title="When does the clock start?"><p>{offer.clockPolicy}</p></Accordion>
       <Accordion title="What if eligible supply is low?"><p>{offer.lowSupplyPolicy}</p></Accordion>
-      <Accordion title="Do I approve everything?"><p>Anything sent in your name or spending your money waits for your approval. Login-only submission stays with you.</p></Accordion>
+      <Accordion title="Do I approve everything?"><p>No. Permitted public no-login work inside your paid brief proceeds under standing authorization. Account, signing, spending, legal declaration, material deviation and outside-brief steps pause for you.</p></Accordion>
       <Accordion title="What happens after the scope ends?"><p>Monitoring and managed outreach can renew manually. Discovery and preparation are repeat purchases or upsells. Nothing auto-charges and unused cap does not roll over.</p></Accordion>
     </div></section>
     <section className="execution-final"><div><span>{selectedScope?.name} · {selectedScope?.display}</span><h2>{capacityClosed && !selectedScope?.quoteOnly ? 'Capacity is full. Waitlist is open.' : `Start ${offer.name}.`}</h2></div>{buy}</section>
@@ -1549,7 +1579,8 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       </div>
       <div className="login-tabs" role="tablist" aria-label="Login method"><button type="button" role="tab" aria-selected={loginMode === 'password'} onClick={() => setLoginMode('password')}>Password</button><button type="button" role="tab" aria-selected={loginMode === 'code'} onClick={() => setLoginMode('code')}>Email code</button></div>
       {loginMode === 'password'
-        ? <form className="buyer-auth" onSubmit={login}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />{error && <p role="alert" className="buyer-error">{error}</p>}<button className="button button-dark" disabled={Boolean(authAction)}>{'Login to dashboard'}{authAction === 'password' && <BusySkeleton />}</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
+        ? <form className="buyer-auth" onSubmit={login}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />{error && <p role="alert" className="buyer-error">{error}</p>}
+    {page !== 'marketplace' && <DashboardPromise />}<button className="button button-dark" disabled={Boolean(authAction)}>{'Login to dashboard'}{authAction === 'password' && <BusySkeleton />}</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
         : <form className="buyer-auth" onSubmit={verifyCode}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><button type="button" className="button button-quiet" disabled={!email || Boolean(authAction) || loginCodeCooldown > 0 || loginCodeTrialsRemaining <= 0} aria-live="polite" onClick={requestCode}>{loginCodeTrialsRemaining <= 0 ? 'Login code limit reached (3 trials)' : loginCodeCooldown > 0 ? `Send another code in ${loginCodeCooldown}s` : 'Email me a login code'}{authAction === 'code-request' && <BusySkeleton />}</button><p>Maximum 3 login code trials total, each after a 60 second window. {loginCodeTrialsRemaining} remaining.</p>{codeSent && <p role="status">{codeSent}</p>}<label>6 digit code<input value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" required /></label>{error && <p role="alert" className="buyer-error">{error}</p>}
     <button className="button button-dark" disabled={code.length !== 6 || Boolean(authAction)}>{'Login with code'}{authAction === 'code-verify' && <BusySkeleton />}</button><p>Code expires in 10 minutes and works once.</p></form>}
     </section>
@@ -1577,12 +1608,12 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const windowLabel = (entry: any) => entry.window?.state === 'active' ? `Day ${entry.window.day} of ${entry.window.days || 7}` : entry.window?.state === 'ended' ? 'Window ended' : entry.window?.state === 'waiting_brief' ? 'Clock waiting for complete brief' : 'Clock starts after payment and complete brief'
   const moneyLabel = (entry: any) => entry.payment?.display || entry.depositDisplay || entry.pilotDisplay || 'Recorded at checkout'
   const pageCopy: Record<DashboardPageId, { kicker: string; title: string; sub: string }> = {
-    overview: { kicker: 'Operating workspace', title: 'Overview', sub: 'Your pursuits and next steps.' },
+    overview: { kicker: 'You buy execution. We show the work.', title: 'Overview', sub: 'Prepared, submitted and completed stay distinct.' },
     pursuit: { kicker: 'Selected pursuit', title: 'Pursuit', sub: 'Brief, status and one next step.' },
     approvals: { kicker: 'Only when needed', title: 'Decisions', sub: pendingActionCount ? 'Only restricted steps are waiting. Public work continues.' : 'Nothing waiting. Public work continues under standing authorization.' },
     evidence: { kicker: 'Proof home', title: 'Evidence', sub: 'Receipts and files, grouped by pursuit.' },
     activity: { kicker: 'Recorded in order', title: 'Activity', sub: 'Every recorded step.' },
-    marketplace: { kicker: 'Execution catalog', title: 'Buy more executions', sub: 'Add another pursuit.' },
+    marketplace: { kicker: 'You buy execution. We show the work.', title: 'Buy more executions', sub: 'Five categories. Prepared, submitted and completed stay distinct.' },
     account: { kicker: 'Your account', title: 'Account', sub: 'Payment and operating window.' },
   }
 

@@ -4,6 +4,7 @@ import { ExecutionsPage } from './executions'
 import { Mark } from './logo'
 import { CustomSelect } from './custom-select'
 import { EXECUTION_NAME_LIST } from './names'
+import { DROPIMUS_PROMISE, DROPIMUS_PROMISE_DETAIL } from './positioning'
 
 function App() {
   const path = window.location.pathname
@@ -40,7 +41,7 @@ function NotFoundPage() {
       <main className="route-main">
         <h1>That page<br /><em>is not here.</em></h1>
         <p className="route-intro">The link may be old or mistyped. The five executions live on the executions page.</p>
-        <p><a className="button button-dark" href="/executions/">See the five outcome categories</a></p>
+        <p><a className="button button-dark" href="/executions/">See the five execution categories</a></p>
       </main>
     </RouteShell>
   )
@@ -94,7 +95,7 @@ function RouteShell({ children }: { children: ReactNode }) {
         </nav>
       </header>
       {children}
-      <footer className="route-footer"><span>Dropimus · Buy execution. Approve the work.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:contact@dropimus.com">contact@dropimus.com</a></footer>
+      <footer className="route-footer"><span>Dropimus · You buy execution. We show the work.</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:contact@dropimus.com">contact@dropimus.com</a></footer>
     </div>
   )
 }
@@ -107,11 +108,11 @@ function ContactPage() {
       <main className="route-main">
         <p className="route-kicker">Contact Dropimus</p>
         <h1>Tell us what you are<br /><em>pursuing.</em></h1>
-        <p className="route-intro">Tell us what execution you need over the next period. We will point you to the right outcome and scope, or say plainly if none fits. Capacity follows connected AI agents and their daily allocation, so a clear brief matters. You can buy multiple scopes when the queue allows it. The waitlist opens only on true overload: no payment and no guaranteed place.</p>
+        <p className="route-intro"><strong>{DROPIMUS_PROMISE}</strong> {DROPIMUS_PROMISE_DETAIL} Tell us what execution you need over the next period. We will point you to the right category and scope, or say plainly if none fits. Capacity follows connected AI agents and their daily allocation, so a clear brief matters. You can buy multiple scopes when the queue allows it. The waitlist opens only on true overload: no payment and no guaranteed place.</p>
         <div className="contact-grid">
           <aside className="contact-card">
             <h2>Before you write</h2>
-            <p><strong>Five outcome categories:</strong> {EXECUTION_NAME_LIST.slice(0,4).join(', ')} and {EXECUTION_NAME_LIST[4]}.</p>
+            <p><strong>Five execution categories:</strong> {EXECUTION_NAME_LIST.slice(0,4).join(', ')} and {EXECUTION_NAME_LIST[4]}.</p>
             <p><strong>Scopes:</strong> discovery, preparation, managed execution and monitoring are separate. Execution window and caps sit underneath. Caps are ceilings, not quotas.</p>
             <p><strong>Standing authorization:</strong> permitted public no-login work inside your paid brief proceeds automatically. Account, signing, spending, legal or outside-brief steps pause for you.</p>
             <p><strong>Never send:</strong> seed phrases, private keys, passwords, one-time codes or card details.</p>
@@ -119,7 +120,7 @@ function ContactPage() {
           <form className="contact-form" action="mailto:contact@dropimus.com" method="post" encType="text/plain">
             <label>Full name<input name="full_name" required autoComplete="name" /></label>
             <label>Email<input type="email" name="email" required autoComplete="email" /></label>
-            <CustomSelect label="Outcome category" name="outcome_category" required value={agent} onChange={setAgent} options={[...EXECUTION_NAME_LIST,'Not sure yet'].map((label) => ({ value: label, label }))} />
+            <CustomSelect label="Execution category" name="execution_category" required value={agent} onChange={setAgent} options={[...EXECUTION_NAME_LIST,'Not sure yet'].map((label) => ({ value: label, label }))} />
             <CustomSelect label="Scope" name="scope" required value={windowChoice} onChange={setWindowChoice} options={['Discovery','Preparation','Managed execution or monitoring','Custom quote','Not sure yet'].map((label) => ({ value: label, label }))} />
             <label className="full-field">Where are you starting from?<input name="starting_point" placeholder="CV ready, documents ready, offer ready, public wallet ready" /></label>
             <label className="full-field">What should your AI agent work on?<textarea name="pursuit" rows={6} required placeholder="Execution needed, deadline, constraints and what success would look like. No result is guaranteed." /></label>
@@ -134,8 +135,8 @@ function ContactPage() {
 
 const TERMS_SECTIONS: [string, string[]][] = [
   ['What Dropimus sells', [
-    'Dropimus sells scope-led execution by AI agents, not software access and not a guaranteed result. The five outcome categories are Job Search & Applications, Scholarship Pursuit, Funding & Grant Pursuit, Client Acquisition and Airdrop Eligibility & Monitoring. Discovery, preparation, managed execution and monitoring are separate scopes; the execution window and caps sit underneath.',
-    'Scholarship Pursuit is personal education funding. Funding & Grant Pursuit is project, business or nonprofit funding, not personal study funding. Prepared work is not submitted work. Every application item is classified public no-login, account-based or restricted identity. Public items may be agent-submitted only after your exact approval and only where destination terms permit it. Account-based items pause for you to sign in, handle codes, review and submit. Restricted identity items pause for you or an authorised representative to complete identity, declaration or restricted steps. A batch may mix scenarios and item statuses.',
+    'Dropimus sells scope-led execution by AI agents, not software access and not a guaranteed result. The five execution categories are Job Search & Applications, Scholarship Pursuit, Funding & Grant Pursuit, Client Acquisition and Airdrop Eligibility & Monitoring. Discovery, preparation, managed execution and monitoring are separate scopes; the execution window and caps sit underneath.',
+    'Scholarship Pursuit is personal education funding. Funding & Grant Pursuit is project, business or nonprofit funding, not personal study funding. Prepared work is not submitted work. Every application item is classified public no-login, account-based or restricted identity. Permitted public no-login items inside the paid brief may be agent-submitted under standing authorization only where destination terms permit it. Account-based items pause for you to sign in, handle codes, review and submit. Restricted identity items pause for you or an authorised representative to complete identity, declaration or restricted steps. A batch may mix scenarios and item statuses.',
     'Pilot discovery prices are Job Search Shortlist NGN 5,000, Scholarship Discovery NGN 5,000 and Client Prospect Discovery NGN 7,500. Preparation is a separate upsell. Grant Discovery is NGN 15,000; grant preparation is quoted at NGN 30,000 to NGN 50,000 for one straightforward application and custom for complex proposals. Airdrop monitoring is NGN 6,500, NGN 10,000 or NGN 18,000 by window. From-prices charge the base scope now; complexity is confirmed before work starts and any balance is quoted and agreed before work, never charged silently. Renewal applies only to renewable scopes, is manual, and unused time or cap does not roll over.',
   ]],
   ['How the work runs', [
@@ -145,7 +146,7 @@ const TERMS_SECTIONS: [string, string[]][] = [
     'Evidence of work done, approvals, files and action tracking live in your dashboard. Email only notifies you that something needs your attention or that new evidence is ready. Proof itself is not sent by email.',
   ]],
   ['No result is guaranteed', [
-    'We guarantee the work and the evidence, never the result. No AI agent can promise a job, interview, grant, scholarship, client, revenue, airdrop, token or reward. Anyone who promises you those is lying to you.',
+    'Dropimus promises execution of the agreed work and visibility of what happened, not outcomes controlled by third parties. No AI agent can promise a job, interview, grant, scholarship, client, revenue, airdrop, token or reward. Anyone who promises you those is lying to you.',
     'Airdrop points are worth zero until a reward is actually paid to your wallet. Grant and scholarship decisions belong to the funder. Hiring decisions belong to the employer.',
   ]],
   ['Your responsibilities', [
@@ -157,14 +158,14 @@ const TERMS_SECTIONS: [string, string[]][] = [
   ['Payments and refunds', [
     'Checkout is handled by Bachs. Dropimus does not see or store your card details. Payment counts only when Bachs verifies it to us.',
     'Full refund if we cannot start your window, if you were charged twice for the same order, or if a payment error took money for an order that never queued.',
-    'If you cancel before the first batch is prepared, we refund the window. Once batches are prepared and approved and work is done, the window is not refundable because the result disappointed you: the execution was the product. If we fail to do the work or fail to show evidence, tell us and we will make it right or refund the unused part.',
+    'If you cancel before the first batch is prepared, we refund the window. Once batches are prepared, submitted or completed and work is done, the window is not refundable because the result disappointed you: the execution was the product. If we fail to do the work or fail to show evidence, tell us and we will make it right or refund the unused part.',
     'Refund requests: contact@dropimus.com with your order id. Approved refunds go back through Bachs to the original payment method. A chargeback pauses your window while it is resolved.',
   ]],
   ['Your dashboard account', [
     'After payment, a create-password link is emailed through Brevo to the address you paid with. Keep that email account secure: it controls password creation and login codes. Tell us immediately if you think someone else has access.',
-    'You can stop future batches at any time by rejecting them or emailing us. Stopping does not undo work already approved and sent.',
+    'You can stop future work by emailing us or pausing the scope where the dashboard offers it. Stopping does not undo work already submitted or completed.',
     'Each batch chain includes up to 3 revision rounds. Your dashboard shows how many remain. After the third rejection work pauses until you reset the scope, so revisions stay focused instead of looping.',
-    'Approval is yours. Desk override is emergency only, requires a recorded reason, and is labelled as an override in the record, never as your approval.',
+    'Restricted-step decisions are yours. Desk override is emergency only, requires a recorded reason, and is labelled as an override in the record, never as your approval.',
   ]],
   ['Limits and changes', [
     'To the extent the law allows, our liability for a window is capped at the amount you paid for that window. Nothing in these terms removes rights you have under consumer law.',
@@ -175,7 +176,7 @@ const TERMS_SECTIONS: [string, string[]][] = [
 
 const PRIVACY_SECTIONS: [string, string[]][] = [
   ['What we collect', [
-    'Intake and input-pack answers: your name, email, selected scope, the execution you are buying, your starting point, pace and the scope-specific pack you supply once. Scholarship work may use the profile and documents you supply once across multiple applications you approve. Grant work may use your project or business profile and budgets. Airdrop work uses a public wallet address only. Order records: outcome category, scope, price, payment status and order id. Dashboard records: batches prepared, your approvals and rejections, evidence and files, action tracking.',
+    'Intake and input-pack answers: your name, email, selected scope, the execution you are buying, your starting point, pace and the scope-specific pack you supply once. Scholarship work may use the profile and documents you supply once across multiple applications in your paid scope. Grant work may use your project or business profile and budgets. Airdrop work uses a public wallet address only. Order records: execution category, scope, price, payment status and order id. Dashboard records: batches prepared, submitted and completed, your restricted-step decisions, evidence and files, action tracking.',
     'Account records: your email, a salted hash of your password (never the password itself), login sessions and login codes stored as hashes. Payment card details are never collected by Dropimus; Bachs handles checkout.',
     'Technical records: IP address for rate limiting and security, browser storage for your promo code and, in the same tab only, your order status token.',
   ]],
@@ -209,8 +210,8 @@ function LegalPage({ type }: { type: 'privacy' | 'terms' }) {
       <main className="route-main legal"><p className="route-kicker">{privacy ? 'Privacy policy' : 'Terms of service'}</p>
         <h1>{privacy ? <>Privacy, by<br /><em>design.</em></> : <>Clear terms for<br /><em>clear work.</em></>}</h1>
         <p className="route-intro">{privacy
-          ? 'What Dropimus collects when you hire an AI agent, why, who processes it, and the rights you keep. Last updated 29 December 2026.'
-          : 'The basis on which Dropimus runs scope-led execution: five outcome categories, approval before anything sends, evidence in your dashboard, no guaranteed results. Last updated 29 December 2026.'}</p>
+          ? 'What Dropimus collects when you hire an AI agent, why, who processes it, and the rights you keep. Last updated 30 December 2026.'
+          : 'The basis on which Dropimus runs scope-led execution: five execution categories, standing authorization for permitted public no-login work, restricted steps paused, evidence in your dashboard, no guaranteed results. Last updated 30 December 2026.'}</p>
         <div className="legal-copy">
           {sections.map(([heading, paragraphs]) => (
             <section key={heading}>

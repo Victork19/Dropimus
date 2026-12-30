@@ -1,0 +1,28 @@
+.positioning-band{background:#090A0D;color:#fff;padding:clamp(44px,7vw,88px) clamp(20px,6vw,88px);border-top:6px solid #D7E64B}
+.positioning-band h2{font-size:clamp(38px,6vw,76px);line-height:.95;letter-spacing:-.05em;margin:0 0 18px;max-width:900px}
+.positioning-band p{max-width:820px;color:#E8E8E8;line-height:1.6;font-size:17px}
+.positioning-kicker{color:#D7E64B!important;text-transform:uppercase;letter-spacing:.12em;font-size:12px!important;font-weight:800}
+.work-state-grid,.how-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:30px}
+.how-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+.work-state-grid article,.how-grid article{background:#fff;color:#090A0D;padding:20px;border-top:5px solid #4055E8;min-height:150px}
+.work-state-grid span,.how-grid span{color:#4055E8;font-weight:900;font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+.work-state-grid h3,.how-grid h3{margin:12px 0 8px;font-size:22px;letter-spacing:-.03em}
+.work-state-grid p,.how-grid p{color:#444;font-size:15px;margin:0}
+.promise-table{width:100%;border-collapse:collapse;margin-top:28px;background:#fff;color:#090A0D}
+.promise-table th,.promise-table td{text-align:left;padding:14px 16px;border:1px solid #D9D9D9;line-height:1.4}
+.promise-table th{background:#4055E8;color:#fff}
+.promise-table td:first-child{border-left:6px solid #D7E64B;font-weight:700}
+.positioning-light{background:#fff;color:#090A0D}
+.positioning-light p{color:#444}
+.category-positioning{display:grid;grid-template-columns:1.2fr .8fr;gap:18px;margin:28px 0}
+.category-positioning>section{border:1px solid #D9D9D9;border-top:5px solid #4055E8;padding:22px;background:#fff}
+.category-positioning h2,.category-positioning h3{letter-spacing:-.03em}
+.category-positioning li{margin:9px 0;line-height:1.5}
+.operational-distinction{background:#090A0D;color:#fff;padding:20px;margin-top:18px}
+.operational-distinction strong{color:#D7E64B}
+.dashboard-promise{border:1px solid #D9D9D9;border-left:7px solid #D7E64B;background:#fff;color:#090A0D;padding:18px 20px;margin:18px 0}
+.dashboard-promise h3{margin:0 0 8px;font-size:24px;letter-spacing:-.03em}
+.dashboard-promise p{color:#444;line-height:1.55;margin:6px 0}
+.dashboard-promise .work-state-grid{margin-top:16px}
+.dashboard-promise .work-state-grid article{min-height:0;background:#F7F7F7}
+@media(max-width:900px){.work-state-grid,.how-grid,.category-positioning{grid-template-columns:1fr}.promise-table th,.promise-table td{padding:11px}.positioning-band{padding:42px 20px}}
