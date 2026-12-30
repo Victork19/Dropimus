@@ -12,6 +12,7 @@
 // and queue reads never reset either deadline.
 import { DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION } from "./doctrine-identity.js";
 import { SCAR_LAYER_VERSION } from "./scar-layer.js";
+import { shouldRunThrottled } from "./d1-reads.js";
 
 export const AGENT_HEALTH_POLICY = {
   ackDeadlineMinutes: 8,
@@ -145,10 +146,14 @@ export async function repairPlatformDefectStrikes(env) {
   return { cleared };
 }
 
+const policyStartedCache = new WeakMap();
 async function policyStartedMs(env) {
   await ensureAgentHealthSchema(env);
+  if (policyStartedCache.has(env.DB)) return policyStartedCache.get(env.DB);
   const row = await env.DB.prepare("SELECT started_at FROM agent_health_policy WHERE id = 1").first().catch(() => null);
-  return parseMs(row?.started_at) || Date.now();
+  const value = parseMs(row?.started_at) || Date.now();
+  policyStartedCache.set(env.DB, value);
+  return value;
 }
 
 function statusPriority(status) {
@@ -299,7 +304,19 @@ async function recordHealthEvent(env, event) {
   return Boolean(inserted?.meta?.changes);
 }
 
+const healthSummaryCache = new WeakMap();
 export async function agentHealthSummary(env, agentIds = null, now = new Date()) {
+  const cacheKey = agentIds ? [...new Set(agentIds.filter(Boolean))].sort().join(",") : "*";
+  const cached = env?.DB ? healthSummaryCache.get(env.DB)?.get(cacheKey) : null;
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  const value = await agentHealthSummaryFresh(env, agentIds, now);
+  if (env?.DB) {
+    if (!healthSummaryCache.has(env.DB)) healthSummaryCache.set(env.DB, new Map());
+    healthSummaryCache.get(env.DB).set(cacheKey, { value, expiresAt: Date.now() + 30000 });
+  }
+  return value;
+}
+async function agentHealthSummaryFresh(env, agentIds = null, now = new Date()) {
   if (!env?.DB) return new Map();
   await ensureAgentHealthSchema(env);
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
@@ -379,6 +396,10 @@ export async function recordStaleTakeover(env, { orderId, slug, previousAgentId,
 
 export async function enforceAgentHealthGates(env, { now = new Date(), source = "watchdog" } = {}) {
   if (!env?.DB) return { released: [], alerts: [] };
+  // Claim, sweep, Desk and watchdog can all fire in one agent cycle.
+  // One enforcement pass per 30 seconds per isolate is inside the
+  // 8-minute acknowledgement deadline and stops repeated full scans.
+  if (!shouldRunThrottled(env, "agent-health-enforce", 30000)) return { released: [], alerts: [], throttled: true };
   await ensureAgentHealthSchema(env);
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
   const gates = await evaluateAgentHealthGates(env, { now: new Date(nowMs) });
@@ -458,6 +479,7 @@ export async function orderCooldown(env, agentId, orderId, now = new Date()) {
 }
 
 export async function clearAgentHealthPenalty(env, agentId, reason = "Health penalty cleared in Desk") {
+  healthSummaryCache.delete(env.DB);
   await ensureAgentHealthSchema(env);
   const now = new Date().toISOString();
   await env.DB.prepare(`INSERT INTO agent_health_state

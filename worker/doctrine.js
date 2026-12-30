@@ -6,6 +6,7 @@ import { scarLayerSummary, SCAR_LAYER_VERSION } from "./scar-layer.js";
 import { groqReviewerStatus } from "./groq-scar-reviewer.js";
 import { SKILL_BODIES } from "./skill-bodies.js";
 import { PUBLIC_FIRST_POLICY } from "./public-first.js";
+import { cachedRead, invalidateCachedReads } from "./d1-reads.js";
 export { PUBLIC_FIRST_POLICY };
 export { SCAR_LAYER_VERSION };
 export { DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION, CONFIDENTIALITY_STATEMENT };
@@ -151,7 +152,11 @@ export function canonicalBundleManifest(slug) {
     skillDelivery: { mode: "two_phase_metadata_before_ack_exact_bodies_after_ack", hashVerifiedBeforeDelivery: true, skills: (OPERATOR_PACKS[slug]?.skills || []).map((skill) => ({ name: skill.name, sha256: skill.sha256 })) },
     acknowledgement: { requiredImmediately: true, timing: "same breath as claim, and every run immediately before heartbeat reporting a claimed order" } };
 }
-export async function bundleHashFor(slug) { return sha256Text(JSON.stringify(canonicalBundleManifest(slug))); }
+const bundleHashCache = new Map();
+export async function bundleHashFor(slug) {
+  if (!bundleHashCache.has(slug)) bundleHashCache.set(slug, sha256Text(JSON.stringify(canonicalBundleManifest(slug))));
+  return bundleHashCache.get(slug);
+}
 export async function isCurrentAcknowledgement(claim, slug) {
   const expectedSlug = slug || claim?.operator_slug;
   return Boolean(claim && claim.state === "acknowledged" && claim.doctrine_version === DOCTRINE_VERSION
@@ -246,7 +251,10 @@ const ACTIVE_ORDER_SQL = `payment_status IN ('Successful','Free')
     AND ((scope_snapshot_json IS NOT NULL AND execution_started_at IS NULL)
       OR COALESCE(execution_started_at, paid_at) IS NULL
       OR datetime(replace(COALESCE(execution_started_at, paid_at),'T',' '), '+' || CASE WHEN window_days IN (3,7,14,30) THEN window_days ELSE 7 END || ' days') > datetime('now'))`;
-export async function capacitySettings(env) {
+export async function capacitySettings(env, { forceFresh = false } = {}) {
+  return cachedRead(env, "capacity-settings", 30000, () => capacitySettingsFresh(env), { forceFresh, budgetAware: true });
+}
+async function capacitySettingsFresh(env) {
   await ensureDoctrine(env).catch(() => {});
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS capacity_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1), target_minutes_per_execution INTEGER NOT NULL DEFAULT 120,
@@ -266,7 +274,7 @@ export async function capacitySettings(env) {
   };
 }
 export async function updateCapacitySettings(env, patch = {}) {
-  const current = await capacitySettings(env);
+  const current = await capacitySettings(env, { forceFresh: true });
   const intIn = (value, fallback, min, max) => {
     const n = Math.round(Number(value));
     return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
@@ -293,7 +301,8 @@ export async function updateCapacitySettings(env, patch = {}) {
       sales_paused=excluded.sales_paused, updated_at=CURRENT_TIMESTAMP`)
     .bind(next.targetMinutesPerExecution, next.minimumMinutesPerExecution, next.maxQueueWaitHours,
       next.connectionWindowMinutes, next.manualExtraDailyMinutes, next.salesPaused ? 1 : 0).run();
-  return capacitySettings(env);
+  invalidateCachedReads(env, "capacity-");
+  return capacitySettings(env, { forceFresh: true });
 }
 function parseCapacityDate(value) {
   if (!value) return null;
@@ -301,11 +310,13 @@ function parseCapacityDate(value) {
   const parsed = Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(text) ? `${text.replace(" ", "T")}Z` : text);
   return Number.isFinite(parsed) ? parsed : null;
 }
+const connectedAllocationReady = new WeakMap();
 async function connectedCapacityAgents(env, settings) {
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS agent_allocation_settings (
+  if (!connectedAllocationReady.has(env.DB)) connectedAllocationReady.set(env.DB, env.DB.prepare(`CREATE TABLE IF NOT EXISTS agent_allocation_settings (
     agent_id TEXT PRIMARY KEY, daily_minutes_per_execution INTEGER NOT NULL DEFAULT 120,
     slice_minutes INTEGER NOT NULL DEFAULT 25, max_concurrent_executions INTEGER NOT NULL DEFAULT 5,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run().catch(() => {});
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run().catch(() => {}));
+  await connectedAllocationReady.get(env.DB);
   let rows = [];
   try {
     rows = (await env.DB.prepare(`SELECT c.agent_id, c.name, c.role,
@@ -360,7 +371,11 @@ function agentCanServe(agent, slug) {
   if (agent.operatorId && !(agent.approvedCapabilities || []).includes(slug)) return false;
   return true;
 }
-export async function capacityState(env, excludeOrderId = null, slug = null) {
+export async function capacityState(env, excludeOrderId = null, slug = null, { forceFresh = false } = {}) {
+  return cachedRead(env, `capacity-state:${excludeOrderId || ""}:${slug || ""}`, 30000,
+    () => capacityStateFresh(env, excludeOrderId, slug), { forceFresh, budgetAware: true });
+}
+async function capacityStateFresh(env, excludeOrderId = null, slug = null) {
   await ensureDoctrine(env);
   const settings = await capacitySettings(env);
   const rows = await env.DB.prepare(`SELECT id, slug, status, input_pack_status, assigned_agent_id
@@ -441,7 +456,7 @@ export async function reserveCapacity(env, orderId, slug, minutes = 30) {
   const expires = new Date(Date.now() + minutes * 60000).toISOString();
   const existing = await env.DB.prepare("SELECT order_id, slug, expires_at, created_at FROM capacity_reservations WHERE order_id = ?").bind(orderId).first().catch(() => null);
   if (existing && existing.slug === slug && Date.parse(existing.expires_at) > Date.now()) {
-    const capNow = await capacityState(env, orderId, slug).catch(() => null);
+    const capNow = await capacityState(env, orderId, slug, { forceFresh: true }).catch(() => null);
     const ageMs = existing.created_at ? Date.now() - Date.parse(String(existing.created_at).replace(" ", "T") + (String(existing.created_at).includes("T") ? "" : "Z")) : 0;
     if (capNow?.settings?.salesPaused || ageMs > 2 * 3600000)
       return { ok: false, capacityFull: true, capacity: capNow };
@@ -449,7 +464,7 @@ export async function reserveCapacity(env, orderId, slug, minutes = 30) {
     if (!renewed?.meta?.changes) return { ok: false, capacityFull: true, capacity: capNow };
     return { ok: true, expiresAt: expires, renewed: true, capacity: capNow };
   }
-  const capacity = await capacityState(env, orderId, slug);
+  const capacity = await capacityState(env, orderId, slug, { forceFresh: true });
   if (!capacity.purchasableBySlug?.[slug]) return { ok: false, capacityFull: true, capacity, preservedReservation: existing || null };
   if (existing) await env.DB.prepare("DELETE FROM capacity_reservations WHERE order_id = ?").bind(orderId).run();
   const activeCount = `(SELECT COUNT(*) FROM outcome_orders WHERE ${ACTIVE_ORDER_SQL})`;
@@ -475,9 +490,10 @@ export async function reserveCapacity(env, orderId, slug, minutes = 30) {
   const reservationVerified = reservationReadback?.slug === slug && Date.parse(reservationReadback.expires_at) > Date.now();
   return Number(inserted?.meta?.changes || 0) === 1 && reservationVerified
     ? { ok: true, expiresAt: reservationReadback.expires_at, renewed: false, capacity, reservationReadback }
-    : { ok: false, capacityFull: true, capacity: await capacityState(env, orderId, slug).catch(() => capacity) };
+    : { ok: false, capacityFull: true, capacity: await capacityState(env, orderId, slug, { forceFresh: true }).catch(() => capacity) };
 }
 export async function releaseCapacity(env, orderId) {
+  invalidateCachedReads(env, "capacity-state:");
   await ensureDoctrine(env).catch(() => {});
   await env.DB.prepare("DELETE FROM capacity_reservations WHERE order_id = ?").bind(orderId).run().catch(() => {});
 }

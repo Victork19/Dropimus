@@ -1,0 +1,183 @@
+// D1 free-tier read controls (30 Dec 2026: 83% of 5m rows_read/day).
+// Short isolate-local TTLs collapse repeated dashboard, Desk, catalog and
+// capacity reads. Decision paths that spend, reserve or claim must pass
+// forceFresh or use their conditional SQL authority, never this cache.
+const caches = new WeakMap();
+const gates = new WeakMap();
+const indexReady = new WeakMap();
+
+const clone = (value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+
+export async function cachedRead(env, key, ttlMs, loader, { forceFresh = false, budgetAware = false } = {}) {
+  if (!env?.DB || ttlMs <= 0 || forceFresh) return loader();
+  // Budget-aware caches stay fresh in normal operation and only serve
+  // stale-able reads once the guard reaches conserve, so catalog,
+  // capacity, allocation and presence truth never lags without need.
+  if (budgetAware && typeof lastBudgetLevel === "function" && lastBudgetLevel(env) === "normal") return loader();
+  let cache = caches.get(env.DB);
+  if (!cache) { cache = new Map(); caches.set(env.DB, cache); }
+  const now = Date.now();
+  const hit = cache.get(key);
+  if (hit && hit.expiresAt > now) return clone(hit.value);
+  if (hit?.promise) return clone(await hit.promise);
+  const promise = Promise.resolve().then(loader).then((value) => {
+    cache.set(key, { value: clone(value), expiresAt: Date.now() + ttlMs });
+    return value;
+  }).catch((error) => {
+    if (cache.get(key)?.promise === promise) cache.delete(key);
+    throw error;
+  });
+  cache.set(key, { promise, expiresAt: now + ttlMs });
+  return clone(await promise);
+}
+
+export function invalidateCachedReads(env, prefix = "") {
+  const cache = env?.DB ? caches.get(env.DB) : null;
+  if (!cache) return;
+  for (const key of [...cache.keys()]) if (!prefix || key.startsWith(prefix)) cache.delete(key);
+}
+
+// Returns true once per interval per isolate. Used only for idempotent
+// healers and enforcement sweeps whose next scheduled or claim path still
+// runs; never for buyer-visible writes or payment state.
+export function shouldRunThrottled(env, key, intervalMs, now = Date.now()) {
+  if (!env?.DB) return true;
+  let map = gates.get(env.DB);
+  if (!map) { map = new Map(); gates.set(env.DB, map); }
+  const last = map.get(key) || 0;
+  const level = typeof lastBudgetLevel === "function" ? lastBudgetLevel(env) : "normal";
+  const stretch = level === "emergency" ? 8 : level === "critical" ? 4 : level === "conserve" ? 2 : 1;
+  if (now - last < intervalMs * stretch) return false;
+  map.set(key, now);
+  if (map.size > 1000) {
+    for (const [k, at] of map) if (now - at > intervalMs) map.delete(k);
+  }
+  return true;
+}
+
+export const READ_INDEX_SQL = [
+  "CREATE INDEX IF NOT EXISTS idx_orders_account_created_read ON outcome_orders(account_id, created_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_orders_unlinked_email_read ON outcome_orders(lower(email)) WHERE account_id IS NULL",
+  "CREATE INDEX IF NOT EXISTS idx_orders_paid_status_created_read ON outcome_orders(payment_status, status, created_at)",
+  "CREATE INDEX IF NOT EXISTS idx_orders_claim_candidate_read ON outcome_orders(payment_status, slug, input_pack_status, status, created_at)",
+  "CREATE INDEX IF NOT EXISTS idx_orders_assigned_claimed_read ON outcome_orders(assigned_agent_id, claimed_at, id) WHERE assigned_agent_id IS NOT NULL AND assigned_agent_id != ''",
+  "CREATE INDEX IF NOT EXISTS idx_orders_scope_payment_status_read ON outcome_orders(scope_id, payment_status, status)",
+  "CREATE INDEX IF NOT EXISTS idx_orders_status_updated_read ON outcome_orders(status, updated_at)",
+  "CREATE INDEX IF NOT EXISTS idx_batches_agent_status_read ON outcome_batches(agent_id, status)",
+  "CREATE INDEX IF NOT EXISTS idx_batches_status_expiry_read ON outcome_batches(status, approval_expires_at, order_id)",
+  "CREATE INDEX IF NOT EXISTS idx_batches_order_seq_read ON outcome_batches(order_id, seq DESC, prepared_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_proof_order_created_read ON outcome_proof(order_id, created_at)",
+  "CREATE INDEX IF NOT EXISTS idx_docs_account_status_order_read ON buyer_document_uploads(account_id, status, order_id, created_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_docs_order_created_read ON buyer_document_uploads(order_id, created_at)",
+  "CREATE INDEX IF NOT EXISTS idx_doc_links_order_doc_read ON document_order_links(order_id, revoked_at, document_id)",
+  "CREATE INDEX IF NOT EXISTS idx_inbox_order_created_read ON inbox_events(order_id, created_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_profile_facts_order_created_read ON buyer_profile_facts(order_id, created_at)",
+  "CREATE INDEX IF NOT EXISTS idx_work_items_order_created_read ON work_items(order_id, created_at, id)",
+  "CREATE INDEX IF NOT EXISTS idx_work_items_order_key_read ON work_items(order_id, item_key, updated_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_agent_work_created_agent_read ON agent_work_events(created_at, agent_id)",
+  "CREATE INDEX IF NOT EXISTS idx_agent_work_created_order_read ON agent_work_events(created_at, order_id, agent_id)",
+  "CREATE INDEX IF NOT EXISTS idx_agent_work_agent_order_signal_read ON agent_work_events(agent_id, order_id, signal_type, created_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_health_events_created_read ON agent_health_events(created_at DESC, agent_id)",
+  "CREATE INDEX IF NOT EXISTS idx_ops_alerts_created_read ON ops_alerts(created_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_capacity_reservations_expiry_slug_read ON capacity_reservations(expires_at, slug, order_id)",
+  "CREATE INDEX IF NOT EXISTS idx_operator_agents_agent_read ON operator_agents(agent_id, operator_id)",
+  "CREATE INDEX IF NOT EXISTS idx_doctrine_claims_order_agent_state_read ON doctrine_claims(order_id, agent_id, state, loaded_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_doctrine_claims_agent_state_read ON doctrine_claims(agent_id, state, order_id)",
+  "CREATE INDEX IF NOT EXISTS idx_checkout_sessions_order_status_expiry_read ON outcome_checkout_sessions(order_id, status, expires_at)",
+  "CREATE INDEX IF NOT EXISTS idx_scholarship_orders_execution_read ON scholarship_orders(execution_order_id, created_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_scholarship_orders_feasibility_read ON scholarship_orders(feasibility_id, status, reservation_expires_at)",
+  "CREATE INDEX IF NOT EXISTS idx_scholarship_entitlements_account_read ON scholarship_entitlements(account_id, status, expires_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_scholarship_entitlements_unlinked_email_read ON scholarship_entitlements(lower(email), status, expires_at DESC) WHERE account_id IS NULL",
+];
+
+// Push-only deploys do not run D1 migrations, so the Worker creates the
+// same indexes once per isolate. Missing optional tables are ignored;
+// migration 0054 carries the durable schema for fresh databases.
+export async function ensureReadIndexes(env) {
+  if (!env?.DB) return false;
+  if (indexReady.has(env.DB)) return indexReady.get(env.DB);
+  const ready = (async () => {
+    const results = await Promise.allSettled(READ_INDEX_SQL.map((sql) => env.DB.prepare(sql).run()));
+    return results.some((r) => r.status === "fulfilled");
+  })().catch(() => false);
+  indexReady.set(env.DB, ready);
+  return ready;
+}
+
+export const placeholders = (values) => values.map(() => "?").join(", ");
+export function groupRowsBy(rows, key) {
+  const grouped = new Map();
+  for (const row of rows || []) {
+    const id = row?.[key];
+    if (!grouped.has(id)) grouped.set(id, []);
+    grouped.get(id).push(row);
+  }
+  return grouped;
+}
+
+// Hard free-tier guard. Cloudflare usage is not readable from the Worker
+// without paid or credentialed analytics, so this is a conservative global
+// estimate: expensive paths charge estimated rows to one D1 counter row per
+// UTC day (the free-tier reset boundary). Guard budget defaults to 3.8m of
+// the 5m cap, leaving headroom for uncounted paths. Buyer, payment, auth,
+// claim and submit paths are never blocked; Desk, agent list reads and
+// public catalog reads degrade first.
+const budgetReady = new WeakMap();
+const budgetStateCache = new WeakMap();
+export const D1_FREE_ROWS_PER_DAY = 5000000;
+export function budgetLevel(estimatedRows, budget = 3800000) {
+  const ratio = budget > 0 ? estimatedRows / budget : 0;
+  if (ratio >= 0.9) return "emergency";
+  if (ratio >= 0.75) return "critical";
+  if (ratio >= 0.55) return "conserve";
+  return "normal";
+}
+export function budgetLimit(level, normal, conserve, critical, emergency) {
+  return level === "emergency" ? emergency : level === "critical" ? critical : level === "conserve" ? conserve : normal;
+}
+const budgetDay = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+const guardBudget = (env) => Math.min(D1_FREE_ROWS_PER_DAY, Math.max(100000, Number(env?.D1_READ_GUARD_BUDGET) || 3800000));
+async function ensureBudgetTable(env) {
+  if (!env?.DB) return false;
+  if (!budgetReady.has(env.DB)) {
+    budgetReady.set(env.DB, env.DB.prepare("CREATE TABLE IF NOT EXISTS d1_read_budget (day TEXT PRIMARY KEY, estimated_rows INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)").run().then(() => true).catch(() => false));
+  }
+  return budgetReady.get(env.DB);
+}
+export async function readBudget(env) {
+  const budget = guardBudget(env);
+  const day = budgetDay();
+  const cached = env?.DB ? budgetStateCache.get(env.DB) : null;
+  if (cached && cached.day === day && cached.expiresAt > Date.now()) return cached.state;
+  let estimatedRows = cached?.day === day ? cached.state.estimatedRows : 0;
+  try {
+    if (await ensureBudgetTable(env)) {
+      const row = await env.DB.prepare("SELECT estimated_rows FROM d1_read_budget WHERE day = ?").bind(day).first();
+      estimatedRows = Math.max(estimatedRows, Number(row?.estimated_rows) || 0);
+    }
+  } catch { /* estimate only, never block buyer paths */ }
+  const state = { day, estimatedRows, budget, freeCap: D1_FREE_ROWS_PER_DAY, level: budgetLevel(estimatedRows, budget), estimated: true };
+  if (env?.DB) budgetStateCache.set(env.DB, { day, expiresAt: Date.now() + 10000, state });
+  return state;
+}
+export async function chargeReadBudget(env, estimatedRows) {
+  const rows = Math.max(0, Math.ceil(Number(estimatedRows) || 0));
+  const budget = guardBudget(env);
+  const day = budgetDay();
+  let total = null;
+  try {
+    if (rows > 0 && await ensureBudgetTable(env)) {
+      const row = await env.DB.prepare("INSERT INTO d1_read_budget (day, estimated_rows, updated_at) VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE SET estimated_rows = estimated_rows + excluded.estimated_rows, updated_at = excluded.updated_at RETURNING estimated_rows").bind(day, rows, new Date().toISOString()).first();
+      total = Number(row?.estimated_rows);
+    }
+  } catch { /* fallback to isolate estimate below */ }
+  const cached = env?.DB ? budgetStateCache.get(env.DB) : null;
+  const estimated = Number.isFinite(total) ? total : (cached?.day === day ? cached.state.estimatedRows : 0) + rows;
+  const state = { day, estimatedRows: estimated, budget, freeCap: D1_FREE_ROWS_PER_DAY, level: budgetLevel(estimated, budget), estimated: true };
+  if (env?.DB) budgetStateCache.set(env.DB, { day, expiresAt: Date.now() + 10000, state });
+  return state;
+}
+export function lastBudgetLevel(env) {
+  const cached = env?.DB ? budgetStateCache.get(env.DB) : null;
+  return cached && cached.day === budgetDay() ? cached.state.level : "normal";
+}

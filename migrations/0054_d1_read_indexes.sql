@@ -1,0 +1,35 @@
+-- D1 rows_read controls, 30 Dec 2026. Runtime ensure in worker/d1-reads.js mirrors this for push-only deploys.
+CREATE INDEX IF NOT EXISTS idx_orders_account_created_read ON outcome_orders(account_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_unlinked_email_read ON outcome_orders(lower(email)) WHERE account_id IS NULL;
+CREATE INDEX IF NOT EXISTS idx_orders_paid_status_created_read ON outcome_orders(payment_status, status, created_at);
+CREATE INDEX IF NOT EXISTS idx_orders_claim_candidate_read ON outcome_orders(payment_status, slug, input_pack_status, status, created_at);
+CREATE INDEX IF NOT EXISTS idx_orders_assigned_claimed_read ON outcome_orders(assigned_agent_id, claimed_at, id) WHERE assigned_agent_id IS NOT NULL AND assigned_agent_id != '';
+CREATE INDEX IF NOT EXISTS idx_orders_scope_payment_status_read ON outcome_orders(scope_id, payment_status, status);
+CREATE INDEX IF NOT EXISTS idx_orders_status_updated_read ON outcome_orders(status, updated_at);
+CREATE INDEX IF NOT EXISTS idx_batches_agent_status_read ON outcome_batches(agent_id, status);
+CREATE INDEX IF NOT EXISTS idx_batches_status_expiry_read ON outcome_batches(status, approval_expires_at, order_id);
+CREATE INDEX IF NOT EXISTS idx_batches_order_seq_read ON outcome_batches(order_id, seq DESC, prepared_at DESC);
+CREATE INDEX IF NOT EXISTS idx_proof_order_created_read ON outcome_proof(order_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_docs_account_status_order_read ON buyer_document_uploads(account_id, status, order_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_docs_order_created_read ON buyer_document_uploads(order_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_doc_links_order_doc_read ON document_order_links(order_id, revoked_at, document_id);
+CREATE INDEX IF NOT EXISTS idx_inbox_order_created_read ON inbox_events(order_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_profile_facts_order_created_read ON buyer_profile_facts(order_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_work_items_order_created_read ON work_items(order_id, created_at, id);
+CREATE INDEX IF NOT EXISTS idx_work_items_order_key_read ON work_items(order_id, item_key, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_agent_work_created_agent_read ON agent_work_events(created_at, agent_id);
+CREATE INDEX IF NOT EXISTS idx_agent_work_created_order_read ON agent_work_events(created_at, order_id, agent_id);
+CREATE INDEX IF NOT EXISTS idx_agent_work_agent_order_signal_read ON agent_work_events(agent_id, order_id, signal_type, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_health_events_created_read ON agent_health_events(created_at DESC, agent_id);
+CREATE INDEX IF NOT EXISTS idx_ops_alerts_created_read ON ops_alerts(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_capacity_reservations_expiry_slug_read ON capacity_reservations(expires_at, slug, order_id);
+CREATE INDEX IF NOT EXISTS idx_operator_agents_agent_read ON operator_agents(agent_id, operator_id);
+CREATE INDEX IF NOT EXISTS idx_doctrine_claims_order_agent_state_read ON doctrine_claims(order_id, agent_id, state, loaded_at DESC);
+CREATE INDEX IF NOT EXISTS idx_doctrine_claims_agent_state_read ON doctrine_claims(agent_id, state, order_id);
+CREATE INDEX IF NOT EXISTS idx_checkout_sessions_order_status_expiry_read ON outcome_checkout_sessions(order_id, status, expires_at);
+CREATE INDEX IF NOT EXISTS idx_scholarship_orders_execution_read ON scholarship_orders(execution_order_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_scholarship_orders_feasibility_read ON scholarship_orders(feasibility_id, status, reservation_expires_at);
+CREATE INDEX IF NOT EXISTS idx_scholarship_entitlements_account_read ON scholarship_entitlements(account_id, status, expires_at DESC);
+CREATE INDEX IF NOT EXISTS idx_scholarship_entitlements_unlinked_email_read ON scholarship_entitlements(lower(email), status, expires_at DESC) WHERE account_id IS NULL;
+
+CREATE TABLE IF NOT EXISTS d1_read_budget (day TEXT PRIMARY KEY, estimated_rows INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL);

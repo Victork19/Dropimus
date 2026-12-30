@@ -1,4 +1,5 @@
 import { SCHOLARSHIP_COUNT, SCHOLARSHIP_DATA_GZIP_BASE64, SCHOLARSHIP_SNAPSHOT } from './scholarship-data.js'
+import { cachedRead, shouldRunThrottled, ensureReadIndexes, chargeReadBudget } from './d1-reads.js'
 import { resolveBachsConfig } from './bachs.js'
 import { scopeSnapshot } from './pricing.js'
 
@@ -183,8 +184,15 @@ async function sha256Hex(value) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
+const scholarshipTablesReady = new WeakMap()
 export async function ensureScholarshipTables(env) {
   if (!env.DB) return false
+  if (scholarshipTablesReady.has(env.DB)) return scholarshipTablesReady.get(env.DB)
+  const ready = ensureScholarshipTablesInner(env).catch((e) => { scholarshipTablesReady.delete(env.DB); throw e })
+  scholarshipTablesReady.set(env.DB, ready)
+  return ready
+}
+async function ensureScholarshipTablesInner(env) {
   await env.DB.batch([
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS scholarship_feasibility (
       id TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
@@ -241,6 +249,7 @@ export async function ensureScholarshipTables(env) {
       await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run().catch(() => {})
     }
   }
+  await ensureReadIndexes(env).catch(() => false)
   return true
 }
 async function buyerFromRequest(request, env) {
@@ -254,8 +263,9 @@ async function buyerFromRequest(request, env) {
 async function entitlementFor(env, account) {
   if (!env.DB || !account) return null
   await ensureScholarshipTables(env)
-  await env.DB.prepare('UPDATE scholarship_entitlements SET account_id = ?, updated_at = CURRENT_TIMESTAMP WHERE account_id IS NULL AND lower(email) = ?')
-    .bind(account.id, String(account.email).toLowerCase()).run().catch(() => {})
+  if (shouldRunThrottled(env, `scholarship-entitlement-link:${account.id}`, 60000))
+    await env.DB.prepare('UPDATE scholarship_entitlements SET account_id = ?, updated_at = CURRENT_TIMESTAMP WHERE account_id IS NULL AND lower(email) = ?')
+      .bind(account.id, String(account.email).toLowerCase()).run().catch(() => {})
   return env.DB.prepare(`SELECT * FROM scholarship_entitlements
     WHERE (account_id = ? OR lower(email) = ?) AND status = 'active' AND expires_at > ?
     ORDER BY expires_at DESC LIMIT 1`)
@@ -270,8 +280,11 @@ async function partnerForCode(env, code) {
   await ensureScholarshipTables(env)
   return env.DB.prepare('SELECT * FROM scholarship_partner_codes WHERE code = ? AND active = 1').bind(cleanCode).first().catch(() => null)
 }
-async function capacity(env) {
+async function capacity(env, { forceFresh = false } = {}) {
   if (!env.DB) return { capacity: BUNDLE.capacity, used: 0, remaining: BUNDLE.capacity }
+  return cachedRead(env, 'scholarship-capacity', 30000, () => capacityFresh(env), { forceFresh, budgetAware: true })
+}
+async function capacityFresh(env) {
   await ensureScholarshipTables(env)
   const row = await env.DB.prepare(`SELECT COUNT(*) AS count FROM scholarship_orders
     WHERE status = 'paid' OR (status = 'awaiting_payment' AND reservation_expires_at > ?)`)
@@ -288,7 +301,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if (!allowed.has(origin) || request.headers.get('x-dropimus-buyer') !== '1') return json({ ok: false, error: 'Request origin could not be verified.' }, 403, cors)
   }
   const records = await scholarshipRecords()
-  if (path === '/api/scholarships/offer' && request.method === 'GET') {
+  if (path === '/api/scholarships/offer' && request.method === 'GET') { await chargeReadBudget(env, 150).catch(() => {})
     return json({ ok: true, bundle: BUNDLE, terms: bundleTerms(), capacity: await capacity(env), facets: facetsFor(records) }, 200, cors)
   }
   if (path === '/api/scholarships/demo' && request.method === 'GET') {
@@ -332,7 +345,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if (feasibility && String(feasibility.email).toLowerCase() !== String(account.email).toLowerCase()) return json({ ok: false, error: 'Feasibility email must match your signed-in Dropimus account. Run the screen again with that email. No payment was taken.' }, 400, cors)
     if (!feasibility) return json({ ok: false, error: 'Complete a feasible screen first. No payment was taken.' }, 400, cors)
     if (new Date() > new Date(BUNDLE.windowEndsAt)) return json({ ok: false, error: 'The Christmas launch window has closed. No payment was taken.' }, 400, cors)
-    const cap = await capacity(env)
+    const cap = await capacity(env, { forceFresh: true })
     const existing = await env.DB.prepare(`SELECT * FROM scholarship_orders WHERE feasibility_id = ?
       AND (status = 'paid' OR (status = 'awaiting_payment' AND reservation_expires_at > ?)) ORDER BY created_at DESC LIMIT 1`)
       .bind(feasibility.id, new Date().toISOString()).first().catch(() => null)
@@ -471,7 +484,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
   }
   if (!account) return json({ ok: false, error: 'Log in to Dropimus to open scholarship access.' }, 401, cors)
   if (!entitlement) return json({ ok: false, error: 'No active scholarship bundle access on this account.', code: 'no_entitlement' }, 403, cors)
-  if (path === '/api/scholarships/search' && request.method === 'GET') {
+  if (path === '/api/scholarships/search' && request.method === 'GET') { await chargeReadBudget(env, 250).catch(() => {}) // paid buyer priority: counted, never blocked
     const filters = Object.fromEntries(url.searchParams)
     const all = filterRecords(records, filters)
     const page = Math.max(1, Number(filters.page) || 1); const pageSize = Math.min(50, Math.max(1, Number(filters.pageSize) || 24))

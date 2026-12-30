@@ -1,4 +1,5 @@
 import { enforceAgentHealthGates } from "./agent-health.js";
+import { placeholders, groupRowsBy, shouldRunThrottled } from "./d1-reads.js";
 // Orchestration layers 3-9 (Victor, 29 Dec 2026): item-level work
 // ledger, ops watchdog alerts, inbox loop, buyer-confirmed profile
 // facts. Migration 0029 creates the tables; ensureOrchestrationSchema
@@ -109,11 +110,8 @@ export async function recordWorkItem(env, { orderId, batchId = null, item, stage
   return { id: existing.id, dedupeKey: dedupe, stage: nextStage, created: false, duplicate: !forward };
 }
 
-export async function workLedgerFor(env, orderId) {
-  await ensureOrchestrationSchema(env).catch(() => {});
-  const rows = await env.DB.prepare("SELECT * FROM work_items WHERE order_id = ? ORDER BY created_at ASC, id ASC")
-    .bind(orderId).all().catch(() => ({ results: [] }));
-  const items = (rows.results || []).map((r) => ({
+function workLedgerFromRows(rawRows) {
+  const items = (rawRows || []).map((r) => ({
     id: r.id, batchId: r.batch_id, itemKey: r.item_key, stage: r.stage, title: r.title,
     destination: r.destination, recipient: r.recipient, sourceUrl: r.source_url,
     deadlineAt: r.deadline_at, submissionId: r.submission_id, proofId: r.proof_id,
@@ -142,6 +140,25 @@ export async function workLedgerFor(env, orderId) {
   };
   return { items: dedupedItems, rawItemCount: items.length, duplicateRowsCollapsed: items.length - dedupedItems.length, counts, funnel };
 }
+export async function workLedgerFor(env, orderId) {
+  await ensureOrchestrationSchema(env).catch(() => {});
+  const rows = await env.DB.prepare("SELECT * FROM work_items WHERE order_id = ? ORDER BY created_at ASC, id ASC")
+    .bind(orderId).all().catch(() => ({ results: [] }));
+  return workLedgerFromRows(rows.results || []);
+}
+export async function workLedgersFor(env, orderIds) {
+  const ids = [...new Set((orderIds || []).filter(Boolean))];
+  const out = new Map(ids.map((id) => [id, workLedgerFromRows([])]));
+  if (!env?.DB || !ids.length) return out;
+  await ensureOrchestrationSchema(env).catch(() => {});
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const rows = await env.DB.prepare(`SELECT * FROM work_items WHERE order_id IN (${placeholders(chunk)}) ORDER BY order_id, created_at ASC, id ASC`)
+      .bind(...chunk).all().catch(() => ({ results: [] }));
+    for (const [id, grouped] of groupRowsBy(rows.results || [], "order_id")) out.set(id, workLedgerFromRows(grouped));
+  }
+  return out;
+}
 
 // Watchdog: agent health hard gates enforce first, force-releasing
 // acknowledgement and meaningful-work deadline misses and escalating
@@ -158,10 +175,10 @@ export async function runWatchdog(env, now = new Date()) {
       VALUES (?, ?, ?, ?, ?)`).bind(crypto.randomUUID(), kind, String(entityId), bucket, detail).run().catch(() => null);
     if (inserted?.meta?.changes) alerts.push({ kind, entityId: String(entityId), detail });
   };
-  const paid = await env.DB.prepare(`SELECT * FROM outcome_orders
+  const paid = await env.DB.prepare(`SELECT id, slug, status, assigned_agent_id, lease_expires_at, last_progress_at, paid_at, window_days, created_at, updated_at FROM outcome_orders
     WHERE payment_status IN ('Successful','Free') AND input_pack_status = 'complete'
       AND status IN ('queued','agent_working','needs_info','awaiting_approval','approved','in_delivery')`).all().catch(() => ({ results: [] }));
-  const agents = await env.DB.prepare("SELECT last_seen_at, revoked_at FROM mcp_agents").all().catch(() => ({ results: [] }));
+  const agents = await env.DB.prepare("SELECT last_seen_at, revoked_at FROM mcp_agents ORDER BY last_seen_at DESC LIMIT 20").all().catch(() => ({ results: [] }));
   const connected = (agents.results || []).some((a) => !a.revoked_at && a.last_seen_at
     && now - Date.parse(String(a.last_seen_at).includes("T") ? a.last_seen_at : `${String(a.last_seen_at).replace(" ", "T")}Z`) <= 12 * 60000);
   for (const row of paid.results || []) {

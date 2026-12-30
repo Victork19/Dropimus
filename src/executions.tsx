@@ -1088,7 +1088,7 @@ function PaymentReturnPage({ onNavigate, inApp = false }: { onNavigate: (hash: s
   useEffect(() => { void load() }, [load])
   useEffect(() => {
     if (!data || ['Successful', 'Free'].includes(data.entry?.paymentStatus)) return
-    const timer = setInterval(() => { void load(true) }, 15000)
+    const timer = setInterval(() => { if (!document.hidden) void load(true) }, 30000)
     return () => clearInterval(timer)
   }, [data, load])
   const payNow = async () => {
@@ -1406,7 +1406,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   useEffect(() => { window.dispatchEvent(new CustomEvent('dropimus-auth', { detail: account ? true : loading ? null : false })) }, [account, loading])
   useEffect(() => { const count = orders.filter((o) => isCurrentApproval(o) || genuineNeedsInfo(o).genuine).length; window.dispatchEvent(new CustomEvent('dropimus-approvals', { detail: count })) }, [orders])
   useEffect(() => { if (!loading) { window.scrollTo(0, 0); requestAnimationFrame(() => window.scrollTo(0, 0)) } }, [loading, account?.email])
-  useEffect(() => { if (!account) return; const tick = () => { if (!document.hidden) void load(true) }; const timer = setInterval(tick, 15000); window.addEventListener('focus', tick); document.addEventListener('visibilitychange', tick); return () => { clearInterval(timer); window.removeEventListener('focus', tick); document.removeEventListener('visibilitychange', tick) } }, [account?.email])
+  useEffect(() => { if (!account) return; let lastPoll = 0; const tick = () => { const now = Date.now(); if (!document.hidden && now - lastPoll >= 30000) { lastPoll = now; void load(true) } }; const timer = setInterval(tick, 60000); window.addEventListener('focus', tick); document.addEventListener('visibilitychange', tick); return () => { clearInterval(timer); window.removeEventListener('focus', tick); document.removeEventListener('visibilitychange', tick) } }, [account?.email])
   // Pin the pursuit the buyer is looking at. Ranking must never swap
   // the page to a different incomplete duplicate after a brief save.
   // This hook must stay above every early return: below them it changed
