@@ -148,6 +148,8 @@ test('scholarships is a product view with two cards and no side strips', () => {
   assert.match(scholarships, /Opening secure checkout/)
   assert.match(scholarships, /Enter a valid email/)
   assert.match(scholarships, /open secure checkout/)
+  assert.match(scholarships, /Please retry shortly/)
+  assert.doesNotMatch(scholarships, /D1|free tier|emergency_degrade/i)
   assert.doesNotMatch(scholarships, /Stop guessing|Start applying|Your routes, ranked|Demo records/)
   const v112 = read('src/v112.css')
   assert.match(v112, /no colored side strips/i)

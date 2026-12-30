@@ -180,14 +180,16 @@ export function ScholarshipsPage() {
       const data = await response.json().catch(() => ({}))
       if (data.code === 'login_required') throw new Error('Create your account with the email code below first. No payment was taken.')
       if (data.code === 'email_required') throw new Error('Enter the email where your CSV should be sent. No payment was taken.')
-      if (!response.ok || !data.ok) throw new Error(data.error || 'Checkout could not start. Nothing was charged. Try again.')
+      if (!response.ok || !data.ok) throw new Error('Checkout could not start. Nothing was charged. Please retry shortly.')
       if (data.checkout_url) { setCheckoutUrl(data.checkout_url); window.location.assign(data.checkout_url) }
       else if (data.alreadyPaid) window.location.reload()
       else throw new Error('Checkout link was not returned. Nothing was charged. Try again.')
     } catch (e) {
+      const raw = e instanceof Error ? e.message : ''
       const message = e instanceof DOMException && e.name === 'AbortError'
-        ? 'Checkout is taking too long. Nothing was charged. Check your connection and try again.'
-        : e instanceof Error ? e.message : 'Checkout could not start. Nothing was charged.'
+        ? 'Checkout is taking too long. Nothing was charged. Please retry shortly.'
+        : /valid email|email where|email code|Check your routes/i.test(raw) ? raw
+        : 'Checkout could not start. Nothing was charged. Please retry shortly.'
       setCheckoutError(message); setError(message)
     } finally { window.clearTimeout(timeout); setPaying(false) }
   }
