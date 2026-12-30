@@ -1851,6 +1851,11 @@ async function staleClaimHolder(env, row) {
   // plus 20 minutes without meaningful progress is stale even when the
   // holder platform keeps reconnecting and heartbeating notifications.
   if (leaseExpires && leaseExpires < now && (!meaningfulAt || now - meaningfulAt >= 20 * 60000)) return true;
+  // Heartbeat renews the lease but is never meaningful work. A holder
+  // with no meaningful progress for 45 minutes is stale even while its
+  // platform keeps heartbeating, otherwise one idle claim blocks the
+  // order and its stats forever.
+  if (meaningfulAt && now - meaningfulAt >= 45 * 60000) return true;
   // Approved delivery blocked on Doctrine acknowledgement is stale
   // after 20 minutes even if the holder platform keeps re-claiming and
   // renewing its lease without acknowledging or doing meaningful work.
