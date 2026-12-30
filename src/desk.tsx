@@ -6,6 +6,7 @@ import { Mark } from './logo'
 import { CustomSelect } from './custom-select'
 import { StatusPill, type StatusPillTone } from './status-pill'
 import { BusySkeleton, DeskSkeleton, DoctrineSkeleton, InvoiceSkeleton, MetricsSkeleton, SettingsSkeleton, Sk, ToastSkeleton } from './skeleton'
+import { evidenceSummary } from './evidence-summary.js'
 
 type InvoiceStatus = 'Draft' | 'Issued' | 'Partially Paid' | 'Paid' | 'Overdue' | 'Cancelled'
 type LineItem = { name: string; description: string; quantity: number; unitPrice: number }
@@ -209,13 +210,13 @@ function FlowMap({ executions, agents, doctrine, opsAlerts, onOpenExecutions, on
   const live = agents.filter((agent) => agent.presence === 'connected' || agent.connected).length
   const idle = agents.filter((agent) => agent.presence === 'idle').length
   const currentItems = executions.flatMap((entry) => (entry.currentBatch?.items || []).map((item) => ({ entry, item })))
-  const allItems = executions.flatMap((entry) => (entry.batches || []).flatMap((batch) => (batch.items || []).map((item) => ({ entry, batch, item }))))
-  const submittedKeys = new Set(allItems.filter(({ item }) => ['submitted', 'evidence_recorded'].includes(item.item_status || '')).map(({ entry, item }) => `${entry.id}:${item.id || item.destination}:${item.title}`))
+  const truth = evidenceSummary(executions)
+  const submittedKeys = { size: truth.submittedCount }
   const countItem = (fn: (item: BatchItem) => boolean) => currentItems.filter(({ item }) => fn(item)).length
-  const publicReady = countItem((item) => item.access_scenario === 'public_no_login' && item.destination_terms_status === 'permitted' && !['submitted', 'evidence_recorded', 'blocked', 'replaced'].includes(item.item_status || ''))
-  const termsCheck = countItem((item) => item.item_status === 'awaiting_terms_check' || (item.access_scenario === 'public_no_login' && item.destination_terms_status === 'unknown'))
+  const publicReady = truth.publicReadyCount
+  const termsCheck = truth.termsCheckCount
   const prohibited = countItem((item) => item.destination_terms_status === 'prohibited' || item.item_status === 'replaced')
-  const accountLane = countItem((item) => ['account_based', 'restricted_identity'].includes(item.access_scenario || ''))
+  const accountLane = truth.accountWaitingCount
   const blockedItems = currentItems.filter(({ item }) => ['blocked', 'awaiting_terms_check', 'awaiting_customer_auth', 'awaiting_customer_action'].includes(item.item_status || ''))
   const decisions = executions.filter((entry) => entry.status === 'awaiting_approval').length
   const needs = executions.filter((entry) => entry.status === 'needs_info').length
@@ -234,7 +235,7 @@ function FlowMap({ executions, agents, doctrine, opsAlerts, onOpenExecutions, on
   ]
   const drill = lane === 'public' ? currentItems.filter(({ item }) => item.access_scenario === 'public_no_login')
     : lane === 'account' ? currentItems.filter(({ item }) => ['account_based', 'restricted_identity'].includes(item.access_scenario || ''))
-    : lane === 'submitted' ? allItems.filter(({ item }) => ['submitted', 'evidence_recorded'].includes(item.item_status || ''))
+    : lane === 'submitted' ? truth.submitted.map((item) => ({ entry: executions.find((entry) => entry.id === item.orderId) || executions[0], item: { id: item.itemId || undefined, title: item.title, destination: item.destination, detail: '', item_status: item.status, outcome_at: item.submittedAt || undefined, outcome_reason: item.proof?.submissionId ? `Submission ${item.proof.submissionId}` : item.proof ? 'Proof recorded' : 'Receipt pending' } }))
     : lane === 'blocked' ? blockedItems
     : currentItems
   const stages = [
@@ -247,7 +248,7 @@ function FlowMap({ executions, agents, doctrine, opsAlerts, onOpenExecutions, on
   const activeNode = nodes.find((node) => node.id === lane)
   return <section className="desk-panel flow-map" aria-label="Live orchestration flow map">
     <div className="flow-head">
-      <div><h3>Live orchestration</h3><p>What is moving, what is guarded, and what needs attention.</p></div>
+      <div><h3>Live orchestration</h3><p>Same submitted count as buyer Overview, Pursuit and Evidence. Prepared is not submitted. Only permitted public work can move without the buyer.</p></div>
       <StatusPill tone={waiting ? 'action' : 'ok'} size="compact">{waiting} blocked or waiting</StatusPill>
     </div>
     <dl className="flow-summary" aria-label="Orchestration summary">

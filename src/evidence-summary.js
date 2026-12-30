@@ -117,6 +117,8 @@ export function evidenceSummary(orders = []) {
           destination: clean(item?.destination),
           destinationLabel: destinationLabel(item?.destination),
           status,
+          accessScenario: clean(item?.access_scenario || item?.accessScenario),
+          destinationTermsStatus: clean(item?.destination_terms_status || item?.destinationTermsStatus),
           submittedAt,
           proof,
           proofCount: matchedProof.length,
@@ -131,6 +133,39 @@ export function evidenceSummary(orders = []) {
     .sort((a, b) => String(b.submittedAt || "").localeCompare(String(a.submittedAt || "")));
   const prepared = items.filter((item) => PREPARED_STATUSES.has(item.status));
   const completed = items.filter((item) => COMPLETED_STATUSES.has(item.status));
+  // Actual completion capability, from the same latest-item set as the
+  // submitted count. "Can move now" is only permitted public no-login
+  // work an agent may submit without the buyer. Account and restricted
+  // items are prepared work waiting on the buyer, never agent volume.
+  const capabilityOf = (list) => ({
+    publicReadyCount: list.filter((item) =>
+      item.accessScenario === "public_no_login" &&
+      item.destinationTermsStatus === "permitted" &&
+      !SUBMITTED_STATUSES.has(item.status) &&
+      !["blocked", "replaced", "failed", "parked"].includes(item.status)).length,
+    termsCheckCount: list.filter((item) =>
+      !SUBMITTED_STATUSES.has(item.status) &&
+      (item.status === "awaiting_terms_check" ||
+        (item.accessScenario === "public_no_login" && item.destinationTermsStatus === "unknown"))).length,
+    accountWaitingCount: list.filter((item) =>
+      !SUBMITTED_STATUSES.has(item.status) &&
+      ["account_based", "restricted_identity"].includes(item.accessScenario)).length,
+    blockedCount: list.filter((item) =>
+      ["blocked", "awaiting_customer_auth", "awaiting_customer_action"].includes(item.status)).length,
+  });
+  const byOrder = {};
+  for (const order of orders || []) {
+    const own = items.filter((item) => item.orderId === order.id);
+    const ownSubmitted = submitted.filter((item) => item.orderId === order.id);
+    byOrder[order.id] = {
+      submitted: ownSubmitted,
+      submittedCount: ownSubmitted.length,
+      preparedCount: own.filter((item) => PREPARED_STATUSES.has(item.status)).length,
+      completedCount: own.filter((item) => COMPLETED_STATUSES.has(item.status)).length,
+      proofRecordCount: Number(order?.records?.evidence ?? order?.proof?.length ?? 0),
+      ...capabilityOf(own),
+    };
+  }
 
   return {
     submitted,
@@ -141,5 +176,7 @@ export function evidenceSummary(orders = []) {
       (count, order) => count + Number(order?.records?.evidence ?? order?.proof?.length ?? 0),
       0,
     ),
+    ...capabilityOf(items),
+    byOrder,
   };
 }

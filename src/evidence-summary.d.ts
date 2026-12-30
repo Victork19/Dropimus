@@ -9,17 +9,27 @@ export type EvidenceSubmittedItem = {
   destination: string
   destinationLabel: string
   status: string
+  accessScenario: string
+  destinationTermsStatus: string
   submittedAt: string | null
   proof: any | null
   proofCount: number
 }
 
-export type EvidenceSummary = {
+export type EvidenceCounts = {
   submitted: EvidenceSubmittedItem[]
   submittedCount: number
   preparedCount: number
   completedCount: number
   proofRecordCount: number
+  publicReadyCount: number
+  termsCheckCount: number
+  accountWaitingCount: number
+  blockedCount: number
+}
+
+export type EvidenceSummary = EvidenceCounts & {
+  byOrder: Record<string, EvidenceCounts>
 }
 
 export function evidenceSummary(orders?: any[]): EvidenceSummary
