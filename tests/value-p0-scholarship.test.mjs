@@ -68,6 +68,27 @@ test('offer API restates live metrics and buyer count; demo is masked prepayment
   assert.equal(demo.masked, true)
   assert.ok(demo.records.length > 0)
   assert.ok(demo.records.every((r) => r.masked && !('officialUrl' in r) && !/https?:\/\//.test(JSON.stringify(r))))
+  const forbidden = /plannedPriceMinor|partnerRateBps|commissionRateBps|commissionMinor|rate_bps|refundStageWeights|shippedRecordCount/
+  assert.doesNotMatch(JSON.stringify(offer), forbidden)
+  const me = await (await handleScholarships(
+    new Request('https://dropimus.com/api/scholarships/me'), {},
+    new URL('https://dropimus.com/api/scholarships/me'), {},
+  )).json()
+  assert.doesNotMatch(JSON.stringify(me), forbidden)
+  const stmt = (sql) => ({ bind: () => stmt(sql), run: async () => ({}),
+    all: async () => ({ results: [{ name: 'kind' }, { name: 'execution_order_id' }, { name: 'top_match_ids_json' }] }),
+    first: async () => sql.includes('scholarship_partner_codes')
+      ? { code: 'PARTNER1', rate_bps: 4000 }
+      : sql.includes('COUNT(*)') ? { count: 0 } : null })
+  const env = { DB: { prepare: stmt, batch: async () => [] } }
+  const feasibility = await (await handleScholarships(
+    new Request('https://dropimus.com/api/scholarships/feasibility', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Buyer', email: 'buyer@example.com', partnerCode: 'PARTNER1', ...completeProfile }),
+    }), env, new URL('https://dropimus.com/api/scholarships/feasibility'), {},
+  )).json()
+  assert.deepEqual(feasibility.partner, { code: 'PARTNER1', recognised: true })
+  assert.doesNotMatch(JSON.stringify(feasibility), forbidden)
 })
 
 test('feasibility hard gates: deciding facts, empty level/field, deadline, citizenship, English, documents, constraints', () => {

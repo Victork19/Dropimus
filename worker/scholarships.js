@@ -38,6 +38,20 @@ export const BUNDLE = Object.freeze({
   workflowName: SCHOLARSHIP_BUNDLE_CONTRACT.workflowName,
 })
 export const commissionFor = (amountMinor = BUNDLE.priceMinor) => Math.round(Number(amountMinor) * BUNDLE.partnerRateBps / 10000)
+// Public payloads are allowlisted. Planned pricing, partner economics,
+// refund weights and other operator internals never leave the server.
+export function publicBundle(recordCount = BUNDLE.recordCount) {
+  return {
+    slug: BUNDLE.slug, executionSlug: BUNDLE.executionSlug,
+    executionName: BUNDLE.executionName, scopeId: BUNDLE.scopeId,
+    scopeName: BUNDLE.scopeName, priceMinor: BUNDLE.priceMinor,
+    currency: BUNDLE.currency, capacity: BUNDLE.capacity,
+    accessDays: BUNDLE.accessDays, windowEndsAt: BUNDLE.windowEndsAt,
+    snapshot: BUNDLE.snapshot, recordCount,
+    floors: { ...BUNDLE.floors }, caps: { ...BUNDLE.caps },
+    workflowName: BUNDLE.workflowName,
+  }
+}
 // Fulfilment minutes are tracked per paid bundle order so the 10-workflow
 // scope is costed from evidence, not memory. Stages are fixed; total is
 // always recomputed server-side, never trusted from the client.
@@ -521,7 +535,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
   const records = await scholarshipRecords()
   if (path === '/api/scholarships/offer' && request.method === 'GET') { await chargeReadBudget(env, 150).catch(() => {})
     const dataMetrics = scholarshipDataMetrics(records)
-    return json({ ok: true, bundle: { ...BUNDLE, recordCount: dataMetrics.buyerRecordCount }, dataMetrics, terms: bundleTerms(dataMetrics), capacity: await capacity(env), facets: facetsFor(buyerRecords(records)) }, 200, cors)
+    return json({ ok: true, bundle: publicBundle(dataMetrics.buyerRecordCount), dataMetrics, terms: bundleTerms(dataMetrics), capacity: await capacity(env), facets: facetsFor(buyerRecords(records)) }, 200, cors)
   }
   if (path === '/api/scholarships/demo' && request.method === 'GET') {
     const demo = filterRecords(buyerRecords(records).filter(applicationReady), Object.fromEntries(url.searchParams)).slice(0, 12)
@@ -553,7 +567,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
           JSON.stringify(assessment.topMatches.map((r) => r.id))).run()
     }
     return json({ ok: true, feasibilityId, executionSlug: BUNDLE.executionSlug, scopeId: BUNDLE.scopeId, ...assessment, capacity: await capacity(env),
-      partner: partner ? { code: partner.code, commissionRateBps: Number(partner.rate_bps) } : null }, 200, cors)
+      partner: partner ? { code: partner.code, recognised: true } : null }, 200, cors)
   }
   if (path === '/api/scholarships/checkout' && request.method === 'POST') {
     const body = await readBody(request)
@@ -699,7 +713,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
   if (path === '/api/scholarships/me' && request.method === 'GET') {
     return json({ ok: true, account: account ? { email: account.email, name: account.name } : null,
       entitlement: entitlement ? { status: entitlement.status, activatedAt: entitlement.activated_at, expiresAt: entitlement.expires_at, executionOrderId: entitlement.execution_order_id || null } : null,
-      bundle: { ...BUNDLE, recordCount: scholarshipDataMetrics(records).buyerRecordCount }, dataMetrics: scholarshipDataMetrics(records), terms: bundleTerms(scholarshipDataMetrics(records)), capacity: await capacity(env) }, 200, cors)
+      bundle: publicBundle(scholarshipDataMetrics(records).buyerRecordCount), dataMetrics: scholarshipDataMetrics(records), terms: bundleTerms(scholarshipDataMetrics(records)), capacity: await capacity(env) }, 200, cors)
   }
   if (!account) return json({ ok: false, error: 'Log in to Dropimus to open scholarship access.' }, 401, cors)
   if (!entitlement) return json({ ok: false, error: 'No active scholarship bundle access on this account.', code: 'no_entitlement' }, 403, cors)
