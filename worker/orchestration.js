@@ -69,7 +69,9 @@ export async function recordWorkItem(env, { orderId, batchId = null, item, stage
   await ensureOrchestrationSchema(env);
   const now = new Date().toISOString();
   const dedupe = dedupeKeyFor(item);
-  const existing = await env.DB.prepare("SELECT * FROM work_items WHERE order_id = ? AND dedupe_key = ?")
+  const existing = (item.id ? await env.DB.prepare("SELECT * FROM work_items WHERE order_id = ? AND item_key = ? ORDER BY updated_at DESC LIMIT 1")
+    .bind(orderId, item.id).first().catch(() => null) : null)
+    || await env.DB.prepare("SELECT * FROM work_items WHERE order_id = ? AND dedupe_key = ?")
     .bind(orderId, dedupe).first().catch(() => null);
   const stampColumn = { researched: "researched_at", screened: "screened_at", prepared: "prepared_at", approved: "approved_at", submitted: "submitted_at", replied: "replied_at" }[stage];
   if (!existing) {
@@ -119,19 +121,26 @@ export async function workLedgerFor(env, orderId) {
     preparedAt: r.prepared_at, approvedAt: r.approved_at, submittedAt: r.submitted_at,
     repliedAt: r.replied_at, updatedAt: r.updated_at,
   }));
+  // Collapse historical duplicate rows (title variants of one item)
+  // for buyer counts; raw rows stay in DB for audit.
+  const canonical = (i) => i.itemKey || `${String(i.destination || i.sourceUrl || "").toLowerCase().replace(/^https?:\/\/(www\.)?/, "").split("/")[0]}::${String(i.title || "").toLowerCase().split(/[—\-–]/)[0].replace(/[^a-z0-9]+/g, " ").trim()}`;
+  const byKey = new Map();
+  for (const item of items) { const k = canonical(item); const prev = byKey.get(k);
+    if (!prev || String(item.updatedAt) >= String(prev.updatedAt)) byKey.set(k, item); }
+  const dedupedItems = [...byKey.values()];
   const counts = Object.fromEntries(WORK_STAGES.map((stage) => [stage, 0]));
-  for (const item of items) if (counts[item.stage] !== undefined) counts[item.stage] += 1;
+  for (const item of dedupedItems) if (counts[item.stage] !== undefined) counts[item.stage] += 1;
   // Cumulative funnel: an item at submitted was also researched,
   // screened, prepared and approved.
   const funnel = {
-    researched: items.filter((i) => i.researchedAt).length,
-    screened: items.filter((i) => i.screenedAt).length,
-    prepared: items.filter((i) => i.preparedAt).length,
-    approved: items.filter((i) => i.approvedAt).length,
-    submitted: items.filter((i) => i.submittedAt).length,
-    replied: items.filter((i) => i.repliedAt).length,
+    researched: dedupedItems.filter((i) => i.researchedAt).length,
+    screened: dedupedItems.filter((i) => i.screenedAt).length,
+    prepared: dedupedItems.filter((i) => i.preparedAt).length,
+    approved: dedupedItems.filter((i) => i.approvedAt).length,
+    submitted: dedupedItems.filter((i) => i.submittedAt).length,
+    replied: dedupedItems.filter((i) => i.repliedAt).length,
   };
-  return { items, counts, funnel };
+  return { items: dedupedItems, rawItemCount: items.length, duplicateRowsCollapsed: items.length - dedupedItems.length, counts, funnel };
 }
 
 // Watchdog: agent health hard gates enforce first, force-releasing

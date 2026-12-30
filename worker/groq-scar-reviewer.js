@@ -115,7 +115,7 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
         messages: [
           {
             role: "system",
-            content: `You are the Dropimus SCAR reviewer. Deterministic gates already passed. Review only the redacted action summary. Return JSON only: {"verdict":"pass|block|escalate","scar_ids":["..."],"reason":"short"}. Block only for a clear repeat of a listed scar. Escalate when risk is high and evidence in the summary is insufficient. Never invent customer facts.\nSCAR registry:\n${registry}`,
+            content: `You are the Dropimus SCAR reviewer. Deterministic gates already passed. Review only the redacted action summary. Return JSON only: {"verdict":"pass|block|escalate","scar_ids":["..."],"reason":"short"}. If verdict pass scar_ids must be exactly []. If verdict block or escalate scar_ids must contain at least one listed id. Block only for a clear repeat of a listed scar. Escalate when risk is high and evidence in the summary is insufficient. Never invent customer facts.\nSCAR registry:\n${registry}`,
           },
           { role: "user", content: JSON.stringify(summary) },
         ],
