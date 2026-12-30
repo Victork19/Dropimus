@@ -18,11 +18,12 @@ const CATEGORIES = [
   ['legal_identity', /\b(legal name|identity confirmation|identity document|passport|national id|declaration|sign the|signature)\b/i],
   ['payment_authorisation', /\b(pay|payment|fee|gas|spend|authori[sz]e (the )?(payment|fee|spend))\b/i],
   ['specific_document', /\b(upload|provide|confirm).{0,80}\b(certificate|transcript|statement|referee|reference letter|document)\b/i],
-  ['account_auth', /\b(sign in|log in|otp|captcha|two.factor|authenticate)\b/i],
+  ['account_auth', /\b(sign in|log in|create (an )?account|sign up|otp|captcha|two.factor|authenticate)\b/i],
+  ['genuine_confirmation', /\b(confirm|confirmation)\b.{0,90}\b(travel|overlap|time ?zone|own words|why (this|you)|relocat|visa|sponsor|start date commitment)\b|\b(travel|overlap|own words)\b.{0,60}\b(confirm|commit|accept)\b/i],
   ['personal_detail', /\b(phone number|mobile number|current city|city of residence|country of residence|current address|home address|nationality|referee (name|email|phone|contact)|emergency contact|gender|marital status)\b/i],
 ]
 const DERIVABLE = new Set(['cv_profile','experience_years','stack','qualification','study_level','english_test','funding_level','notice_start','exclusions'])
-const BLOCKING = new Set(['date_of_birth','legal_identity','payment_authorisation','specific_document','account_auth','personal_detail'])
+const BLOCKING = new Set(['date_of_birth','legal_identity','payment_authorisation','specific_document','account_auth','personal_detail','genuine_confirmation'])
 export function needsInfoCategories(note) {
   const text = String(note || '')
   return CATEGORIES.filter(([, re]) => re.test(text)).map(([key]) => key)
@@ -52,7 +53,7 @@ export function validateNeedsInfo(note, context = {}) {
   if (context.previousCategories?.length) {
     const repeated = categories.filter((c) => context.previousCategories.includes(c))
     if (repeated.length) errors.push(`Duplicate needs-info interruption for ${repeated.join(', ')}. Reuse the existing ask and answers; do not interrupt again.`)
-    else if (!categories.some((c) => ['legal_identity','payment_authorisation','account_auth','personal_detail'].includes(c))) {
+    else if (!categories.some((c) => ['legal_identity','payment_authorisation','account_auth','personal_detail','genuine_confirmation'].includes(c))) {
       errors.push('One needs-info interruption per pursuit. A later interruption is allowed only for a new legal, identity, payment-authorisation, account-auth or genuinely missing personal-field blocker.')
     }
   }
@@ -70,7 +71,7 @@ export function suppressDerivableNeedsFields(fields, context = {}) {
   })
 }
 
-export const NEEDS_INFO_BLOCKING_CATEGORIES = ['date_of_birth','legal_identity','payment_authorisation','specific_document','account_auth','personal_detail']
+export const NEEDS_INFO_BLOCKING_CATEGORIES = ['date_of_birth','legal_identity','payment_authorisation','specific_document','account_auth','personal_detail','genuine_confirmation']
 export function validateStructuredNeedsInfo(fields, context = {}) {
   const errors = []
   if (!Array.isArray(fields) || !fields.length) return { ok: false, categories: [], errors: ['Structured needs_info_fields required: 1 to 3 blocking fields with category, kind, label and question.'] }
@@ -97,7 +98,8 @@ export function validateStructuredNeedsInfo(fields, context = {}) {
     legal_identity: /\b(legal name|identity|declaration|signature|passport|national id)\b/i,
     payment_authorisation: /\b(authori[sz]e|payment|fee|spend|gas)\b/i,
     specific_document: /\b(certificate|transcript|statement|referee|reference letter|document|upload)\b/i,
-    account_auth: /\b(sign in|log in|authenticate|captcha|two.factor|account access)\b/i,
+    account_auth: /\b(sign in|log in|create (an )?account|sign up|authenticate|captcha|two.factor|account access)\b/i,
+    genuine_confirmation: /\b(confirm|travel|overlap|own words|relocat|visa|sponsor)\b/i,
     personal_detail: /\b(phone|mobile|city|country of residence|address|nationality|referee|emergency contact|gender|marital)\b/i,
   }
   for (const [i, field] of fields.entries()) {

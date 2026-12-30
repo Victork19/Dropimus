@@ -7,6 +7,7 @@ import { approvalCounts, approvalRecords, entryMatchesApprovalSearch, filterAppr
 import { attachedDocumentNames, dedupeApprovalOrders, dedupeLinkableDocuments, genuineNeedsInfo, needsInfoStorageKey, parseNeedsInfo } from './needs-info.js'
 import { suppressDerivableNeedsFields } from './needs-info-policy.js'
 import { evidenceSummary } from './evidence-summary.js'
+import { waitingActionsFromOrders } from './waiting-actions.js'
 import { LazyMotion, MotionConfig, m } from 'motion/react'
 const loadMotionFeatures = () => import('./motion-features').then((mod) => mod.domAnimation)
 import { Activity, Check, CircleCheck, CircleHelp, CircleUserRound, Clock3, Download, FileText, Layers3, LayoutGrid, LogOut, Plus, ReceiptText, RotateCcw, ShieldCheck, Target } from 'lucide-react'
@@ -1482,6 +1483,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const resetScope = async (id: string) => { if (deciding) return; setDeciding(id + 'reset'); try { const response = await fetch(api('/api/executions/account/scope-reset'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, confirm: true }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) { setError(data.error || 'Scope could not be reset.'); return } setOrders(data.orders || []); setError('') } finally { setDeciding('') } }
   const decide = async (entry: any, decision: string) => { if (deciding) return false; const id = entry.id; const batch = entry.currentBatch || entry.preparedBatch; const reason = decision === 'reject' ? (rejectReasons[id] || '').trim() : ''; if (decision === 'reject' && reason.length < 3) { setError('Tell your AI agent what to change before rejecting this batch.'); return false } setDeciding(id + decision); try { const response = await fetch(api('/api/executions/account/decide'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, decision, reason, batchId: batch?.id, itemsHash: batch?.itemsHash }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) { setError(data.error || 'Could not record decision.'); return false } setOrders(data.orders || []); setError(''); setPackNotice({ type: 'success', orderId: id, title: decision === 'approve' ? 'Approved' : 'Sent back', detail: decision === 'approve' ? 'Your AI agent can send this exact batch.' : 'Your AI agent has your revision notes.' }); return true } finally { setDeciding('') } }
   const decideProfileFact = async (factId: string, decision: string) => { try { const response = await fetch(api('/api/executions/account/profile-fact'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ factId, decision }) }); const data = await response.json(); if (response.ok && data.ok) setOrders(data.orders || []); else setError(data.error || 'Could not record fact decision.') } catch { setError('Could not record fact decision.') } }
+  const waitingItemAction = async (card: any, action: 'done' | 'skip') => { if (deciding) return; setDeciding(card.key + action); try { const response = await fetch(api('/api/executions/account/item-action'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id: card.orderId, batchId: card.batchId, itemId: card.itemId, action }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) { setError(data.error || 'That step could not be updated.'); return } setOrders(data.orders || []); setError(''); setPackNotice({ type: 'success', orderId: card.orderId, title: action === 'done' ? 'Done. Agent rechecking.' : 'Skipped. Replacement queued.', detail: action === 'done' ? 'Your agent picks this up first within about 8 minutes. If the site still needs your session, you get one final-submit pack.' : 'Your agent will prepare a replacement route.' }) } catch { setError('That step could not be updated. Try again.') } finally { setDeciding('') } }
   const sendNeedsInfo = async (entry: any, provided?: string) => { const message = (provided || needsInfoReplies[entry.id] || '').trim(); if (message.length < 3 || deciding) return false; setDeciding(entry.id + 'message'); try { const response = await fetch(api('/api/executions/account/message'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id: entry.id, message }) }); const data = await response.json(); if (!response.ok || !data.ok) { setError(data.error || 'Could not send your reply.'); return false } setOrders(data.orders || []); setNeedsInfoReplies((current) => ({ ...current, [entry.id]: '' })); setError(''); setPackNotice({ type: 'success', orderId: entry.id, title: 'Sent', detail: 'Your AI agent has your details.' }); return true } catch { setError('Could not send your reply. Draft kept.'); return false } finally { setDeciding('') } }
   if (loading && !account) return <DashboardSkeleton page={page} />
   if (loadError && !account) return <main className="execution-page app-auth"><div className="execution-page-inner"><div className="execution-state error" role="alert">{loadError}<button className="button button-dark" onClick={() => void load()}>Try again</button></div></div></main>
@@ -1530,12 +1532,14 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const allApprovalRecords = approvalRecords(orders)
   const approvalRecordCounts = approvalCounts(allApprovalRecords, orders)
   const pendingCount = approvalRecordCounts.pending
-  const pendingActionCount = pendingCount + approvalRecordCounts.needsInfo
+  const waitingCardCount = waitingActionsFromOrders(orders).length
+  const pendingActionCount = pendingCount + approvalRecordCounts.needsInfo + waitingCardCount
   const visibleApprovalHistory = filterApprovalRecords(allApprovalRecords, { filter: approvalFilter === 'pending' ? 'history' : approvalFilter, query: approvalQuery, pursuitId: approvalPursuitId })
   const approvalHistoryVisible = approvalHistoryOpen || approvalFilter !== 'pending' || Boolean(approvalQuery.trim() && visibleApprovalHistory.length)
   const approvalPursuits = orders.filter((entry) => (entry.batches?.length || 0) > 0 || genuineNeedsInfo(entry).genuine)
   const evidenceCount = orders.reduce((n, entry) => n + Number(entry.records?.evidence ?? entry.proof?.length ?? 0), 0)
   const evidenceTruth = evidenceSummary(orders)
+  const waitingCards = waitingActionsFromOrders(orders)
   // Evidence ready is derived from real counts, never from a stored
   // status alone: 0 submitted and 0 completed can never read ready.
   const isEvidenceReady = (entry: any) => entry.status === 'proof_ready'
@@ -1641,6 +1645,25 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           </div>
         </li>)}
       </ol> : <div className="cmd-submitted-empty"><p>Submitted destinations will be listed here with date and proof.</p><a className="cmd-approve" href="#/dashboard/pursuit">Open Pursuit</a></div>}
+    </section>}
+    {page === 'approvals' && waitingCards.length > 0 && <section className="cmd-waiting" aria-label="Waiting on you, actionable steps">
+      <header><p>Waiting on you</p><h2>{waitingCards.length} quick {waitingCards.length === 1 ? 'step' : 'steps'} only you can do.</h2><span>Your agent prepared everything else. Each step takes about 1 to 2 minutes, then the agent resumes.</span></header>
+      <ol className="cmd-waiting-list">{waitingCards.map((card) => <li key={card.key} className="cmd-waiting-card">
+        <p className="cmd-waiting-pursuit">{card.pursuitName} · {card.host}</p>
+        <h3>{card.title}</h3>
+        <p className="cmd-waiting-step"><b>Your one step:</b> {card.step}</p>
+        <dl className="cmd-waiting-meta">
+          <div><dt>Agent already prepared</dt><dd>{card.prepared}</dd></div>
+          <div><dt>After you tap Done</dt><dd>{card.after}</dd></div>
+          <div><dt>Time</dt><dd>{card.estimate}{card.deadline ? ` · Deadline ${fmtDate(card.deadline)}` : ''}</dd></div>
+        </dl>
+        <div className="cmd-waiting-actions">
+          {card.link && <a className="cmd-approve" href={card.link} target="_blank" rel="noreferrer">{card.linkLabel}</a>}
+          <button type="button" className="cmd-approve" disabled={Boolean(deciding)} onClick={() => void waitingItemAction(card, 'done')}>{deciding === card.key + 'done' ? 'Sending' : card.doneLabel}</button>
+          <button type="button" className="cmd-reject" disabled={Boolean(deciding)} onClick={() => void waitingItemAction(card, 'skip')}>{card.skipLabel}</button>
+        </div>
+        <p className="cmd-waiting-note">Never share your password or OTP with Dropimus. You sign in on the site itself.</p>
+      </li>)}</ol>
     </section>}
     {page === 'approvals' && orders.length > 0 && approvalFilter === 'pending' && !approvalQuery && pendingActionCount === 0 && <section className="cmd-approvals-clear" aria-label="Nothing waiting"><small>All clear</small><h3>Nothing waiting.</h3><p>Old decisions are in history.</p></section>}
     {page === 'overview' && <dl className="cmd-metrics" aria-label="Workspace records">
