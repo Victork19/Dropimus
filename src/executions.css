@@ -582,3 +582,4 @@ h1,h2,h3,.brand,.execution-card h3,.work-name{font-family:var(--display);letter-
 .contact-top .mark{height:24px!important;width:auto!important}
 
 .executions-footer .brand{display:flex;align-items:center;gap:10px}.executions-footer .mark{height:24px!important;width:auto!important;flex:none}
+.cmd-volume-card{border-top:4px solid #D7E64B}.cmd-volume-card h3{font-size:28px;letter-spacing:-.04em}.cmd-volume-card p{line-height:1.55}

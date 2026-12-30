@@ -57,7 +57,7 @@ test("approvals policy UI and AI agent naming", async () => {
   assert.doesNotMatch(app + executions, />Operators<|Hire an operator|Hire this operator|Five operators|Operator working|Operator status|Your operator|your operator|An operator works/);
   assert.match(executions, /of 3 remaining/);
   assert.match(executions, /Reset scope and resume/);
-  assert.match(desk, /Buyer approval is primary/);
+  assert.match(desk, /Buyer decision is primary for exceptions/);
   assert.match(desk, /Emergency override only/);
   assert.doesNotMatch(desk, /Victor override approve/);
   assert.match(css, /cmd-page--approvals \.cmd-row\{[^}]*margin:0/);

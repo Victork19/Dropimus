@@ -22,6 +22,6 @@ test('hero composition preserves copy, background and card', () => {
   assert.match(executions, /<GrainientBackground className="hero-section-grainient" \/>/)
   assert.match(executions, /An AI agent executes over your paid period\./)
   assert.match(executions, /Explore executions/)
-  assert.match(executions, /Work prepared\.<br \/>You approve\./)
+  assert.match(executions, /Work submitted\.<br \/>Proof shown\./)
   assert.doesNotMatch(css, /#D7E64B/, 'no new citron surface')
 })

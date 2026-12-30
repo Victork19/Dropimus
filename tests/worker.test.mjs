@@ -395,7 +395,7 @@ test("verified Bachs webhook marks deposit paid; wrong amount and bad signature 
   assert.equal(replay.status, 200);
 });
 
-test("approval gate and batch history: no overlap, buyer decides, proof closes, next batch opens", async () => {
+test("standing authorization and batch history: public delivery, proof closes, exception waits", async () => {
   const { env, db } = makeEnv();
   await seedOrder(db);
 
@@ -419,18 +419,20 @@ test("approval gate and batch history: no overlap, buyer decides, proof closes, 
   const first = await prepare("Batch one");
   assert.equal(toolResult(first).ok, true);
   assert.equal(toolResult(first).batch.seq, 1);
-  assert.equal(toolResult(first).entry.status, "awaiting_approval");
+  assert.equal(toolResult(first).entry.status, "in_delivery");
+  assert.equal(toolResult(first).batch.status, "in_delivery");
+  assert.equal(toolResult(first).batch.decisionSource, "standing_authorization");
 
   const overlap = await prepare("Batch two too soon");
   assert.equal(overlap.json.result.isError, true);
-  assert.match(toolResult(overlap).error, /not closed yet|awaiting_approval to awaiting_approval/);
+  assert.match(toolResult(overlap).error, /not closed/);
 
   const earlyProof = await mcp(env, "tools/call", {
     name: "upload_proof",
     arguments: { id: "vo_abcdef0123456789", title: "Proof", detail: "Too early", agent_id: "batch-agent" },
   });
   assert.equal(earlyProof.json.result.isError, true);
-  assert.match(toolResult(earlyProof).error, /Approval gate/);
+  assert.match(toolResult(earlyProof).error, /batch_id|item_ids|proof|Proof/);
 
   // Operator cannot approve their own batch through the REST update.
   const selfApprove = await call(env, "/api/outcomes/operator/update", {
@@ -445,11 +447,8 @@ test("approval gate and batch history: no overlap, buyer decides, proof closes, 
   assert.equal(legacyApprove.status, 410, "status-token approval removed; dashboard only");
   assert.match(legacyApprove.json.error, /app\.dropimus\.com/);
 
-  const approved = await buyerDecide(env, db, "vo_abcdef0123456789", "approve");
-  assert.equal(approved.status, 200, approved.text);
-  assert.equal(approved.json.orders[0].status, "approved");
-  assert.equal(approved.json.orders[0].currentBatch.status, "approved");
-  assert.ok(approved.json.orders[0].currentBatch.decidedAt);
+  const noClickNeeded = await buyerDecide(env, db, "vo_abcdef0123456789", "approve");
+  assert.equal(noClickNeeded.status, 409, "public batch already proceeds under standing authorization");
 
   const stillOpen = await prepare("Batch two while delivering");
   assert.equal(stillOpen.json.result.isError, true);
@@ -463,7 +462,8 @@ test("approval gate and batch history: no overlap, buyer decides, proof closes, 
   assert.equal(toolResult(proof).entry.currentBatch.status, "proof_ready");
   assert.ok(toolResult(proof).entry.currentBatch.proofAt);
 
-  const second = await prepare("Batch two");
+  const second = await mcp(env, "tools/call", { name: "prepare_batch", arguments: { id: "vo_abcdef0123456789", title: "Batch two exception", summary: "Legal declaration needs buyer decision", count: 2, items: batchItems(2, "Batch two").map((item) => ({ ...item, legal_declaration: true })), agent_id: "batch-agent", agent_name: "Batch Agent" } });
+  assert.equal(toolResult(second).entry.status, "awaiting_approval");
   assert.equal(toolResult(second).ok, true);
   assert.equal(toolResult(second).batch.seq, 2);
 
@@ -474,7 +474,7 @@ test("approval gate and batch history: no overlap, buyer decides, proof closes, 
   assert.equal(toolResult(third).ok, true);
   assert.equal(toolResult(third).batch.seq, 3);
   assert.deepEqual(toolResult(third).entry.batches.map((b) => [b.seq, b.status]), [
-    [1, "proof_ready"], [2, "rejected_by_user"], [3, "awaiting_approval"],
+    [1, "proof_ready"], [2, "rejected_by_user"], [3, "in_delivery"],
   ]);
 
   const agents = await mcp(env, "tools/call", { name: "agents_list", arguments: { agent_id: "batch-agent" } });
@@ -583,10 +583,8 @@ test("multi-agent claiming: claim_next splits work, conflicts 409, non-owner blo
   assert.equal(toolResult(prepared).ok, true);
   assert.equal(toolResult(prepared).entry.assignedAgentId, "agent-a");
 
-  // Buyer approves, then non-owner upload_proof is blocked and owner proof lands.
-  const approved = await buyerDecide(env, db, ids[0], "approve", "buyer1@example.com");
-  assert.equal(approved.status, 200, approved.text);
-  assert.equal(approved.json.orders.find((o) => o.id === ids[0]).assignment, undefined, "buyer shape carries no assignment");
+  // Public work enters delivery with no buyer click; non-owner proof blocked, owner proof lands.
+  assert.equal(toolResult(prepared).entry.status, "in_delivery");
   const blockedProof = await tool("upload_proof", {
     id: ids[0], title: "Hijack proof", detail: "Not my order", ...agentB,
   });
@@ -1318,7 +1316,7 @@ test("buyer dashboard: paid order setup link, password, login session, approvals
   // Dashboard me + approval decision through session.
   db.prepare("UPDATE outcome_orders SET paid_at = datetime('now', '-2 days'), pilot_display = 'NGN 5,000', deposit_display = 'NGN 5,000' WHERE id = 'vo_abcdef0123456789'").run();
   r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
-  assert.equal(r.json.orders[0].status, "awaiting_approval");
+  assert.equal(r.json.orders[0].status, "in_delivery", "existing public batch heals under standing authorization");
   assert.deepEqual(
     { amountMinor: r.json.orders[0].payment.amountMinor, currency: r.json.orders[0].payment.currency, status: r.json.orders[0].payment.status },
     { amountMinor: 500000, currency: "NGN", status: "Successful" },
@@ -1328,12 +1326,14 @@ test("buyer dashboard: paid order setup link, password, login session, approvals
   assert.equal(r.json.orders[0].window.day, 3);
   assert.equal(r.json.orders[0].window.state, "active");
   assert.equal(Date.parse(r.json.orders[0].window.endsAt) - Date.parse(r.json.orders[0].window.startsAt), 7 * 86400000);
-  assert.deepEqual(r.json.orders[0].records, { batches: 1, awaitingApproval: 1, approved: 0, evidence: 0 });
-  assert.equal(r.json.orders[0].operatorState.label, "Approval needed");
+  assert.deepEqual(r.json.orders[0].records, { batches: 1, awaitingApproval: 0, approved: 1, evidence: 0 });
+  assert.equal(r.json.orders[0].operatorState.label, "No submissions yet");
   const dashBatch = r.json.orders[0].currentBatch;
   r = await call(env, "/api/outcomes/account/decide", { method: "POST", headers: { ...buyer, Cookie: cookie },
     body: { id: "vo_abcdef0123456789", decision: "approve", batchId: dashBatch.id, itemsHash: dashBatch.itemsHash } });
-  assert.equal(r.json.orders[0].status, "approved");
+  assert.equal(r.status, 409, "no buyer click for healed public batch");
+  r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
+  assert.equal(r.json.orders[0].status, "in_delivery");
   assert.equal(r.json.orders[0].operatorState.label, "No submissions yet", "approved items show exact submission truth");
   db.prepare("INSERT INTO mcp_agents (id, name, status, current_order_id, current_batch_title, last_seen_at) VALUES ('op1', 'Operator', 'connected', 'vo_abcdef0123456789', 'Batch 2', CURRENT_TIMESTAMP)").run();
   r = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
@@ -1432,7 +1432,7 @@ test("app host routing: dashboard root login, /dashboard redirects, origin allow
   assert.match(preflight.headers.get("access-control-allow-headers") || "", /x-dropimus-buyer/);
 });
 
-test("dashboard proof home: approval waits for daily digest, proof email only notifies with dashboard link", async () => {
+test("dashboard proof home: standing delivery activity, proof email only notifies with dashboard link", async () => {
   const { env, db } = makeEnv();
   await seedOrder(db);
   await agentHeaders(env, "jacky-main");
@@ -1448,10 +1448,9 @@ test("dashboard proof home: approval waits for daily digest, proof email only no
     });
     assert.equal(prepared.ok, true, JSON.stringify(prepared));
     assert.equal(prepared.notification.sent, false);
-    assert.equal(prepared.notification.reason, "approval-digest-end-of-day");
-    assert.equal(sent.length, 0, "no immediate approval email");
-    const approved = await buyerDecide(env, db, "vo_abcdef0123456789", "approve");
-    assert.equal(approved.status, 200);
+    assert.equal(prepared.notification.reason, "dashboard-activity-standing-authorization");
+    assert.equal(sent.length, 0, "no immediate email for standing public work");
+    assert.equal(prepared.entry.status, "in_delivery");
     const proof = await tool("upload_proof", {
       id: "vo_abcdef0123456789", batch_id: prepared.batch.id, item_ids: ["secret-item-1","secret-item-2"], submission_id: "sub-secret-1", customer_confirmed: true, title: "Secret proof title",
       detail: "Secret proof detail recorded for approved work.", link: "https://example.test/secret-proof-file",
@@ -1717,7 +1716,7 @@ test("evidence metadata: valid receipt stored, invalid metadata refused", async 
   await seedOrder(db, { slug: "job-application-operator", offer_name: "Job Application Operator" });
   const tool = async (name, args) => toolResult(await mcp(env, "tools/call", { name, arguments: { agent_id: "evidence-agent", ...args } }));
   const evidencePrepared = await tool("prepare_batch", { id: "vo_abcdef0123456789", title: "Applications", summary: "Prepared exact applications", count: 2, items: batchItems(2, "Application") }); assert.equal(evidencePrepared.ok, true);
-  assert.equal((await buyerDecide(env, db, "vo_abcdef0123456789", "approve")).status, 200);
+  assert.equal(evidencePrepared.entry.status, "in_delivery");
   const invalid = await tool("upload_proof", {
     id: "vo_abcdef0123456789", batch_id: evidencePrepared.batch.id, item_ids: ["application-1","application-2"], title: "Bad receipt", detail: "No",
     file_name: "receipt.exe", mime_type: "application/x-msdownload", file_size_bytes: 10,

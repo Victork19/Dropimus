@@ -9,7 +9,7 @@ const acct=(id='a1')=>({id,title:'Account '+id,destination:'https://example.org/
 test('FirstSeen public-first covers all five executions',()=>{
  assert.deepEqual(PUBLIC_FIRST_SLUGS,['job-application-operator','scholarship-operator','grant-hunter-operator','client-acquisition-operator','airdrop-hunting-operator'])
  for(const slug of PUBLIC_FIRST_SLUGS){const b=canonicalBundleManifest(slug);assert.match(JSON.stringify(b),/FirstSeen public-first/);assert.match(JSON.stringify(b),/Do not gather account-based/)}
- assert.equal(DOCTRINE_VERSION,'1.17.0');assert.equal(SCAR_LAYER_VERSION,'1.4.0')
+ assert.equal(DOCTRINE_VERSION,'1.18.0');assert.equal(SCAR_LAYER_VERSION,'1.5.0')
  assert.ok(SCAR_REGISTRY.some(x=>x.id==='account_before_public_exhausted'))
  assert.ok(SCAR_REGISTRY.some(x=>x.id==='auth_code_trial_abuse'))
  assert.ok(SCAR_REGISTRY.some(x=>x.id==='approval_reauth_excessive'))
@@ -35,7 +35,7 @@ test('server and dashboard wire public-first, supersede, code cap, no reauth',()
  const ui=readFileSync(new URL('../src/executions.tsx',import.meta.url),'utf8')
  assert.match(worker,/validatePublicFirstItems/);assert.match(worker,/agent_superseded_before_approval/)
  assert.match(worker,/publicSubmitted/);assert.match(worker,/AUTH_CODE_MAX_TRIALS = 3/)
- assert.match(ui,/FirstSeen public-first/);assert.match(ui,/public submitted total/)
+ assert.doesNotMatch(ui,/FirstSeen|public-first|Nothing sends without/);assert.match(ui,/Submitted volume|submitted total/)
  assert.doesNotMatch(ui,/approvalReauth/)
 })
 import { buyerWaitingState } from '../worker/public-first.js'

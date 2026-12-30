@@ -46,7 +46,7 @@ test("access scenarios: public permitted only, account and restricted await cust
   assert.equal(pub.agent_submit_allowed, true);
   const unknown = classifyBatchItem({ access_scenario: "public_no_login", access_basis: "Public form but terms not checked yet", destination_terms_status: "unknown" }, "application");
   assert.equal(unknown.agent_submit_allowed, false);
-  assert.equal(unknown.status_after_approval, "awaiting_customer_action");
+  assert.equal(unknown.status_after_approval, "awaiting_terms_check");
   const acct = classifyBatchItem({ access_scenario: "account_based", access_basis: "Portal requires customer login and OTP", destination_terms_status: "unknown" }, "application");
   assert.equal(acct.status_after_approval, "awaiting_customer_auth");
   const restricted = classifyBatchItem({ access_scenario: "restricted_identity", access_basis: "Legal declaration and identity check required", destination_terms_status: "unknown" }, "application");
@@ -113,7 +113,7 @@ test("NDA gate blocks work, mixed batch refused public-first, public batch prepa
     summary: "Three applications with different access scenarios", count: 3,
     items: [item(1, "public_no_login", "permitted"), item(2, "account_based", "unknown"), item(3, "restricted_identity", "unknown")],
     agent_id: "phase-agent" });
-  assert.equal(mixed.ok, false, JSON.stringify(mixed)); assert.match(mixed.error, /FirstSeen public-first/);
+  assert.equal(mixed.ok, false, JSON.stringify(mixed)); assert.match(mixed.error, /Public-first gate: split the batch/);
   const prepared = await tool(env, auth, "prepare_batch", { id: "drp_phase00000001", title: "Public batch",
     summary: "Public application first", count: 1,
     items: [item(1, "public_no_login", "permitted")], agent_id: "phase-agent" });

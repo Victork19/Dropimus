@@ -50,7 +50,7 @@ test("checkout consent is a big tap target and pay never silently disables", asy
   const css = readFileSync(new URL("../src/v84.css", import.meta.url), "utf8");
   assert.match(css, /\.execution-consent input\[type="checkbox"\]\{[^}]*width:26px!important;height:26px!important/);
   assert.match(css, /\.execution-consent\{[^}]*min-height:64px/);
-  assert.ok(ui2.includes("Tick the approval above, then pay."));
+  assert.ok(ui2.includes("Tick standing authorization above, then pay."));
   assert.ok(ui2.includes("consentRef.current?.focus()"));
   assert.ok(!ui2.includes("disabled={!consent"));
   assert.ok(ui2.includes('target="_blank" rel="noopener noreferrer">terms'));

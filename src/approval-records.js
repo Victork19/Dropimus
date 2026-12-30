@@ -1,3 +1,4 @@
+import { genuineNeedsInfo } from './needs-info.js'
 // Approvals inbox truth (Victor, 29 Dec 2026): only the current,
 // unexpired batch on a pursuit is a live decision. Everything else is
 // history and must not clutter the default page. Records are never
@@ -41,13 +42,13 @@ export function approvalCategory(entry, batch, now = Date.now()) {
 
 export function approvalCategoryLabel(category, batch) {
   if (batch?.decisionSource === 'desk_emergency_override') return batch.status === 'rejected_by_user' ? 'Emergency Desk override rejected, not you' : 'Emergency Desk override approved, not you'
-  if (category === 'pending') return 'Waiting for your decision'
+  if (category === 'pending') return 'Decision needed'
   if (category === 'expired') return 'Expired, agent must re-prepare'
   if (category === 'superseded') return 'Superseded'
   if (batch?.status === 'rejected_by_user') return 'Rejected by you'
-  if (batch?.status === 'proof_ready') return 'Approved, evidence ready'
-  if (batch?.status === 'in_delivery') return 'Approved, in delivery'
-  return 'Approved'
+  if (batch?.status === 'proof_ready') return 'Evidence ready'
+  if (batch?.status === 'in_delivery') return 'In delivery'
+  return batch?.decisionSource === 'standing_authorization' ? 'Standing authorization' : 'Approved'
 }
 
 export function approvalRecords(orders, now = Date.now()) {
@@ -79,7 +80,7 @@ export function approvalCounts(records, orders = []) {
     counts[record.category] += 1
     if (record.category !== 'pending') counts.history += 1
   }
-  counts.needsInfo = new Set((orders || []).filter((entry) => entry.status === 'needs_info').map((entry) => entry.id)).size
+  counts.needsInfo = new Set((orders || []).filter((entry) => genuineNeedsInfo(entry).genuine).map((entry) => entry.slug || entry.id)).size
   return counts
 }
 

@@ -116,3 +116,26 @@ export function validateStructuredNeedsInfo(fields, context = {}) {
 export function structuredNeedsInfoNote(fields) {
   return fields.map((f, i) => `${i + 1}) ${String(f.label).trim()}: ${String(f.question).trim()}`).join('\n')
 }
+
+
+export function assessNeedsInfoAsk(note, context = {}) {
+  const text = String(note || '').trim()
+  const categories = needsInfoCategories(text)
+  const derivable = categories.filter((c) => DERIVABLE.has(c) || c === 'salary' || c === 'eligibility_mismatch')
+  const blocking = categories.filter((c) => BLOCKING.has(c))
+  const questionCount = (text.match(/(?:^|\s)(?:\(\d+\)|\d+\))\s/g) || []).length
+  const attached = (context.attachedDocumentNames || []).map((name) => String(name).toLowerCase())
+  const documentSatisfied = blocking.includes('specific_document') && attached.some((name) =>
+    /(certificate|transcript|statement|reference|referee|document|cv|resume)/.test(name)
+    && /(certificate|transcript|statement|reference|referee|document|cv|resume)/.test(text.toLowerCase()))
+  const scopeReset = /scope reset|third revision|revision rounds? (used|exhausted)|three .*rejections?/i.test(text)
+  if (scopeReset && !/nothing needed|no action needed/i.test(text)) return { genuine: true, categories: [...categories, 'scope_reset'], blocking: [...blocking, 'scope_reset'], derivable: [], questionCount, reasons: [] }
+  const reasons = []
+  if (!text) reasons.push('empty_ask')
+  if (derivable.length) reasons.push(`derivable:${derivable.join(',')}`)
+  if (!blocking.length) reasons.push('no_blocking_category')
+  if (questionCount > 3) reasons.push('too_many_fields')
+  if (documentSatisfied) reasons.push('document_already_held')
+  if (/nothing needed|no action needed|agent (will|is) decid/i.test(text)) reasons.push('contradictory_no_action')
+  return { genuine: reasons.length === 0, categories, blocking, derivable, questionCount, reasons }
+}

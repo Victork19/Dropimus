@@ -1,10 +1,10 @@
 // Dropimus Phase 0 security controls. Preparation-first pilot only:
 // no customer credential vault, no assisted-login secret plane.
 export const SECURITY_POLICY_VERSION = "phase0-2026-12-29";
-export const CONSENT_VERSION = "2026-12-29-phase0";
+export const CONSENT_VERSION = "2026-12-30-standing-authorization";
 export const CONSENT_DEFINITIONS = {
-  processing_notice: "Dropimus processes the brief, documents and evidence supplied for this execution to research, prepare, seek approval and record proof.",
-  approval_gate: "Nothing sends, submits, signs, spends or makes a money decision in the customer name until the customer approves the exact batch in the dashboard.",
+  processing_notice: "Dropimus processes the brief, documents and evidence supplied for this execution to research, prepare, submit permitted public no-login work under standing authorization, pause for restricted steps and record proof.",
+  standing_authorization: "The paid brief authorizes research, preparation and submission of permitted public no-login work inside scope without per-batch approval. Account or restricted steps, material deviation, spend or signing, legal declaration and outside-brief work pause for the customer.",
   external_operator_disclosure: "An approved external operator and its assigned AI agent may process only the minimum brief and documents linked to this order, under confidentiality and no-reuse rules. A referral alone grants no document access.",
   document_access: "The assigned AI agent may access only documents uploaded to or explicitly linked to this order. Passwords, OTPs, recovery codes, seed phrases and private keys are never requested.",
   customer_led_login: "If a destination requires login, OTP, CAPTCHA, identity verification or a legal declaration, work pauses and the customer completes that step themselves. Prepared is not submitted.",
@@ -23,14 +23,14 @@ export const RETENTION_POLICY = {
 export const ORDER_TRANSITIONS = {
   awaiting_payment: ["queued", "payment_failed"],
   payment_failed: ["awaiting_payment", "queued"],
-  queued: ["agent_working", "needs_info", "awaiting_approval"],
-  agent_working: ["needs_info", "awaiting_approval", "proof_ready"],
-  awaiting_approval: ["approved", "rejected_by_user", "needs_info", "agent_working"],
+  queued: ["agent_working", "needs_info", "awaiting_approval", "in_delivery"],
+  agent_working: ["needs_info", "awaiting_approval", "in_delivery", "proof_ready"],
+  awaiting_approval: ["approved", "rejected_by_user", "needs_info", "agent_working", "in_delivery"],
   approved: ["in_delivery", "proof_ready", "needs_info", "awaiting_approval"],
   in_delivery: ["proof_ready", "needs_info", "awaiting_approval"],
-  proof_ready: ["agent_working", "needs_info", "awaiting_approval"],
+  proof_ready: ["agent_working", "needs_info", "awaiting_approval", "in_delivery"],
   needs_info: ["queued", "agent_working", "awaiting_approval", "approved", "in_delivery"],
-  rejected_by_user: ["agent_working", "needs_info", "awaiting_approval"],
+  rejected_by_user: ["agent_working", "needs_info", "awaiting_approval", "in_delivery"],
 };
 export const canTransitionOrder = (from, to) => from === to || (ORDER_TRANSITIONS[from] || []).includes(to);
 
@@ -271,8 +271,8 @@ export const MCP_TOOL_POLICY = {
 export const ACCESS_SCENARIOS = {
   public_no_login: {
     id: "public_no_login", label: "Public, no login",
-    detail: "No customer account is required. Buyer approval of the exact batch authorises immediate agent submission where destination terms permit third-party or automated submission. No extra confirmation is requested.",
-    finalActor: "agent_if_permitted", customerAction: "Approve the exact batch; permitted public items submit immediately.",
+    detail: "No customer account is required. Standing authorization in the paid brief authorises immediate agent submission where destination terms permit third-party or automated submission. No per-batch approval or extra confirmation is requested.",
+    finalActor: "agent_if_permitted", customerAction: "No action for permitted public items; they submit under standing authorization.",
   },
   account_based: {
     id: "account_based", label: "Account-based",
@@ -285,7 +285,7 @@ export const ACCESS_SCENARIOS = {
     finalActor: "customer", customerAction: "Complete identity, declaration or restricted step and confirm evidence.",
   },
 };
-export const ITEM_STATUSES = ["researched", "prepared", "awaiting_customer_auth", "awaiting_customer_action", "submitted", "evidence_recorded", "parked", "failed"];
+export const ITEM_STATUSES = ["researched", "prepared", "approved", "awaiting_terms_check", "awaiting_customer_auth", "awaiting_customer_action", "submitted", "evidence_recorded", "blocked", "replaced", "parked", "failed"];
 export function classifyBatchItem(raw, kind) {
   const scenario = String(raw?.access_scenario || raw?.accessScenario || "").trim();
   const terms = String(raw?.destination_terms_status || raw?.destinationTermsStatus || "unknown").trim().toLowerCase();
@@ -303,14 +303,14 @@ export function classifyBatchItem(raw, kind) {
   const statusAfterApproval = !effectiveScenario ? "prepared"
     : effectiveScenario === "account_based" ? "awaiting_customer_auth"
     : effectiveScenario === "restricted_identity" ? "awaiting_customer_action"
-    : agentSubmitAllowed ? "approved" : "awaiting_customer_action";
+    : agentSubmitAllowed ? "approved" : terms === "prohibited" ? "replaced" : "awaiting_terms_check";
   return {
     access_scenario: effectiveScenario,
     access_label: effectiveScenario ? ACCESS_SCENARIOS[effectiveScenario].label : null,
     access_basis: basis || null,
     destination_terms_status: effectiveScenario ? terms : "not_applicable",
     agent_submit_allowed: agentSubmitAllowed,
-    final_actor: effectiveScenario ? ACCESS_SCENARIOS[effectiveScenario].finalActor : "customer_approval",
+    final_actor: effectiveScenario ? ACCESS_SCENARIOS[effectiveScenario].finalActor : "agent",
     customer_action: customerAction || (effectiveScenario ? ACCESS_SCENARIOS[effectiveScenario].customerAction : null),
     item_status: kind === "research" ? "researched" : "prepared",
     status_after_approval: statusAfterApproval,

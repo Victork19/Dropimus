@@ -4,7 +4,7 @@ import { BusySkeleton, DashboardSkeleton, PaymentSkeleton, QueueSkeleton, Sk } f
 import { GridBackground } from './library-components'
 import { GrainientBackground } from './grainient-background'
 import { approvalCounts, approvalRecords, entryMatchesApprovalSearch, filterApprovalRecords, isCurrentApproval, type ApprovalFilter } from './approval-records.js'
-import { attachedDocumentNames, dedupeApprovalOrders, dedupeLinkableDocuments, needsInfoStorageKey, parseNeedsInfo } from './needs-info.js'
+import { attachedDocumentNames, dedupeApprovalOrders, dedupeLinkableDocuments, genuineNeedsInfo, needsInfoStorageKey, parseNeedsInfo } from './needs-info.js'
 import { suppressDerivableNeedsFields } from './needs-info-policy.js'
 import { LazyMotion, MotionConfig, m } from 'motion/react'
 const loadMotionFeatures = () => import('./motion-features').then((mod) => mod.domAnimation)
@@ -344,7 +344,7 @@ type DashboardPageId = 'overview' | 'pursuit' | 'approvals' | 'evidence' | 'acti
 const DASHBOARD_NAV: { id: DashboardPageId; label: string; icon: 'grid' | 'target' | 'shield' | 'doc' | 'activity' | 'plus' | 'user' }[] = [
   { id: 'overview', label: 'Overview', icon: 'grid' },
   { id: 'pursuit', label: 'Pursuit', icon: 'target' },
-  { id: 'approvals', label: 'Approvals', icon: 'shield' },
+  { id: 'approvals', label: 'Decisions', icon: 'shield' },
   { id: 'evidence', label: 'Evidence', icon: 'doc' },
   { id: 'marketplace', label: 'Buy more', icon: 'plus' },
 ]
@@ -355,7 +355,7 @@ const DASHBOARD_SECONDARY_NAV: { id: DashboardPageId; label: string; icon: 'acti
 const DASHBOARD_MOBILE_NAV: { id: DashboardPageId; label: string; icon: 'grid' | 'target' | 'shield' | 'doc' | 'user' }[] = [
   { id: 'overview', label: 'Overview', icon: 'grid' },
   { id: 'pursuit', label: 'Pursuit', icon: 'target' },
-  { id: 'approvals', label: 'Approvals', icon: 'shield' },
+  { id: 'approvals', label: 'Decisions', icon: 'shield' },
   { id: 'evidence', label: 'Evidence', icon: 'doc' },
   { id: 'account', label: 'Account', icon: 'user' },
 ]
@@ -376,11 +376,11 @@ function BuyerAppShell({ children, route, page = 'overview' }: { children: React
     <header className="cmd-bar">
       <a className="cmd-brand" href="#/dashboard/overview" aria-label="Dropimus app home"><Mark tone="dark" /><span>Dropimus<small>APP</small></span></a>
       {showNav ? <nav className="cmd-links" aria-label="Dashboard">
-        {DASHBOARD_NAV.map((item) => <m.a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined} whileTap={{ scale: 0.97 }} transition={{ duration: 0.16 }}><CmdIcon name={item.icon} /><span>{item.label}</span>{item.id === 'approvals' && approvalCount > 0 && <b className="cmd-nav-count" aria-label={`${approvalCount} approvals waiting`}>{approvalCount}</b>}</m.a>)}
+        {DASHBOARD_NAV.map((item) => <m.a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined} whileTap={{ scale: 0.97 }} transition={{ duration: 0.16 }}><CmdIcon name={item.icon} /><span>{item.label}</span>{item.id === 'approvals' && approvalCount > 0 && <b className="cmd-nav-count" aria-label={`${approvalCount} decisions waiting`}>{approvalCount}</b>}</m.a>)}
         <details className="cmd-account-menu">
           <summary className={DASHBOARD_SECONDARY_NAV.some((item) => item.id === page) ? 'active' : ''}><CmdIcon name="user" /><span>Account</span></summary>
           <div className="cmd-account-menu-panel">
-            {DASHBOARD_SECONDARY_NAV.map((item) => <a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined}><CmdIcon name={item.icon} /><span>{item.label}</span>{item.id === 'approvals' && approvalCount > 0 && <b className="cmd-nav-count" aria-label={`${approvalCount} approvals waiting`}>{approvalCount}</b>}</a>)}
+            {DASHBOARD_SECONDARY_NAV.map((item) => <a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined}><CmdIcon name={item.icon} /><span>{item.label}</span>{item.id === 'approvals' && approvalCount > 0 && <b className="cmd-nav-count" aria-label={`${approvalCount} decisions waiting`}>{approvalCount}</b>}</a>)}
             <a href={`${site}/contact`} target="_blank" rel="noopener noreferrer"><CmdIcon name="help" /><span>Help</span></a>
           </div>
         </details>
@@ -388,7 +388,7 @@ function BuyerAppShell({ children, route, page = 'overview' }: { children: React
     </header>
     <div className="buyer-app-main">{children}</div>
     {showNav && <nav className="cmd-bottom-nav" aria-label="Dashboard mobile">
-      {DASHBOARD_MOBILE_NAV.map((item) => <m.a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined} whileTap={{ scale: 0.97 }} transition={{ duration: 0.16 }}><CmdIcon name={item.icon} /><span>{item.label}</span>{item.id === 'approvals' && approvalCount > 0 && <b className="cmd-nav-count" aria-label={`${approvalCount} approvals waiting`}>{approvalCount}</b>}</m.a>)}
+      {DASHBOARD_MOBILE_NAV.map((item) => <m.a key={item.id} href={`#/dashboard/${item.id}`} className={page === item.id ? 'active' : ''} aria-current={page === item.id ? 'page' : undefined} whileTap={{ scale: 0.97 }} transition={{ duration: 0.16 }}><CmdIcon name={item.icon} /><span>{item.label}</span>{item.id === 'approvals' && approvalCount > 0 && <b className="cmd-nav-count" aria-label={`${approvalCount} decisions waiting`}>{approvalCount}</b>}</m.a>)}
     </nav>}
   </div>
 }
@@ -537,11 +537,11 @@ function Beams(){return <svg className="beams" aria-hidden="true" viewBox="0 0 1
 </svg>}
 
 const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity'; tag: string; image?: string; alt?: string; record: string[]; title: React.ReactNode }[] = [
-  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Career applications', image: '/img/career-application.svg', alt: 'Career application checklist, briefcase, magnifying glass and rising chart', record: ['Role matched', 'CV tailored', 'Approval first'], title: <>{EXECUTION_NAMES['job-application-operator']}</> },
+  { slug: 'job-application-operator', variant: 'jobs', tag: '01 · Career applications', image: '/img/career-application.svg', alt: 'Career application checklist, briefcase, magnifying glass and rising chart', record: ['Role matched', 'CV tailored', 'Submitted with proof'], title: <>{EXECUTION_NAMES['job-application-operator']}</> },
   { slug: 'scholarship-operator', variant: 'grant', tag: '02 · Personal education funding', image: '/img/scholarship-checklist.svg', alt: 'Graduation cap, books, diploma and scholarship checklist', record: ['Documents once', 'Multiple scholarships', 'Deadline tracked'], title: <>{EXECUTION_NAMES['scholarship-operator']}</> },
-  { slug: 'grant-hunter-operator', variant: 'grant', tag: '03 · Project and business funding', image: '/img/grant-proposal.svg', alt: 'Grant proposal document with coins, approval seal and rising arrow', record: ['Fit checked', 'Budget prepared', 'Approval first'], title: <>{EXECUTION_NAMES['grant-hunter-operator']}</> },
-  { slug: 'client-acquisition-operator', variant: 'opportunity', tag: '04 · Client pipeline', image: '/img/client-pipeline.svg', alt: 'Client funnel, prospect checklist and rising pipeline chart', record: ['Prospect researched', 'Outreach approved', 'Reply worked'], title: <>{EXECUTION_NAMES['client-acquisition-operator']}</> },
-  { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '05 · Eligible programmes and rewards', image: '/img/airdrop-wallet-v2.svg', alt: 'Airdrop parachutes, wallet and eligibility checklist', record: ['Eligibility checked', 'Task approved', 'Claim tracked'], title: <>{EXECUTION_NAMES['airdrop-hunting-operator']}</> },
+  { slug: 'grant-hunter-operator', variant: 'grant', tag: '03 · Project and business funding', image: '/img/grant-proposal.svg', alt: 'Grant proposal document with coins, approval seal and rising arrow', record: ['Fit checked', 'Budget prepared', 'Declaration paused'], title: <>{EXECUTION_NAMES['grant-hunter-operator']}</> },
+  { slug: 'client-acquisition-operator', variant: 'opportunity', tag: '04 · Client pipeline', image: '/img/client-pipeline.svg', alt: 'Client funnel, prospect checklist and rising pipeline chart', record: ['Prospect researched', 'Outreach worked', 'Reply tracked'], title: <>{EXECUTION_NAMES['client-acquisition-operator']}</> },
+  { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '05 · Eligible programmes and rewards', image: '/img/airdrop-wallet-v2.svg', alt: 'Airdrop parachutes, wallet and eligibility checklist', record: ['Eligibility checked', 'Task monitored', 'Claim tracked'], title: <>{EXECUTION_NAMES['airdrop-hunting-operator']}</> },
 ]
 
 function OperatorCard({ offer, focus, onNavigate, showSuppliedImage = false }: { offer: Offer; focus: typeof OPERATOR_FOCUS[number]; onNavigate: (hash: string) => void; showSuppliedImage?: boolean }) {
@@ -553,7 +553,7 @@ function OperatorCard({ offer, focus, onNavigate, showSuppliedImage = false }: {
       </div>}
       <div className="op-ev-head"><span>{focus.tag}</span><span>Evidence record structure</span></div>
       {offer.proof.map((item, i) => <div className="op-ev-row" key={item}><span className="op-ev-no">{String(i + 1).padStart(2, '0')}</span><span>{item}</span><span className="op-ev-state">{i === offer.proof.length - 1 ? 'Tracked' : 'Shown'}</span></div>)}
-      <div className="op-ev-foot"><span>Structure only, not a buyer result</span><strong>Nothing sends without you</strong></div>
+      <div className="op-ev-foot"><span>Structure only, not a buyer result</span><strong>Proof for every submission</strong></div>
     </div>
     <div className="op-row-copy">
       <span className="op-index">{focus.tag}</span>
@@ -588,7 +588,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       <div className="hero-flow-dissolve" aria-hidden="true" />
       <div className="execution-hero-copy">
         <h1><span className="hero-line-a">Choose an</span><span className="hero-line-b">EXECUTION.</span></h1>
-        <p className="execution-lede"><span>An AI agent executes over your paid period.</span><span>You review the work. You approve what happens next.</span></p>
+        <p className="execution-lede"><span>An AI agent executes over your paid period.</span><span>Public no-login work proceeds. Restricted steps pause for you.</span></p>
         <div className="execution-actions">
           <a className="button button-dark" href="/executions/">Explore executions</a>
           <a className="hero-text-link" href="#how">Discover how it works</a>
@@ -597,11 +597,11 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       <m.aside className="hero-record" aria-label="How an operating window runs" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
         <div className="hero-record-copy">
           <p>Illustrative operating window</p>
-          <h2>Work prepared.<br />You approve.</h2>
+          <h2>Work submitted.<br />Proof shown.</h2>
         </div>
         <ol className="hero-record-rows">
           <li><span>01</span><div><b>AI agent works daily</b><small>Search, preparation and follow-through</small></div></li>
-          <li><span>02</span><div><b>Batch waits for you</b><small>Nothing sends in your name first</small></div></li>
+          <li><span>02</span><div><b>Public work proceeds</b><small>Terms checked, restricted steps paused</small></div></li>
           <li><span>03</span><div><b>Evidence stays yours</b><small>Files and activity in your dashboard</small></div></li>
         </ol>
         <p className="hero-record-note">Sample structure only. Your dashboard shows only work and evidence from your own window.</p>
@@ -613,7 +613,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
     <section className="scene operators-scene" id="executions">
       <div className="scene-head scroll-reveal">
         <div><h2>AI agents, not<br />another app.</h2></div>
-        <p>Five distinct pursuits. Scholarship is personal education funding. Grant is project or business funding. Each is worked daily, with your approval gate and evidence at every step.</p>
+        <p>Five distinct pursuits. Scholarship is personal education funding. Grant is project or business funding. Each is worked daily under standing authorization, with evidence at every step.</p>
       </div>
       <OperatorGrid offers={offers} onNavigate={onNavigate} showSuppliedImages />
       <p className="scene-more"><a className="execution-text-link" href="/executions/">Compare all five executions</a></p>
@@ -639,20 +639,20 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
     <section className="scene approval-scene" id="demo">
       <div className="approval-grid">
         <div className="approval-copy scroll-reveal">
-          <h2>Approval before anything is sent in your name.</h2>
-          <p>Your AI agent prepares the batch. You review it. Nothing is submitted, sent or spent until you approve. That gate is the product, not a feature.</p>
+          <h2>Movement without approval friction.</h2>
+          <p>Your paid brief authorizes permitted public no-login work to proceed. Account access, signing, spending, legal declarations and outside-brief work pause for you. Volume and proof stay visible.</p>
           <div className="execution-actions"><a className="button button-dark" href="/executions/">Hire an AI agent</a><a className="execution-text-link" href="https://app.dropimus.com/">Open your dashboard</a></div>
         </div>
         <div className="approval-doc scroll-reveal" aria-label="Example approval batch structure">
-          <div className="approval-doc-head"><span>Prepared batch</span><span>Awaiting you</span></div>
-          <h3>Ready for your review</h3>
+          <div className="approval-doc-head"><span>Prepared batch</span><span>In delivery</span></div>
+          <h3>Ready, checked, submitted</h3>
           <div className="approval-doc-lines">
             <div><span>What was found</span><b>Matched</b></div>
             <div><span>What was prepared</span><b>Drafted</b></div>
-            <div><span>What sends next</span><b>Only if approved</b></div>
+            <div><span>What sends next</span><b>Permitted public work</b></div>
             <div><span>Evidence after</span><b>Shown to you</b></div>
           </div>
-          <span className="approval-stamp">Your approval first</span>
+          <span className="approval-stamp">Standing authorization</span>
         </div>
       </div>
     </section>
@@ -664,9 +664,9 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       </div>
       <div className="acc-stack">
         <Accordion title="What exactly am I buying?" open><p>An operating window: a set period where your AI agent researches, prepares and executes across your paid period. Not software access, not a course, not a list of links.</p></Accordion>
-        <Accordion title="What happens after checkout?"><p>After payment is verified, we send your order confirmation email with a create-password link. Create your password, then log in at app.dropimus.com. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you.</p></Accordion>
-        <Accordion title="Do I approve everything?"><p>Anything sent in your name or spending your money waits for your approval. Research and preparation happen without bothering you.</p></Accordion>
-        <Accordion title="What if it does not work?"><p>No result is guaranteed, and anyone promising one is lying. What you buy is properly worked execution, your approval gate, and evidence you own. Renew only if the evidence earns it.</p></Accordion>
+        <Accordion title="What happens after checkout?"><p>After payment is verified, we send your order confirmation email with a create-password link. Create your password, then log in at app.dropimus.com. AI agent activity, decisions, evidence and files live in that dashboard. Email only notifies you.</p></Accordion>
+        <Accordion title="Do I approve every batch?"><p>No. Permitted public no-login work inside your paid brief proceeds automatically. Account access, signing, spending, legal declarations and outside-brief work pause for you.</p></Accordion>
+        <Accordion title="What if it does not work?"><p>No result is guaranteed, and anyone promising one is lying. What you buy is properly worked execution, visible submitted volume, and evidence you own. Renew only if the evidence earns it.</p></Accordion>
       </div>
     </section>
 
@@ -896,7 +896,7 @@ const APPLICATION_QUESTIONS: GuidedQuestion[] = [
   { key: 'existing_accounts', long: true, label: 'Existing accounts or authorised channel, if any', why: 'Name platforms or channels only. Never enter passwords, OTPs or private keys.', example: 'LinkedIn, university portal, business email domain', placeholder: 'Optional platform names or links', optional: true },
   { key: 'application_email', kind: 'email', label: 'Which email should applications use?', why: 'Your AI agent applies in your name, so replies and account links must land in an inbox you control. Confirm this email or change it.', example: 'The email you check every day', placeholder: 'Application email', optional: true },
   { key: 'profile_links', long: true, kind: 'link', label: 'Add profile links, if ready', why: 'LinkedIn, GitHub, portfolio or organisation pages your AI agent may cite. One full https link per line.', example: 'https://linkedin.com/in/your-name', placeholder: 'Optional https links, one per line', optional: true },
-  { key: 'account_creation_consent', label: 'May your AI agent create application accounts?', why: 'Some applications need an account first. Nothing is created or submitted before you approve the exact batch. You set any password yourself from the email link, Dropimus never asks for passwords or codes.', example: 'Ask me first is the safest default', placeholder: 'Choose one', choices: ['Ask me before creating any account', 'Create application accounts with my application email after I approve the batch', 'Use only accounts I already have'], optional: true },
+  { key: 'account_creation_consent', label: 'May your AI agent create application accounts?', why: 'Some applications need an account first. Account creation pauses for your decision. You set any password yourself from the email link, Dropimus never asks for passwords or codes.', example: 'Ask me first is the safest default', placeholder: 'Choose one', choices: ['Ask me before creating any account', 'Create application accounts with my application email after I decide', 'Use only accounts I already have'], optional: true },
   { key: 'identity_documents_status', label: 'Identity documents, when needed?', why: 'Passport, transcript, registration or tax files are requested only when a specific application needs them, never upfront for research.', example: 'Ask me when a specific application needs them', placeholder: 'Choose one', choices: ['Ready to upload when a specific application needs them', 'Ask me when a specific application needs them', 'Not ready yet, research first'], optional: true },
 ]
 for (const pack of Object.values(GUIDED_PACKS)) pack.questions.splice(Math.max(0, pack.questions.length - 1), 0, ...APPLICATION_QUESTIONS)
@@ -1087,13 +1087,13 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
           </>}
           <li>AI agent activity, approvals, evidence and downloads live in that dashboard. Email only notifies you; proof is not sent by email.</li>
         </ol></div>
-        <label className={`execution-consent${consent ? ' checked' : ''}${consentError && !consent ? ' consent-error' : ''}`}><input ref={consentRef} type="checkbox" checked={consent} aria-invalid={consentError && !consent} onChange={(e) => { setConsent(e.target.checked); if (e.target.checked) setConsentError(false) }} /><span>I approve this brief and the approval gate. Nothing sends or submits in my name until I approve the exact batch. Public no-login items may be agent-submitted only where destination terms permit it. Account-based and restricted identity items pause for me to sign in or complete the restricted step. Never share a password or code. An approved external operator may process only documents linked to this order.</span></label><label className={`execution-consent${marketingConsent ? ' checked' : ''}`}><input type="checkbox" checked={marketingConsent} onChange={(e) => setMarketingConsent(e.target.checked)} /><span>Optional: send me marketing updates. Separate from this execution.</span></label>{consentError && !consent && <p className="consent-helper" role="alert">Tick the approval above, then pay. One tap, nothing sends without your later approval.</p>}
+        <label className={`execution-consent${consent ? ' checked' : ''}${consentError && !consent ? ' consent-error' : ''}`}><input ref={consentRef} type="checkbox" checked={consent} aria-invalid={consentError && !consent} onChange={(e) => { setConsent(e.target.checked); if (e.target.checked) setConsentError(false) }} /><span>I approve this brief and standing authorization. Permitted public no-login work inside scope may proceed without per-batch approval. Unknown terms are checked and prohibited routes replaced. Account, restricted identity, signing, spending, legal declaration or outside-brief steps pause for me. Never share a password or code. An approved external operator may process only documents linked to this order.</span></label><label className={`execution-consent${marketingConsent ? ' checked' : ''}`}><input type="checkbox" checked={marketingConsent} onChange={(e) => setMarketingConsent(e.target.checked)} /><span>Optional: send me marketing updates. Separate from this execution.</span></label>{consentError && !consent && <p className="consent-helper" role="alert">Tick standing authorization above, then pay.</p>}
         <p className="intake-note">By paying you agree to the <a href="https://dropimus.com/terms" target="_blank" rel="noopener noreferrer">terms</a> and <a href="https://dropimus.com/privacy" target="_blank" rel="noopener noreferrer">privacy policy</a>. No result is guaranteed; you buy execution, approval and evidence.</p>
         <details ref={promoDetailsRef} className="promo-details" open={Boolean(promoCode && promo && !promo.ok)}><summary>Have a promo code?</summary><label>Promo code<input ref={promoRef} value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase())} placeholder="Enter code" autoComplete="off" /></label>{promoCode && <p role="status">{promo?.ok ? `Promo applied. Due today ${promo.depositDisplay}.` : promo ? 'That code is not valid for this execution. Clear it to pay the normal price.' : <Sk className="sk-inline" />}</p>}{promoCode && <button type="button" className="button button-quiet" onClick={() => { setPromoCode(''); setPromo(null); try { localStorage.removeItem('drp_promo'); localStorage.removeItem('vo_promo'); localStorage.removeItem('drp_promo_saved_at') } catch { /* storage unavailable */ } }}>Clear promo code</button>}</details>
         {state.type === 'loading' ? <div className="sk-card" aria-busy="true" aria-label="Checkout"><Sk className="sk-line sk-w-55" /><Sk className="sk-line sk-w-80" /></div> : state.message && <p className={`execution-message ${state.type}`} role={state.type === 'error' ? 'alert' : 'status'}>{state.message}</p>}
         {checkoutRetry && state.type === 'error' && <div className="chat-nav"><button className="button button-dark" disabled={Boolean(checkoutAction)} onClick={retryCheckout}>{'Retry checkout'}{checkoutAction === 'retry' && <BusySkeleton />}</button><a className="button button-quiet" href={account ? `#/dashboard/marketplace/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}` : `#/status?id=${checkoutRetry.id}&token=${checkoutRetry.token}`}>Finish payment</a></div>}
         <div className="chat-nav confirm-actions"><button className="button button-dark" disabled={!priceKnown || Boolean(checkoutAction)} aria-describedby={!consent ? 'pay-consent-hint' : undefined} onClick={submit}>{priceKnown ? `Pay ${dueDisplay} for ${selectedScope?.name || 'scope'}` : 'Pay for scope'}{checkoutAction === 'pay' && <BusySkeleton />}</button><button className="button button-quiet" disabled={Boolean(checkoutAction)} onClick={() => { setConsent(false); setBrief(null); setStep(0) }}>Change my answers</button></div>
-        {!consent && <p className="consent-helper" id="pay-consent-hint">Tick approval above to pay.</p>}<p className="intake-note">{currencyNote}</p></>}
+        {!consent && <p className="consent-helper" id="pay-consent-hint">Tick standing authorization above to pay.</p>}<p className="intake-note">{currencyNote}</p></>}
       {step > 0 && step !== 4 && step !== 8 && <div className="chat-nav"><button className="button button-quiet" disabled={Boolean(checkoutAction)} onClick={() => setStep(account && step === 8 ? 5 : step - 1)}>Back</button></div>}
     </section>
   </div></Root>
@@ -1161,13 +1161,13 @@ function PaymentReturnPage({ onNavigate, inApp = false }: { onNavigate: (hash: s
     {paid ? <>
       {waitingInputPack && <div className="payment-next-action" role="alert"><strong>Complete brief to start.</strong><p>Missing: {missingInputPack.map((field) => field.replaceAll('_', ' ')).join(' · ')}</p></div>}
       {setup.hasAccount
-        ? <p className="execution-lede">{inApp ? (waitingInputPack ? 'Complete brief to start.' : 'Approvals and evidence live here.') : <>Your account is ready. Log in at <strong>app.dropimus.com</strong> with your email and password{waitingInputPack ? ', then open Pursuit to complete the missing input pack' : ''}. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you.</>}</p>
+        ? <p className="execution-lede">{inApp ? (waitingInputPack ? 'Complete brief to start.' : 'Decisions and evidence live here.') : <>Your account is ready. Log in at <strong>app.dropimus.com</strong> with your email and password{waitingInputPack ? ', then open Pursuit to complete the missing input pack' : ''}. AI agent activity, decisions, evidence and files live in that dashboard. Email only notifies you.</>}</p>
         : setup.confirmationEmailSent
-          ? <p className="execution-lede">Your order confirmation email was sent to <strong>{setup.email}</strong> with a create-password link. Open that email, create your password, then log in at <strong>app.dropimus.com</strong> with the same email and password. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you; proof is not sent by email.</p>
-          : <p className="execution-lede">Check <strong>{setup.email}</strong> for your order confirmation email with a create-password link, then log in at <strong>app.dropimus.com</strong>. If it has not arrived, use an email login code there instead. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you.</p>}
+          ? <p className="execution-lede">Your order confirmation email was sent to <strong>{setup.email}</strong> with a create-password link. Open that email, create your password, then log in at <strong>app.dropimus.com</strong> with the same email and password. AI agent activity, decisions, evidence and files live in that dashboard. Email only notifies you; proof is not sent by email.</p>
+          : <p className="execution-lede">Check <strong>{setup.email}</strong> for your order confirmation email with a create-password link, then log in at <strong>app.dropimus.com</strong>. If it has not arrived, use an email login code there instead. AI agent activity, decisions, evidence and files live in that dashboard. Email only notifies you.</p>}
       <div className="execution-actions">{inApp ? <><a className="button button-dark" href={waitingInputPack ? "#/dashboard/pursuit" : "#/dashboard/overview"}>{waitingInputPack ? "Complete brief" : "Open Overview"}</a><a className="button button-quiet" href="#/dashboard/marketplace">Buy more executions</a></> : <a className="button button-dark" href={waitingInputPack ? "https://app.dropimus.com/#/dashboard/pursuit" : "https://app.dropimus.com/"}>{waitingInputPack ? "Log in and complete brief" : "Log in to dashboard"}</a>}</div>
     </> : <>
-      <p className="execution-lede">{inApp ? 'This order is saved in your account and unpaid. Nothing has been charged and work has not started. Pay now and payment returns to this dashboard.' : <>This order is saved and unpaid. Nothing has been charged and work has not started. After payment is verified, your order confirmation email will be sent to your checkout email with a create-password link. Create your password, then log in at <strong>app.dropimus.com</strong>. AI agent activity, approvals, evidence and files live in that dashboard. Email only notifies you.</>}</p>
+      <p className="execution-lede">{inApp ? 'This order is saved in your account and unpaid. Nothing has been charged and work has not started. Pay now and payment returns to this dashboard.' : <>This order is saved and unpaid. Nothing has been charged and work has not started. After payment is verified, your order confirmation email will be sent to your checkout email with a create-password link. Create your password, then log in at <strong>app.dropimus.com</strong>. AI agent activity, decisions, evidence and files live in that dashboard. Email only notifies you.</>}</p>
       {payError && <p className="form-error" role="alert">{payError}</p>}
       <div className="execution-actions"><button type="button" className="button button-dark" disabled={busy} onClick={() => void payNow()}>{'Pay now'}{busy && <BusySkeleton />}</button>{inApp ? <a className="execution-text-link" href="#/dashboard/marketplace">Back to Buy more</a> : <a className="execution-text-link" href="https://app.dropimus.com/">Log in at app.dropimus.com</a>}</div>
     </>}
@@ -1211,7 +1211,7 @@ function SetupPage({ onNavigate }: { onNavigate: (hash: string) => void }) {
   return <main className="execution-page app-auth"><div className="execution-page-inner app-auth-inner">
     <p className="execution-kicker">Your dashboard account</p>
     <h1>Create your password.</h1>
-    <p className="execution-lede">This password logs you in at <strong>app.dropimus.com</strong> with your checkout email. AI agent activity, approvals, evidence and files live in that dashboard.</p>
+    <p className="execution-lede">This password logs you in at <strong>app.dropimus.com</strong> with your checkout email. AI agent activity, decisions, evidence and files live in that dashboard.</p>
     <form className="auth-form" onSubmit={(e) => void submit(e)} noValidate>
       <PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" autoFocus disabled={busy || Boolean(success)} />
       <PasswordInput label="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" disabled={busy || Boolean(success)} />
@@ -1332,7 +1332,7 @@ function NeedsInfoForm({ entry, busy, onSend, onUpload }: { entry: any; busy: bo
   const attached = attachedDocumentNames(entry.inputDocuments)
   const parsed = parseNeedsInfo(entry.operatorNote || '', attached)
   const why = parsed.why; const outro = parsed.outro
-  const fields = suppressDerivableNeedsFields(parsed.fields, { hasDocuments: attached.length > 0, hasProfile: Boolean(entry.profileFacts?.length), hasBrief: Boolean(entry.inputPack && Object.keys(entry.inputPack).length) })
+  const genuine = genuineNeedsInfo(entry); const fields = genuine.fields
   const linkable = dedupeLinkableDocuments(entry.linkableDocuments, attached)
   const hasUploadField = fields.some((field) => field.kind === 'upload')
   const storageKey = needsInfoStorageKey(entry)
@@ -1352,7 +1352,7 @@ function NeedsInfoForm({ entry, busy, onSend, onUpload }: { entry: any; busy: bo
       setUploadState({ name: file.name, percent: 100, error: '' })
     } catch (error) { setUploadState({ name: file.name, percent: 0, error: error instanceof Error ? error.message : 'Upload failed. Retry.' }) }
   }
-  if (fields.length === 0) return <div className="needs-info-flow"><div className="needs-info-attached" role="status"><span aria-hidden="true">✓</span><p><strong>Nothing needed from you.</strong> Your AI agent already has the source material and will continue without making you answer derivable questions.</p></div></div>
+  if (!genuine.genuine || fields.length === 0) return null
   return <div className="needs-info-flow">
     {why && <p className="needs-info-why-line">{why}</p>}
     <p className="needs-info-progress">{answered} of {fields.length} answered · Saved on this device</p>
@@ -1427,7 +1427,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const load = async (silent = false) => { if (!silent) setLoading(true); try { const response = await fetch(api('/api/executions/account/me'), { credentials: 'include', signal: AbortSignal.timeout(12000) }); const data = await response.json().catch(() => ({})); if (response.ok && data.ok) { setAccount(data.account); setOrders(data.orders || []); setLoadError('') } else if (response.status === 401) { setAccount((current: any) => { if (current) setError('Your session expired. Log in again to continue.'); return null }); setOrders([]); setLoadError('') } else setLoadError('Your dashboard could not load. Check your connection and try again.') } catch { setLoadError('Your dashboard could not load. Check your connection and try again.') } finally { if (!silent) setLoading(false) } }
   useEffect(() => { void load() }, [])
   useEffect(() => { window.dispatchEvent(new CustomEvent('dropimus-auth', { detail: account ? true : loading ? null : false })) }, [account, loading])
-  useEffect(() => { const count = orders.filter((o) => o.status === 'awaiting_approval' || o.status === 'needs_info').length; window.dispatchEvent(new CustomEvent('dropimus-approvals', { detail: count })) }, [orders])
+  useEffect(() => { const count = orders.filter((o) => isCurrentApproval(o) || genuineNeedsInfo(o).genuine).length; window.dispatchEvent(new CustomEvent('dropimus-approvals', { detail: count })) }, [orders])
   useEffect(() => { if (!loading) { window.scrollTo(0, 0); requestAnimationFrame(() => window.scrollTo(0, 0)) } }, [loading, account?.email])
   useEffect(() => { if (!account) return; const tick = () => { if (!document.hidden) void load(true) }; const timer = setInterval(tick, 15000); window.addEventListener('focus', tick); document.addEventListener('visibilitychange', tick); return () => { clearInterval(timer); window.removeEventListener('focus', tick); document.removeEventListener('visibilitychange', tick) } }, [account?.email])
   // Pin the pursuit the buyer is looking at. Ranking must never swap
@@ -1461,7 +1461,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       setError('')
       const paid = ['Successful', 'Free'].includes(saved.paymentStatus)
       setPackNotice(paid
-        ? { type: 'success', orderId: entry.id, title: 'Brief saved. Work can start.', detail: 'You are staying on this pursuit. Nothing sends without your approval.', nextLabel: 'Open Activity', nextHref: '#/dashboard/activity' }
+        ? { type: 'success', orderId: entry.id, title: 'Brief saved. Work can start.', detail: 'You are staying on this pursuit. Public no-login work proceeds under standing authorization.', nextLabel: 'Open Activity', nextHref: '#/dashboard/activity' }
         : { type: 'success', orderId: entry.id, title: 'Brief saved. Payment pending.', detail: saved.paymentStatus === 'Pending' ? 'Finish payment to start.' : 'Pay to start.', payOrderId: entry.id })
     } catch (e) {
       const message = e instanceof Error && e.name === 'TimeoutError' ? 'Saving timed out. Your answers are still in this form. Check your connection and try again.' : e instanceof Error ? e.message : 'Brief could not be saved. Your answers are still in this form.'
@@ -1534,9 +1534,9 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       </div>
       <p className="login-kicker">AI agent workspace</p>
       <h1>Your work,<br />under your<br />approval.</h1>
-      <p className="login-identity-copy">Approvals, evidence and activity live here. Email only notifies you.</p>
+      <p className="login-identity-copy">Decisions, evidence and activity live here. Email only notifies you.</p>
       <ul className="login-records">
-        <li><CmdIcon name="shield" /><span><b>Approvals</b><small>Nothing sends without you</small></span></li>
+        <li><CmdIcon name="shield" /><span><b>Decisions</b><small>Only restricted steps pause</small></span></li>
         <li><CmdIcon name="doc" /><span><b>Evidence</b><small>Files you can inspect and keep</small></span></li>
         <li><CmdIcon name="activity" /><span><b>Activity</b><small>Every recorded step, in order</small></span></li>
       </ul>
@@ -1544,8 +1544,8 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     <section className="login-panel" aria-label="Log in">
       <div className="login-panel-head">
         <p>{page === 'approvals' ? 'Sign-in required' : 'Welcome back'}</p>
-        <h2>{page === 'approvals' ? 'Sign in to approve' : 'Log in to your dashboard'}</h2>
-        <span>{page === 'approvals' ? 'Approval needs your signed-in session, so only you can authorise work in your name. Use the email you paid with, password or email code.' : 'Use the email you paid with.'}</span>
+        <h2>{page === 'approvals' ? 'Sign in to decide' : 'Log in to your dashboard'}</h2>
+        <span>{page === 'approvals' ? 'Restricted decisions need your signed-in session. Public no-login work proceeds under your paid brief. Use the email you paid with, password or email code.' : 'Use the email you paid with.'}</span>
       </div>
       <div className="login-tabs" role="tablist" aria-label="Login method"><button type="button" role="tab" aria-selected={loginMode === 'password'} onClick={() => setLoginMode('password')}>Password</button><button type="button" role="tab" aria-selected={loginMode === 'code'} onClick={() => setLoginMode('code')}>Email code</button></div>
       {loginMode === 'password'
@@ -1555,7 +1555,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     </section>
   </main>
   const briefComplete = (entry: any) => entry.states?.brief?.complete ?? entry.inputPackStatus === 'complete'
-  const orderRank = (entry: any) => entry.status === 'awaiting_approval' ? 0 : entry.status === 'needs_info' ? 1 : ['Successful', 'Free'].includes(entry.paymentStatus) && !briefComplete(entry) ? 2 : ['Successful', 'Free'].includes(entry.paymentStatus) ? 3 : entry.paymentStatus === 'Pending' ? 4 : 5
+  const orderRank = (entry: any) => isCurrentApproval(entry) ? 0 : genuineNeedsInfo(entry).genuine ? 1 : ['Successful', 'Free'].includes(entry.paymentStatus) && !briefComplete(entry) ? 2 : ['Successful', 'Free'].includes(entry.paymentStatus) ? 3 : entry.paymentStatus === 'Pending' ? 4 : 5
   const primary = orders.find((entry) => entry.id === selectedPursuitId) || [...orders].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0]
   const nextIncomplete = orders.find((entry) => entry.id !== primary?.id && !briefComplete(entry))
   const missingFields = (entry: any) => (entry.states?.brief?.missing || entry.missingInputPack || []) as string[]
@@ -1571,7 +1571,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const pendingActionCount = pendingCount + approvalRecordCounts.needsInfo
   const visibleApprovalHistory = filterApprovalRecords(allApprovalRecords, { filter: approvalFilter === 'pending' ? 'history' : approvalFilter, query: approvalQuery, pursuitId: approvalPursuitId })
   const approvalHistoryVisible = approvalHistoryOpen || approvalFilter !== 'pending' || Boolean(approvalQuery.trim() && visibleApprovalHistory.length)
-  const approvalPursuits = orders.filter((entry) => (entry.batches?.length || 0) > 0 || entry.status === 'needs_info')
+  const approvalPursuits = orders.filter((entry) => (entry.batches?.length || 0) > 0 || genuineNeedsInfo(entry).genuine)
   const evidenceCount = orders.reduce((n, entry) => n + Number(entry.records?.evidence ?? entry.proof?.length ?? 0), 0)
   const batchCount = orders.reduce((n, entry) => n + Number(entry.records?.batches ?? entry.batches?.length ?? 0), 0)
   const windowLabel = (entry: any) => entry.window?.state === 'active' ? `Day ${entry.window.day} of ${entry.window.days || 7}` : entry.window?.state === 'ended' ? 'Window ended' : entry.window?.state === 'waiting_brief' ? 'Clock waiting for complete brief' : 'Clock starts after payment and complete brief'
@@ -1579,7 +1579,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const pageCopy: Record<DashboardPageId, { kicker: string; title: string; sub: string }> = {
     overview: { kicker: 'Operating workspace', title: 'Overview', sub: 'Your pursuits and next steps.' },
     pursuit: { kicker: 'Selected pursuit', title: 'Pursuit', sub: 'Brief, status and one next step.' },
-    approvals: { kicker: 'Your word first', title: 'Approvals', sub: pendingActionCount ? 'Nothing sends without you.' : 'Old decisions stay in history.' },
+    approvals: { kicker: 'Only when needed', title: 'Decisions', sub: pendingActionCount ? 'Only restricted steps are waiting. Public work continues.' : 'Nothing waiting. Public work continues under standing authorization.' },
     evidence: { kicker: 'Proof home', title: 'Evidence', sub: 'Receipts and files, grouped by pursuit.' },
     activity: { kicker: 'Recorded in order', title: 'Activity', sub: 'Every recorded step.' },
     marketplace: { kicker: 'Execution catalog', title: 'Buy more executions', sub: 'Add another pursuit.' },
@@ -1593,22 +1593,22 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     { id: 'superseded', label: 'Superseded', count: approvalRecordCounts.superseded },
     { id: 'history', label: 'History', count: approvalRecordCounts.history },
   ]
-  const approvalsToolbar = page === 'approvals' && orders.length > 0 ? <section className="cmd-approvals-toolbar" aria-label="Filter approvals">
-    <div className="cmd-approval-filters" role="group" aria-label="Approval status">
+  const approvalsToolbar = page === 'approvals' && orders.length > 0 ? <section className="cmd-approvals-toolbar" aria-label="Filter decisions">
+    <div className="cmd-approval-filters" role="group" aria-label="Decision status">
       {approvalFilters.map((filter) => <button key={filter.id} type="button" aria-pressed={approvalFilter === filter.id} onClick={() => { setApprovalFilter(filter.id); if (filter.id !== 'pending') setApprovalHistoryOpen(true); requestAnimationFrame(() => document.getElementById('cmd-approval-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' })) }}>{filter.label}<b>{filter.count}</b></button>)}
     </div>
-    <details className="cmd-approval-more"><summary>Search and pursuit filter</summary><label className="cmd-approval-search"><span>Search approvals</span><input type="search" value={approvalQuery} onChange={(event) => setApprovalQuery(event.target.value)} placeholder="Title, pursuit or item" />{approvalQuery && <button type="button" onClick={() => setApprovalQuery('')} aria-label="Clear approval search">Clear</button>}</label>
+    <details className="cmd-approval-more"><summary>Search and pursuit filter</summary><label className="cmd-approval-search"><span>Search decisions</span><input type="search" value={approvalQuery} onChange={(event) => setApprovalQuery(event.target.value)} placeholder="Title, pursuit or item" />{approvalQuery && <button type="button" onClick={() => setApprovalQuery('')} aria-label="Clear decision search">Clear</button>}</label>
     <div className="cmd-approval-pursuits" role="group" aria-label="Filter by pursuit">
       <button type="button" aria-pressed={!approvalPursuitId} onClick={() => setApprovalPursuitId('')}>All pursuits</button>
       {approvalPursuits.map((entry) => <button key={entry.id} type="button" aria-pressed={approvalPursuitId === entry.id} onClick={() => setApprovalPursuitId(approvalPursuitId === entry.id ? '' : entry.id)}>{entry.offerName}<small>{fmtDate(entry.createdAt)}</small></button>)}
     </div></details>
   </section> : null
-  const approvalsHistory = page === 'approvals' && orders.length > 0 ? <section className="cmd-approval-history" id="cmd-approval-results" aria-label="Approval history">
+  const approvalsHistory = page === 'approvals' && orders.length > 0 ? <section className="cmd-approval-history" id="cmd-approval-results" aria-label="Decision history">
     <button type="button" className="cmd-approval-history-toggle" aria-expanded={approvalHistoryVisible} onClick={() => {
       if (approvalHistoryVisible) { setApprovalHistoryOpen(false); setApprovalFilter('pending'); setApprovalQuery('') }
       else setApprovalHistoryOpen(true)
     }}>
-      <span><small>Archive</small><strong>Approval history</strong></span>
+      <span><small>Archive</small><strong>Decision history</strong></span>
       <b>{visibleApprovalHistory.length} of {approvalRecordCounts.history}</b>
       <em>{approvalHistoryVisible ? 'Hide' : 'Show'}</em>
     </button>
@@ -1619,10 +1619,10 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           <p className="cmd-approval-history-pursuit">{entry.offerName} · {fmtDate(entry.createdAt)}</p>
           <h4>{batch.title}</h4>
           <p className="cmd-meta">Prepared {batch.preparedAt ? fmtDate(batch.preparedAt) : 'not recorded'}{batch.decidedAt ? ` · decided ${fmtDate(batch.decidedAt)}` : ''}{batch.approvalExpiresAt && category === 'expired' ? ` · expired ${fmtDate(batch.approvalExpiresAt)}` : ''}{batch.proofAt ? ` · evidence ${fmtDate(batch.proofAt)}` : ''}</p>
-          {(batch.summary || batch.decisionReason || batch.items?.length) && <details><summary>Record details</summary>{batch.summary && <p>{batch.summary}</p>}{batch.decisionReason && <p><b>Decision note:</b> {batch.decisionReason}</p>}{batch.decisionSource === 'desk_emergency_override' && <p>Emergency Desk override, not buyer approval.</p>}{batch.items?.length > 0 && <ul>{batch.items.map((item: any, index: number) => <li key={item.id || index}>{item.title}{item.destination ? ` · ${item.destination}` : ''}{item.access_label ? ` · ${item.access_label}` : ''}{item.item_status ? ` · ${String(item.item_status).replaceAll('_', ' ')}` : ''}</li>)}</ul>}</details>}
+          {(batch.summary || batch.decisionReason || batch.items?.length) && <details><summary>Record details</summary>{batch.summary && <p>{batch.summary}</p>}{batch.decisionReason && <p><b>Decision note:</b> {batch.decisionReason}</p>}{batch.decisionSource === 'desk_emergency_override' && <p>Emergency Desk override, not your decision.</p>}{batch.items?.length > 0 && <ul>{batch.items.map((item: any, index: number) => <li key={item.id || index}>{item.title}{item.destination ? ` · ${item.destination}` : ''}{item.access_label ? ` · ${item.access_label}` : ''}{item.item_status ? ` · ${String(item.item_status).replaceAll('_', ' ')}` : ''}</li>)}</ul>}</details>}
         </div>
         <StatusPill tone={category === 'decided' ? 'ok' : category === 'expired' ? 'primary' : 'muted'} size="compact" className="cmd-history-state">{label}{batch.count != null ? ` · ${batch.count} items` : ''}</StatusPill>
-      </article>) : <p className="cmd-empty">No archived approvals match. Clear search or choose another filter.</p>}
+      </article>) : <p className="cmd-empty">No archived decisions match. Clear search or choose another filter.</p>}
     </div>}
   </section> : null
   return <m.main key={page} className={`cmd-page cmd-page--${page}`} initial={false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
@@ -1643,16 +1643,16 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       </div>
     </div>
     {error && <p role="alert" className="buyer-error">{error}</p>}
-    {page === 'evidence' && orders.length > 0 && !orders.some((o) => o.proof?.length) && <section className="cmd-evidence-empty"><h3>No evidence yet.</h3><p>When your AI agent submits approved work, receipts and files land here grouped by pursuit.</p><a className="cmd-approve" href="#/dashboard/pursuit">Open Pursuit</a></section>}
+    {page === 'evidence' && orders.length > 0 && !orders.some((o) => o.proof?.length) && <section className="cmd-evidence-empty"><h3>No evidence yet.</h3><p>When your AI agent submits work, receipts and files land here grouped by pursuit. Submitted volume stays visible even before proof lands.</p><a className="cmd-approve" href="#/dashboard/pursuit">Open Pursuit</a></section>}
     {page === 'approvals' && orders.length > 0 && approvalFilter === 'pending' && !approvalQuery && pendingActionCount === 0 && <section className="cmd-approvals-clear" aria-label="Nothing waiting"><small>All clear</small><h3>Nothing waiting.</h3><p>Old decisions are in history.</p></section>}
     {page === 'overview' && <dl className="cmd-metrics" aria-label="Workspace records">
-      <div><dt><CmdIcon name="shield" />Approvals</dt><dd>{pendingActionCount}</dd><span>{pendingActionCount ? 'waiting' : 'nothing waiting'}</span></div>
-      <div><dt><CmdIcon name="stack" />Batches</dt><dd>{batchCount}</dd><span>prepared</span></div>
+      <div><dt><CmdIcon name="shield" />Decisions</dt><dd>{pendingActionCount}</dd><span>{pendingActionCount ? 'waiting' : 'nothing waiting'}</span></div>
+      <div><dt><CmdIcon name="stack" />Submitted</dt><dd>{orders.reduce((n, entry) => n + Number(entry.itemTruth?.metrics?.cumulativeSubmitted || 0), 0)}</dd><span>{batchCount} batches · proof below</span></div>
       <div><dt><CmdIcon name="doc" />Proof</dt><dd>{evidenceCount}</dd><span>records ready</span></div>
     </dl>}
     {page === 'overview' && orders.length > 0 && <><div className="cmd-current-head"><h2>Current executions</h2><span>{orders.length} {orders.length === 1 ? 'pursuit' : 'pursuits'}</span></div>
     <div className="cmd-overview-controls"><div className="cmd-overview-filters" role="group" aria-label="Filter current executions">
-      {([['all','All',orders.length],['action','Needs you',orders.filter((o) => o.status === 'awaiting_approval' || o.status === 'needs_info').length],['working','Working',orders.filter((o) => ['Successful','Free'].includes(o.paymentStatus) && briefComplete(o)).length],['brief','Brief needed',orders.filter((o) => !briefComplete(o)).length]] as const).map(([id,label,count]) => <button key={id} type="button" aria-pressed={overviewFilter === id} onClick={() => setOverviewFilter(id)}>{label}<b>{count}</b></button>)}
+      {([['all','All',orders.length],['action','Needs you',orders.filter((o) => isCurrentApproval(o) || genuineNeedsInfo(o).genuine).length],['working','Working',orders.filter((o) => ['Successful','Free'].includes(o.paymentStatus) && briefComplete(o)).length],['brief','Brief needed',orders.filter((o) => !briefComplete(o)).length]] as const).map(([id,label,count]) => <button key={id} type="button" aria-pressed={overviewFilter === id} onClick={() => setOverviewFilter(id)}>{label}<b>{count}</b></button>)}
       <button type="button" className="cmd-overview-search-toggle" aria-label={overviewSearchOpen ? 'Close search' : 'Search current executions'} aria-expanded={overviewSearchOpen} aria-controls="overview-execution-search" aria-pressed={Boolean(overviewQuery)} onClick={() => setOverviewSearchOpen((open) => !open)}>⌕</button>
       {<details className="cmd-overview-type"><summary>{overviewType || 'Type'} ▾</summary><div><button type="button" aria-pressed={!overviewType} onClick={() => setOverviewType('')}>All types</button>{[...new Set(orders.map((o) => o.offerName))].map((name) => <button key={name} type="button" aria-pressed={overviewType === name} onClick={() => setOverviewType(overviewType === name ? '' : name)}>{name}</button>)}</div></details>}
     </div>
@@ -1664,7 +1664,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       : marketplaceRoute.kind === 'start'
         ? (() => { const offer = offers.find((item) => item.slug === marketplaceRoute.slug); return offer ? <StartPage offer={offer} currencyNote={currencyNote} onNavigate={onNavigate} account={{ email: account.email, name: orders[0]?.name || account.name || '' }} /> : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} /> })()
         : <CatalogPage offers={offers} onNavigate={onNavigate} variant="app" accountEmail={account.email} />)
-    : orders.length && page !== 'account' ? <>{approvalsToolbar}{page === 'pursuit' && orders.length > 1 && <nav className="cmd-pursuit-switcher" aria-label="Switch pursuit"><span className="cmd-switch-label">Switch pursuit</span>{orders.map((item) => <button key={item.id} type="button" aria-pressed={(orders.find((o) => o.id === selectedPursuitId) || primary || orders[0]).id === item.id} onClick={() => setSelectedPursuitId(item.id)}><span>{item.offerName}</span><small>{fmtDate(item.createdAt)} · {item.states?.payment?.label || humanStatus(item.status)} · {item.states?.brief?.label || ''} · {String(item.id).slice(-6)}</small></button>)}</nav>}{(page === 'pursuit' ? [orders.find((o) => o.id === selectedPursuitId) || primary || orders[0]] : page === 'overview' ? [...orders].filter((o) => (overviewFilter === 'all' || (overviewFilter === 'action' ? o.status === 'awaiting_approval' || o.status === 'needs_info' : overviewFilter === 'working' ? ['Successful','Free'].includes(o.paymentStatus) && briefComplete(o) : !briefComplete(o))) && (!overviewType || o.offerName === overviewType) && (!overviewQuery || `${o.offerName} ${o.scopeName || ''} ${o.slug || ''} ${o.id} ${o.status || ''} ${o.paymentStatus || ''} ${o.states?.payment?.label || ''} ${o.states?.brief?.label || ''} ${o.states?.work?.label || ''}`.toLowerCase().includes(overviewQuery.trim().toLowerCase()))).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))) : page === 'evidence' ? orders.filter((entry) => entry.proof?.length) : page === 'approvals' ? (approvalFilter === 'pending' ? dedupeApprovalOrders(orders).filter((entry) => (isCurrentApproval(entry) || entry.status === 'needs_info') && entryMatchesApprovalSearch(entry, approvalQuery, approvalPursuitId)) : []) : orders).map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
+    : orders.length && page !== 'account' ? <>{approvalsToolbar}{page === 'pursuit' && orders.length > 1 && <nav className="cmd-pursuit-switcher" aria-label="Switch pursuit"><span className="cmd-switch-label">Switch pursuit</span>{orders.map((item) => <button key={item.id} type="button" aria-pressed={(orders.find((o) => o.id === selectedPursuitId) || primary || orders[0]).id === item.id} onClick={() => setSelectedPursuitId(item.id)}><span>{item.offerName}</span><small>{fmtDate(item.createdAt)} · {item.states?.payment?.label || humanStatus(item.status)} · {item.states?.brief?.label || ''} · {String(item.id).slice(-6)}</small></button>)}</nav>}{(page === 'pursuit' ? [orders.find((o) => o.id === selectedPursuitId) || primary || orders[0]] : page === 'overview' ? [...orders].filter((o) => (overviewFilter === 'all' || (overviewFilter === 'action' ? isCurrentApproval(o) || genuineNeedsInfo(o).genuine : overviewFilter === 'working' ? ['Successful','Free'].includes(o.paymentStatus) && briefComplete(o) : !briefComplete(o))) && (!overviewType || o.offerName === overviewType) && (!overviewQuery || `${o.offerName} ${o.scopeName || ''} ${o.slug || ''} ${o.id} ${o.status || ''} ${o.paymentStatus || ''} ${o.states?.payment?.label || ''} ${o.states?.brief?.label || ''} ${o.states?.work?.label || ''}`.toLowerCase().includes(overviewQuery.trim().toLowerCase()))).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))) : page === 'evidence' ? orders.filter((entry) => entry.proof?.length) : page === 'approvals' ? (approvalFilter === 'pending' ? dedupeApprovalOrders(orders).filter((entry) => (isCurrentApproval(entry) || genuineNeedsInfo(entry).genuine) && entryMatchesApprovalSearch(entry, approvalQuery, approvalPursuitId)) : []) : orders).map((entry, orderIndex) => { const day = entry.window?.day; return <section className={`cmd-order cmd-order--${page}`} key={entry.id}>
       {page === 'pursuit' && <aside className={`cmd-dossier cmd-dossier--${page}`} aria-label="Pursuit record">
         <div className="cmd-identity">
           <h2>{entry.offerName}</h2>
@@ -1679,13 +1679,13 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           {entry.scopeName && <p className="cmd-scope-line"><strong>{entry.scopeName}</strong>{entry.caps ? ` · ${capLine(entry.caps)}` : ''}{entry.accessMode ? ` · Access: ${String(entry.accessMode).replaceAll('_', ' ')}` : ''}</p>}
           {entry.lowSupply?.state && entry.lowSupply.state !== 'not_reported' && <p className="cmd-scope-line">Low supply: {entry.lowSupply.state.replaceAll('_', ' ')}{entry.lowSupply.remedy ? ` · ${entry.lowSupply.remedy}` : ''}</p>}
           {pursuitStates(entry)}
-          <p className="cmd-overview-explain">{!briefComplete(entry) ? `This pursuit cannot start until you answer ${fieldLabel(missingFields(entry)[0] || 'brief')}.` : isCurrentApproval(entry) ? 'Your AI agent prepared work and is waiting for your approval. Nothing sends without you.' : entry.status === 'needs_info' ? 'Your AI agent needs one detail from you before work continues.' : entry.status === 'proof_ready' ? 'Evidence is ready for this pursuit.' : ['Successful', 'Free'].includes(entry.paymentStatus) ? 'Brief complete. Your AI agent is working or queued on this pursuit.' : 'Brief complete. Payment must be verified before work starts.'}</p>
+          <p className="cmd-overview-explain">{!briefComplete(entry) ? `This pursuit cannot start until you answer ${fieldLabel(missingFields(entry)[0] || 'brief')}.` : isCurrentApproval(entry) ? 'A restricted step needs your decision. Public no-login work continues.' : genuineNeedsInfo(entry).genuine ? 'Your AI agent needs one detail from you before that item continues.' : entry.status === 'proof_ready' ? 'Evidence is ready for this pursuit.' : ['Successful', 'Free'].includes(entry.paymentStatus) ? 'Brief complete. Your AI agent is working or queued on this pursuit.' : 'Brief complete. Payment must be verified before work starts.'}</p>
           {!briefComplete(entry) && missingBrief(entry)}
-          <a className="cmd-approve" onClick={() => !briefComplete(entry) ? jumpToBriefField(entry, missingFields(entry)[0] || '') : setSelectedPursuitId(entry.id)} href={!briefComplete(entry) ? '#/dashboard/pursuit' : isCurrentApproval(entry) || entry.status === 'needs_info' ? '#/dashboard/approvals' : entry.status === 'proof_ready' ? '#/dashboard/evidence' : '#/dashboard/pursuit'}>{!briefComplete(entry) ? `Open ${entry.offerName}, answer ${fieldLabel(missingFields(entry)[0] || 'brief')}` : isCurrentApproval(entry) ? `Review ${entry.offerName} approval` : entry.status === 'proof_ready' ? `Open ${entry.offerName} evidence` : `Open ${entry.offerName} pursuit`}</a>
+          <a className="cmd-approve" onClick={() => !briefComplete(entry) ? jumpToBriefField(entry, missingFields(entry)[0] || '') : setSelectedPursuitId(entry.id)} href={!briefComplete(entry) ? '#/dashboard/pursuit' : isCurrentApproval(entry) || genuineNeedsInfo(entry).genuine ? '#/dashboard/approvals' : entry.status === 'proof_ready' ? '#/dashboard/evidence' : '#/dashboard/pursuit'}>{!briefComplete(entry) ? `Open ${entry.offerName}, answer ${fieldLabel(missingFields(entry)[0] || 'brief')}` : isCurrentApproval(entry) ? `Review ${entry.offerName} decision` : entry.status === 'proof_ready' ? `Open ${entry.offerName} evidence` : `Open ${entry.offerName} pursuit`}</a>
         </section>}
-        {page === 'approvals' && !isCurrentApproval(entry) && entry.status !== 'needs_info' ? null : page === 'approvals' && (isCurrentApproval(entry) ? <section className="cmd-decision t-panel-slide" role="alert" aria-label="Approval needed">
-          <div className="cmd-decision-top"><p className="cmd-decision-label">Approval needed</p><span className="cmd-decision-agent">{entry.offerName}</span>{entry.preparedBatch?.count != null && <span className="cmd-decision-count">{entry.preparedBatch.count} items</span>}</div>
-          <h3>{entry.preparedBatch?.title || 'Approve or reject this batch'}</h3>
+        {page === 'approvals' && !isCurrentApproval(entry) && !genuineNeedsInfo(entry).genuine ? null : page === 'approvals' && (isCurrentApproval(entry) ? <section className="cmd-decision t-panel-slide" role="alert" aria-label="Decision needed">
+          <div className="cmd-decision-top"><p className="cmd-decision-label">Decision needed</p><span className="cmd-decision-agent">{entry.offerName}</span>{entry.preparedBatch?.count != null && <span className="cmd-decision-count">{entry.preparedBatch.count} items</span>}</div>
+          <h3>{entry.preparedBatch?.title || 'Decide this restricted step'}</h3>
           <p>{entry.preparedBatch?.summary || 'Your AI agent prepared work for your decision.'}</p>
           <div className="cmd-decision-preview" aria-label="Prepared batch record">
             <span className="cmd-preview-icon"><CmdIcon name="shield" /></span>
@@ -1693,40 +1693,41 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
               <div><dt>Record</dt><dd>{entry.currentBatch?.seq ? `Batch ${String(entry.currentBatch.seq).padStart(2, '0')}` : 'Prepared batch'}</dd></div>
               <div><dt>Items</dt><dd>{entry.preparedBatch?.count ?? entry.currentBatch?.count ?? 'As prepared'}</dd></div>
               <div><dt>Prepared</dt><dd>{entry.currentBatch?.preparedAt ? fmtDate(entry.currentBatch.preparedAt) : 'Recorded in dashboard'}</dd></div>
-              <div><dt>State</dt><dd>Prepared, not sent</dd></div>
+              <div><dt>State</dt><dd>Restricted step paused</dd></div>
             </dl>
           </div>
-          {entry.currentBatch?.publicFirst && <p className="cmd-meta">FirstSeen public-first: {entry.currentBatch.publicFirst.label}. Account-required work waits until public lane is exhausted.</p>}{entry.currentBatch?.accessSummary?.mixed && <p className="cmd-meta">Mixed batch: {Object.entries(entry.currentBatch.accessSummary.byScenario).map(([k, v]: any) => `${v} ${String(k).replaceAll('_', ' ')}`).join(' · ')}. Each item keeps its own status.</p>}{(entry.currentBatch?.items || entry.preparedBatch?.items)?.length ? <ol className="cmd-batch-items" aria-label="Exact batch items">{(entry.currentBatch?.items || entry.preparedBatch?.items).map((item: any, index: number) => <li key={item.id || index}><b>{item.title}</b><span>{item.destination}</span>{item.access_label && <span>{item.queue_position ? `#${item.queue_position} · ` : ''}{item.access_label} · {String(item.item_status || 'prepared').replaceAll('_', ' ')}{item.agent_submit_allowed ? ' · submits immediately after approval, no extra confirmation' : item.customer_action ? ` · ${item.customer_action}` : ''}</span>}{item.outcome_reason && <p><b>{String(item.item_status).replaceAll('_',' ')}:</b> {item.outcome_reason}{item.next_action ? ` Next: ${item.next_action}` : ''}{item.outcome_at ? ` · ${fmtDate(item.outcome_at)}` : ''}</p>}{item.access_basis && <p>Access basis: {item.access_basis}</p>}{item.recipient && <span>Recipient: {item.recipient}</span>}{item.deadline_at && <span>Deadline: {fmtDate(item.deadline_at)}</span>}{item.eligibility_basis && <p>Eligibility: {item.eligibility_basis}</p>}{item.attachments?.length > 0 && <p>Attachments: {item.attachments.map((a: any) => a.file_name).join(', ')}</p>}{item.risk && (item.risk.level !== 'low' || item.risk.account_creation || item.risk.identity_documents || item.risk.signing || item.risk.spending_amount_minor > 0) && <p role="alert">Risk {item.risk.level}{item.risk.account_creation ? ', creates an account with your application email' : ''}{item.risk.identity_documents ? ', uses identity documents' : ''}{item.risk.signing ? ', involves signing' : ''}{item.risk.spending_amount_minor > 0 ? `, spending ${(item.risk.spending_amount_minor / 100).toLocaleString()} ${item.risk.currency || ''}` : ''}{item.risk.consequence ? `. ${item.risk.consequence}` : ''}</p>}<p>{item.detail}</p></li>)}</ol> : <p role="alert">Exact batch items are missing from this record. Do not approve until the AI agent prepares a structured batch.</p>}
-          {entry.currentBatch?.approvalExpiresAt && <p className="cmd-meta">Approval expires {fmtDate(entry.currentBatch.approvalExpiresAt)}.</p>}
-          {entry.workLedger?.funnel && <p className="cmd-meta">Work ledger: {entry.workLedger.funnel.researched} researched, {entry.workLedger.funnel.screened} screened, {entry.workLedger.funnel.prepared} prepared, {entry.workLedger.funnel.approved} approved, {entry.workLedger.funnel.submitted} submitted, {entry.workLedger.funnel.replied} replied.</p>}
+          {entry.currentBatch?.noAccountSummary && <p className="cmd-meta">{entry.currentBatch.noAccountSummary.label}. Account-required work waits until no-account routes are exhausted.</p>}{entry.currentBatch?.accessSummary?.mixed && <p className="cmd-meta">Mixed batch: {Object.entries(entry.currentBatch.accessSummary.byScenario).map(([k, v]: any) => `${v} ${String(k).replaceAll('_', ' ')}`).join(' · ')}. Each item keeps its own status.</p>}{(entry.currentBatch?.items || entry.preparedBatch?.items)?.length ? <ol className="cmd-batch-items" aria-label="Exact batch items">{(entry.currentBatch?.items || entry.preparedBatch?.items).map((item: any, index: number) => <li key={item.id || index}><b>{item.title}</b><span>{item.destination}</span>{item.access_label && <span>{item.queue_position ? `#${item.queue_position} · ` : ''}{item.access_label} · {String(item.item_status || 'prepared').replaceAll('_', ' ')}{item.agent_submit_allowed ? ' · submits under standing authorization' : item.customer_action ? ` · ${item.customer_action}` : ''}</span>}{item.outcome_reason && <p><b>{String(item.item_status).replaceAll('_',' ')}:</b> {item.outcome_reason}{item.next_action ? ` Next: ${item.next_action}` : ''}{item.outcome_at ? ` · ${fmtDate(item.outcome_at)}` : ''}</p>}{item.access_basis && <p>Access basis: {item.access_basis}</p>}{item.recipient && <span>Recipient: {item.recipient}</span>}{item.deadline_at && <span>Deadline: {fmtDate(item.deadline_at)}</span>}{item.eligibility_basis && <p>Eligibility: {item.eligibility_basis}</p>}{item.attachments?.length > 0 && <p>Attachments: {item.attachments.map((a: any) => a.file_name).join(', ')}</p>}{item.risk && (item.risk.level !== 'low' || item.risk.account_creation || item.risk.identity_documents || item.risk.signing || item.risk.spending_amount_minor > 0) && <p role="alert">Risk {item.risk.level}{item.risk.account_creation ? ', creates an account with your application email' : ''}{item.risk.identity_documents ? ', uses identity documents' : ''}{item.risk.signing ? ', involves signing' : ''}{item.risk.spending_amount_minor > 0 ? `, spending ${(item.risk.spending_amount_minor / 100).toLocaleString()} ${item.risk.currency || ''}` : ''}{item.risk.consequence ? `. ${item.risk.consequence}` : ''}</p>}<p>{item.detail}</p></li>)}</ol> : <p role="alert">Exact batch items are missing from this record. Do not decide until the AI agent prepares a structured batch.</p>}
+          {entry.currentBatch?.approvalExpiresAt && <p className="cmd-meta">Decision expires {fmtDate(entry.currentBatch.approvalExpiresAt)}.</p>}
+          {entry.workLedger?.funnel && <p className="cmd-meta">Work ledger: {entry.workLedger.funnel.researched} researched, {entry.workLedger.funnel.screened} screened, {entry.workLedger.funnel.prepared} prepared, {entry.workLedger.funnel.approved} ready, {entry.workLedger.funnel.submitted} submitted, {entry.workLedger.funnel.replied} replied.</p>}
           {entry.inboxEvents?.length > 0 && <div className="cmd-inbox"><h4>Replies routed to this pursuit</h4><ul>{entry.inboxEvents.map((e: any) => <li key={e.id}><b>{e.subject}</b><span>{e.classification} from {e.sender || e.channel}</span></li>)}</ul></div>}
           {entry.profileFacts?.filter((f: any) => f.status === 'proposed').length > 0 && <div className="cmd-profile-facts"><h4>Confirm facts from your documents</h4><p>Nothing here is used until you confirm it.</p><ul>{entry.profileFacts.filter((f: any) => f.status === 'proposed').map((f: any) => <li key={f.id}><b>{f.factKey}:</b> {f.factValue} <span>({f.source})</span> <button type="button" onClick={() => decideProfileFact(f.id, 'confirm')}>Confirm</button> <button type="button" onClick={() => decideProfileFact(f.id, 'reject')}>Reject</button></li>)}</ul></div>}
           {(entry.currentBatch?.itemsHash || entry.preparedBatch?.itemsHash) && <p className="cmd-meta">Batch hash: <code>{entry.currentBatch?.itemsHash || entry.preparedBatch?.itemsHash}</code></p>}
           <label className="cmd-reject-reason">If rejecting, what must change?<textarea value={rejectReasons[entry.id] || ''} onChange={(event) => setRejectReasons((current) => ({ ...current, [entry.id]: event.target.value }))} rows={3} placeholder="Exact change needed" /></label>
           <dl className="cmd-authority">
-            <div><dt>Approving authorises</dt><dd>This batch only, exactly as prepared.</dd></div>
-            <div><dt>Before approval</dt><dd>Nothing sends in your name.</dd></div>
+            <div><dt>Approving authorises</dt><dd>This restricted batch only, exactly as prepared.</dd></div>
+            <div><dt>Public work</dt><dd>Continues under standing authorization.</dd></div>
             <div><dt>Rejecting</dt><dd>Uses 1 revision round. {entry.revisionPolicy?.remaining ?? 3} of 3 remain before this decision.</dd></div>
           </dl>
           <div className="cmd-revision-policy" aria-label="Revision rounds remaining"><span>Revision rounds</span><div>{[1,2,3].map((round) => <i key={round} className={round <= (entry.revisionPolicy?.remaining ?? 3) ? 'available' : 'used'} />)}</div><b>{entry.revisionPolicy?.remaining ?? 3} of 3 remaining</b><small>After the third rejection, work pauses until you reset the scope.</small></div>
           <div className="cmd-decision-actions">
-            <m.button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => decide(entry, 'approve')} whileTap={{ scale: 0.98 }}><Check aria-hidden="true" />{'Approve this batch'}{deciding === entry.id + 'approve' && <BusySkeleton />}</m.button>
+            <m.button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => decide(entry, 'approve')} whileTap={{ scale: 0.98 }}><Check aria-hidden="true" />{'Approve restricted step'}{deciding === entry.id + 'approve' && <BusySkeleton />}</m.button>
             <m.button type="button" className="cmd-reject t-press" disabled={Boolean(deciding)} onClick={() => decide(entry, 'reject')} whileTap={{ scale: 0.98 }}><RotateCcw aria-hidden="true" />{'Reject and revise'}{deciding === entry.id + 'reject' && <BusySkeleton />}</m.button>
           </div>
-        </section> : entry.status === 'needs_info' ? <section className="cmd-decision dark t-panel-slide" role="alert" aria-label="Information needed">
+        </section> : genuineNeedsInfo(entry).genuine ? <section className="cmd-decision dark t-panel-slide" role="alert" aria-label="Information needed">
           <p className="cmd-decision-label">Needed from you · {entry.offerName}</p>
           <h3>{entry.revisionPolicy?.exhausted ? 'Scope reset needed' : 'Answer these fields'}</h3>
           <p className="cmd-meta">{[entry.scopeName, `Started ${fmtDate(entry.createdAt)}`, String(entry.id).slice(-6)].filter(Boolean).join(' · ')}</p>
-          <p>{entry.revisionPolicy?.exhausted ? 'Reset scope to resume.' : 'Short answers are fine. Nothing sends without your approval.'}</p>
+          <p>{entry.revisionPolicy?.exhausted ? 'Reset scope to resume.' : 'Short answers are fine. Public work continues while this item waits.'}</p>
           {!entry.revisionPolicy?.exhausted && <NeedsInfoForm entry={entry} busy={Boolean(deciding)} onSend={(message) => sendNeedsInfo(entry, message)} onUpload={['Successful', 'Free'].includes(entry.paymentStatus) ? (file, progress) => uploadInputDocument(entry, file, progress) : undefined} />}{entry.revisionPolicy?.exhausted && <div className="cmd-decision-actions"><button type="button" className="cmd-approve t-press" disabled={Boolean(deciding)} onClick={() => void resetScope(entry.id)}>{'Reset scope and resume'}{deciding === entry.id + 'reset' && <BusySkeleton />}</button></div>}
         </section> : <section className="cmd-decision dark t-panel-slide" aria-label="Next AI agent action">
           <p className="cmd-decision-label">Next AI agent action</p>
           <h3>{entry.status === 'proof_ready' ? 'Review the evidence record' : entry.operatorActivity?.doing || 'Working your window'}</h3>
           <p>{entry.operatorActivity?.updatedAt ? `Last record update ${fmtDate(entry.operatorActivity.updatedAt)}. ` : ''}Email only notifies you when a decision is needed or evidence lands.</p>
         </section>)}
-        {page === 'pursuit' && <div className="cmd-pursuit-detail">{lastSavedPursuitId === entry.id && briefComplete(entry) && <section className="cmd-stay-success" role="status"><p>Brief complete</p><h3>{entry.offerName} is staying selected.</h3><span>{['Successful', 'Free'].includes(entry.paymentStatus) ? 'Your AI agent is working or queued on this pursuit. Nothing sends without your approval.' : 'Payment must be verified before work starts.'}</span>{nextIncomplete && <button type="button" onClick={() => jumpToBriefField(nextIncomplete, missingFields(nextIncomplete)[0] || '')}>Next, open {nextIncomplete.offerName} and answer {fieldLabel(missingFields(nextIncomplete)[0] || 'brief')}</button>}</section>}          {!briefComplete(entry) ? <section className="cmd-pursuit-card cmd-input-pack-card cmd-pursuit-action"><small>Next step</small><h3>Answer {fieldLabel(missingFields(entry)[0] || 'brief')}.</h3>{missingBrief(entry)}<p>Documents optional. Never enter passwords or keys.</p><GuidedInputPack focusKey={briefFocus.orderId === entry.id ? briefFocus.field : missingFields(entry)[0]} focusNonce={briefFocus.orderId === entry.id ? briefFocus.nonce : 0} slug={entry.slug} values={briefValues(entry)} onChange={(values) => setPackDrafts((current) => ({ ...current, [entry.id]: values }))} onComplete={() => void completeInputPack(entry)} completeLabel={['Successful', 'Free'].includes(entry.paymentStatus) ? 'Save brief and start work' : 'Save brief'} supplied={account ? `${account.name || 'Your account'} · ${account.email}` : undefined} applicationEmail={entry.inputPack?.application_email || account?.email || entry.email} busy={packAction === entry.id} onUpload={['Successful', 'Free'].includes(entry.paymentStatus) ? (file, progress) => uploadInputDocument(entry, file, progress) : undefined} uploadUnavailableReason="This selected pursuit is not paid yet. Upload opens here after payment is verified. Finish payment from Overview, or switch above to a paid pursuit to upload now." />{packError && <p role="alert" className="buyer-error">{packError}</p>}</section>
-          : entry.status === 'awaiting_approval' || entry.status === 'needs_info' ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Next step</small><h3>{isCurrentApproval(entry) ? (entry.preparedBatch?.title || 'Review batch') : 'Fields needed from you'}</h3>{entry.status === 'needs_info' && !isCurrentApproval(entry) && !entry.revisionPolicy?.exhausted ? <><p>{parseNeedsInfo(entry.operatorNote || '', attachedDocumentNames(entry.inputDocuments)).fields.length} short fields: {parseNeedsInfo(entry.operatorNote || '', attachedDocumentNames(entry.inputDocuments)).fields.map((f) => f.label).join(', ')}.</p></> : <p>{isCurrentApproval(entry) ? 'Nothing sends without you.' : 'Reset scope to resume.'}</p>}<a className="cmd-approve" href="#/dashboard/approvals">{entry.status === 'needs_info' ? 'Answer in Approvals' : 'Open Approvals'}</a></section>
+        {page === 'pursuit' && <div className="cmd-pursuit-detail">{lastSavedPursuitId === entry.id && briefComplete(entry) && <section className="cmd-stay-success" role="status"><p>Brief complete</p><h3>{entry.offerName} is staying selected.</h3><span>{['Successful', 'Free'].includes(entry.paymentStatus) ? 'Your AI agent is working or queued. Public no-login work proceeds under standing authorization.' : 'Payment must be verified before work starts.'}</span>{nextIncomplete && <button type="button" onClick={() => jumpToBriefField(nextIncomplete, missingFields(nextIncomplete)[0] || '')}>Next, open {nextIncomplete.offerName} and answer {fieldLabel(missingFields(nextIncomplete)[0] || 'brief')}</button>}</section>}          {!briefComplete(entry) ? <section className="cmd-pursuit-card cmd-input-pack-card cmd-pursuit-action"><small>Next step</small><h3>Answer {fieldLabel(missingFields(entry)[0] || 'brief')}.</h3>{missingBrief(entry)}<p>Documents optional. Never enter passwords or keys.</p><GuidedInputPack focusKey={briefFocus.orderId === entry.id ? briefFocus.field : missingFields(entry)[0]} focusNonce={briefFocus.orderId === entry.id ? briefFocus.nonce : 0} slug={entry.slug} values={briefValues(entry)} onChange={(values) => setPackDrafts((current) => ({ ...current, [entry.id]: values }))} onComplete={() => void completeInputPack(entry)} completeLabel={['Successful', 'Free'].includes(entry.paymentStatus) ? 'Save brief and start work' : 'Save brief'} supplied={account ? `${account.name || 'Your account'} · ${account.email}` : undefined} applicationEmail={entry.inputPack?.application_email || account?.email || entry.email} busy={packAction === entry.id} onUpload={['Successful', 'Free'].includes(entry.paymentStatus) ? (file, progress) => uploadInputDocument(entry, file, progress) : undefined} uploadUnavailableReason="This selected pursuit is not paid yet. Upload opens here after payment is verified. Finish payment from Overview, or switch above to a paid pursuit to upload now." />{packError && <p role="alert" className="buyer-error">{packError}</p>}</section>
+          : isCurrentApproval(entry) || genuineNeedsInfo(entry).genuine ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Next step</small><h3>{isCurrentApproval(entry) ? (entry.preparedBatch?.title || 'Review batch') : 'Fields needed from you'}</h3>{genuineNeedsInfo(entry).genuine && !isCurrentApproval(entry) && !entry.revisionPolicy?.exhausted ? <><p>{genuineNeedsInfo(entry).fields.length} short fields: {genuineNeedsInfo(entry).fields.map((f: any) => f.label).join(', ')}.</p></> : <p>{isCurrentApproval(entry) ? 'Only this restricted step waits.' : 'Reset scope to resume.'}</p>}<a className="cmd-approve" href="#/dashboard/approvals">{genuineNeedsInfo(entry).genuine ? 'Answer in Decisions' : 'Open Decisions'}</a></section>
           : entry.status === 'proof_ready' ? <section className="cmd-pursuit-card cmd-pursuit-action"><small>Next step</small><h3>Evidence ready</h3><p>Proof is in Evidence.</p><a className="cmd-approve" href="#/dashboard/evidence">Open Evidence</a></section> : null}
+          {briefComplete(entry) && <section className="cmd-pursuit-card cmd-volume-card" aria-label="Submitted volume and renewal value"><small>Submitted volume</small><h3>{entry.itemTruth?.metrics?.cumulativeSubmitted || 0} submitted</h3><p>{entry.itemTruth?.label || 'No work items yet'} · {entry.proof?.length || 0} proof records.</p><p>{(entry.itemTruth?.metrics?.cumulativeSubmitted || 0) > 0 ? 'Renewal value is visible in submitted work and proof, not promises.' : 'No submissions yet. Ready, terms-check, blocked and replaced counts show exactly what is moving before renewal.'}</p><a className="cmd-approve" href="#/dashboard/evidence">Open Evidence</a></section>}
           {briefComplete(entry) && <details className="cmd-pursuit-card cmd-input-pack-card cmd-brief-details"><summary><span>Brief</span><b>Review or update</b></summary><p>{['Successful', 'Free'].includes(entry.paymentStatus) ? 'Add documents anytime.' : 'Pay to start.'}</p><GuidedInputPack slug={entry.slug} values={briefValues(entry)} onChange={(values) => setPackDrafts((current) => ({ ...current, [entry.id]: values }))} onComplete={() => void completeInputPack(entry)} completeLabel="Save updated brief" initialReview supplied={account ? `${account.name || 'Your account'} · ${account.email}` : undefined} applicationEmail={entry.inputPack?.application_email || account?.email || entry.email} busy={packAction === entry.id} onUpload={['Successful', 'Free'].includes(entry.paymentStatus) ? (file, progress) => uploadInputDocument(entry, file, progress) : undefined} uploadUnavailableReason="This selected pursuit is not paid yet. Upload opens here after payment is verified. Finish payment from Overview, or switch above to a paid pursuit to upload now." />{packError && <p role="alert" className="buyer-error">{packError}</p>}</details>}
         </div>}
         {page === 'evidence' && <section className="cmd-ledger cmd-ledger--evidence" aria-label="Evidence records">
@@ -1758,7 +1759,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       <h2>{page === 'overview' ? 'Pick an execution. An AI agent starts.' : `No ${page} yet.`}</h2>
       <p>Choose an execution to start.</p>
       {page !== 'overview' && <a className="cmd-approve" href="#/dashboard/marketplace">Buy an execution</a>}
-      <div className="cmd-empty-records"><span>Approvals</span><span>Evidence</span><span>Activity</span></div>
+      <div className="cmd-empty-records"><span>Decisions</span><span>Evidence</span><span>Activity</span></div>
     </div> : null}
     {page === 'account' && <section className="cmd-account" aria-label="Account and help">
       <div><p className="cmd-dossier-label">Account</p><h2>{account.email}</h2><p>Records stay in this dashboard.</p></div>

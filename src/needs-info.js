@@ -1,4 +1,4 @@
-import { needsInfoCategories } from './needs-info-policy.js'
+import { assessNeedsInfoAsk, needsInfoCategories, suppressDerivableNeedsFields } from './needs-info-policy.js'
 // One structured needs-info template per pursuit (Victor, 29 Dec 2026).
 // A stale ask must never render as a wall of duplicates: repeated
 // questions collapse to one field, a CV already attached satisfies the
@@ -39,20 +39,38 @@ export function dedupeLinkableDocuments(docs, attachedNames = []) {
   return out
 }
 
+export function genuineNeedsInfo(entry) {
+  if (!entry || entry.status !== 'needs_info') return { genuine: false, fields: [], reasons: ['not_needs_info'] }
+  const attached = attachedDocumentNames(entry.inputDocuments)
+  const assessment = assessNeedsInfoAsk(entry.operatorNote || '', { attachedDocumentNames: attached })
+  const parsed = parseNeedsInfo(entry.operatorNote || '', attached)
+  const context = {
+    hasDocuments: attached.length > 0,
+    hasProfile: Boolean(entry.profileFacts?.some((fact) => fact.status === 'confirmed')),
+    hasBrief: Boolean(entry.inputPack && Object.keys(entry.inputPack).length),
+  }
+  const fields = suppressDerivableNeedsFields(parsed.fields, context)
+    .filter((field) => !(field.satisfiedBy?.length))
+  return { ...assessment, genuine: assessment.genuine && fields.length > 0, fields, parsed }
+}
+
 export function dedupeApprovalOrders(orders) {
   const byId = new Map()
-  const semantic = new Map()
   for (const entry of Array.isArray(orders) ? orders : []) {
     if (!entry?.id) continue
     const existing = byId.get(entry.id)
     if (!existing || String(entry.updatedAt || '') >= String(existing.updatedAt || '')) byId.set(entry.id, entry)
   }
+  const bySlug = new Map()
+  const rank = (entry) => entry.status === 'awaiting_approval' ? 2 : genuineNeedsInfo(entry).genuine ? 1 : 0
   for (const entry of byId.values()) {
-    const cats = needsInfoCategories(entry.operatorNote).sort().join(','); const key = entry.status === 'needs_info' && entry.slug && cats ? `${entry.slug}:${cats}` : entry.id
-    const existing = semantic.get(key)
-    if (!existing || String(entry.updatedAt || '') >= String(existing.updatedAt || '')) semantic.set(key, entry)
+    const actionable = entry.status === 'awaiting_approval' || entry.status === 'needs_info'
+    const key = actionable && entry.slug ? `slug:${entry.slug}` : entry.id
+    const existing = bySlug.get(key)
+    if (!existing || rank(entry) > rank(existing)
+      || (rank(entry) === rank(existing) && String(entry.updatedAt || '') >= String(existing.updatedAt || ''))) bySlug.set(key, entry)
   }
-  return [...semantic.values()]
+  return [...bySlug.values()]
 }
 
 function needsLabel(q) {

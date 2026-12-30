@@ -9,7 +9,7 @@ const main = read('src/main.tsx')
 
 test('hero copy is Victor exact refinement copy', () => {
   assert.match(executions, /An AI agent executes over your paid period\./)
-  assert.match(executions, /You review the work\. You approve what happens next\./)
+  assert.match(executions, /Work submitted\.<br \/>Proof shown\./)
   assert.match(executions, /href="\/executions\/">Explore executions<\/a>/)
   assert.match(executions, /className="hero-text-link" href="#how">Discover how it works<\/a>/)
   const hero = executions.slice(executions.indexOf('<section className="execution-hero">'), executions.indexOf('</section>', executions.indexOf('<section className="execution-hero">')))

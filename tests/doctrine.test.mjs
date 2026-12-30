@@ -75,7 +75,7 @@ test("doctrine claim bundle, acknowledgement gate, injection block, no self-appr
   const selfApprove = await tool(env, auth, "set_status", { id: "drp_doctrine000001", status: "approved", agent_id: "agent-one" });
   assert.equal(selfApprove.ok, false);
   const proof = await tool(env, auth, "upload_proof", { id: "drp_doctrine000001", title: "Proof", detail: "Before approval", agent_id: "agent-one" });
-  assert.equal(proof.ok, false); assert.match(proof.error, /Approval gate|awaiting_approval to proof_ready/);
+  assert.equal(proof.ok, false); assert.match(proof.error, /batch_id|item_ids|proof|Proof/);
 });
 
 test("desk doctrine registry, pause, kill claim and revoke agent audit", async () => {

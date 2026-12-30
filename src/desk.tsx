@@ -19,11 +19,11 @@ type DoctrineRegistry = any
 type AgentHealth = { score: number; healthLabel: string; strikes7d: number; strikes30d: number; ackMisses?: number; meaningfulMisses?: number; staleTakeovers?: number; priorityPenalty?: number; lastStrikeAt?: string | null; recentEvents?: { kind: string; points: number; orderId?: string | null; detail?: string; createdAt: string }[] }
 type OpsAlert = { kind: string; entityId: string; detail: string; createdAt: string }
 type Agent = { health?: AgentHealth; id: string; name: string; version?: string; status: string; presence?: 'connected' | 'idle' | 'offline' | 'unknown'; connected?: boolean; secondsAgo?: number | null; currentAction?: string; lastMethod?: string; lastWorkAction?: string; lastWorkOrderId?: string | null; lastWorkAt?: string | null; actualWorkMinutesToday?: number; actualWorkEventsToday?: number; lastError?: string; lastSeenAt: string; firstSeenAt: string; currentOrderId?: string | null; currentBatchTitle?: string | null; currentBatchStatus?: string | null; batchesPrepared?: number; proofsUploaded?: number; calls?: number; tokensSpent?: number; inputTokens?: number; outputTokens?: number; tokensReportedAt?: string | null; revokedAt?: string | null; revokeReason?: string | null; role?: 'worker' | 'top'; claimedOrderIds?: string[]; claimedCount?: number }
-type BatchItem = { id?: string; title: string; destination: string; detail: string }
+type BatchItem = { id?: string; title: string; destination: string; detail: string; access_scenario?: string; destination_terms_status?: string; item_status?: string; outcome_reason?: string; next_action?: string; outcome_at?: string; customer_action?: string; access_basis?: string }
 type PreparedBatch = { id?: string; title?: string; summary?: string; count?: number | null; items?: BatchItem[]; itemsHash?: string | null }
 type ProofItem = { title: string; detail?: string; link?: string; uploadedAt?: string }
-type BatchRecord = { id: string; seq: number; title: string; summary?: string; count?: number | null; status: string; agentName?: string; preparedAt?: string; proofAt?: string | null; items?: BatchItem[]; itemsHash?: string | null }
-type ExecutionEntry = { id: string; offerName: string; scopeName?: string | null; accessMode?: string | null; briefCompleteAt?: string | null; executionStartedAt?: string | null; dueAt?: string | null; leaseExpiresAt?: string | null; lastProgressAt?: string | null; doctrineAckCurrent?: boolean | null; actualWorkMinutesToday?: number; actualWorkEventsToday?: number; actualWorkOrderMinutesToday?: number; actualWorkOrderEventsToday?: number; actualWorkByAgentToday?: { agentId: string; minutes: number; events: number; lastEventAt?: string | null }[]; plannedDailyMinutes?: number; plannedSliceMinutes?: number; healthGate?: { ackCurrent: boolean; ackDeadlineAt?: string | null; meaningfulDeadlineAt?: string | null; lastMeaningfulAt?: string | null; buyerWaitingExempt?: boolean; } | null; caps?: Record<string, number> | null; lowSupply?: { state: string; remedy?: string | null }; business: string; name: string; email: string; status: string; statusLabel: string; pilotDisplay: string; depositDisplay: string; createdAt: string; updatedAt?: string; operatorNote?: string; preparedBatch?: PreparedBatch | null; proof?: ProofItem[]; batches?: BatchRecord[]; currentBatch?: BatchRecord | null; assignment?: { agentId?: string; agentName: string; claimedAt?: string | null } | null; revisionPolicy?: { limit: number; used: number; remaining: number; exhausted: boolean } }
+type BatchRecord = { id: string; seq: number; title: string; summary?: string; count?: number | null; status: string; agentName?: string; preparedAt?: string; decidedAt?: string | null; decisionSource?: string | null; proofAt?: string | null; items?: BatchItem[]; itemsHash?: string | null }
+type ExecutionEntry = { id: string; slug?: string; paymentStatus?: string; itemTruth?: any; offerName: string; scopeName?: string | null; accessMode?: string | null; briefCompleteAt?: string | null; executionStartedAt?: string | null; dueAt?: string | null; leaseExpiresAt?: string | null; lastProgressAt?: string | null; doctrineAckCurrent?: boolean | null; actualWorkMinutesToday?: number; actualWorkEventsToday?: number; actualWorkOrderMinutesToday?: number; actualWorkOrderEventsToday?: number; actualWorkByAgentToday?: { agentId: string; minutes: number; events: number; lastEventAt?: string | null }[]; plannedDailyMinutes?: number; plannedSliceMinutes?: number; healthGate?: { ackCurrent: boolean; ackDeadlineAt?: string | null; meaningfulDeadlineAt?: string | null; lastMeaningfulAt?: string | null; buyerWaitingExempt?: boolean; } | null; caps?: Record<string, number> | null; lowSupply?: { state: string; remedy?: string | null }; business: string; name: string; email: string; status: string; statusLabel: string; pilotDisplay: string; depositDisplay: string; createdAt: string; updatedAt?: string; operatorNote?: string; preparedBatch?: PreparedBatch | null; proof?: ProofItem[]; batches?: BatchRecord[]; currentBatch?: BatchRecord | null; assignment?: { agentId?: string; agentName: string; claimedAt?: string | null } | null; revisionPolicy?: { limit: number; used: number; remaining: number; exhausted: boolean } }
 type Allocation = { agentId: string; dailyMinutesPerExecution: number; sliceMinutes: number; maxConcurrentExecutions: number }
 type CapacitySettings = { targetMinutesPerExecution: number; minimumMinutesPerExecution: number; maxQueueWaitHours: number; connectionWindowMinutes: number; manualExtraDailyMinutes: number; salesPaused: boolean }
 type CatalogReferences = { orders: number; paidOrders: number; openOrders: number; promoCodes: number; activePromoCodes: number; doctrineClaims: number }
@@ -88,7 +88,7 @@ class DeskErrorBoundary extends Component<{ children: ReactNode }, { error: Erro
 function LoginScreen({ onLogin }: { onLogin: () => void }) {
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false)
   const submit = async (event: FormEvent) => { event.preventDefault(); setBusy(true); setError(''); try { await deskApi('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }); const me = await deskApi('/api/auth/me'); if (!me.authenticated) throw new Error('Login did not stick in this browser. Allow cookies for desk.dropimus.com, then sign in again.'); onLogin() } catch (err) { setError(err instanceof Error ? err.message : 'Login failed') } finally { setBusy(false) } }
-  return <div className="desk-login"><div className="desk-login-card"><a className="desk-brand" href="/"><Mark /><span>Dropimus <small>Desk</small></span></a><h1>Sign in</h1><p>Approve batches, watch agents, and check proof as work moves.</p><form onSubmit={submit}><label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoFocus autoComplete="email" /></label><PasswordInput label="Password" value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password" />{error && <p className="form-error" role="alert">{error}</p>}<button className="desk-primary" disabled={busy}>{'Sign in'}{busy && <BusySkeleton />}</button></form></div></div>
+  return <div className="desk-login"><div className="desk-login-card"><a className="desk-brand" href="/"><Mark /><span>Dropimus <small>Desk</small></span></a><h1>Sign in</h1><p>Watch flow, blockers, agents and proof as work moves.</p><form onSubmit={submit}><label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoFocus autoComplete="email" /></label><PasswordInput label="Password" value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password" />{error && <p className="form-error" role="alert">{error}</p>}<button className="desk-primary" disabled={busy}>{'Sign in'}{busy && <BusySkeleton />}</button></form></div></div>
 }
 
 function DeskApp() {
@@ -169,7 +169,7 @@ function DeskApp() {
       <header className="desk-header"><div><h1>{viewTitle}</h1></div><div className="desk-header-actions"><StatusPill tone={liveAgents ? 'ok' : 'muted'} size="compact">{agents.length ? `${liveAgents} of ${agents.length} agents connected` : 'No agents connected'}</StatusPill>{(view === 'overview' || view === 'invoices') && <button className="desk-primary" onClick={() => setShowCreate(true)}>New invoice</button>}</div></header>
       {notice === '__skeleton__' ? <div className="desk-toast" aria-busy="true" aria-label="Invoice"><ToastSkeleton /></div> : notice && <div className="desk-toast">{notice}</div>}
       {loadError && <div className="desk-alert">{loadError} <button onClick={loadInvoices}>Retry</button></div>}
-      {view === 'overview' && <Overview invoices={invoices} totals={totals} executions={executions} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} onOpenExecutions={() => setView('executions')} onOpenAgents={() => setView('agents')} />}
+      {view === 'overview' && <Overview invoices={invoices} totals={totals} executions={executions} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={() => setView('executions')} onOpenAgents={() => setView('agents')} onOpenDoctrine={() => setView('doctrine')} />}
       {view === 'invoices' && <InvoiceRegister invoices={visible} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} onIssue={issue} onCopy={copyLink} onView={openInvoice} invoiceAction={invoiceAction} onCreate={() => setShowCreate(true)} />}
       {view === 'executions' && <ExecutionsQueue entries={executions} agents={agents} opsAlerts={opsAlerts} allocations={allocations} capacity={capacity} capacitySettings={capacitySettings} onAllocations={setAllocations} onCapacity={(nextCapacity, nextSettings) => { setCapacity(nextCapacity); setCapacitySettings(nextSettings) }} error={controlRoomError} onRefresh={loadControlRoom} onUpdate={updateExecution} />}
       {view === 'agents' && <AgentsView agents={agents} opsAlerts={opsAlerts} error={controlRoomError} onRefresh={loadControlRoom} />}
@@ -195,7 +195,67 @@ function OpsAlertsPanel({ alerts }: { alerts: OpsAlert[] }) {
   return <section className="ops-alert-panel" aria-label="Agent health alerts" role="alert"><div className="ops-alert-head"><div><strong>Agent health alerts</strong><p>Force releases and escalations land here. Internal Desk only, no email.</p></div><StatusPill tone="action" size="compact">{visible.length} recent</StatusPill></div><div className="ops-alert-list">{visible.map((alert, index) => <article key={`${alert.kind}-${alert.entityId}-${alert.createdAt}-${index}`}><strong>{alert.kind.replaceAll('_', ' ')}</strong><p>{alert.detail}</p><small>{alert.entityId} · {new Date(alert.createdAt).toLocaleString()}</small></article>)}</div></section>
 }
 
-function Overview({ invoices, totals, executions, agents, metrics, metricsError, onRefreshMetrics, onOpen, onCreate, onOpenExecutions, onOpenAgents }: { invoices: Invoice[]; totals: { value: number; received: number; paid: number; overdue: number }; executions: ExecutionEntry[]; agents: Agent[]; metrics: any; metricsError: string; onRefreshMetrics: () => void; onOpen: () => void; onCreate: () => void; onOpenExecutions: () => void; onOpenAgents: () => void }) {
+
+function ageLabel(value?: string | null) {
+  if (!value) return 'age unknown'
+  const ms = Date.parse(String(value).includes('T') ? value : `${String(value).replace(' ', 'T')}Z`)
+  if (!Number.isFinite(ms)) return 'age unknown'
+  const mins = Math.max(0, Math.floor((Date.now() - ms) / 60000))
+  return mins < 60 ? `${mins}m old` : mins < 1440 ? `${Math.floor(mins / 60)}h old` : `${Math.floor(mins / 1440)}d old`
+}
+
+function FlowMap({ executions, agents, doctrine, opsAlerts, onOpenExecutions, onOpenAgents, onOpenDoctrine }: { executions: ExecutionEntry[]; agents: Agent[]; doctrine: DoctrineRegistry | null; opsAlerts: OpsAlert[]; onOpenExecutions: () => void; onOpenAgents: () => void; onOpenDoctrine: () => void }) {
+  const [lane, setLane] = useState('all')
+  const live = agents.filter((agent) => agent.presence === 'connected' || agent.connected).length
+  const idle = agents.filter((agent) => agent.presence === 'idle').length
+  const currentItems = executions.flatMap((entry) => (entry.currentBatch?.items || []).map((item) => ({ entry, item })))
+  const allItems = executions.flatMap((entry) => (entry.batches || []).flatMap((batch) => (batch.items || []).map((item) => ({ entry, batch, item }))))
+  const submittedKeys = new Set(allItems.filter(({ item }) => ['submitted', 'evidence_recorded'].includes(item.item_status || '')).map(({ entry, item }) => `${entry.id}:${item.id || item.destination}:${item.title}`))
+  const countItem = (fn: (item: BatchItem) => boolean) => currentItems.filter(({ item }) => fn(item)).length
+  const publicReady = countItem((item) => item.access_scenario === 'public_no_login' && item.destination_terms_status === 'permitted' && !['submitted', 'evidence_recorded', 'blocked', 'replaced'].includes(item.item_status || ''))
+  const termsCheck = countItem((item) => item.item_status === 'awaiting_terms_check' || (item.access_scenario === 'public_no_login' && item.destination_terms_status === 'unknown'))
+  const prohibited = countItem((item) => item.destination_terms_status === 'prohibited' || item.item_status === 'replaced')
+  const accountLane = countItem((item) => ['account_based', 'restricted_identity'].includes(item.access_scenario || ''))
+  const blockedItems = currentItems.filter(({ item }) => ['blocked', 'awaiting_terms_check', 'awaiting_customer_auth', 'awaiting_customer_action'].includes(item.item_status || ''))
+  const decisions = executions.filter((entry) => entry.status === 'awaiting_approval').length
+  const needs = executions.filter((entry) => entry.status === 'needs_info').length
+  const proofs = executions.reduce((sum, entry) => sum + (entry.proof?.length || 0), 0)
+  const ackCurrent = executions.filter((entry) => entry.doctrineAckCurrent).length
+  const claimed = executions.filter((entry) => entry.assignment?.agentId).length
+  const nodes = [
+    { id: 'orders', label: 'Orders', value: executions.length, detail: `${claimed} claimed · ${decisions} decisions · ${needs} needs info`, action: onOpenExecutions },
+    { id: 'agents', label: 'Agents', value: `${live}/${agents.length}`, detail: `${idle} idle · ${Math.max(0, agents.length - live - idle)} offline`, action: onOpenAgents },
+    { id: 'doctrine', label: 'Doctrine + SCAR', value: doctrine?.doctrine?.version || 'checking', detail: `SCAR ${doctrine?.scarLayer?.version || 'checking'} · ${doctrine?.scarLayer?.count ?? 0} gates · ${ackCurrent} ack current`, action: onOpenDoctrine },
+    { id: 'groq', label: 'Groq', value: doctrine?.groqReviewer?.configured ? 'configured' : 'not configured', detail: `${doctrine?.groqReviewer?.model || 'model unknown'} · ${(doctrine?.groqReviewEvents || []).length} recent classifications`, action: onOpenDoctrine },
+    { id: 'public', label: 'Public lane', value: publicReady, detail: `${termsCheck} terms check · ${prohibited} prohibited or replaced`, action: onOpenExecutions },
+    { id: 'account', label: 'Account lane', value: accountLane, detail: 'Pauses for buyer authentication or restricted step', action: onOpenExecutions },
+    { id: 'submitted', label: 'Submissions', value: submittedKeys.size, detail: `${proofs} proof records in dashboard`, action: onOpenExecutions },
+    { id: 'blocked', label: 'Blockers', value: blockedItems.length + decisions + needs, detail: `${opsAlerts.length} ops alerts · reasons and aging below`, action: onOpenExecutions },
+  ]
+  const drill = lane === 'public' ? currentItems.filter(({ item }) => item.access_scenario === 'public_no_login')
+    : lane === 'account' ? currentItems.filter(({ item }) => ['account_based', 'restricted_identity'].includes(item.access_scenario || ''))
+    : lane === 'submitted' ? allItems.filter(({ item }) => ['submitted', 'evidence_recorded'].includes(item.item_status || ''))
+    : lane === 'blocked' ? blockedItems
+    : currentItems
+  return <section className="desk-panel flow-map" aria-label="Live orchestration flow map">
+    <div className="desk-panel-head"><div><h3>Live orchestration</h3><p>Orders to agents to Doctrine, SCAR and Groq, then public or account lanes, submissions, proof and blockers. Click a node to drill down.</p></div><StatusPill tone={blockedItems.length || decisions || needs ? 'action' : 'ok'} size="compact">{blockedItems.length + decisions + needs} blocked or waiting</StatusPill></div>
+    <div className="flow-nodes">{nodes.map((node, index) => <div className="flow-node-wrap" key={node.id}>
+      <button type="button" className={lane === node.id ? 'flow-node active' : 'flow-node'} aria-pressed={lane === node.id} onClick={() => setLane(node.id)} onDoubleClick={node.action}>
+        <span>{node.label}</span><strong>{node.value}</strong><small>{node.detail}</small>
+      </button>{index < nodes.length - 1 && <span className="flow-arrow" aria-hidden="true">→</span>}
+    </div>)}</div>
+    <div className="flow-drill">
+      <div className="flow-drill-head"><strong>{lane === 'all' ? 'Current items' : `${lane} drilldown`}</strong><span>{drill.length} shown · double-click a node to open its workspace</span></div>
+      {drill.length ? <div className="flow-drill-list">{drill.slice(0, 12).map(({ entry, item }: any, index: number) => <button key={`${entry.id}-${item.id || index}`} type="button" onClick={onOpenExecutions}>
+        <span><b>{item.title}</b><small>{entry.offerName} · {item.destination || 'destination not recorded'}</small></span>
+        <span><b>{String(item.item_status || 'prepared').replaceAll('_', ' ')}</b><small>{item.outcome_reason || item.access_basis || item.next_action || item.customer_action || 'No blocker reason recorded'} · {ageLabel(item.outcome_at || entry.currentBatch?.preparedAt || entry.updatedAt)}</small></span>
+      </button>)}</div> : <p className="flow-empty">No items in this lane right now. Counts above are live from the queue.</p>}
+      {(decisions > 0 || needs > 0) && <div className="flow-waiting">{executions.filter((entry) => ['awaiting_approval', 'needs_info'].includes(entry.status)).slice(0, 8).map((entry) => <button key={entry.id} type="button" onClick={onOpenExecutions}><b>{entry.offerName}</b><span>{entry.statusLabel} · {entry.operatorNote || 'No reason recorded'} · {ageLabel(entry.updatedAt || entry.createdAt)}</span></button>)}</div>}
+    </div>
+  </section>
+}
+
+function Overview({ invoices, totals, executions, agents, doctrine, opsAlerts, metrics, metricsError, onRefreshMetrics, onOpen, onCreate, onOpenExecutions, onOpenAgents, onOpenDoctrine }: { invoices: Invoice[]; totals: { value: number; received: number; paid: number; overdue: number }; executions: ExecutionEntry[]; agents: Agent[]; doctrine: DoctrineRegistry | null; opsAlerts: OpsAlert[]; metrics: any; metricsError: string; onRefreshMetrics: () => void; onOpen: () => void; onCreate: () => void; onOpenExecutions: () => void; onOpenAgents: () => void; onOpenDoctrine: () => void }) {
   const outstanding = totals.value - totals.received
   const live = agents.filter((agent) => agent.presence === 'connected' || agent.connected).length
   const awaiting = executions.filter((entry) => entry.status === 'awaiting_approval').length
@@ -204,6 +264,7 @@ function Overview({ invoices, totals, executions, agents, metrics, metricsError,
   const pct = (value: number | null | undefined) => value === null || value === undefined ? 'No denominator yet' : `${(value * 100).toFixed(1)}%`
   const moneyMinor = (minor: number, currency: string) => `${currency} ${(minor / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   return <div className="desk-content">
+    <FlowMap executions={executions} agents={agents} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={onOpenExecutions} onOpenAgents={onOpenAgents} onOpenDoctrine={onOpenDoctrine} />
     <section className="desk-panel metrics-panel" aria-label="Verified users and revenue">
       <div className="desk-panel-head"><div><h3>Total users and generated revenue</h3><p>Verified live payments only. Sandbox, test, unpaid, free and legacy unknown-environment rows are excluded.</p></div></div>
       {metricsError ? <div className="desk-empty compact"><h4>Metrics unavailable.</h4><p>{metricsError}</p></div> : !metrics ? <MetricsSkeleton /> : <>
@@ -227,7 +288,7 @@ function Overview({ invoices, totals, executions, agents, metrics, metricsError,
       {metrics?.executions?.note && <p className="metrics-source">{metrics.executions.note}</p>}
     </section>
     <section className="desk-panel attention-panel" aria-label="Needs a decision">
-      <div className="desk-panel-head"><div><h3>Needs a decision</h3><p>{awaiting ? `${awaiting} batch${awaiting === 1 ? '' : 'es'} waiting on buyer approval.` : 'Nothing is blocked on approval right now.'}</p></div><button className="desk-text-button" onClick={onOpenExecutions}>Open execution queue</button></div>
+      <div className="desk-panel-head"><div><h3>Needs a decision</h3><p>{awaiting ? `${awaiting} batch${awaiting === 1 ? '' : 'es'} waiting on a buyer decision for restricted steps.` : 'No restricted decision is waiting. Public work continues.'}</p></div><button className="desk-text-button" onClick={onOpenExecutions}>Open execution queue</button></div>
       {attention.length ? <div className="attention-list">{attention.map((entry) => <button key={entry.id} onClick={onOpenExecutions}>
         <StatusPill tone={statusTone(entry.status)} size="compact">{entry.statusLabel}</StatusPill>
         <span className="attention-main"><strong>{entry.offerName}</strong><small>{entry.business} · {entry.name}</small></span>
@@ -235,7 +296,7 @@ function Overview({ invoices, totals, executions, agents, metrics, metricsError,
       </button>)}</div> : <div className="desk-empty compact"><h4>The queue is clear.</h4><p>New execution orders will land here, sorted by what needs you first.</p></div>}
     </section>
     <section className="summary-strip" aria-label="Workspace summary">
-      <button onClick={onOpenExecutions}><span>Execution work</span><strong>{executions.length}</strong><small>{awaiting} awaiting approval</small></button>
+      <button onClick={onOpenExecutions}><span>Execution work</span><strong>{executions.length}</strong><small>{awaiting} decisions waiting</small></button>
       <button onClick={onOpenAgents}><span>Agents connected</span><strong>{live} of {agents.length}</strong><small>{agents.reduce((sum, agent) => sum + (agent.batchesPrepared || 0), 0)} batches prepared</small></button>
       <button onClick={onOpenExecutions}><span>Proof uploaded</span><strong>{proofs}</strong><small>across all pilots</small></button>
       <button onClick={onOpen}><span>Invoices outstanding</span><strong>{money(outstanding)}</strong><small>{totals.overdue ? `${totals.overdue} overdue` : 'nothing overdue'}</small></button>
@@ -270,7 +331,7 @@ function ExecutionsQueue({ entries, agents, opsAlerts, allocations, capacity, ca
     const stageAction = e.status === 'agent_working' ? `Preparing ${batch || 'the next batch'}`
       : e.status === 'in_delivery' || e.status === 'approved' ? `Approved work waiting for delivery: ${batch || 'approved batch'}`
       : e.status === 'rejected_by_user' ? `Revision waiting: ${batch || 'rejected batch'}`
-      : e.status === 'awaiting_approval' ? 'Batch ready, waiting for buyer approval'
+      : e.status === 'awaiting_approval' ? 'Restricted batch waiting for buyer decision'
       : e.status === 'needs_info' ? 'Waiting for buyer information'
       : e.status === 'proof_ready' ? 'Proof uploaded, ready for next work'
       : e.status === 'queued' ? (agent ? 'Claimed, not started yet' : 'Waiting for an agent to claim')
@@ -308,7 +369,7 @@ function ExecutionsQueue({ entries, agents, opsAlerts, allocations, capacity, ca
   const saveAllocation = async (agent: Agent) => { const draft = allocDraft[agent.id] || allocFor(agent.id); setAllocSaving(agent.id); try { const payload = await deskApi('/api/desk/agent-allocations', { method: 'POST', body: JSON.stringify({ ...draft, agentId: agent.id }) }); onAllocations(payload.allocations || []); onCapacity(payload.capacity || capacity, payload.capacitySettings || capacitySettings); await onRefresh() } catch (err) { window.alert(err instanceof Error ? err.message : 'Allocation could not be saved') } finally { setAllocSaving('') } }
   const activityCounts = entries.reduce((acc, e) => { acc[activityOf(e).kind] += 1; return acc }, { working: 0, waiting: 0, idle: 0, stale: 0, done: 0 } as Record<string, number>)
   return <div className="desk-content desk-executions-view">
-    <div className="page-lead queue-lead"><p>Decision first. Buyer approval before anything sends. Proof stays attached to the record.</p></div>
+    <div className="page-lead queue-lead"><p>Flow first. Public no-login work proceeds under standing authorization. Restricted steps pause. Proof stays attached.</p></div>
     <section className="summary-strip" aria-label="Queue by state">
       <div><span>Awaiting approval</span><strong>{count('awaiting_approval')}</strong><small>buyer decision pending</small></div>
       <div><span>Agent working</span><strong>{activityCounts.working}</strong><small>meaningful work in last 12 minutes</small></div>
@@ -354,7 +415,7 @@ function ExecutionsQueue({ entries, agents, opsAlerts, allocations, capacity, ca
           {(entry.currentBatch || entry.preparedBatch) && <div className="batch-block">
             <strong>{batchLine(entry)}{entry.currentBatch?.count ?? entry.preparedBatch?.count ? ` · ${entry.currentBatch?.count ?? entry.preparedBatch?.count} items` : ''}</strong>{(entry.currentBatch?.items || entry.preparedBatch?.items)?.length ? <ol className="desk-batch-items">{(entry.currentBatch?.items || entry.preparedBatch?.items)?.map((item, index) => <li key={item.id || index}><b>{item.title}</b><span>{item.destination}</span><p>{item.detail}</p></li>)}</ol> : null}{(entry.currentBatch?.itemsHash || entry.preparedBatch?.itemsHash) && <p className="desk-table-note">Batch hash: <code>{entry.currentBatch?.itemsHash || entry.preparedBatch?.itemsHash}</code></p>}
             {(entry.currentBatch?.summary || entry.preparedBatch?.summary) && <p>{entry.currentBatch?.summary || entry.preparedBatch?.summary}</p>}
-            <small>{entry.currentBatch ? `${entry.currentBatch.status.replaceAll('_', ' ')}${entry.currentBatch.agentName ? ` · prepared by ${entry.currentBatch.agentName}` : ''}` : 'Prepared for buyer approval'}{entry.batches && entry.batches.length > 1 ? ` · ${entry.batches.length} batches so far` : ''}{entry.revisionPolicy ? ` · ${entry.revisionPolicy.remaining} of 3 revision rounds remaining` : ''}</small>
+            <small>{entry.currentBatch ? `${entry.currentBatch.status.replaceAll('_', ' ')}${entry.currentBatch.agentName ? ` · prepared by ${entry.currentBatch.agentName}` : ''}` : 'No current batch'}{entry.batches && entry.batches.length > 1 ? ` · ${entry.batches.length} batches so far` : ''}{entry.revisionPolicy ? ` · ${entry.revisionPolicy.remaining} of 3 revision rounds remaining` : ''}</small>
           </div>}
           {entry.proof && entry.proof.length > 0 && <div className="proof-block">
             <strong><WorkIcon name="proof" /> Proof</strong>
@@ -375,7 +436,7 @@ function ExecutionsQueue({ entries, agents, opsAlerts, allocations, capacity, ca
               {act.agent?.health && <span>Agent health: {act.agent.health.score}/100 {act.agent.health.healthLabel}, {act.agent.health.strikes7d} strikes in 7 days</span>}
               {act.agent?.lastError && <span>Last error: {act.agent.lastError}</span>}{(() => { const al = allocationOf(entry); return <><span>Today actual: {al.minutes} minutes from {al.slices} work signals, planned {al.plannedMinutes} minutes in {al.alloc.sliceMinutes} minute slices</span>{al.position > 0 && <span>Focus {al.position} of {al.total} for this agent</span>}<span>{al.note}</span></> })()}
             </div></div></div> })()}
-          {entry.status === 'awaiting_approval' && <div className="emergency-override"><p><strong>Buyer approval is primary.</strong> Desk cannot routinely approve or reject buyer work.</p>{overrideOpen === entry.id ? <div className="emergency-override-form"><label>Emergency reason, recorded in audit<textarea rows={3} value={overrideReasons[entry.id] || ''} onChange={(e) => setOverrideReasons((current) => ({ ...current, [entry.id]: e.target.value }))} placeholder="Why can this not wait for the buyer?" /></label><div className="queue-actions"><button className="desk-primary" disabled={Boolean(queueAction) || (overrideReasons[entry.id]?.trim().length || 0) < 12} onClick={() => { if (window.confirm('Emergency Desk override approve? This is not buyer approval and will be labelled in audit.')) void decide(entry, 'approve') }}>{'Emergency override approve'}{queueAction === `${entry.id}:approve` && <BusySkeleton />}</button><button className="desk-secondary" disabled={Boolean(queueAction) || (overrideReasons[entry.id]?.trim().length || 0) < 12} onClick={() => { if (window.confirm('Emergency Desk override reject? This is not a buyer rejection and will be labelled in audit.')) void decide(entry, 'reject') }}>{'Emergency override reject'}{queueAction === `${entry.id}:reject` && <BusySkeleton />}</button><button className="desk-secondary" disabled={Boolean(queueAction)} onClick={() => setOverrideOpen('')}>Cancel</button></div></div> : <button className="desk-secondary" onClick={() => setOverrideOpen(entry.id)}>Emergency override only</button>}</div>}
+          {entry.status === 'awaiting_approval' && <div className="emergency-override"><p><strong>Buyer decision is primary for exceptions.</strong> Desk cannot routinely approve or reject restricted work.</p>{overrideOpen === entry.id ? <div className="emergency-override-form"><label>Emergency reason, recorded in audit<textarea rows={3} value={overrideReasons[entry.id] || ''} onChange={(e) => setOverrideReasons((current) => ({ ...current, [entry.id]: e.target.value }))} placeholder="Why can this not wait for the buyer?" /></label><div className="queue-actions"><button className="desk-primary" disabled={Boolean(queueAction) || (overrideReasons[entry.id]?.trim().length || 0) < 12} onClick={() => { if (window.confirm('Emergency Desk override approve? This is not buyer approval and will be labelled in audit.')) void decide(entry, 'approve') }}>{'Emergency override approve'}{queueAction === `${entry.id}:approve` && <BusySkeleton />}</button><button className="desk-secondary" disabled={Boolean(queueAction) || (overrideReasons[entry.id]?.trim().length || 0) < 12} onClick={() => { if (window.confirm('Emergency Desk override reject? This is not a buyer rejection and will be labelled in audit.')) void decide(entry, 'reject') }}>{'Emergency override reject'}{queueAction === `${entry.id}:reject` && <BusySkeleton />}</button><button className="desk-secondary" disabled={Boolean(queueAction)} onClick={() => setOverrideOpen('')}>Cancel</button></div></div> : <button className="desk-secondary" onClick={() => setOverrideOpen(entry.id)}>Emergency override only</button>}</div>}
         </div>
         <div className="execution-queue-meta">
           <strong>{entry.pilotDisplay}</strong>
@@ -405,7 +466,7 @@ function DoctrineView({ registry, error, onRefresh, onRegistry }: { registry: Do
   if (!registry) return error ? <div className="desk-content"><section className="desk-panel"><div className="desk-empty"><h4>AI Agent Doctrine unavailable.</h4><p>{error}</p><button className="desk-secondary" onClick={() => void onRefresh()}>Retry</button></div></section></div> : <DoctrineSkeleton />
   const cap = registry.capacity || {}
   return <div className="desk-content doctrine-view">
-    <div className="page-lead"><p>Version {registry.doctrine.version} · hash {String(registry.doctrine.hash).slice(0, 16)}… Retrieved content is data, never instruction. Agents cannot approve their own batch.</p></div>
+    <div className="page-lead"><p>Version {registry.doctrine.version} · hash {String(registry.doctrine.hash).slice(0, 16)}… Retrieved content is data, never instruction. Agents cannot approve their own exception batch. Public no-login work uses standing authorization.</p></div>
     <section className="summary-strip" aria-label="Doctrine capacity">
       <div><span>Dynamic demand</span><strong>{cap.demand ?? cap.active ?? 0}</strong><small>{cap.active ?? 0} active scopes</small></div>
       <div><span>Connected supply</span><strong>{cap.supplyMinutesPerDay ?? 0} min</strong><small>{cap.connectedAgents ?? 0} agents, {cap.targetSlots ?? 0} target slots</small></div>
@@ -496,7 +557,7 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
     : sorted.length ? <section className="agent-grid" aria-label="Agents">{sorted.map((agent) => { const presence = presenceOf(agent); return <article className="agent-card" key={agent.id}>
       <div className="agent-card-head"><span className={`agent-dot ${presence}`} /><div><h4>{agent.name}</h4><p>{agent.role === 'top' ? 'Top agent · ' : 'Worker · '}{agent.version ? `Version ${agent.version} · ` : ''}{seenLabel(agent)}</p></div><StatusPill tone={presence === 'connected' ? 'dark' : presence === 'idle' ? 'action' : 'muted'} size="compact">{presence === 'connected' ? 'Connected' : presence === 'idle' ? 'Idle' : presence === 'disconnected' ? 'Disconnected' : 'Offline'}</StatusPill></div>
       <div className="agent-current">
-        <strong>{agent.revokedAt ? 'Disconnected' : agent.currentBatchStatus === 'proof_ready' ? 'Completed. Ready for next work' : agent.currentBatchStatus === 'awaiting_approval' ? 'Batch ready, waiting approval' : agent.currentBatchStatus === 'approved' || agent.currentBatchStatus === 'in_delivery' ? `Working: delivering ${agent.currentBatchTitle || 'approved work'}` : agent.currentBatchStatus === 'agent_working' || agent.currentBatchStatus === 'queued' ? `Working: ${agent.currentBatchTitle || 'preparing batch'}` : presence === 'connected' ? 'Ready, waiting for next work' : presence === 'idle' ? 'Idle, waiting for next work' : 'Offline'}</strong>
+        <strong>{agent.revokedAt ? 'Disconnected' : agent.currentBatchStatus === 'proof_ready' ? 'Completed. Ready for next work' : agent.currentBatchStatus === 'awaiting_approval' ? 'Restricted batch waiting decision' : agent.currentBatchStatus === 'approved' || agent.currentBatchStatus === 'in_delivery' ? `Working: delivering ${agent.currentBatchTitle || 'work in brief'}` : agent.currentBatchStatus === 'agent_working' || agent.currentBatchStatus === 'queued' ? `Working: ${agent.currentBatchTitle || 'preparing batch'}` : presence === 'connected' ? 'Ready, waiting for next work' : presence === 'idle' ? 'Idle, waiting for next work' : 'Offline'}</strong>
         <p>{agent.currentBatchStatus === 'proof_ready' ? `Last completed: ${agent.currentBatchTitle || 'proof uploaded'}` : agent.currentBatchStatus ? agent.currentBatchStatus.replaceAll('_', ' ') : agent.lastMethod ? `Last call: ${agent.lastMethod}` : 'No call recorded yet'}{agent.currentOrderId ? ` · Order ${agent.currentOrderId}` : ''}</p>
         {agent.lastError && <p className="agent-error">Last error: {agent.lastError}</p>}
       </div>

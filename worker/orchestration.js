@@ -53,8 +53,8 @@ export async function ensureOrchestrationSchema(env) {
   return ready;
 }
 
-export const WORK_STAGES = ["researched", "screened", "prepared", "approved", "awaiting_customer_auth", "awaiting_customer_action", "submitted", "evidence_recorded", "replied", "parked", "failed"];
-const STAGE_RANK = { researched: 1, screened: 2, prepared: 3, approved: 4, awaiting_customer_auth: 4, awaiting_customer_action: 4, submitted: 5, evidence_recorded: 5, replied: 6, parked: 0, failed: 0 };
+export const WORK_STAGES = ["researched", "screened", "prepared", "approved", "awaiting_terms_check", "awaiting_customer_auth", "awaiting_customer_action", "submitted", "evidence_recorded", "replied", "blocked", "replaced", "parked", "failed"];
+const STAGE_RANK = { researched: 1, screened: 2, prepared: 3, approved: 4, awaiting_terms_check: 4, awaiting_customer_auth: 4, awaiting_customer_action: 4, submitted: 5, evidence_recorded: 5, replied: 6, blocked: 5, replaced: 5, parked: 0, failed: 0 };
 export function dedupeKeyFor(item) {
   const base = String(item.destination || item.recipient || item.source_url || item.sourceUrl || "")
     .trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
@@ -96,7 +96,7 @@ export async function recordWorkItem(env, { orderId, batchId = null, item, stage
         stage, now, stage, now, stage, now, stage, now, stage, now, stage, now, now).run();
     return { id, dedupeKey: dedupe, stage, created: true };
   }
-  const forward = (STAGE_RANK[stage] ?? 0) >= (STAGE_RANK[existing.stage] ?? 0) || ["parked", "failed"].includes(stage);
+  const forward = (STAGE_RANK[stage] ?? 0) >= (STAGE_RANK[existing.stage] ?? 0) || ["parked", "failed", "blocked", "replaced"].includes(stage);
   const nextStage = forward ? stage : existing.stage;
   await env.DB.prepare(`UPDATE work_items SET stage = ?, batch_id = COALESCE(?, batch_id),
       item_key = COALESCE(?, item_key), submission_id = COALESCE(?, submission_id),
@@ -174,7 +174,7 @@ export async function runWatchdog(env, now = new Date()) {
       && row.lease_expires_at && Date.parse(row.lease_expires_at) < now.getTime()
       && (!Number.isFinite(progressMs) || now.getTime() - progressMs >= 20 * 60000))
       await raise("approved_delivery_stale", row.id, `Approved delivery stale on ${row.slug}; holder ${row.assigned_agent_id}; escalate takeover to another connected agent.`);
-    if (row.status === "awaiting_approval" && ageMin > 24 * 60) await raise("approval_waiting_24h", row.id, `Batch awaiting buyer approval over 24 hours on ${row.slug}.`);
+    if (row.status === "awaiting_approval" && ageMin > 24 * 60) await raise("approval_waiting_24h", row.id, `Exception batch awaiting buyer decision over 24 hours on ${row.slug}.`);
     if (["approved", "in_delivery"].includes(row.status) && ageMin > 24 * 60) await raise("approved_no_proof_24h", row.id, `Approved work with no proof update over 24 hours on ${row.slug}.`);
     if (row.paid_at) {
       const paidMs = Date.parse(String(row.paid_at).replace(" ", "T") + (String(row.paid_at).includes("T") ? "" : "Z"));
