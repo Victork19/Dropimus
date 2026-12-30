@@ -20,7 +20,7 @@ test("all five categories sell one controlled NGN 5,000 / 3-day sprint", () => {
     const entry = CATALOG_STRATEGY[slug];
     assert.equal(entry.defaultScopeId, id, slug);
     const purchasable = entry.scopes.filter((s) => s.purchasable);
-    assert.equal(purchasable.length, 1, `${slug}: exactly one purchasable scope during validation`);
+    assert.equal(purchasable.length, slug === "scholarship-operator" ? 2 : 1, `${slug}: one sprint scope, plus the Scholarship Pursuit execution bundle scope`);
     const sprint = purchasable[0];
     assert.equal(sprint.id, id); assert.equal(sprint.kind, "sprint");
     assert.equal(sprint.ngn, 5000); assert.equal(sprint.days, 3);
@@ -28,13 +28,13 @@ test("all five categories sell one controlled NGN 5,000 / 3-day sprint", () => {
     assert.deepEqual(sprint.floors, floors, slug);
     assert.equal(sprint.floors.submitted, 0, `${slug}: submitted distinct cap, no false floor`);
     for (const [stage, floor] of Object.entries(floors)) assert.ok(floor <= caps[stage], `${slug} ${stage} floor within cap`);
-    assert.deepEqual(OPERATOR_PRICING[slug].windows.map((w) => w.id), [id], `${slug} windows`);
+    assert.deepEqual(OPERATOR_PRICING[slug].windows.map((w) => w.id), slug === "scholarship-operator" ? [id, "scholarship-full-access-applications"] : [id], `${slug} windows`);
   }
 });
 
 test("ladder hypotheses and legacy scopes are retained but not sold", () => {
   for (const entry of Object.values(CATALOG_STRATEGY)) {
-    for (const scope of entry.scopes.filter((s) => s.kind !== "sprint")) {
+    for (const scope of entry.scopes.filter((s) => s.kind !== "sprint" && s.kind !== "execution_bundle")) {
       assert.equal(scope.purchasable, false, scope.id);
       assert.equal(scope.validationState, "hypothesis_not_sold", scope.id);
     }

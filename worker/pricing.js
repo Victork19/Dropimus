@@ -1,5 +1,8 @@
 // Dropimus work-pack truth, controlled sprint validation 30 Dec 2026.
-// One purchasable pack per category: NGN 5,000, 3 days, max 2 active
+// One purchasable sprint pack per category: NGN 5,000, 3 days, max 2 active.
+// Scholarship Pursuit additionally sells its Full Access + Applications
+// execution scope (Victor, 30 Dec 2026): part of the execution, never a
+// separate product. Feasibility gates its purchase at /scholarships.
 // sprints. Floors bind only work agents control (research, screening,
 // preparation, monitoring). Submitted is a distinct cap with floor 0:
 // public-default supply, explicit conditions and receipts decide it, never a false floor.
@@ -96,11 +99,12 @@ export const CATALOG_STRATEGY = {
     positioning: "Matched from ready public inventory to your profile and brief. Work starts immediately.", startModel: "inventory_match",
     scopes: [
       { id: "scholarship-sprint-3d", name: "3-Day Scholarship Sprint", kind: "sprint", pilot: true, purchasable: true, renewable: true, days: 3, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 30, screened: 12, prepared: 4, submitted: 4 }, floors: { researched: 8, screened: 4, prepared: 2, submitted: 0 }, deliverable: "3 days: guaranteed minimum 8 scholarships researched, 4 eligibility-screened and 2 application packs prepared. Agents work toward caps of 30, 12 and 4. Submitted cap 4, minimum explicitly 0, public routes by default, receipts only.", accessMode: "customer_account" },
+      { id: "scholarship-full-access-applications", name: "Scholarship Pursuit: Full Access + Applications", kind: "execution_bundle", purchasable: true, renewable: false, days: 14, accessDays: 90, recordCount: 1465, capacity: 10, partnerRateBps: 4000, purchasePath: "/scholarships", ngn: 14900, usd: 12, priceLabel: "₦14,900", caps: { researched: 1465, screened: 10, prepared: 10, submitted: 10 }, floors: { researched: 10, screened: 10, prepared: 0, submitted: 0 }, deliverable: "Inside your Scholarship Pursuit execution: 90 days access to 1,465 live, strict-classified, verified scholarship records with search, filters, saved routes and deadline alerts, plus up to 10 qualifying application workflows over 14 days from complete intake. Feasibility is checked before payment. Public no-login applications are submitted with proof where permitted; sign-in applications are prepared for you to submit yourself. Awards are not guaranteed.", accessMode: "customer_account" },
       { id: "scholarship-discovery", name: "Scholarship Discovery", validationState: "hypothesis_not_sold", kind: "discovery", purchasable: false, days: 7, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 15, screened: 5, prioritised: 3 }, deliverable: "Up to 15 opportunities researched, 5 eligibility-screened and 3 prioritised with deadlines, requirements and links.", accessMode: "customer_account" },
       { id: "scholarship-application-preparation", name: "Scholarship Application Preparation", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, days: 7, ngn: 15000, usd: 12, priceLabel: "From ₦15,000", priceType: "from", caps: { prepared: 1 }, deliverable: "One application prepared with requirements checklist, document review and tailored responses in your voice.", accessMode: "customer_account" },
       { id: "scholarship-multiple-applications", name: "Multiple Applications", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, days: 14, ngn: 25000, usd: 20, priceLabel: "From ₦25,000", priceType: "from", caps: { prepared: 3 }, deliverable: "Two or three applications prepared, subject to essay and document complexity confirmed before work starts.", accessMode: "customer_account" },
     ],
-    capText: "3-Day Scholarship Sprint, NGN 5,000: conservative floors 8 researched, 4 screened, 2 prepared; caps 30, 12, 4; submitted cap 4, minimum 0. Open capacity, max 2 active.",
+    capText: "Scholarship Pursuit scopes: 3-Day Scholarship Sprint NGN 5,000, or Full Access + Applications NGN 14,900 with 1,465 records for 90 days and up to 10 application workflows over 14 days, feasibility before payment, 10 places.",
     inputPack: ["study_level", "intended_field", "destination_countries", "current_qualification"],
     legacyWindows: [
       { days: 7, ngn: 7500, usd: 6, caps: { researched: 15, screened: 5, prepared: 3 } },
@@ -185,6 +189,7 @@ export function scopeSnapshot(slug, scopeId) {
     submittedFloor: scope.floors ? 0 : null, deliverable: scope.deliverable,
     accessMode: scope.accessMode, accessModeDetail: ACCESS_MODES[scope.accessMode]?.detail || "",
     lowSupplyPolicy: LOW_SUPPLY_POLICY, clockPolicy: CLOCK_POLICY, refundPolicy: REFUND_POLICY,
+    purchasePath: scope.purchasePath || null, accessDays: scope.accessDays || null, recordCount: scope.recordCount || null,
     sprintCapacity: scope.kind === "sprint" ? SPRINT_CAPACITY : null };
 }
 export function legacyWindowFor(slug, days = 7) {

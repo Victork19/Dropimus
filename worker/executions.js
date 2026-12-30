@@ -51,6 +51,7 @@ import { PUBLIC_FIRST_SLUGS, PUBLIC_FIRST_POLICY, sortPublicFirst, publicFirstSu
 import { scrubBuyerText, scrubBuyerValue } from "./buyer-copy.js";
 import { partitionBySiteApproval, listSiteApprovals, recordSiteApproval, deskSiteApprovalContract } from "./site-approval-registry.js";
 import { isSandboxOrder, isSimulatedItem, isSimulatedProof, isSimulatedText, SANDBOX_LABEL } from "./sandbox-simulation.js";
+import { BUNDLE as SCHOLARSHIP_BUNDLE, deadlineAlerts as scholarshipDeadlineAlerts, publicRecord as scholarshipPublicRecord, scholarshipRecords } from "./scholarships.js";
 import { AGENT_HEALTH_POLICY, enforceAgentHealthGates, agentHealthSummary, orderCooldown, healthGateForOrder, healthGatesForOrders, recordStaleTakeover, clearAgentHealthPenalty } from "./agent-health.js";
 
 /* Victor 28 Dec 2026: exactly five marketed executions. A live execution can
@@ -77,11 +78,15 @@ const canonicalOffer = (offer) => {
   const canonical = CANONICAL_BY_SLUG.get(offer.slug);
   if (!canonical) return DISPLAY_NAME_BY_SLUG.has(offer.slug) ? { ...offer, name: DISPLAY_NAME_BY_SLUG.get(offer.slug) } : offer;
   const strategy = strategyFor(canonical.slug);
-  // Controlled sprint validation: exactly one purchasable scope is exposed.
+  // Controlled sprint validation: one purchasable sprint scope per
+  // category. Scholarship Pursuit also exposes its Full Access +
+  // Applications execution scope (Victor, 30 Dec 2026), purchased
+  // through feasibility at /scholarships into the same execution.
   // Ladder/legacy scopes stay in pricing.js for existing order snapshots
   // and history only; they are never listed, priced or sold here.
   const sprint = (strategy?.scopes || []).find((scope) => scope.purchasable && scope.kind === "sprint") || null;
-  const scopes = sprint ? [{ ...sprint, accessModeDetail: ACCESS_MODES[sprint.accessMode]?.detail || "" }] : [];
+  const scopes = (strategy?.scopes || []).filter((scope) => scope.purchasable)
+    .map((scope) => ({ ...scope, accessModeDetail: ACCESS_MODES[scope.accessMode]?.detail || "" }));
   const windows = scopes.map((scope) => ({ ...scope }));
   return { ...offer, rank: canonical.rank, name: strategy?.name || canonical.name,
     category: strategy?.category || "", positioning: strategy?.positioning || "",
@@ -90,7 +95,7 @@ const canonicalOffer = (offer) => {
     canonicalUrl: `https://dropimus.com/executions/${canonical.slug}`,
     shareUrl: `https://dropimus.com/executions/${canonical.slug}`,
     pain: canonical.pain, buyer: canonical.buyer,
-    scope: sprint ? `${sprint.name}, NGN 5,000, 3 days, max 2 active sprints` : canonical.scope,
+    scope: canonical.slug === "scholarship-operator" ? "3-Day Scholarship Sprint NGN 5,000, or Full Access + Applications NGN 14,900 inside Scholarship Pursuit" : sprint ? `${sprint.name}, NGN 5,000, 3 days, max 2 active sprints` : canonical.scope,
     subNote: "open-capacity 3-day sprint, submitted minimum 0, clock after payment and complete accepted brief",
     pilotNgn: sprint?.ngn ?? canonical.pilotNgn, depositNgn: sprint?.ngn ?? canonical.depositNgn,
     pilotUsd: sprint?.usd ?? canonical.pilotUsd,
@@ -101,7 +106,7 @@ const canonicalOffer = (offer) => {
     accessModes: Object.values(ACCESS_MODES), lowSupplyPolicy: LOW_SUPPLY_POLICY, clockPolicy: CLOCK_POLICY, refundPolicy: REFUND_POLICY, saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, admissionRequired: false,
     included: canonical.included, notIncluded: canonical.notIncluded, proof: canonical.proof,
     youSupply: canonical.youSupply,
-    alternative: "Open while live capacity lasts, at most 2 active sprints. Separate scopes are hypotheses, not sold until floors, refunds, economics and support load are measured.",
+    alternative: canonical.slug === "scholarship-operator" ? "Full Access + Applications is part of Scholarship Pursuit: feasibility first at /scholarships, then database access, saved routes, top-10 workflows, decisions and proof live on your execution order in the dashboard." : "Open while live capacity lasts, at most 2 active sprints. Separate scopes are hypotheses, not sold until floors, refunds, economics and support load are measured.",
     bundle: false };
 };
 let catalogReady;
@@ -4666,6 +4671,29 @@ async function accountOrders(env, account) {
     shaped.renewal = ["Successful", "Free"].includes(row.payment_status) && renewal
       ? { eligible: true, ...renewal }
       : { eligible: false, days: row.window_days || 7, reason: "Discovery and preparation are repeat purchases or upsells, not renewals." };
+    if (row.slug === SCHOLARSHIP_BUNDLE.executionSlug && row.scope_id === SCHOLARSHIP_BUNDLE.scopeId) {
+      // Database access, saved routes, alerts and top-10 workflows live
+      // on this execution order, in the same dashboard as decisions
+      // and proof. No separate scholarship product surface.
+      const bundleOrder = await env.DB.prepare("SELECT * FROM scholarship_orders WHERE execution_order_id = ? ORDER BY created_at DESC LIMIT 1").bind(row.id).first().catch(() => null);
+      const entitlement = bundleOrder ? await env.DB.prepare("SELECT * FROM scholarship_entitlements WHERE order_id = ? ORDER BY expires_at DESC LIMIT 1").bind(bundleOrder.id).first().catch(() => null) : null;
+      const savedRows = await env.DB.prepare("SELECT scholarship_id FROM scholarship_saved_routes WHERE account_id = ?").bind(account.id).all().catch(() => ({ results: [] }));
+      const savedIds = new Set((savedRows.results || []).map((r) => r.scholarship_id));
+      const records = await scholarshipRecords().catch(() => []);
+      const byId = new Map(records.map((r) => [r.id, r]));
+      let topIds = [];
+      try { topIds = JSON.parse(bundleOrder?.top_match_ids_json || "[]"); } catch { topIds = []; }
+      shaped.scholarshipBundle = {
+        scopeId: SCHOLARSHIP_BUNDLE.scopeId, recordCount: SCHOLARSHIP_BUNDLE.recordCount,
+        accessDays: SCHOLARSHIP_BUNDLE.accessDays, databasePath: "/scholarships",
+        accessStatus: entitlement?.status || (bundleOrder?.status === "paid" ? "activating" : "awaiting_payment"),
+        accessExpiresAt: entitlement?.expires_at || null,
+        savedCount: savedIds.size,
+        alerts: scholarshipDeadlineAlerts(records, savedIds).slice(0, 10),
+        topMatches: topIds.map((id) => byId.get(id)).filter(Boolean).map((r) => ({ ...scholarshipPublicRecord(r), saved: savedIds.has(r.id) })),
+        partnerCode: bundleOrder?.partner_code || null,
+      };
+    }
     return shaped;
   }));
   return orders;
@@ -4958,6 +4986,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const requestedScope = body.scopeId ? scopeFor(body.slug, body.scopeId) : null;
       if (body.scopeId && (!requestedScope || requestedScope.id !== body.scopeId))
         return json({ ok: false, error: "Choose a valid execution scope first. Nothing was stored." }, 400, cors);
+      if (requestedScope?.kind === "execution_bundle")
+        return json({ ok: false, error: "Scholarship Pursuit Full Access + Applications starts with the feasibility screen, then creates your execution order. No payment was taken.", purchasePath: requestedScope.purchasePath || "/scholarships", scopeId: requestedScope.id }, 409, cors);
       if (requestedScope?.quoteOnly)
         return json({ ok: false, error: "This scope is quoted by complexity. Join the quote list and no payment will be taken.", quoteOnly: true, scopeId: requestedScope.id }, 409, cors);
       const selectedWindow = requestedScope || windowForOffer(offer, body.windowDays, offer.defaultScopeId);
@@ -5272,15 +5302,20 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         if (!env.SESSION_SECRET && !env.BACHS_WEBHOOK_SECRET) return json({ ok: false, error: "Login codes are temporarily unavailable." }, 503, cors);
         const account = emailOk(email) ? await env.DB.prepare("SELECT id FROM buyer_accounts WHERE email = ?").bind(email).first() : null;
         const paid = emailOk(email) ? await env.DB.prepare("SELECT id FROM outcome_orders WHERE lower(email) = ? AND payment_status IN ('Successful','Free') LIMIT 1").bind(email).first() : null;
+        // Scholarship bundle guests: a feasible, unexpired feasibility
+        // screen is enough to create the account by email code before
+        // checkout. No password is collected or needed.
+        const scholarshipGuest = emailOk(email) ? await env.DB.prepare("SELECT id FROM scholarship_feasibility WHERE lower(email) = ? AND feasible = 1 AND expires_at > ? LIMIT 1").bind(email, new Date().toISOString()).first().catch(() => null) : null;
+        const scholarshipPaid = emailOk(email) ? await env.DB.prepare("SELECT id FROM scholarship_orders WHERE lower(email) = ? AND status = 'paid' LIMIT 1").bind(email).first().catch(() => null) : null;
         const configured = emailConfigured(env);
-        if (account || paid) {
+        if (account || paid || scholarshipGuest || scholarshipPaid) {
           const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
           await env.DB.prepare("UPDATE buyer_login_codes SET used_at = CURRENT_TIMESTAMP WHERE email = ? AND used_at IS NULL").bind(email).run();
           await env.DB.prepare("INSERT INTO buyer_login_codes (id, email, code_hash, expires_at) VALUES (?, ?, ?, ?)")
             .bind("code_" + randomHex(12), email, await codeHash(env, email, code), new Date(Date.now() + 10 * 60 * 1000).toISOString()).run();
           await sendLoginCodeEmail(env, email, code);
         }
-        return json({ ok: true, emailConfigured: configured, retryAfterSeconds: AUTH_CODE_COOLDOWN_SECONDS, trialsUsed: trialsUsed + 1, trialsRemaining: Math.max(0, AUTH_CODE_MAX_TRIALS - trialsUsed - 1), maxTrials: AUTH_CODE_MAX_TRIALS, message: "If that email has a paid order, a code is on its way. It expires in 10 minutes." }, 200, cors);
+        return json({ ok: true, emailConfigured: configured, retryAfterSeconds: AUTH_CODE_COOLDOWN_SECONDS, trialsUsed: trialsUsed + 1, trialsRemaining: Math.max(0, AUTH_CODE_MAX_TRIALS - trialsUsed - 1), maxTrials: AUTH_CODE_MAX_TRIALS, message: "If that email can access Dropimus, a code is on its way. It expires in 10 minutes." }, 200, cors);
       }
       if (path === "/api/outcomes/account/code/verify" && request.method === "POST") {
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
@@ -5303,7 +5338,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         const attributedOrder = await env.DB.prepare("SELECT name, attribution_ref FROM outcome_orders WHERE lower(email) = ? AND attribution_ref IS NOT NULL ORDER BY created_at DESC LIMIT 1").bind(email).first().catch(() => null);
         if (!account) {
           const order = await env.DB.prepare("SELECT name FROM outcome_orders WHERE lower(email) = ? ORDER BY created_at DESC LIMIT 1").bind(email).first();
-          account = { id: "buyer_" + randomHex(12), email, name: order?.name || "" };
+          const scholarship = order?.name ? null : await env.DB.prepare("SELECT name FROM scholarship_feasibility WHERE lower(email) = ? ORDER BY created_at DESC LIMIT 1").bind(email).first().catch(() => null);
+          account = { id: "buyer_" + randomHex(12), email, name: order?.name || scholarship?.name || "" };
           await env.DB.prepare("INSERT INTO buyer_accounts (id, email, name, password_hash, password_salt) VALUES (?, ?, ?, '', '')")
             .bind(account.id, account.email, account.name).run();
         }

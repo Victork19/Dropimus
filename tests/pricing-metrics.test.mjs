@@ -54,7 +54,7 @@ test("controlled sprint prices, floors and caps are canonical, legacy preserved"
     assert.equal(scope.pilot, true); assert.equal(scope.purchasable, true);
     assert.equal(scope.ngn, 5000); assert.equal(scope.days, 3);
     assert.deepEqual(scope.caps, caps); assert.equal(scope.floors.submitted, 0);
-    assert.equal(CATALOG_STRATEGY[slug].scopes.filter((x) => x.purchasable).length, 1, slug);
+    assert.equal(CATALOG_STRATEGY[slug].scopes.filter((x) => x.purchasable).length, slug === "scholarship-operator" ? 2 : 1, slug);
   }
   // Ladder scopes retained for existing snapshots, not sold in validation.
   assert.equal(CATALOG_STRATEGY["grant-hunter-operator"].scopes.find((x) => x.id === "grant-discovery").ngn, 15000);
@@ -117,7 +117,7 @@ test("desk metrics exclude sandbox test unpaid free and legacy, refunds net by c
 test("legal contact and desk metrics source use current pricing system", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
-  assert.match(app, /exactly one scope, a 3-day sprint for NGN 5,000, no admission code required/);
+  assert.match(app, /one 3-day sprint scope for NGN 5,000/); assert.match(app, /Full Access \+ Applications for NGN 14,900 inside the same execution/);
   assert.match(app, /at most 2 active sprints/);
   assert.match(app, /unused time or cap does not roll over/);
   assert.match(app, /contact-card/);

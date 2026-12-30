@@ -1816,7 +1816,7 @@ test("scope taxonomy: exact five, stable slugs, pilot prices, scholarship distin
   ]);
   const scholarship = r.json.offers[1];
   assert.match(scholarship.outcome, /guaranteed minimum 8 scholarships researched/i);
-  assert.match(scholarship.outcome, /Personal education funding/i); assert.equal(scholarship.scopes.length, 1);
+  assert.match(scholarship.outcome, /Personal education funding/i); assert.equal(scholarship.scopes.length, 2); assert.equal(scholarship.scopes[1].id, "scholarship-full-access-applications"); assert.equal(scholarship.scopes[1].recordCount, 1465);
   assert.match(scholarship.notIncluded.join(" "), /Project or business funding/i);
   const grant = r.json.offers[2];
   assert.match(grant.outcome, /guaranteed minimum 5 funding opportunities researched/i);

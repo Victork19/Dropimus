@@ -1,5 +1,6 @@
 import { SCHOLARSHIP_COUNT, SCHOLARSHIP_DATA_GZIP_BASE64, SCHOLARSHIP_SNAPSHOT } from './scholarship-data.js'
 import { resolveBachsConfig } from './bachs.js'
+import { scopeSnapshot } from './pricing.js'
 
 // Scholarship Full Access + Applications bundle MVP.
 // Compact row schema:
@@ -7,8 +8,16 @@ import { resolveBachsConfig } from './bachs.js'
 //  applicationState,funding,coverage,eligibility,dependencyType,
 //  accountRequired,officialUrl,lastChecked,qualityFlags,
 //  verificationStrength,completenessScore]
+// The bundle is a Scholarship Pursuit execution scope, not a separate
+// product (Victor, 30 Dec 2026). Purchase creates a linked execution
+// order; entitlement, saved routes, top-10 workflows, decisions and
+// proof live in the Dropimus dashboard on that order.
 export const BUNDLE = Object.freeze({
   slug: 'scholarship-full-access-applications',
+  executionSlug: 'scholarship-operator',
+  executionName: 'Scholarship Pursuit',
+  scopeId: 'scholarship-full-access-applications',
+  scopeName: 'Scholarship Pursuit: Full Access + Applications',
   priceMinor: 1490000,
   plannedPriceMinor: 1990000,
   currency: 'NGN',
@@ -20,6 +29,35 @@ export const BUNDLE = Object.freeze({
   recordCount: SCHOLARSHIP_COUNT,
 })
 export const commissionFor = (amountMinor = BUNDLE.priceMinor) => Math.round(Number(amountMinor) * BUNDLE.partnerRateBps / 10000)
+// Fulfilment minutes are tracked per paid bundle order so the 10-workflow
+// scope is costed from evidence, not memory. Stages are fixed; total is
+// always recomputed server-side, never trusted from the client.
+export const FULFILMENT_STAGES = Object.freeze(['intake', 'matching', 'recheck', 'application', 'essay', 'submission', 'revision', 'support'])
+export function fulfilmentTotal(minutes = {}) {
+  return FULFILMENT_STAGES.reduce((sum, stage) => sum + (Number(minutes[stage]) || 0), 0)
+}
+export function cleanFulfilmentMinutes(body = {}) {
+  const minutes = {}
+  for (const stage of FULFILMENT_STAGES) {
+    const value = body[stage] ?? body[`${stage}Minutes`] ?? body[`${stage}_minutes`]
+    if (value === undefined || value === null || value === '') { minutes[stage] = 0; continue }
+    const number = Number(value)
+    if (!Number.isInteger(number) || number < 0 || number > 100000) return null
+    minutes[stage] = number
+  }
+  return { ...minutes, total: fulfilmentTotal(minutes) }
+}
+// Deadline alerts are in-product only: saved routes with an exact
+// deadline inside the window. No email alert is promised or sent.
+export function deadlineAlerts(records, savedIds, now = new Date(), windowDays = 30) {
+  const start = now.getTime(); const end = start + windowDays * 86400000
+  return records.filter((r) => savedIds.has(r.id) && r.deadlineDate)
+    .map((r) => ({ record: r, at: new Date(`${r.deadlineDate}T23:59:59.000Z`).getTime() }))
+    .filter(({ at }) => at >= start && at <= end)
+    .sort((a, b) => a.at - b.at)
+    .map(({ record, at }) => ({ ...publicRecord(record), saved: true, daysLeft: Math.ceil((at - start) / 86400000) }))
+}
+export const personalWatermark = (email) => `Dropimus personal access · ${String(email || '').toLowerCase()} · not for resale or republication`
 export const accessExpiry = (activatedAt) => new Date(new Date(activatedAt).getTime() + BUNDLE.accessDays * 86400000).toISOString()
 export const isAccessActive = (entitlement, now = new Date()) => Boolean(entitlement && entitlement.status === 'active' && new Date(entitlement.expires_at).getTime() > now.getTime())
 
@@ -133,7 +171,8 @@ export function bundleTerms() {
     exclusions: 'Application, exam, visa, translation, credential evaluation and university fees are not included. No CAPTCHA bypass, fabricated achievements, recommendation procurement, or prohibited third-party representation.',
     refund: 'Feasibility is checked before payment. If fewer than 10 qualifying workflows can be found after agreed widening, do not pay, or choose reduced scope with proportional refund or full refund before application work. One material hard error is corrected or replaced. If the promised scope cannot be fulfilled, refund for unfulfilled work is available.',
     noGuarantee: 'No guaranteed admission, scholarship award, visa or funding. Eligibility and availability depend on official programme requirements and cycle conditions.',
-    licence: 'Personal use only. No raw database export, resale, public posting, login sharing, scraping, or republishing as a competing list.',
+    licence: 'Personal use only. No raw database export, resale, public posting, login sharing, scraping, or republishing as a competing list. Record views carry a personal-use watermark tied to your account email.',
+    alerts: 'Saved routes with an exact deadline in the next 30 days appear as deadline alerts inside your database view. Records without an exact date show their deadline text to confirm on the official page, and no countdown is shown for them.',
   }
 }
 
@@ -176,9 +215,32 @@ export async function ensureScholarshipTables(env) {
       id TEXT PRIMARY KEY, account_id TEXT, email TEXT, scholarship_id TEXT NOT NULL,
       issue TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open',
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS scholarship_fulfilment_minutes (
+      order_id TEXT PRIMARY KEY, intake_minutes INTEGER NOT NULL DEFAULT 0,
+      matching_minutes INTEGER NOT NULL DEFAULT 0, recheck_minutes INTEGER NOT NULL DEFAULT 0,
+      application_minutes INTEGER NOT NULL DEFAULT 0, essay_minutes INTEGER NOT NULL DEFAULT 0,
+      submission_minutes INTEGER NOT NULL DEFAULT 0, revision_minutes INTEGER NOT NULL DEFAULT 0,
+      support_minutes INTEGER NOT NULL DEFAULT 0, total_minutes INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '', recorded_by TEXT NOT NULL DEFAULT 'admin',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_scholarship_entitlements_email ON scholarship_entitlements(email, status, expires_at)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_scholarship_orders_status ON scholarship_orders(status, reservation_expires_at)'),
   ])
+  const partnerCols = await env.DB.prepare('PRAGMA table_info(scholarship_partner_codes)').all().catch(() => ({ results: [] }))
+  if (!(partnerCols.results || []).some((c) => c.name === 'kind')) {
+    await env.DB.prepare("ALTER TABLE scholarship_partner_codes ADD COLUMN kind TEXT NOT NULL DEFAULT 'partner'").run().catch(() => {})
+  }
+  for (const [table, column, definition] of [
+    ['scholarship_orders', 'execution_order_id', 'TEXT'],
+    ['scholarship_orders', 'top_match_ids_json', "TEXT NOT NULL DEFAULT '[]'"],
+    ['scholarship_entitlements', 'execution_order_id', 'TEXT'],
+    ['scholarship_feasibility', 'top_match_ids_json', "TEXT NOT NULL DEFAULT '[]'"],
+  ]) {
+    const cols = await env.DB.prepare(`PRAGMA table_info(${table})`).all().catch(() => ({ results: [] }))
+    if ((cols.results || []).length && !(cols.results || []).some((c) => c.name === column)) {
+      await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run().catch(() => {})
+    }
+  }
   return true
 }
 async function buyerFromRequest(request, env) {
@@ -250,18 +312,19 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       await ensureScholarshipTables(env)
       feasibilityId = crypto.randomUUID()
       await env.DB.prepare(`INSERT INTO scholarship_feasibility
-        (id,email,name,profile_json,feasible,ready_count,partner_code,expires_at) VALUES (?,?,?,?,?,?,?,?)`)
+        (id,email,name,profile_json,feasible,ready_count,partner_code,expires_at,top_match_ids_json) VALUES (?,?,?,?,?,?,?,?,?)`)
         .bind(feasibilityId, email, name, JSON.stringify(profile), assessment.feasible ? 1 : 0,
           assessment.applicationReadyCount, partner?.code || null,
-          new Date(Date.now() + 7 * 86400000).toISOString()).run()
+          new Date(Date.now() + 7 * 86400000).toISOString(),
+          JSON.stringify(assessment.topMatches.map((r) => r.id))).run()
     }
-    return json({ ok: true, feasibilityId, ...assessment, capacity: await capacity(env),
+    return json({ ok: true, feasibilityId, executionSlug: BUNDLE.executionSlug, scopeId: BUNDLE.scopeId, ...assessment, capacity: await capacity(env),
       partner: partner ? { code: partner.code, commissionRateBps: Number(partner.rate_bps) } : null }, 200, cors)
   }
   if (path === '/api/scholarships/checkout' && request.method === 'POST') {
     const body = await readBody(request)
     const account = await buyerFromRequest(request, env)
-    if (!account) return json({ ok: false, error: 'Log in at app.dropimus.com first, then return to Scholarships to pay. No payment was taken.', code: 'login_required' }, 401, cors)
+    if (!account) return json({ ok: false, error: 'Create your account with the email code on this page first, then pay. No payment was taken.', code: 'login_required' }, 401, cors)
     if (!env.DB) return json({ ok: false, error: 'Database is not configured. Nothing was charged.' }, 503, cors)
     await ensureScholarshipTables(env)
     const feasibility = await env.DB.prepare('SELECT * FROM scholarship_feasibility WHERE id = ? AND feasible = 1 AND expires_at > ?')
@@ -273,7 +336,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     const existing = await env.DB.prepare(`SELECT * FROM scholarship_orders WHERE feasibility_id = ?
       AND (status = 'paid' OR (status = 'awaiting_payment' AND reservation_expires_at > ?)) ORDER BY created_at DESC LIMIT 1`)
       .bind(feasibility.id, new Date().toISOString()).first().catch(() => null)
-    if (existing?.status === 'paid') return json({ ok: true, alreadyPaid: true, orderId: existing.id, next: 'Log in at app.dropimus.com and open Scholarships.' }, 200, cors)
+    if (existing?.status === 'paid') return json({ ok: true, alreadyPaid: true, orderId: existing.id, executionOrderId: existing.execution_order_id || null, next: 'Open your Scholarship Pursuit execution in the Dropimus dashboard.' }, 200, cors)
     if (!existing && cap.remaining <= 0) return json({ ok: false, error: 'All 10 Christmas bundle places are reserved or paid. No payment was taken.' }, 409, cors)
     const bachs = resolveBachsConfig(env)
     if (!bachs.ok) return json({ ok: false, error: `${bachs.error} Nothing was charged.`, code: bachs.code }, bachs.status, cors)
@@ -282,14 +345,35 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     const reference = existing?.payment_reference || `drp_sch_${crypto.randomUUID().replaceAll('-', '')}`
     const commission = partner ? Math.round(BUNDLE.priceMinor * Number(partner.rate_bps || 4000) / 10000) : 0
     if (!existing) {
+      const executionOrderId = `drp_${crypto.randomUUID().replaceAll('-', '').slice(0, 24)}`
+      const profile = JSON.parse(feasibility.profile_json || '{}')
+      const inputPack = {
+        application_email: feasibility.email, access_mode: 'customer_account',
+        study_level: profile.level || '', intended_field: profile.field || '',
+        destination_countries: (profile.countries || []).join(', '),
+        scholarship_bundle: { scopeId: BUNDLE.scopeId, recordCount: BUNDLE.recordCount, accessDays: BUNDLE.accessDays, topMatchIds: JSON.parse(feasibility.top_match_ids_json || '[]') },
+      }
+      await env.DB.prepare(`INSERT INTO outcome_orders
+        (id, slug, offer_name, name, email, business, details, currency, pilot_display, deposit_display,
+         deposit_minor, checkout_currency, status, payment_status, token_hash, window_days,
+         input_pack_json, input_pack_status, account_id, scope_id, scope_name, scope_snapshot_json,
+         access_mode, attribution_ref, attribution_source)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'awaiting_payment','Unpaid',?,14,?,'missing',?,?,?,?,?,'customer_account',?,?)`)
+        .bind(executionOrderId, BUNDLE.executionSlug, BUNDLE.executionName, feasibility.name, feasibility.email,
+          `${feasibility.name} pursuit`,
+          `Scholarship Pursuit Full Access + Applications: 1,465 records for 90 days, up to 10 qualifying application workflows. Feasibility ${feasibility.id}, ${feasibility.ready_count} application-ready routes.`,
+          'NGN', 'NGN 14,900', 'NGN 14,900', BUNDLE.priceMinor, BUNDLE.currency,
+          await sha256Hex(crypto.randomUUID()), JSON.stringify(inputPack), account.id,
+          BUNDLE.scopeId, BUNDLE.scopeName, JSON.stringify(scopeSnapshot(BUNDLE.executionSlug, BUNDLE.scopeId)),
+          partner?.code || null, partner ? 'scholarship_partner' : null).run()
       await env.DB.prepare(`INSERT INTO scholarship_orders
-        (id,feasibility_id,email,name,amount_minor,currency,status,account_id,environment,payment_reference,partner_code,commission_minor,commission_status,reservation_expires_at)
-        VALUES (?,?,?,?,?,?,'awaiting_payment',?,?,?,?,?,?,?)`)
+        (id,feasibility_id,email,name,amount_minor,currency,status,account_id,environment,payment_reference,partner_code,commission_minor,commission_status,reservation_expires_at,execution_order_id,top_match_ids_json)
+        VALUES (?,?,?,?,?,?,'awaiting_payment',?,?,?,?,?,?,?,?,?)`)
         .bind(orderId, feasibility.id, feasibility.email, feasibility.name, BUNDLE.priceMinor, BUNDLE.currency,
           account.id, bachs.environment, reference, partner?.code || null, commission, partner ? 'pending_payment' : 'not_earned',
-          new Date(Date.now() + 30 * 60000).toISOString()).run()
+          new Date(Date.now() + 30 * 60000).toISOString(), executionOrderId, feasibility.top_match_ids_json || '[]').run()
     } else if (existing.checkout_url) {
-      return json({ ok: true, orderId, checkout_url: existing.checkout_url, reusedPendingSession: true }, 200, cors)
+      return json({ ok: true, orderId, checkout_url: existing.checkout_url, reusedPendingSession: true, environment: existing.environment || bachs.environment }, 200, cors)
     }
     let response
     try {
@@ -299,8 +383,8 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
         body: JSON.stringify({
           pricing: { currency: BUNDLE.currency, amount: (BUNDLE.priceMinor / 100).toFixed(2) },
           customer: { email: feasibility.email, name: feasibility.name }, reference,
-          metadata: { scholarship_order_id: orderId, feasibility_id: feasibility.id, partner_code: partner?.code || '' },
-          success_url: 'https://app.dropimus.com/scholarships?payment=return',
+          metadata: { scholarship_order_id: orderId, feasibility_id: feasibility.id, partner_code: partner?.code || '', execution_slug: BUNDLE.executionSlug, scope_id: BUNDLE.scopeId },
+          success_url: 'https://app.dropimus.com/#/dashboard/overview?payment=return',
           cancel_url: 'https://dropimus.com/scholarships?payment=cancelled',
         }),
       })
@@ -314,7 +398,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if (!response.ok || !checkoutUrl) return json({ ok: false, error: `Bachs refused checkout (HTTP ${response.status}). Nothing was charged.` }, 502, cors)
     await env.DB.prepare('UPDATE scholarship_orders SET provider_reference = ?, checkout_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
       .bind(checkoutId || null, checkoutUrl, orderId).run()
-    return json({ ok: true, orderId, checkout_url: checkoutUrl }, 200, cors)
+    return json({ ok: true, orderId, checkout_url: checkoutUrl, environment: bachs.environment }, 200, cors)
   }
   if (path === '/api/scholarships/partner-codes' && request.method === 'POST') {
     if (!isAdmin) return json({ ok: false, error: 'Unauthorized' }, 401, cors)
@@ -322,18 +406,67 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     const code = clean(body.code, 40).toUpperCase().replace(/[^A-Z0-9_-]/g, '')
     if (!code || !clean(body.partnerName, 120)) return json({ ok: false, error: 'Code and partner name are required.' }, 400, cors)
     await ensureScholarshipTables(env)
-    await env.DB.prepare(`INSERT INTO scholarship_partner_codes (code,partner_name,partner_email,rate_bps,active)
-      VALUES (?,?,?,?,1) ON CONFLICT(code) DO UPDATE SET partner_name=excluded.partner_name,
-      partner_email=excluded.partner_email, rate_bps=excluded.rate_bps, active=1`)
-      .bind(code, clean(body.partnerName, 120), clean(body.partnerEmail, 200) || null, 4000).run()
-    return json({ ok: true, code, rateBps: 4000, commissionMinor: commissionFor() }, 200, cors)
+    const kind = body.test === true || body.kind === 'internal_test' ? 'internal_test' : 'partner'
+    await env.DB.prepare(`INSERT INTO scholarship_partner_codes (code,partner_name,partner_email,rate_bps,active,kind)
+      VALUES (?,?,?,?,1,?) ON CONFLICT(code) DO UPDATE SET partner_name=excluded.partner_name,
+      partner_email=excluded.partner_email, rate_bps=excluded.rate_bps, active=1, kind=excluded.kind`)
+      .bind(code, clean(body.partnerName, 120), clean(body.partnerEmail, 200) || null, 4000, kind).run()
+    return json({ ok: true, code, kind, rateBps: 4000, commissionMinor: commissionFor(), commissionStatusOnPaid: 'pending_delivery_refund_window' }, 200, cors)
+  }
+  if (path === '/api/scholarships/partner-codes' && request.method === 'GET') {
+    if (!isAdmin) return json({ ok: false, error: 'Unauthorized' }, 401, cors)
+    await ensureScholarshipTables(env)
+    const rows = await env.DB.prepare('SELECT code, partner_name, kind, rate_bps, active, created_at FROM scholarship_partner_codes ORDER BY created_at DESC').all().catch(() => ({ results: [] }))
+    return json({ ok: true, codes: rows.results || [] }, 200, cors)
+  }
+  if (path === '/api/scholarships/partner-codes/disable' && request.method === 'POST') {
+    if (!isAdmin) return json({ ok: false, error: 'Unauthorized' }, 401, cors)
+    const body = await readBody(request)
+    const code = clean(body.code, 40).toUpperCase().replace(/[^A-Z0-9_-]/g, '')
+    if (!code) return json({ ok: false, error: 'Code is required.' }, 400, cors)
+    await ensureScholarshipTables(env)
+    const moved = await env.DB.prepare('UPDATE scholarship_partner_codes SET active = 0 WHERE code = ?').bind(code).run()
+    return json({ ok: true, code, active: false, changed: Boolean(moved?.meta?.changes) }, 200, cors)
+  }
+  if (path === '/api/scholarships/admin/fulfilment' && request.method === 'POST') {
+    if (!isAdmin) return json({ ok: false, error: 'Unauthorized' }, 401, cors)
+    if (!env.DB) return json({ ok: false, error: 'Database is not configured.' }, 503, cors)
+    const body = await readBody(request)
+    const orderId = clean(body.orderId, 80)
+    const minutes = cleanFulfilmentMinutes(body.minutes && typeof body.minutes === 'object' ? body.minutes : body)
+    if (!orderId || !minutes) return json({ ok: false, error: 'Order id and whole non-negative minutes per stage are required.' }, 400, cors)
+    await ensureScholarshipTables(env)
+    const order = await env.DB.prepare('SELECT id, status FROM scholarship_orders WHERE id = ?').bind(orderId).first().catch(() => null)
+    if (!order) return json({ ok: false, error: 'Scholarship order not found.' }, 404, cors)
+    await env.DB.prepare(`INSERT INTO scholarship_fulfilment_minutes
+      (order_id,intake_minutes,matching_minutes,recheck_minutes,application_minutes,essay_minutes,submission_minutes,revision_minutes,support_minutes,total_minutes,notes,recorded_by)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET
+      intake_minutes=excluded.intake_minutes, matching_minutes=excluded.matching_minutes,
+      recheck_minutes=excluded.recheck_minutes, application_minutes=excluded.application_minutes,
+      essay_minutes=excluded.essay_minutes, submission_minutes=excluded.submission_minutes,
+      revision_minutes=excluded.revision_minutes, support_minutes=excluded.support_minutes,
+      total_minutes=excluded.total_minutes, notes=excluded.notes, recorded_by=excluded.recorded_by,
+      updated_at=CURRENT_TIMESTAMP`)
+      .bind(orderId, minutes.intake, minutes.matching, minutes.recheck, minutes.application,
+        minutes.essay, minutes.submission, minutes.revision, minutes.support, minutes.total,
+        clean(body.notes, 1000), clean(body.recordedBy, 80) || 'admin').run()
+    return json({ ok: true, orderId, minutes, totalMinutes: minutes.total }, 200, cors)
+  }
+  if (path === '/api/scholarships/admin/fulfilment' && request.method === 'GET') {
+    if (!isAdmin) return json({ ok: false, error: 'Unauthorized' }, 401, cors)
+    await ensureScholarshipTables(env)
+    const orderId = clean(url.searchParams.get('orderId'), 80)
+    const rows = orderId
+      ? await env.DB.prepare('SELECT * FROM scholarship_fulfilment_minutes WHERE order_id = ?').bind(orderId).all().catch(() => ({ results: [] }))
+      : await env.DB.prepare('SELECT * FROM scholarship_fulfilment_minutes ORDER BY updated_at DESC LIMIT 100').all().catch(() => ({ results: [] }))
+    return json({ ok: true, fulfilment: rows.results || [] }, 200, cors)
   }
 
   const account = await buyerFromRequest(request, env)
   const entitlement = await entitlementFor(env, account)
   if (path === '/api/scholarships/me' && request.method === 'GET') {
     return json({ ok: true, account: account ? { email: account.email, name: account.name } : null,
-      entitlement: entitlement ? { status: entitlement.status, activatedAt: entitlement.activated_at, expiresAt: entitlement.expires_at } : null,
+      entitlement: entitlement ? { status: entitlement.status, activatedAt: entitlement.activated_at, expiresAt: entitlement.expires_at, executionOrderId: entitlement.execution_order_id || null } : null,
       bundle: BUNDLE, terms: bundleTerms(), capacity: await capacity(env) }, 200, cors)
   }
   if (!account) return json({ ok: false, error: 'Log in to Dropimus to open scholarship access.' }, 401, cors)
@@ -344,14 +477,18 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     const page = Math.max(1, Number(filters.page) || 1); const pageSize = Math.min(50, Math.max(1, Number(filters.pageSize) || 24))
     const saved = await savedIds(env, account.id)
     return json({ ok: true, total: all.length, page, pageSize, facets: facetsFor(records),
-      records: all.slice((page - 1) * pageSize, page * pageSize).map((r) => ({ ...publicRecord(r), saved: saved.has(r.id) })) }, 200, cors)
+      records: all.slice((page - 1) * pageSize, page * pageSize).map((r) => ({ ...publicRecord(r), saved: saved.has(r.id), watermark: personalWatermark(account.email) })) }, 200, cors)
   }
   const detail = path.match(/^\/api\/scholarships\/records\/([^/]+)$/)
   if (detail && request.method === 'GET') {
     const record = records.find((r) => r.id === decodeURIComponent(detail[1]))
     if (!record) return json({ ok: false, error: 'Scholarship record not found.' }, 404, cors)
     const saved = await savedIds(env, account.id)
-    return json({ ok: true, record: { ...publicRecord(record), saved: saved.has(record.id) } }, 200, cors)
+    return json({ ok: true, record: { ...publicRecord(record), saved: saved.has(record.id), watermark: personalWatermark(account.email) } }, 200, cors)
+  }
+  if (path === '/api/scholarships/alerts' && request.method === 'GET') {
+    const saved = await savedIds(env, account.id)
+    return json({ ok: true, windowDays: 30, alerts: deadlineAlerts(records, saved), note: 'In-product deadline alerts for saved routes with an exact deadline. No email alert is promised.' }, 200, cors)
   }
   if (path === '/api/scholarships/saved' && request.method === 'GET') {
     const saved = await savedIds(env, account.id)
@@ -410,16 +547,23 @@ export async function scholarshipPaymentEvent(env, body, event) {
       .bind(now, new Date(Date.now() + 28 * 86400000).toISOString(), order.id).run()
     const account = order.account_id ? { id: order.account_id } : await env.DB.prepare('SELECT id FROM buyer_accounts WHERE lower(email) = ?').bind(order.email.toLowerCase()).first().catch(() => null)
     await env.DB.prepare(`INSERT INTO scholarship_entitlements
-      (id,order_id,account_id,email,status,activated_at,expires_at) VALUES (?,?,?,?, 'active',?,?)
+      (id,order_id,account_id,email,status,activated_at,expires_at,execution_order_id) VALUES (?,?,?,?, 'active',?,?,?)
       ON CONFLICT(order_id) DO UPDATE SET account_id=COALESCE(scholarship_entitlements.account_id,excluded.account_id),
+      execution_order_id=COALESCE(scholarship_entitlements.execution_order_id,excluded.execution_order_id),
       status='active', updated_at=CURRENT_TIMESTAMP`)
-      .bind(crypto.randomUUID(), order.id, account?.id || null, order.email, now, accessExpiry(now)).run()
+      .bind(crypto.randomUUID(), order.id, account?.id || null, order.email, now, accessExpiry(now), order.execution_order_id || null).run()
+    if (order.execution_order_id) {
+      await env.DB.prepare(`UPDATE outcome_orders SET payment_status='Successful', status='queued',
+        paid_at=COALESCE(paid_at,?), account_id=COALESCE(account_id,?), updated_at=CURRENT_TIMESTAMP WHERE id=?`)
+        .bind(now, account?.id || null, order.execution_order_id).run().catch(() => {})
+    }
     return { matched: true, applied: true, changed: Boolean(moved?.meta?.changes) }
   }
   if (['collection.refunded', 'refund.succeeded', 'collection.refund_succeeded'].includes(body.type) || event.status === 'REFUNDED') {
     await env.DB.batch([
       env.DB.prepare("UPDATE scholarship_orders SET status='refunded', refunded_at=CURRENT_TIMESTAMP, commission_status='clawed_back', updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(order.id),
       env.DB.prepare("UPDATE scholarship_entitlements SET status='revoked', updated_at=CURRENT_TIMESTAMP WHERE order_id=?").bind(order.id),
+      ...(order.execution_order_id ? [env.DB.prepare("UPDATE outcome_orders SET payment_status='Refunded', status='refunded', updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(order.execution_order_id)] : []),
     ])
     return { matched: true, applied: true, refunded: true }
   }

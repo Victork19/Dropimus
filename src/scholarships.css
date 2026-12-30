@@ -51,3 +51,9 @@
 .scholarship-detail-actions{display:flex;flex-wrap:wrap;gap:10px}
 @media(max-width:900px){.scholarships-grid{grid-template-columns:1fr 1fr}.scholarships-filters{grid-template-columns:1fr 1fr}.sch-search{grid-column:1/-1}}
 @media(max-width:620px){.scholarships-bar nav a:first-child{display:none}.scholarships-grid,.scholarships-feasibility form{grid-template-columns:1fr}.scholarships-filters{grid-template-columns:1fr}.scholarship-detail dl div{grid-template-columns:1fr;gap:5px}.scholarships-hero{padding-top:48px}.scholarships-price strong{font-size:36px}}
+
+.scholarships-guest{margin:18px 0;display:grid;gap:12px}
+.scholarships-guest-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.scholarships-guest-row input{border:1px solid rgba(9,10,13,.18);border-radius:14px;padding:14px 15px;font:600 16px Geist,sans-serif;letter-spacing:.18em;max-width:190px}
+.scholarships-alerts p strong{color:#090A0D}
+.scholarship-watermark{color:rgba(9,10,13,.55);font:600 11px "Geist Mono",monospace;letter-spacing:.04em;overflow-wrap:anywhere}

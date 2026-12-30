@@ -9,7 +9,7 @@ type RecordItem = {
   deadlineRaw?: string; deadlineDate?: string; applicationState: string; stateLabel: string
   funding?: string; coverage: string[]; eligibility?: string; dependencyLabel: string
   officialUrl: string; lastChecked: string; qualityFlags: string[]; verificationStrength: string
-  completenessScore: number; saved?: boolean
+  completenessScore: number; saved?: boolean; watermark?: string; daysLeft?: number
 }
 type Facet = { value: string; count: number }
 type Facets = Record<string, Facet[]>
@@ -31,6 +31,11 @@ export function ScholarshipsPage() {
   const [checking, setChecking] = useState(false)
   const [paying, setPaying] = useState(false)
   const [feasibilityLevel, setFeasibilityLevel] = useState('')
+  const [guestEmail, setGuestEmail] = useState('')
+  const [guestCode, setGuestCode] = useState('')
+  const [codeSent, setCodeSent] = useState(false)
+  const [authBusy, setAuthBusy] = useState(false)
+  const [alerts, setAlerts] = useState<RecordItem[]>([])
   const [feasibilityField, setFeasibilityField] = useState('')
   const partnerCode = useMemo(() => new URLSearchParams(window.location.search).get('partner') || new URLSearchParams(window.location.search).get('ref') || '', [])
   const entitled = Boolean(me?.entitlement)
@@ -62,6 +67,11 @@ export function ScholarshipsPage() {
       const meData = await meResponse.json().catch(() => ({}))
       setOffer(offerData); setMe(meData); setFacets(offerData.facets || {})
       await loadRecords(filters, false, Boolean(meData.entitlement))
+      if (meData.entitlement) {
+        const alertsResponse = await fetch(api('/api/scholarships/alerts'), { credentials: 'include' })
+        const alertsData = await alertsResponse.json().catch(() => ({}))
+        if (alertsData.ok) setAlerts(alertsData.alerts || [])
+      }
     })()
     // Initial load only; filter changes use the form submit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -96,7 +106,7 @@ export function ScholarshipsPage() {
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data.ok) throw new Error(data.error || 'Feasibility screen failed.')
-      setFeasibility(data)
+      setFeasibility(data); setGuestEmail(String(form.get('email') || '').trim().toLowerCase())
     } catch (e) { setError(e instanceof Error ? e.message : 'Feasibility screen failed.') }
     finally { setChecking(false) }
   }
@@ -110,12 +120,44 @@ export function ScholarshipsPage() {
         body: JSON.stringify({ feasibilityId: feasibility.feasibilityId }),
       })
       const data = await response.json().catch(() => ({}))
-      if (data.code === 'login_required') { window.location.href = 'https://app.dropimus.com/'; return }
+      if (data.code === 'login_required') throw new Error('Create your account with the email code below first. No payment was taken.')
       if (!response.ok || !data.ok) throw new Error(data.error || 'Checkout could not start. Nothing was charged.')
       if (data.checkout_url) window.location.href = data.checkout_url
-      else if (data.alreadyPaid) window.location.href = 'https://app.dropimus.com/scholarships'
+      else if (data.alreadyPaid) window.location.href = 'https://app.dropimus.com/#/dashboard/overview'
     } catch (e) { setError(e instanceof Error ? e.message : 'Checkout could not start.') }
     finally { setPaying(false) }
+  }
+  const requestGuestCode = async () => {
+    if (!guestEmail) return
+    setAuthBusy(true); setError('')
+    try {
+      const response = await fetch(api('/api/executions/account/code/request'), {
+        method: 'POST', credentials: 'include',
+        headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' },
+        body: JSON.stringify({ email: guestEmail }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Login code could not be sent. Wait a minute and try again.')
+      if (data.emailConfigured === false) throw new Error('Email sending is not configured yet. Support must enable it before guest checkout.')
+      setCodeSent(true)
+    } catch (e) { setError(e instanceof Error ? e.message : 'Login code could not be sent.') }
+    finally { setAuthBusy(false) }
+  }
+  const verifyGuestCode = async () => {
+    if (!guestEmail || guestCode.trim().length !== 6) { setError('Enter the 6-digit code sent to your email.'); return }
+    setAuthBusy(true); setError('')
+    try {
+      const response = await fetch(api('/api/executions/account/code/verify'), {
+        method: 'POST', credentials: 'include',
+        headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' },
+        body: JSON.stringify({ email: guestEmail, code: guestCode.trim() }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Code invalid or expired. Request a new code.')
+      setMe((current: any) => ({ ...(current || {}), account: data.account }))
+      setGuestCode('')
+    } catch (e) { setError(e instanceof Error ? e.message : 'Code invalid or expired.') }
+    finally { setAuthBusy(false) }
   }
   const reportCorrection = async () => {
     if (!selected) return
@@ -135,13 +177,13 @@ export function ScholarshipsPage() {
     <div className="scholarships-shell">
       <header className="scholarships-bar">
         <a className="scholarships-brand" href="/"><Mark tone="light" /><span>Dropimus</span></a>
-        <nav><a href="/executions/">Executions</a><a href="https://app.dropimus.com/">Dashboard</a></nav>
+        <nav><a href="/executions/scholarship-operator">Scholarship Pursuit</a><a href="/executions/">Executions</a><a href="https://app.dropimus.com/#/dashboard/overview">Dashboard</a></nav>
       </header>
       <main>
         <section className="scholarships-hero">
-          <p className="scholarships-kicker">Scholarship Full Access + Applications</p>
-          <h1>Find your scholarship routes. <em>Get applications prepared.</em></h1>
-          <p className="scholarships-lede">Search 1,548 live, strict-classified, verified scholarship opportunities. We rank your top matches and prepare up to 10 qualifying application workflows.</p>
+          <p className="scholarships-kicker">Scholarship Pursuit execution · Full Access + Applications</p>
+          <h1>Your Scholarship Pursuit, <em>with the full database inside it.</em></h1>
+          <p className="scholarships-lede">Search 1,465 live, strict-classified, verified scholarship opportunities inside your Scholarship Pursuit execution. We rank your top matches and prepare up to 10 qualifying application workflows on the same order, with saved routes, decisions and proof in your Dropimus dashboard.</p>
           <div className="scholarships-price">
             <strong>NGN 14,900</strong><span>Christmas launch test price until 5 Jan 2027{typeof remaining === 'number' ? ` · ${remaining} of 10 places left` : ''}</span>
           </div>
@@ -155,7 +197,7 @@ export function ScholarshipsPage() {
 
         <section className="scholarships-panel" aria-label="Scholarship search">
           <div className="scholarships-panel-head">
-            <div><h2>{entitled ? 'Scholarship database' : 'Demo records'}</h2><p>{entitled ? `${total.toLocaleString()} matching records` : 'A 12-record sample. Full search opens with bundle access.'}</p></div>
+            <div><h2>{entitled ? 'Scholarship Pursuit database' : 'Demo records'}</h2><p>{entitled ? `${total.toLocaleString()} matching records` : 'A 12-record sample. Full search opens inside your Scholarship Pursuit execution.'}</p></div>
             {entitled && <button type="button" className={savedOnly ? 'sch-chip active' : 'sch-chip'} onClick={() => { const next = !savedOnly; setSavedOnly(next); void loadRecords(filters, next, true) }}><FileText /> Saved</button>}
           </div>
           <form className="scholarships-filters" onSubmit={search}>
@@ -189,9 +231,17 @@ export function ScholarshipsPage() {
           )}
         </section>
 
+        {entitled && alerts.length > 0 && (
+          <section className="scholarships-panel scholarships-alerts" aria-label="Deadline alerts">
+            <h2>Deadline alerts</h2>
+            <p>Saved routes with an exact deadline in the next 30 days.</p>
+            {alerts.map((record) => <p key={record.id}><strong>{record.title}</strong> · {record.institution} · {record.deadlineDate} · {record.daysLeft} day{record.daysLeft === 1 ? '' : 's'} left</p>)}
+          </section>
+        )}
+
         {!entitled && (
           <section className="scholarships-panel scholarships-feasibility">
-            <div><h2>Check feasibility before payment</h2><p>We only open checkout if at least 10 qualifying application workflows look realistic for your profile. Use the same email as your Dropimus account.</p></div>
+            <div><h2>Check feasibility before payment</h2><p>We only open checkout if at least 10 qualifying application workflows look realistic for your profile. New here? Your account is created with an email code after the screen, no password needed.</p></div>
             <form onSubmit={checkFeasibility}>
               <input name="name" required placeholder="Full name" autoComplete="name" />
               <input name="email" required type="email" placeholder="Email" autoComplete="email" />
@@ -207,17 +257,29 @@ export function ScholarshipsPage() {
             {feasibility && (
               <div className="scholarships-result">
                 <h3>{feasibility.feasible ? `${feasibility.applicationReadyCount} application-ready routes found` : 'Not enough qualifying routes yet'}</h3>
-                <p>{feasibility.feasible ? 'Top matches are ranked after payment and complete intake. Log in to Dropimus, then pay NGN 14,900.' : feasibility.widening?.join(' ')}</p>
+                <p>{feasibility.feasible ? 'Top matches are ranked after payment and complete intake. Create your account with an email code, then pay NGN 14,900.' : feasibility.widening?.join(' ')}</p>
                 {feasibility.topMatches?.slice(0, 3).map((record: RecordItem) => <p key={record.id}><strong>{record.title}</strong> · {record.institution}</p>)}
-                {feasibility.feasible && <button className="sch-primary" disabled={paying} onClick={() => void checkout()}>{paying ? 'Opening checkout...' : me?.account ? 'Pay NGN 14,900' : 'Log in, then pay'}</button>}
+                {feasibility.feasible && !me?.account && (
+                  <div className="scholarships-guest">
+                    <p><strong>Create your account to pay.</strong> We email a 6-digit code to {guestEmail || 'your feasibility email'}. No password needed.</p>
+                    {!codeSent
+                      ? <button type="button" className="sch-primary" disabled={authBusy || !guestEmail} onClick={() => void requestGuestCode()}>{authBusy ? 'Sending code...' : 'Email me a code'}</button>
+                      : <div className="scholarships-guest-row">
+                          <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={guestCode} onChange={(e) => setGuestCode(e.target.value.replace(/\D/g, ''))} placeholder="6-digit code" aria-label="Email login code" />
+                          <button type="button" className="sch-primary" disabled={authBusy} onClick={() => void verifyGuestCode()}>{authBusy ? 'Checking...' : 'Create account'}</button>
+                          <button type="button" className="sch-chip" disabled={authBusy} onClick={() => void requestGuestCode()}>Resend</button>
+                        </div>}
+                  </div>
+                )}
+                {feasibility.feasible && me?.account && <button className="sch-primary" disabled={paying} onClick={() => void checkout()}>{paying ? 'Opening checkout...' : 'Pay NGN 14,900'}</button>}
               </div>
             )}
           </section>
         )}
 
         <section className="scholarships-terms">
-          <h2>Exact bundle terms</h2>
-          {[terms.access, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
+          <h2>Exact execution scope terms</h2>
+          {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
         </section>
       </main>
       {selected && (
@@ -235,6 +297,7 @@ export function ScholarshipsPage() {
               <div><dt>Last checked</dt><dd>{selected.lastChecked} · {label(selected.verificationStrength)}</dd></div>
             </dl>
             {!!selected.qualityFlags.length && <p className="scholarship-flags">Review flags: {selected.qualityFlags.map(label).join(', ')}</p>}
+            {selected.watermark && <p className="scholarship-watermark">{selected.watermark}</p>}
             <div className="scholarship-detail-actions">
               <a className="sch-primary" href={selected.officialUrl} target="_blank" rel="noopener noreferrer">Official page</a>
               {entitled && <button type="button" onClick={() => void toggleSaved(selected)}><FileText /> {selected.saved ? 'Saved' : 'Save route'}</button>}

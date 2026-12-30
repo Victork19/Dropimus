@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import {
-  BUNDLE, accessExpiry, assessFeasibility, commissionFor, facetsFor,
-  filterRecords, handleScholarships, isAccessActive, scholarshipRecords,
+  BUNDLE, accessExpiry, assessFeasibility, cleanFulfilmentMinutes, commissionFor,
+  deadlineAlerts, facetsFor, filterRecords, fulfilmentTotal, handleScholarships,
+  isAccessActive, personalWatermark, scholarshipPaymentEvent, scholarshipRecords,
 } from '../worker/scholarships.js'
 
 test('bundle maths and 90 day access', () => {
@@ -15,10 +16,16 @@ test('bundle maths and 90 day access', () => {
   assert.equal(isAccessActive({ status: 'active', expires_at: '2027-03-30T00:00:00.000Z' }, new Date('2027-03-31T00:00:00Z')), false)
 })
 
-test('embedded database is exactly 1548 unique records with facets', async () => {
+test('embedded database is exactly 1465 clean unique records with facets', async () => {
   const records = await scholarshipRecords()
-  assert.equal(records.length, 1548)
-  assert.equal(new Set(records.map((r) => r.id)).size, 1548)
+  assert.equal(records.length, 1465)
+  assert.equal(BUNDLE.recordCount, 1465)
+  assert.equal(new Set(records.map((r) => r.id)).size, 1465)
+  const heldStrengths = ['official_source_gathered_url_check_stopped', 'listing_seen_not_individually_checked', 'historical_closed_flag']
+  const heldFlags = ['verification_url_check_stopped', 'detail_url_not_individually_checked', 'historical_closed_evidence_but_live_flag']
+  assert.ok(records.every((r) => !heldStrengths.includes(r.verificationStrength)))
+  assert.ok(records.every((r) => r.applicationState !== 'historical_closed_evidence'))
+  assert.ok(records.every((r) => !r.qualityFlags.some((f) => heldFlags.includes(f))))
   assert.ok(records.every((r) => r.officialUrl.startsWith('http')))
   const facets = facetsFor(records)
   assert.ok(facets.levels.some((f) => f.value === 'masters'))
@@ -28,10 +35,11 @@ test('embedded database is exactly 1548 unique records with facets', async () =>
 test('search filters and feasibility gate', async () => {
   const records = await scholarshipRecords()
   const masters = filterRecords(records, { level: 'masters' })
-  assert.ok(masters.length > 100)
+  assert.equal(masters.length, 576)
   assert.ok(masters.every((r) => r.levels.includes('masters')))
   const feasible = assessFeasibility(records, { level: 'masters' })
   assert.equal(feasible.feasible, true)
+  assert.equal(feasible.applicationReadyCount, 844)
   assert.equal(feasible.topMatches.length, 10)
   const impossible = assessFeasibility(records, { level: 'masters', countries: ['No Such Country'] })
   assert.equal(impossible.feasible, false)
@@ -67,4 +75,169 @@ test('listing, migration and webhook wiring are present', async () => {
   assert.match(page, /NGN 14,900/)
   assert.match(page, /Feasibility before payment|Check feasibility before payment/)
   assert.doesNotMatch(page, /1,565|10,216 fully funded/)
+})
+
+
+test('fulfilment minutes, deadline alerts and watermark', async () => {
+  const minutes = cleanFulfilmentMinutes({ intake: 15, matching: 30, recheck: 45, application: 120, essay: 90, submission: 30, revision: 40, support: 20 })
+  assert.equal(minutes.total, 390)
+  assert.equal(fulfilmentTotal(minutes), 390)
+  assert.equal(cleanFulfilmentMinutes({ intake: -1 }), null)
+  assert.equal(cleanFulfilmentMinutes({ essay: 1.5 }), null)
+  const records = await scholarshipRecords()
+  const dated = records.find((r) => r.deadlineDate)
+  const now = new Date(new Date(`${dated.deadlineDate}T00:00:00Z`).getTime() - 10 * 86400000)
+  const alerts = deadlineAlerts(records, new Set([dated.id]), now)
+  assert.equal(alerts.length, 1)
+  assert.ok(alerts[0].daysLeft >= 10 && alerts[0].daysLeft <= 11)
+  assert.equal(deadlineAlerts(records, new Set(), now).length, 0)
+  assert.match(personalWatermark('Buyer@Example.com'), /buyer@example\.com/)
+})
+
+test('guest email-code account creation is wired for feasible scholarship guests', async () => {
+  const [worker, page] = await Promise.all([
+    readFile(new URL('../worker/executions.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/scholarships.tsx', import.meta.url), 'utf8'),
+  ])
+  assert.match(worker, /scholarship_feasibility WHERE lower\(email\) = \? AND feasible = 1/)
+  assert.match(worker, /scholarship_orders WHERE lower\(email\) = \? AND status = 'paid'/)
+  assert.match(page, /Create your account to pay/)
+  assert.match(page, /api\/executions\/account\/code\/verify/)
+  assert.match(page, /1,465 live/)
+  assert.doesNotMatch(page, /1,548|deadline alerts by email|email alerts/i)
+})
+
+// Minimal in-memory D1 double for the scholarship routes only.
+function fakeDb(seed = {}) {
+  const tables = {
+    feasibility: [], partners: [], orders: [], entitlements: [], saved: [], fulfilment: [], executionOrders: [],
+    account: seed.account || null, sessionHash: seed.sessionHash || null,
+  }
+  const stmt = (sql) => ({
+    sql, args: [],
+    bind(...args) { this.args = args; return this },
+    async first() {
+      const a = this.args
+      if (/PRAGMA table_info\(scholarship_partner_codes\)/.test(sql)) return null
+      if (/FROM buyer_sessions/.test(sql)) return tables.sessionHash === a[0] ? tables.account : null
+      if (/COUNT\(\*\).*scholarship_orders/s.test(sql)) return { count: tables.orders.filter((o) => o.status === 'paid').length }
+      if (/FROM scholarship_partner_codes WHERE code/.test(sql)) return tables.partners.find((r) => r.code === a[0] && r.active === 1) || null
+      if (/FROM scholarship_feasibility WHERE id/.test(sql)) return tables.feasibility.find((r) => r.id === a[0] && r.feasible === 1) || null
+      if (/FROM scholarship_orders WHERE feasibility_id/.test(sql)) return tables.orders.find((o) => o.feasibility_id === a[0]) || null
+      if (/FROM scholarship_orders WHERE id = \? OR payment_reference/.test(sql)) return tables.orders.find((o) => o.id === a[0] || o.payment_reference === a[1] || o.provider_reference === a[2]) || null
+      if (/FROM scholarship_orders WHERE id = \?/.test(sql)) return tables.orders.find((o) => o.id === a[0]) || null
+      if (/FROM buyer_accounts/.test(sql)) return tables.account
+      if (/FROM scholarship_entitlements/.test(sql)) return tables.entitlements.find((e) => e.status === 'active') || null
+      if (/COUNT\(\*\).*scholarship_saved_routes/s.test(sql)) return { count: tables.saved.length }
+      return null
+    },
+    async all() {
+      if (/PRAGMA/.test(sql)) return { results: [{ name: 'kind' }] }
+      if (/FROM scholarship_partner_codes ORDER/.test(sql)) return { results: tables.partners }
+      if (/FROM scholarship_fulfilment_minutes/.test(sql)) return { results: tables.fulfilment }
+      if (/FROM scholarship_saved_routes/.test(sql)) return { results: tables.saved }
+      return { results: [] }
+    },
+    async run() {
+      const a = this.args
+      if (/INSERT INTO scholarship_feasibility/.test(sql)) tables.feasibility.push({ id: a[0], email: a[1], name: a[2], profile_json: a[3], feasible: a[4], ready_count: a[5], partner_code: a[6], expires_at: a[7], top_match_ids_json: a[8] })
+      else if (/INSERT INTO outcome_orders/.test(sql)) tables.executionOrders.push({ id: a[0], slug: a[1], offer_name: a[2], email: a[4], deposit_minor: a[10], status: 'awaiting_payment', payment_status: 'Unpaid', account_id: a[14], scope_id: a[15], attribution_ref: a[18] })
+      else if (/UPDATE outcome_orders SET payment_status='Successful'/.test(sql)) { const o = tables.executionOrders.find((x) => x.id === a[2]); if (o) { o.payment_status = 'Successful'; o.status = 'queued' } }
+      else if (/UPDATE outcome_orders SET payment_status='Refunded'/.test(sql)) { const o = tables.executionOrders.find((x) => x.id === a[0]); if (o) { o.payment_status = 'Refunded'; o.status = 'refunded' } }
+      else if (/INSERT INTO scholarship_partner_codes/.test(sql)) {
+        const existing = tables.partners.find((r) => r.code === a[0])
+        const row = { code: a[0], partner_name: a[1], partner_email: a[2], rate_bps: a[3], active: 1, kind: a[4] }
+        if (existing) Object.assign(existing, row); else tables.partners.push(row)
+      }
+      else if (/UPDATE scholarship_partner_codes SET active = 0/.test(sql)) { const r = tables.partners.find((x) => x.code === a[0]); if (r) r.active = 0; return { meta: { changes: r ? 1 : 0 } } }
+      else if (/INSERT INTO scholarship_orders/.test(sql)) tables.orders.push({ id: a[0], feasibility_id: a[1], email: a[2], name: a[3], amount_minor: a[4], currency: a[5], status: 'awaiting_payment', account_id: a[6], environment: a[7], payment_reference: a[8], partner_code: a[9], commission_minor: a[10], commission_status: a[11], execution_order_id: a[13], top_match_ids_json: a[14] })
+      else if (/UPDATE scholarship_orders SET provider_reference/.test(sql)) { const o = tables.orders.find((x) => x.id === a[2]); o.provider_reference = a[0]; o.checkout_url = a[1] }
+      else if (/UPDATE scholarship_orders SET status='paid'/.test(sql)) { const o = tables.orders.find((x) => x.id === a[2]); o.status = 'paid'; o.commission_status = o.partner_code ? 'pending_delivery_refund_window' : 'not_earned'; o.commission_due_at = a[1]; return { meta: { changes: 1 } } }
+      else if (/INSERT INTO scholarship_entitlements/.test(sql)) tables.entitlements.push({ id: a[0], order_id: a[1], account_id: a[2], email: a[3], status: 'active', activated_at: a[4], expires_at: a[5], execution_order_id: a[6] })
+      else if (/UPDATE scholarship_orders SET status='refunded'/.test(sql)) { const o = tables.orders.find((x) => x.id === a[0]); o.status = 'refunded'; o.commission_status = 'clawed_back' }
+      else if (/UPDATE scholarship_entitlements SET status='revoked'/.test(sql)) { const e = tables.entitlements.find((x) => x.order_id === a[0]); if (e) e.status = 'revoked' }
+      else if (/INSERT INTO scholarship_fulfilment_minutes/.test(sql)) tables.fulfilment.push({ order_id: a[0], total_minutes: a[9] })
+      else if (/INSERT OR IGNORE INTO scholarship_saved_routes/.test(sql)) tables.saved.push({ scholarship_id: a[1] })
+      return { meta: { changes: 1 } }
+    },
+  })
+  return { tables, prepare: stmt, batch: async (items) => { for (const item of items) await item.run() } }
+}
+const sha256 = async (value) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))].map((b) => b.toString(16).padStart(2, '0')).join('')
+const callScholarships = (env, path, { method = 'GET', body, admin = false, cookie } = {}) => handleScholarships(
+  new Request(`https://dropimus.com${path}`, {
+    method,
+    headers: { 'content-type': 'application/json', origin: 'https://dropimus.com', 'x-dropimus-buyer': '1', ...(cookie ? { cookie } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  }), env, new URL(`https://dropimus.com${path}`), {}, admin)
+
+test('buyer journey: internal test partner, sandbox checkout, webhook entitlement, commission, fulfilment, refund', async () => {
+  const account = { id: 'buyer_test', email: 'guest@example.com', name: 'Guest Buyer' }
+  const db = fakeDb({ account, sessionHash: await sha256('test-session-token') })
+  const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test' }
+  const cookie = 'dropimus_buyer=test-session-token'
+
+  const created = await (await callScholarships(env, '/api/scholarships/partner-codes', {
+    method: 'POST', admin: true, body: { code: 'INTERNAL-TEST-40', partnerName: 'Internal test only', test: true },
+  })).json()
+  assert.equal(created.kind, 'internal_test')
+  assert.equal(created.commissionMinor, 596000)
+
+  const feasibility = await (await callScholarships(env, '/api/scholarships/feasibility', {
+    method: 'POST', body: { name: 'Guest Buyer', email: 'guest@example.com', level: 'masters', partnerCode: 'INTERNAL-TEST-40' },
+  })).json()
+  assert.equal(feasibility.feasible, true)
+  assert.equal(feasibility.applicationReadyCount, 844)
+  assert.equal(feasibility.partner.code, 'INTERNAL-TEST-40')
+
+  const realFetch = globalThis.fetch
+  let bachsUrl = ''
+  globalThis.fetch = async (url) => { bachsUrl = String(url); return Response.json({ data: { checkout_id: 'chk_test', checkout_url: 'https://sandbox.bachs.io/checkout/chk_test' } }) }
+  try {
+    const checkout = await (await callScholarships(env, '/api/scholarships/checkout', {
+      method: 'POST', cookie, body: { feasibilityId: feasibility.feasibilityId },
+    })).json()
+    assert.equal(checkout.ok, true)
+    assert.equal(checkout.environment, 'sandbox')
+    assert.match(bachsUrl, /sandbox-api\.bachs\.io/)
+    const order = db.tables.orders[0]
+    assert.equal(order.commission_minor, 596000)
+    assert.equal(db.tables.executionOrders.length, 1)
+    assert.equal(db.tables.executionOrders[0].slug, 'scholarship-operator')
+    assert.equal(db.tables.executionOrders[0].scope_id, 'scholarship-full-access-applications')
+    assert.equal(db.tables.executionOrders[0].attribution_ref, 'INTERNAL-TEST-40')
+    assert.equal(order.execution_order_id, db.tables.executionOrders[0].id)
+    assert.equal(JSON.parse(order.top_match_ids_json).length, 10)
+    assert.equal(order.commission_status, 'pending_payment')
+
+    const paid = await scholarshipPaymentEvent(env,
+      { type: 'collection.succeeded' },
+      { status: 'SUCCEEDED', amount: '14900.00', currency: 'NGN', reference: order.payment_reference, metadata: { scholarship_order_id: order.id } })
+    assert.equal(paid.applied, true)
+    assert.equal(order.status, 'paid')
+    assert.equal(order.commission_status, 'pending_delivery_refund_window')
+    assert.ok(order.commission_due_at > new Date().toISOString())
+    assert.equal(db.tables.entitlements[0].status, 'active')
+    assert.equal(db.tables.entitlements[0].execution_order_id, db.tables.executionOrders[0].id)
+    assert.equal(db.tables.executionOrders[0].payment_status, 'Successful')
+    assert.equal(db.tables.executionOrders[0].status, 'queued')
+
+    const fulfilment = await (await callScholarships(env, '/api/scholarships/admin/fulfilment', {
+      method: 'POST', admin: true,
+      body: { orderId: order.id, minutes: { intake: 15, matching: 30, recheck: 45, application: 120, essay: 90, submission: 30, revision: 40, support: 20 } },
+    })).json()
+    assert.equal(fulfilment.totalMinutes, 390)
+
+    const refunded = await scholarshipPaymentEvent(env, { type: 'collection.refunded' }, { status: 'REFUNDED', reference: order.payment_reference, metadata: { scholarship_order_id: order.id } })
+    assert.equal(refunded.refunded, true)
+    assert.equal(order.commission_status, 'clawed_back')
+    assert.equal(db.tables.entitlements[0].status, 'revoked')
+    assert.equal(db.tables.executionOrders[0].payment_status, 'Refunded')
+  } finally { globalThis.fetch = realFetch }
+
+  const disabled = await (await callScholarships(env, '/api/scholarships/partner-codes/disable', {
+    method: 'POST', admin: true, body: { code: 'INTERNAL-TEST-40' },
+  })).json()
+  assert.equal(disabled.active, false)
+  assert.equal(db.tables.partners[0].active, 0)
 })

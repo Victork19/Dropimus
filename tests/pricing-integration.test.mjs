@@ -31,15 +31,23 @@ async function call(env, path, { method = "GET", body, headers = {} } = {}) {
 const grantPack = { applicant_type: "Registered business", funding_purpose: "Equipment for studio", sector: "Media", operating_country: "Nigeria" };
 const jobPack = { target_role: "Remote support", target_location: "Remote", experience_context: "Three years support" };
 
-test("canonical offers expose exactly one sprint scope at NGN 5,000", async () => {
+test("canonical offers expose one sprint scope at NGN 5,000, scholarship also exposes its execution bundle scope", async () => {
   const { env } = makeEnv();
   const r = await call(env, "/api/outcomes/offers");
   assert.equal(r.status, 200, r.text);
   assert.equal(r.json.offers.length, 5);
   assert.equal(r.json.sprintAdmission.maxActiveSprints, 2);
   for (const offer of r.json.offers) {
-    assert.equal(offer.scopes.length, 1, offer.slug);
-    assert.equal(offer.windows.length, 1, offer.slug);
+    const expectedScopes = offer.slug === "scholarship-operator" ? 2 : 1;
+    assert.equal(offer.scopes.length, expectedScopes, offer.slug);
+    assert.equal(offer.windows.length, expectedScopes, offer.slug);
+    if (offer.slug === "scholarship-operator") {
+      const bundle = offer.scopes.find((scope) => scope.id === "scholarship-full-access-applications");
+      assert.equal(bundle.kind, "execution_bundle");
+      assert.equal(bundle.ngn, 14900);
+      assert.equal(bundle.recordCount, 1465);
+      assert.equal(bundle.purchasePath, "/scholarships");
+    }
     assert.equal(offer.scopes[0].kind, "sprint", offer.slug);
     assert.equal(offer.scopes[0].ngn, 5000, offer.slug);
     assert.equal(offer.scopes[0].days, 3, offer.slug);
@@ -97,7 +105,7 @@ test("fallback, legal and meta prices sync to the one sprint", () => {
   for (const [name, text] of [["fallback", ui], ["legal", legal], ["meta", meta]]) {
     assert.doesNotMatch(text, /₦(?:6,500|7,500|10,000|12,500|15,000|18,000|20,000|25,000|30,000)|NGN (?:6,500|7,500|10,000|12,500|15,000|18,000|20,000|25,000|30,000)/, name);
   }
-  assert.match(legal, /exactly one scope, a 3-day sprint for NGN 5,000, no admission code required/);
+  assert.match(legal, /one 3-day sprint scope for NGN 5,000/); assert.match(legal, /1,465 verified scholarship records/);
   assert.match(legal, /Submitted is a separate cap with minimum explicitly 0/);
   assert.match(legal, /Refund equals price multiplied by the sum of frozen stage weight times shortfall ratio/);
   for (const id of ["job-sprint-3d", "scholarship-sprint-3d", "grant-sprint-3d", "client-sprint-3d", "airdrop-sprint-3d"])
