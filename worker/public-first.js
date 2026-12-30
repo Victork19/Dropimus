@@ -112,12 +112,13 @@ export function validatePublicFirstItems(items = [], { slug = null, publicLane =
   const unclassified = items.filter((i) => !scenarioOf(i));
   if (unclassified.length) errors.push(`FirstSeen public-first: classify every item access_scenario before ${phase}. Unclassified items cannot be ranked or gathered.`);
   const publicPermitted = items.filter(isPublicPermitted);
-  const nonPublic = items.filter((i) => scenarioOf(i) && !isPublicPermitted(i));
-  if (publicPermitted.length && nonPublic.length) {
-    errors.push("FirstSeen public-first: split the batch. Public no-login permitted items go first alone, submit after approval, and only after that public lane is terminal may account or restricted candidates be gathered. Account items never sit in front of or mixed into public volume.");
+  const nonPublic = items.filter(isAccountLane);
+  const publicLaneItems = items.filter((i) => scenarioOf(i) === "public_no_login");
+  if (publicLaneItems.length && nonPublic.length) {
+    errors.push("FirstSeen public-first: split the batch. Public no-login items go first alone, permitted ones submit after approval, and only after that public lane is terminal may account or restricted candidates be gathered. Account items never sit in front of or mixed into public volume.");
   }
   let declaration = null;
-  if (!publicPermitted.length && nonPublic.length) {
+  if (!publicLaneItems.length && nonPublic.length) {
     const check = validatePublicLaneDeclaration(publicLane, { publicPermittedInBatch: 0 });
     declaration = check.declaration;
     errors.push(...check.errors.map((e) => `FirstSeen public-first: ${e}`));

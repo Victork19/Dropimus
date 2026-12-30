@@ -2486,7 +2486,7 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
     const newItems = update.preparedBatch.items || [];
     const publicCorrection = currentBatch && openItems.length > 0
       && openItems.every((i) => ["account_based", "restricted_identity"].includes(i.access_scenario))
-      && newItems.length > 0 && newItems.every((i) => isPublicPermitted(i));
+      && newItems.length > 0 && newItems.every((i) => i.access_scenario === "public_no_login");
     if (!currentBatch || (openItems.length && !publicCorrection)) return { httpStatus: 409, payload: { ok: false, error: `Current batch is not closed: ${openItems.length} approved item(s) still need submitted, blocked, replaced or awaiting-customer outcome with exact reason and next action. Record each with record_item_outcome or upload_proof first. FirstSeen exception: an all-account approved batch may be superseded by a public no-account replacement batch.` } };
     if (publicCorrection) {
       const parkedItems = (currentBatch.items || []).map((i) => ({ ...i, item_status: ["account_based", "restricted_identity"].includes(i.access_scenario) ? "awaiting_customer_auth" : i.item_status,
