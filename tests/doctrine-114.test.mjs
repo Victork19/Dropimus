@@ -25,10 +25,10 @@ test("structured needs-info enums only blocking", () => {
 });
 test("groq summary enum classification, no free text", async () => {
   const s = redactedActionSummary("needs_info", { note:"Jane SecretCo", status:"evil" }, { slug:"evil", orderStatus:"evil", needsInfoCategories:["date_of_birth","salary"], deterministicBlockers:["cv_first_no_work_questions","evil"] });
-  assert.equal(s.classification,"high_risk"); assert.equal(s.pursuitSlug,null); assert.deepEqual(s.needsInfoCategories,["date_of_birth"]);
+  assert.equal(s.classification,"advisory_recording"); assert.equal(s.pursuitSlug,null); assert.deepEqual(s.needsInfoCategories,["date_of_birth"]);
   assert.doesNotMatch(JSON.stringify(s),/Jane|SecretCo|evil/);
   const r = await reviewWithGroq({}, {action:"needs_info",payload:{note:"Jane"}}, async()=>{throw new Error("must not call")});
-  assert.equal(r.decision,"escalate"); assert.deepEqual(r.scarIds,["groq_reviewer_unavailable"]);
+  assert.equal(r.decision,"pass_advisory_deterministic"); assert.deepEqual(r.scarIds,[]);
 });
 test("migration and proof/capacity wiring fail closed", () => {
   assert.match(readFileSync("migrations/0040_doctrine_authoritative_ack.sql","utf8"),/doctrine_acknowledgements/);

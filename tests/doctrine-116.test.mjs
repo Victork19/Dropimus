@@ -37,10 +37,10 @@ test("groq classifications fail closed", async () => {
     [async () => ({ ok: false, status: 400, text: async () => "" }), "provider_rejected"],
     [async () => ({ ok: true, status: 200, json: async () => ({ id: "x", model: "openai/gpt-oss-120b", choices: [{ message: { content: "not json" } }] }) }), "malformed_verdict"],
     [async () => ({ ok: true, status: 200, json: async () => ({ id: "x", model: "openai/gpt-oss-120b", choices: [{ message: { content: JSON.stringify({ verdict: "block", scar_ids: ["invented_scar"] }) } }] }) }), "invalid_scar_id"],
-    [async () => ({ ok: true, status: 200, json: async () => ({ id: "x", model: "other", choices: [{ message: { content: JSON.stringify({ verdict: "pass", scar_ids: [] }) } }] }) }), "invalid_response_identity"],
+    [async () => ({ ok: true, status: 200, json: async () => ({ id: "x", model: "other", choices: [{ message: { content: JSON.stringify({ verdict: "pass", scar_ids: [] }) } }] }) }), "wrong_model"],
   ];
   for (const [fetcher, classification] of cases) {
-    const r = await reviewWithGroq(env, { action: "upload_proof", payload: { batch_id: "b", item_ids: ["i"] } }, fetcher);
+    const r = await reviewWithGroq(env, { action: "spend_or_generate", payload: { batch_id: "b", item_ids: ["i"] } }, fetcher);
     assert.equal(r.decision, "escalate", classification);
     assert.equal(r.classification, classification);
     assert.equal(r.reviewed, false);

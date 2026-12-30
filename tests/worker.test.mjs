@@ -1807,13 +1807,13 @@ test("scope taxonomy: exact five, stable slugs, pilot prices, scholarship distin
     ["airdrop-hunting-operator", "Airdrop Eligibility & Monitoring", "₦5,000"],
   ]);
   const scholarship = r.json.offers[1];
-  assert.match(scholarship.outcome, /at least 20 scholarships researched/i);
+  assert.match(scholarship.outcome, /guaranteed minimum 8 scholarships researched/i);
   assert.match(scholarship.outcome, /Personal education funding/i); assert.equal(scholarship.scopes.length, 1);
   assert.match(scholarship.notIncluded.join(" "), /Project or business funding/i);
   const grant = r.json.offers[2];
-  assert.match(grant.outcome, /at least 12 funding opportunities researched/i);
+  assert.match(grant.outcome, /guaranteed minimum 5 funding opportunities researched/i);
   assert.match(grant.notIncluded.join(" "), /Personal scholarships/i);
-  assert.ok(grant.included.some((x) => /Submitted cap 2, floor 0/.test(x))); assert.equal(grant.scopes.length, 1);
+  assert.ok(grant.included.some((x) => /Submitted cap 2, minimum 0/.test(x))); assert.equal(grant.scopes.length, 1);
   // Existing order row keeps its historical offer_name and ID. Every
   // buyer/Desk surface displays the approved name by stable slug.
   await seedOrder(db, { slug: "scholarship-operator", offer_name: "Scholarship Application Operator" });

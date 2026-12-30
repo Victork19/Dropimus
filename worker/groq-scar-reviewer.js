@@ -162,7 +162,11 @@ export async function reviewWithGroq(env = {}, input = {}, fetcher = env.GROQ_FE
     if (!data?.id) {
       const e = new Error("Groq response identity missing"); e.classification = "invalid_response_identity"; throw e;
     }
-    const responseModel = String(data.model || status.model);
+    const responseModel = String(data.model || "");
+    if (!responseModel || responseModel !== status.model) {
+      const e = new Error(`Groq response model mismatch: requested ${status.model}, received ${responseModel || "missing"}`);
+      e.classification = "wrong_model"; throw e;
+    }
     const providerResponseIdSha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(data.id))))].map((b) => b.toString(16).padStart(2, "0")).join("");
     // Deterministic facts outrank model inference. Groq sees enums only;
     // it must not invent completion_without_proof when bound evidence is

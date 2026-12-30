@@ -117,7 +117,7 @@ test("desk metrics exclude sandbox test unpaid free and legacy, refunds net by c
 test("legal contact and desk metrics source use current pricing system", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
-  assert.match(app, /exactly one scope: a 3-day sprint for NGN 5,000/);
+  assert.match(app, /exactly one admitted scope, a 3-day sprint for NGN 5,000/);
   assert.match(app, /at most 2 active sprints/);
   assert.match(app, /unused time or cap does not roll over/);
   assert.match(app, /contact-card/);

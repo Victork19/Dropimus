@@ -528,11 +528,11 @@ async function handleRequest(request, env) {
     const executionSlug = url.pathname.match(/^\/executions\/([a-z0-9][a-z0-9-]{2,63})\/?$/)?.[1]
     if (!executionSlug || request.method !== 'GET' || !(assetResponse.headers.get('content-type') || '').includes('text/html')) return withAttributionCookie(assetResponse)
     const executionMeta = {
-      'job-application-operator': ['Job Search & Applications', '3-Day Job Sprint NGN 5,000 in Nigeria, USD 4.00 outside: at least 40 roles researched, 15 screened, 5 applications prepared. Submitted cap 20, floor 0. No job or interview is guaranteed.'],
-      'scholarship-operator': ['Scholarship Pursuit', '3-Day Scholarship Sprint NGN 5,000 in Nigeria, USD 4.00 outside: at least 20 researched, 8 screened, 2 packs prepared. Submitted cap 4, floor 0. Awards are not guaranteed.'],
-      'grant-hunter-operator': ['Funding & Grant Pursuit', '3-Day Funding Sprint NGN 5,000 in Nigeria, USD 4.00 outside: at least 12 researched, 5 screened, 1 draft pack. Submitted cap 2, floor 0. Awards are not guaranteed.'],
-      'client-acquisition-operator': ['Client Acquisition', '3-Day Client Sprint NGN 5,000 in Nigeria, USD 4.00 outside: at least 40 researched, 15 qualified, 10 messages prepared. Sent cap 20, floor 0. Clients and revenue are not guaranteed.'],
-      'airdrop-hunting-operator': ['Airdrop Eligibility & Monitoring', '3-Day Airdrop Sprint NGN 5,000, one public wallet: at least 15 researched, 10 eligibility-checked, 9 monitoring checks. No reward is guaranteed and points are worth zero until paid.'],
+      'job-application-operator': ['Job Search & Applications', 'Controlled cohort 3-Day Job Sprint NGN 5,000 in Nigeria, USD 4.00 outside: minimum 10 roles researched, 5 screened, 2 prepared; caps 60, 25, 10. Submitted cap 20, minimum 0, admission code required. No job or interview is guaranteed.'],
+      'scholarship-operator': ['Scholarship Pursuit', 'Controlled cohort 3-Day Scholarship Sprint NGN 5,000 in Nigeria, USD 4.00 outside: minimum 8 researched, 4 screened, 2 packs prepared; caps 30, 12, 4. Submitted cap 4, minimum 0, admission code required. Awards are not guaranteed.'],
+      'grant-hunter-operator': ['Funding & Grant Pursuit', 'Controlled cohort 3-Day Funding Sprint NGN 5,000 in Nigeria, USD 4.00 outside: minimum 5 researched, 2 screened, 1 draft pack; caps 20, 8, 2. Submitted cap 2, minimum 0, admission code required. Awards are not guaranteed.'],
+      'client-acquisition-operator': ['Client Acquisition', 'Controlled cohort 3-Day Client Sprint NGN 5,000 in Nigeria, USD 4.00 outside: minimum 15 researched, 8 qualified, 5 contact-ready; caps 60, 25, 20. Outreach sent cap 20, minimum 0, admission code required. Clients and revenue are not guaranteed.'],
+      'airdrop-hunting-operator': ['Airdrop Eligibility & Monitoring', 'Controlled cohort 3-Day Airdrop Sprint NGN 5,000, one public wallet: minimum 10 researched, 5 eligibility-checked, 1 prepared, 3 monitoring checks; claims cap 5, minimum 0, admission code required. No reward is guaranteed and points are worth zero until paid.'],
     }[executionSlug]
     if (!executionMeta) return withAttributionCookie(assetResponse)
     const [name, description] = executionMeta

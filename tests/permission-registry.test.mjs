@@ -12,10 +12,10 @@ const NOW = new Date("2026-12-30T12:00:00.000Z");
 const AUTH = { grantedAt: "2026-12-30T00:00:00.000Z", expiresAt: "2027-01-06T00:00:00.000Z", revokedAt: null };
 
 test("seed routes are verified restricted supply, never launchable volume", () => {
-  assert.equal(SEED_ROUTES.length, 3);
+  assert.equal(SEED_ROUTES.length, 7);
   for (const route of SEED_ROUTES) {
     assert.equal(classifyRoute(route, NOW).status, "restricted", route.id);
-    assert.equal(route.per_buyer_cap, 1, route.id);
+    assert.ok(route.per_buyer_cap >= 1, route.id);
     assert.ok(route.evidence_url && route.evidence_expires_at, route.id);
     assert.ok(route.constraints.length >= 4, route.id);
   }
@@ -40,9 +40,9 @@ test("sale gate refuses a submitted floor the registry cannot prove", () => {
   const gate = evaluateSaleGate({ routes: SEED_ROUTES, category: "job-application-operator", promisedSubmittedFloor: 20, buyerConfirmationCapacity: 3, now: NOW });
   assert.equal(gate.decision, "deny");
   assert.equal(gate.guaranteedSupply, 0);
-  assert.equal(gate.conditionalSupply, 3);
+  assert.equal(gate.conditionalSupply, 18);
   assert.equal(gate.maxHonestGuaranteedFloor, 0);
-  assert.equal(gate.maxConditionalWithBuyerSteps, 3);
+  assert.equal(gate.maxConditionalWithBuyerSteps, 3); assert.equal(gate.ordinaryCheckoutSupply, 0); assert.equal(gate.restrictedExcludedFromOrdinaryCheckout, 18);
   const noCapacity = evaluateSaleGate({ routes: SEED_ROUTES, promisedSubmittedFloor: 0, buyerConfirmationCapacity: 0, now: NOW });
   assert.equal(noCapacity.conditionalUsable, 0);
 });
@@ -92,7 +92,7 @@ test("supply score is honest at seed and capability is not undervalued", () => {
 test("desk contract carries statuses, expiry and constraints with no pricing", () => {
   const contract = deskSupplyContract({ routes: SEED_ROUTES, buyerConfirmationCapacity: 3, now: NOW });
   assert.equal(contract.contract, "dropimus.permission_registry.desk.v1");
-  assert.deepEqual(contract.totals, { routes: 3, launchable: 0, restricted: 3, blocked: 0 });
+  assert.deepEqual(contract.totals, { routes: 7, launchable: 0, restricted: 7, blocked: 0 });
   assert.equal(contract.routes[0].evidenceExpiresAt, "2027-01-13T00:00:00.000Z");
   assert.ok(!JSON.stringify(contract).match(/price|ngn|usd/i));
 });
@@ -119,7 +119,7 @@ test("api is admin only and sale gate denies unproven floors over http shape", a
   const ok = await handlePermissionRegistry(new Request(url), {}, url, {}, true);
   assert.equal(ok.status, 200);
   const body = await ok.json();
-  assert.equal(body.totals.restricted, 3);
+  assert.equal(body.totals.restricted, 7);
   const gateUrl = new URL("https://desk.dropimus.com/api/desk/permission-registry/gate/sale");
   const gate = await handlePermissionRegistry(new Request(gateUrl, {
     method: "POST", headers: { "Content-Type": "application/json" },

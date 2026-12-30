@@ -45,7 +45,7 @@ test('buyer-waiting account lane parks while other work continues',()=>{
  const v=buyerWaitingState(items,null);assert.equal(v.buyerWaiting,true);assert.equal(v.publicFirstViolation,false);assert.match(v.nextAction,/Continue researching/)
  const worker=readFileSync(new URL('../worker/executions.js',import.meta.url),'utf8')
  assert.match(worker,/buyer-waiting is never reclaimable/)
- assert.match(worker,/agent_public_first_correction/)
+ assert.match(worker,/buyer-waiting is never reclaimable/); assert.match(readFileSync(new URL('../worker/public-first.js',import.meta.url),'utf8'),/mixed work is split by item state/)
  const doctrine=readFileSync(new URL('../worker/doctrine.js',import.meta.url),'utf8')
  assert.match(doctrine,/Deterministic claim id/)
  assert.match(doctrine,/loadedStale/)

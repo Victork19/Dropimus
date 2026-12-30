@@ -1,11 +1,11 @@
 export const DROPIMUS_PROMISE = 'You buy execution. We show the work.'
-export const DROPIMUS_PROMISE_DETAIL = 'A 3-day sprint: agents research, screen and prepare at volume. Every step is shown.'
+export const DROPIMUS_PROMISE_DETAIL = 'Controlled cohort sprint. Conservative floors, high caps, submitted minimum 0.'
 export const DROPIMUS_PRINCIPLE = 'Stop searching. Start pursuing.'
-export const PUBLIC_VOLUME_VALUE = 'Public applications first: agents submit permitted ones in volume. Account applications follow when you are needed.'
+export const PUBLIC_VOLUME_VALUE = 'Public volume moves first. Restricted steps stage for one relief session. Submitted counts only with receipts.'
 export const DROPIMUS_RESPONSIBILITY = 'Floors we control, or a refund. Submitted counted only with a receipt.'
-export const SPRINT_POSITIONING = 'NGN 5,000. 3 days. Two active sprints at a time.'
+export const SPRINT_POSITIONING = 'NGN 5,000. 3 days. Controlled cohort, admission code, two active sprints at a time.'
 export const FLOOR_POSITIONING = 'Research, screening and preparation carry floors.'
-export const SUBMITTED_POSITIONING = 'Submitted is capped, never floored. Permitted routes only.'
+export const SUBMITTED_POSITIONING = 'Submitted minimum is explicitly 0. Caps are ceilings. Permitted routes with receipts only.'
 export const WORK_STATES = [
   ['Prepared', 'Ready, not sent.'],
   ['Submitted', 'Permitted route, receipt shown.'],
@@ -35,9 +35,9 @@ export const CATEGORY_POSITIONING: Record<string, CategoryPositioning> = {
     slug: 'job-application-operator',
     headline: 'Spend less time searching. Put more opportunities within reach.',
     intro: '3-day sprint. Roles found, screened, prepared.',
-    handle: ['At least 40 roles researched', 'At least 15 screened, 5 prepared', 'Up to 20 submitted where permitted'],
+    handle: ['Minimum 10 roles researched', 'Minimum 5 screened, 2 prepared', 'Agents work toward caps 60, 25, 10', 'Submitted cap 20, minimum 0'],
     receive: 'Matched roles. Applications prepared or submitted.',
-    know: 'Submitted has no floor. Receipts prove each one.',
+    know: 'Submitted minimum is 0. Receipts prove each one. Restricted routes stage for your one relief session.',
     independent: 'Research, screen, tailor and complete public applications',
     customerNeeded: 'Employer accounts, assessments and verification',
   },
@@ -45,7 +45,7 @@ export const CATEGORY_POSITIONING: Record<string, CategoryPositioning> = {
     slug: 'scholarship-operator',
     headline: 'Stop searching. Start pursuing.',
     intro: '3-day sprint. Scholarships matched to you.',
-    handle: ['At least 20 researched', 'At least 8 screened, 2 packs prepared', 'Up to 4 submitted where terms permit'],
+    handle: ['Minimum 8 researched', 'Minimum 4 screened, 2 packs prepared', 'Submitted cap 4, minimum 0'],
     receive: 'A live shortlist, prepared or submitted.',
     know: 'Programme terms may require you to submit.',
     independent: 'Discover, screen and prepare applications',
@@ -55,7 +55,7 @@ export const CATEGORY_POSITIONING: Record<string, CategoryPositioning> = {
     slug: 'grant-hunter-operator',
     headline: "Find funding opportunities worth pursuing. We'll handle the groundwork.",
     intro: '3-day sprint. Funding matched to your project.',
-    handle: ['At least 12 opportunities researched', 'At least 5 screened, 1 draft pack', 'Up to 2 submitted where terms permit'],
+    handle: ['Minimum 5 opportunities researched', 'Minimum 2 screened, 1 draft pack', 'Submitted cap 2, minimum 0'],
     receive: 'Qualified grants, prepared or submitted.',
     know: 'Declarations pause for your authorised signer.',
     independent: 'Research programmes and prepare proposals',
@@ -65,9 +65,9 @@ export const CATEGORY_POSITIONING: Record<string, CategoryPositioning> = {
     slug: 'client-acquisition-operator',
     headline: 'Spend less time hunting for clients. Focus on winning business.',
     intro: '3-day sprint. Prospects researched, outreach ready.',
-    handle: ['At least 40 prospects researched', 'At least 15 qualified, 10 messages ready', 'Up to 20 sent on your channel'],
+    handle: ['Minimum 15 prospects researched', 'Minimum 8 qualified, 5 contact-ready', 'Outreach sent cap 20, minimum 0'],
     receive: 'A qualified prospect pipeline.',
-    know: 'Sent is counted apart from applications submitted.',
+    know: 'Outreach sent is counted apart from applications submitted, minimum 0.',
     independent: 'Research prospects and prepare or send permitted outreach',
     customerNeeded: 'Sales conversations, negotiations and closing',
   },
@@ -75,7 +75,7 @@ export const CATEGORY_POSITIONING: Record<string, CategoryPositioning> = {
     slug: 'airdrop-hunting-operator',
     headline: 'Stay ahead of opportunities. Let us handle the monitoring.',
     intro: '3-day sprint. Eligibility monitored, claims ready.',
-    handle: ['At least 15 programmes researched', 'At least 10 checked, 9 monitoring checks', 'Up to 5 claim packs for your signature'],
+    handle: ['Minimum 10 programmes researched', 'Minimum 5 checked, 3 monitoring checks', 'Minimum 1 claim pack, claims cap 5 minimum 0'],
     receive: 'Monitored opportunities and next actions.',
     know: 'Wallet actions and identity checks stay yours.',
     independent: 'Monitor projects, research requirements and track eligibility',

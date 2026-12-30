@@ -55,7 +55,7 @@ test("groq unknown action fails closed and fetch carries timeout signal", async 
   const unknown = await reviewWithGroq({}, { action: "needs-info", payload: {} });
   assert.equal(unknown.decision, "escalate");
   let signal = null;
-  const r = await reviewWithGroq({ GROQ_API_KEY: " test-key " }, { action: "needs_info", payload: {} },
+  const r = await reviewWithGroq({ GROQ_API_KEY: " test-key " }, { action: "spend_or_generate", payload: {} },
     async (url, opts) => { signal = opts.signal; throw new Error("down"); });
   assert.ok(signal);
   assert.equal(r.decision, "escalate");

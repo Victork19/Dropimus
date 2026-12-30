@@ -136,6 +136,58 @@ export const SEED_ROUTES = [
     retention_note: "Application held at most one hour before confirmation, one-way email hash kept 60 days for the one-application rule",
     revocation_contact: "careers@nimblebrain.ai",
   },
+  {
+    id: "dev-global-jobs-easy-apply", category: "job-application-operator", employer_name: "Dev Global Jobs",
+    role_title: "Direct Easy Apply roles matched live", role_scope: "Global listings, each role controls country and eligibility; direct Easy Apply only",
+    channel_type: "mcp", endpoint_url: "https://devglobaljobs.com/api/v1/mcp",
+    evidence_url: "https://devglobaljobs.com/ai-agents", status: "restricted", terms_status: "conditional",
+    permission_basis: "explicit_agent_route", employer_permission_ref: "Platform provides prepare_easy_apply and states agent never applies alone; buyer reviews, consents and sends",
+    evidence_captured_at: "2026-12-30T00:00:00.000Z", evidence_expires_at: "2027-01-13T00:00:00.000Z", last_verified_at: "2026-12-30T00:00:00.000Z",
+    verification_method: "Platform agent page and terms read 30 Dec 2026, no account or submission made", buyer_action_required: 1,
+    buyer_action: "Buyer signs in, reviews and edits up to 10 prepared applications, ticks consent and presses Send once",
+    buyer_action_window_minutes: null, per_buyer_cap: 10, per_buyer_window_days: null, rate_cap_per_day: null,
+    constraints: ["Up to 10 Easy Apply jobs per prepared link", "Aggregated employer ATS links do not count", "Prepared link is staged, never submitted", "Per-job submitted receipt required", "Live matched Easy Apply inventory must be counted before any conditional promise"],
+    data_fields: ["profile", "cv", "cover_letters", "consent"], retention_note: null, revocation_contact: null,
+  },
+  {
+    id: "get-on-board-professional-mcp", category: "job-application-operator", employer_name: "Get on Board",
+    role_title: "Matched professional roles", role_scope: "Primarily Spanish-speaking Latin America and Spain; role eligibility controls",
+    channel_type: "mcp", endpoint_url: "https://www.getonbrd.com/mcp/pro", evidence_url: "https://www.getonbrd.com/mcp/pro",
+    status: "restricted", terms_status: "conditional", permission_basis: "explicit_agent_route",
+    employer_permission_ref: "Platform allows professional connected agent to apply after draft shown and buyer says yes, one job at a time",
+    evidence_captured_at: "2026-12-30T00:00:00.000Z", evidence_expires_at: "2027-01-13T00:00:00.000Z", last_verified_at: "2026-12-30T00:00:00.000Z",
+    verification_method: "Platform MCP and agent rules read 30 Dec 2026, no account or submission made", buyer_action_required: 1,
+    buyer_action: "Buyer uses own professional account and gives one explicit yes per application", buyer_action_window_minutes: null,
+    per_buyer_cap: 5, per_buyer_window_days: 1, rate_cap_per_day: 5,
+    constraints: ["5 applications per 24 hours and 15 per 7 days through agent", "Confirmations cannot be batched", "Geography and language eligibility checked per role", "In-account receipt required"],
+    data_fields: ["profile", "cv", "application_draft"], retention_note: null, revocation_contact: null,
+  },
+  {
+    id: "upwork-mcp-proposals", category: "client-acquisition-operator", employer_name: "Upwork",
+    role_title: "Matched client jobs", role_scope: "Buyer freelancer account, approved profile, Connects and job eligibility control",
+    channel_type: "mcp", endpoint_url: "https://mcp.upwork.com/mcp", evidence_url: "https://www.upwork.com/ai/mcp",
+    status: "restricted", terms_status: "conditional", permission_basis: "explicit_agent_route",
+    employer_permission_ref: "Official MCP may draft and submit proposals after freelancer reviews and explicitly confirms each submission",
+    evidence_captured_at: "2026-12-30T00:00:00.000Z", evidence_expires_at: "2027-01-13T00:00:00.000Z", last_verified_at: "2026-12-30T00:00:00.000Z",
+    verification_method: "Official Upwork MCP and support pages read 30 Dec 2026, no account connection or proposal made", buyer_action_required: 1,
+    buyer_action: "Buyer connects OAuth once, funds Connects if needed, reviews and confirms every proposal", buyer_action_window_minutes: null,
+    per_buyer_cap: 8, per_buyer_window_days: null, rate_cap_per_day: null,
+    constraints: ["Dropimus operating cap 8 confirmed proposals per session, not an Upwork cap", "No solely automated selection or submission", "No scripted confirmation or browser automation substitute", "Connects cost is buyer spend and needs explicit approval", "Submitted proposal record and Connects change required"],
+    data_fields: ["profile", "proposal", "connects_balance"], retention_note: null, revocation_contact: null,
+  },
+  {
+    id: "contra-mcp-applications", category: "client-acquisition-operator", employer_name: "Contra",
+    role_title: "Matched live jobs", role_scope: "Creative, design, development, video and AI automation skew; account approval controls",
+    channel_type: "mcp", endpoint_url: "https://contra.com/mcp", evidence_url: "https://contra.com/features/mcp",
+    status: "restricted", terms_status: "conditional", permission_basis: "explicit_agent_route",
+    employer_permission_ref: "Official MCP prepare-and-confirm flow; nothing executes until buyer explicitly approves",
+    evidence_captured_at: "2026-12-30T00:00:00.000Z", evidence_expires_at: "2027-01-13T00:00:00.000Z", last_verified_at: "2026-12-30T00:00:00.000Z",
+    verification_method: "Official Contra MCP page read 30 Dec 2026, no account or application made", buyer_action_required: 1,
+    buyer_action: "Buyer approves each application preview within 15 minutes before draft expires", buyer_action_window_minutes: 15,
+    per_buyer_cap: 5, per_buyer_window_days: null, rate_cap_per_day: null,
+    constraints: ["Dropimus operating cap 5 matched applications or live matched count if lower", "Listing volume thin and unverified for buyer niche", "Account approval and possible Pro access verified before conditional promise", "Submitted application record required"],
+    data_fields: ["profile", "portfolio", "application_preview"], retention_note: null, revocation_contact: null,
+  },
 ];
 
 const parseJson = (value, fallback) => {
@@ -207,6 +259,10 @@ export function evaluateSaleGate({ routes = [], category = null, promisedSubmitt
   if (blocked.length) reasons.push(`${blocked.length}_routes_blocked_or_unknown_count_zero`);
   return {
     decision: floor <= guaranteed ? "allow" : "deny",
+    saleMode: "controlled_validation_no_general_sales",
+    ordinaryCheckoutSupply: guaranteed,
+    restrictedExcludedFromOrdinaryCheckout: conditional,
+    restrictedMayBePromisedOnlyInDisclosedControlledPilot: conditionalUsable,
     category,
     promisedSubmittedFloor: floor,
     guaranteedSupply: guaranteed,
@@ -349,6 +405,48 @@ export function agentCapabilityConversion({ discovered = 0, matched = 0, prepare
   };
 }
 
+export function supplySnapshot({ routes = [], category = null, buyerConfirmationCapacity = 0, now = new Date() } = {}) {
+  const gate = evaluateSaleGate({ routes, category, promisedSubmittedFloor: 0, buyerConfirmationCapacity, now });
+  return {
+    version: 1, capturedAt: now.toISOString(), category,
+    guaranteedSupply: gate.guaranteedSupply, conditionalSupply: gate.conditionalSupply,
+    conditionalUsable: gate.conditionalUsable, ordinaryCheckoutSupply: gate.guaranteedSupply,
+    restrictedExcludedFromOrdinaryCheckout: gate.conditionalSupply,
+    launchableRoutes: gate.launchableRoutes, restrictedRoutes: gate.restrictedRoutes, blockedRoutes: gate.blockedRoutes,
+    routes: routes.filter((r) => !category || r.category === category).map((r) => {
+      const supply = routeSupply(r, now);
+      return { id: r.id, employerName: r.employer_name, status: supply.status, perBuyerCap: Number(r.per_buyer_cap || 1),
+        guaranteedPerBuyer: supply.guaranteedPerBuyer, conditionalPerBuyer: supply.conditionalPerBuyer,
+        buyerAction: r.buyer_action || null, buyerActionWindowMinutes: r.buyer_action_window_minutes ?? null,
+        evidenceUrl: r.evidence_url || null, evidenceExpiresAt: r.evidence_expires_at || null, blockReasons: supply.reasons };
+    }),
+    rule: "Snapshot freezes supply truth at purchase. Restricted supply is conditional buyer-step supply, never ordinary-checkout submitted supply.",
+  };
+}
+export function categoryReleaseGate(snapshots = [], now = new Date()) {
+  const rows = snapshots.filter((x) => x && x.capturedAt).sort((a,b)=>Date.parse(a.capturedAt)-Date.parse(b.capturedAt));
+  const spanDays = rows.length > 1 ? (Date.parse(rows.at(-1).capturedAt) - Date.parse(rows[0].capturedAt)) / 86400000 : 0;
+  const fresh = rows.length && Date.parse(rows.at(-1).capturedAt) > now.getTime() - 14 * 86400000;
+  return { generalSaleAllowed: rows.length >= 3 && spanDays >= 7 && fresh && rows.at(-1).guaranteedSupply > 0,
+    snapshots: rows.length, spanDays: Math.round(spanDays * 10) / 10, requiredSnapshots: 3, requiredSpanDays: 7,
+    reason: rows.length < 3 ? "needs_3_independent_supply_snapshots" : spanDays < 7 ? "snapshots_span_under_7_days" : !fresh ? "latest_snapshot_stale" : rows.at(-1).guaranteedSupply <= 0 ? "no_launchable_guaranteed_supply" : "release_evidence_present" };
+}
+// Supply creation, not supply hoping. The magic is one buyer relief
+// session plus employer permission created ahead of demand.
+export function supplyCreationPlan() {
+  return {
+    principle: "Create permission before demand, stage at agent volume, compress buyer action into one relief session, count only receipts.",
+    lanes: [
+      { id: "employer_permission_passport", owner: "Partnerships", action: "One-page employer consent: agent may submit buyer-authorised applications, rate cap, data fields, retention, revocation contact, receipt format. Signed or published consent becomes a launchable route.", proof: "Permission record plus test receipt" },
+      { id: "ats_partner_keys", owner: "Product", action: "Ask Greenhouse, Lever, Ashby and Workable employers for candidate-side API keys or partner submission access, starting with employers already inviting agents.", proof: "Employer-issued key scope and sandbox receipt" },
+      { id: "buyer_relief_session", owner: "Delivery", action: "Stage Dev Global Easy Apply up to 10, then one buyer Send. Queue Upwork and Contra confirmations into one timed session with exact drafts, costs and receipts.", proof: "Buyer minutes, confirmations completed, receipts per item" },
+      { id: "demand_led_route_acquisition", owner: "Research", action: "Cluster paid briefs by role and country, recruit permission from employers matching live demand instead of generic boards.", proof: "Routes added per demand cluster, matched supply snapshot" },
+      { id: "receipt_oracle", owner: "QA", action: "Every route needs a receipt shape before sale: destination id, timestamp, buyer, role and status. No receipt shape, no submitted count.", proof: "Ledger receipt_verified rows only" },
+      { id: "permission_expiry_ops", owner: "Operations", action: "Reverify evidence every 14 days, demote expired routes automatically, snapshot each category three times over at least 7 days before general sale.", proof: "Append-only supply snapshots" },
+    ],
+  };
+}
+
 // Desk data contract: everything Desk needs to render supply truth
 // without inventing volume. No pricing fields, no buyer copy.
 export function deskSupplyContract({ routes = [], ledgerEvents = [], buyerConfirmationCapacity = 0, now = new Date() } = {}) {
@@ -364,6 +462,7 @@ export function deskSupplyContract({ routes = [], ledgerEvents = [], buyerConfir
       blocked: routes.filter((r) => classifyRoute(r, now).status === "blocked").length,
     },
     ledger: summariseLedger(ledgerEvents),
+    supplyCreationPlan: supplyCreationPlan(),
     categories: categories.map((category) => ({
       category,
       saleGateAtFloor20: evaluateSaleGate({ routes, category, promisedSubmittedFloor: 20, buyerConfirmationCapacity, now }),

@@ -113,7 +113,7 @@ test("distilled positioning, Desk operator only, no landing blur or horizontal t
   const css = readFileSync(new URL("../src/positioning.css", import.meta.url), "utf8");
   for (const phrase of [
     "You buy execution. We show the work.",
-    "Public applications first: agents submit permitted ones in volume. Account applications follow when you are needed.",
+    "Public volume moves first. Restricted steps stage for one relief session. Submitted counts only with receipts.",
     "Prepared", "Submitted", "Completed",
     "Spend less time searching. Put more opportunities within reach.",
     "Stop searching. Start pursuing.",

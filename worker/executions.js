@@ -34,8 +34,9 @@
 // other countries see an indicative conversion and checkout charges the
 // USD anchor covers the full operating window.
 import { resolveBachsConfig, bachsHealth } from "./bachs.js";
-import { pricingFor, windowFor, windowForOffer, windowsForOffer, validateInputPack, containsSecretMaterial, strategyFor, scopeFor, scopeSnapshot, sprintAdmission, REFUND_POLICY, ACCESS_MODES, LOW_SUPPLY_POLICY, CLOCK_POLICY, CAPACITY as PRICING_CAPACITY } from "./pricing.js";
-import { listPermissionRoutes, evaluateSaleGate, evaluateSubmissionGate, ledgerCountsAsSubmitted } from "./permission-registry.js";
+import { pricingFor, windowFor, windowForOffer, windowsForOffer, validateInputPack, containsSecretMaterial, strategyFor, scopeFor, scopeSnapshot, sprintAdmission, REFUND_POLICY, ACCESS_MODES, LOW_SUPPLY_POLICY, CLOCK_POLICY, CAPACITY as PRICING_CAPACITY, SALE_MODE, CONTRACT_VERSION, CONTRACT_STAGES, ZERO_SUBMITTED_ACKNOWLEDGEMENT, WORKLOAD_WEIGHTS } from "./pricing.js";
+import { listPermissionRoutes, evaluateSaleGate, evaluateSubmissionGate, ledgerCountsAsSubmitted, supplySnapshot, categoryReleaseGate } from "./permission-registry.js";
+import { recordDeliveryEvent, deliverySummary, evaluateFloorDelivery } from "./delivery-measurement.js";
 import { deskMetrics, ensureMetricsSchema, isTestEmail, cleanAttributionRef, recordExecutionEvent } from "./metrics.js";
 import { compensationSnapshot, markAssignedOperator, markCompletedOperator, associatedAgentIds, operatorEligibility, operatorForAgent, operatorAssociationForAgent, operatorForRef, operatorStatement, upsertOperator, associateOperatorAgent, recordOperatorSettlement, syncExecutionLedger, ALLOCATION_BASIS } from "./operators.js";
 import { storageConfig, documentKey, validDocumentKey, presignR2, verifyStoredObject } from "./storage.js";
@@ -59,11 +60,11 @@ const MARKETED_SLUGS = ["job-application-operator", "scholarship-operator", "gra
 /* Victor approved revised five, 28 Dec 2026. Slugs, order IDs and prices
    stay stable; names and scope boundaries are canonical by slug. */
 const OFFERS = [
-  {"slug": "job-application-operator", "rank": 1, "name": "Job Search & Applications", "execution": "3 days: at least 40 roles researched, 15 screened and 5 applications prepared, up to caps of 60, 25 and 10. Up to 20 submitted on permitted public routes with receipts; submitted has no floor.", "alternative": "", "scope": "3-Day Job Sprint, NGN 5,000, 3 days, max 2 active sprints", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "one 3-day sprint, submitted floor 0, clock after payment and complete accepted brief", "bundle": false, "pain": "Everyone applying manually stops. Forms eat hours, deadlines pass, momentum dies.", "buyer": "People pursuing matched roles without daily application fatigue", "included": ["At least 40 researched", "At least 15 screened", "At least 5 prepared", "Submitted cap 20, floor 0, permitted routes with receipts only", "Evidence and status in your dashboard", "Max 2 active sprints across all categories"], "notIncluded": ["Inventing experience or credentials", "Submitting through a login-only portal for you", "Describing prepared work as submitted", "Guaranteeing interviews or offers"], "proof": ["Roles researched and screened", "Recommended roles with fit notes", "Applications prepared", "Submission evidence received"], "youSupply": "Target role, location or remote market, experience context, CV or profile link if ready, exclusions and existing recruitment accounts. Never your password or OTP."},
-  {"slug": "scholarship-operator", "rank": 2, "name": "Scholarship Pursuit", "execution": "3 days: at least 20 scholarships researched, 8 eligibility-screened and 2 application packs prepared, up to caps of 30, 12 and 4. Up to 4 submitted where programme terms permit, with receipts; submitted has no floor.", "alternative": "", "scope": "3-Day Scholarship Sprint, NGN 5,000, 3 days, max 2 active sprints", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "one 3-day sprint, submitted floor 0, clock after payment and complete accepted brief", "bundle": false, "pain": "Scholarships reward whoever finishes every application before every deadline. Most people stop.", "buyer": "Students and applicants pursuing personal education funding", "included": ["At least 20 researched", "At least 8 screened", "At least 2 prepared", "Submitted cap 4, floor 0, permitted routes with receipts only", "Evidence and status in your dashboard", "Max 2 active sprints across all categories"], "notIncluded": ["Project or business funding", "Ghostwriting or fabricated documents", "Submitting through your login for you", "Guaranteeing an award"], "proof": ["Scholarships researched and screened", "Prioritised deadlines and requirements", "Applications prepared", "Submission evidence received"], "youSupply": "Study level, intended field, destination countries, current qualification, documents if ready and existing scholarship accounts. Never your password or OTP."},
-  {"slug": "grant-hunter-operator", "rank": 3, "name": "Funding & Grant Pursuit", "execution": "3 days: at least 12 funding opportunities researched, 5 eligibility-screened and 1 application draft pack prepared, up to caps of 20, 8 and 2. Up to 2 submitted where funder terms permit, with receipts; submitted has no floor.", "alternative": "", "scope": "3-Day Funding Sprint, NGN 5,000, 3 days, max 2 active sprints", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "one 3-day sprint, submitted floor 0, clock after payment and complete accepted brief", "bundle": false, "pain": "Grant money exists. Finding fit, proving eligibility and finishing before deadlines is the whole job.", "buyer": "Founders, projects, businesses and nonprofits pursuing grant funding", "included": ["At least 12 researched", "At least 5 screened", "At least 1 prepared", "Submitted cap 2, floor 0, permitted routes with receipts only", "Evidence and status in your dashboard", "Max 2 active sprints across all categories"], "notIncluded": ["Personal scholarships or study funding", "Inventing impact, budgets, traction or registration", "Signing declarations for your organisation", "Guaranteeing an award"], "proof": ["Grants researched and screened", "Eligibility and deadline record", "Applications prepared", "Submission evidence received"], "youSupply": "Applicant type, funding purpose, sector, operating country, registration status, funding amount and authorised representative. Never passwords or OTPs."},
-  {"slug": "client-acquisition-operator", "rank": 4, "name": "Client Acquisition", "execution": "3 days: at least 40 prospects researched, 15 qualified and 10 outreach messages prepared, up to caps of 60, 25 and 20. Up to 20 sent through your authorised channel with delivery records; sent has no floor and is not counted as applications submitted.", "alternative": "", "scope": "3-Day Client Sprint, NGN 5,000, 3 days, max 2 active sprints", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "one 3-day sprint, submitted floor 0, clock after payment and complete accepted brief", "bundle": false, "pain": "Prospecting stops the moment delivery gets busy, so pipeline dies in cycles.", "buyer": "Businesses and freelancers who need qualified prospects and approved outreach", "included": ["At least 40 researched", "At least 15 qualified", "At least 10 prepared", "Submitted cap 20, floor 0, permitted routes with receipts only", "Evidence and status in your dashboard", "Max 2 active sprints across all categories"], "notIncluded": ["Spam blasts or bought lists", "Collecting email passwords", "Promising clients or revenue", "Sending outside the brief or authorised channel"], "proof": ["Prospects researched and qualified", "Messages prepared under standing authorization", "Delivery record", "Replies received"], "youSupply": "Service offered, ideal client, target market, exclusions, authorised outreach channel and proof or assets. Never email passwords."},
-  {"slug": "airdrop-hunting-operator", "rank": 5, "name": "Airdrop Eligibility & Monitoring", "execution": "3 days, one public wallet: at least 15 programmes researched, 10 eligibility-checked, 2 claim packs prepared and 9 monitoring checks, up to caps of 25, 15 and 5. Up to 5 buyer-signed registrations or claims prepared for your signature; submitted has no floor.", "alternative": "", "scope": "3-Day Airdrop Sprint, NGN 5,000, 3 days, max 2 active sprints", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "one 3-day sprint, submitted floor 0, clock after payment and complete accepted brief", "bundle": false, "pain": "Airdrops reward daily consistency. Most people miss eligibility windows, then stop.", "buyer": "Crypto users who want eligible programmes, deadlines and claims monitored", "included": ["At least 15 researched", "At least 10 eligibilityChecked", "At least 2 prepared", "At least 9 monitoringBatches", "Submitted cap 5, floor 0, permitted routes with receipts only", "Evidence and status in your dashboard", "Max 2 active sprints across all categories"], "notIncluded": ["Guaranteeing any airdrop, token or reward", "Treating points as money", "Asking for seed phrase or private key", "Signing or spending without approval", "Sybil farming or breaking programme rules"], "proof": ["Programmes monitored", "Eligibility checks", "Deadlines and claims tracked", "Rewards received"], "youSupply": "Ecosystem preference, participation profile, region and one public wallet address if ready. Never your seed phrase or private key."},
+  {"slug": "job-application-operator", "rank": 1, "name": "Job Search & Applications", "execution": "3 days: guaranteed minimum 10 roles researched, 5 screened and 2 applications prepared; agents work toward caps of 60, 25 and 10. Submitted cap 20, minimum explicitly 0, permitted routes with receipts only.", "alternative": "", "scope": "3-Day Job Sprint, NGN 5,000, 3 days, max 2 active sprints", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "controlled cohort 3-day sprint, submitted minimum 0, clock after payment and complete accepted brief", "bundle": false, "pain": "Everyone applying manually stops. Forms eat hours, deadlines pass, momentum dies.", "buyer": "People pursuing matched roles without daily application fatigue", "included": ["Minimum 10 researched", "Minimum 5 screened", "Minimum 2 prepared", "Submitted cap 20, minimum 0, permitted routes with receipts only", "Evidence and status in your dashboard", "Max 2 active sprints across all categories"], "notIncluded": ["Inventing experience or credentials", "Submitting through a login-only portal for you", "Describing prepared work as submitted", "Guaranteeing interviews or offers"], "proof": ["Roles researched and screened", "Recommended roles with fit notes", "Applications prepared", "Submission evidence received"], "youSupply": "Target role, location or remote market, experience context, CV or profile link if ready, exclusions and existing recruitment accounts. Never your password or OTP."},
+  {"slug": "scholarship-operator", "rank": 2, "name": "Scholarship Pursuit", "execution": "3 days: guaranteed minimum 8 scholarships researched, 4 eligibility-screened and 2 application packs prepared; agents work toward caps of 30, 12 and 4. Submitted cap 4, minimum explicitly 0, permitted routes with receipts only.", "alternative": "", "scope": "3-Day Scholarship Sprint, NGN 5,000, 3 days, max 2 active sprints", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "controlled cohort 3-day sprint, submitted minimum 0, clock after payment and complete accepted brief", "bundle": false, "pain": "Scholarships reward whoever finishes every application before every deadline. Most people stop.", "buyer": "Students and applicants pursuing personal education funding", "included": ["Minimum 8 researched", "Minimum 4 screened", "Minimum 2 prepared", "Submitted cap 4, minimum 0, permitted routes with receipts only", "Evidence and status in your dashboard", "Max 2 active sprints across all categories"], "notIncluded": ["Project or business funding", "Ghostwriting or fabricated documents", "Submitting through your login for you", "Guaranteeing an award"], "proof": ["Scholarships researched and screened", "Prioritised deadlines and requirements", "Applications prepared", "Submission evidence received"], "youSupply": "Study level, intended field, destination countries, current qualification, documents if ready and existing scholarship accounts. Never your password or OTP."},
+  {"slug": "grant-hunter-operator", "rank": 3, "name": "Funding & Grant Pursuit", "execution": "3 days: guaranteed minimum 5 funding opportunities researched, 2 eligibility-screened and 1 application draft pack prepared; agents work toward caps of 20, 8 and 2. Submitted cap 2, minimum explicitly 0, permitted routes with receipts only.", "alternative": "", "scope": "3-Day Funding Sprint, NGN 5,000, 3 days, max 2 active sprints", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "controlled cohort 3-day sprint, submitted minimum 0, clock after payment and complete accepted brief", "bundle": false, "pain": "Grant money exists. Finding fit, proving eligibility and finishing before deadlines is the whole job.", "buyer": "Founders, projects, businesses and nonprofits pursuing grant funding", "included": ["Minimum 5 researched", "Minimum 2 screened", "Minimum 1 prepared", "Submitted cap 2, minimum 0, permitted routes with receipts only", "Evidence and status in your dashboard", "Max 2 active sprints across all categories"], "notIncluded": ["Personal scholarships or study funding", "Inventing impact, budgets, traction or registration", "Signing declarations for your organisation", "Guaranteeing an award"], "proof": ["Grants researched and screened", "Eligibility and deadline record", "Applications prepared", "Submission evidence received"], "youSupply": "Applicant type, funding purpose, sector, operating country, registration status, funding amount and authorised representative. Never passwords or OTPs."},
+  {"slug": "client-acquisition-operator", "rank": 4, "name": "Client Acquisition", "execution": "3 days: guaranteed minimum 15 prospects researched, 8 qualified and 5 contact-ready messages prepared; agents work toward caps of 60, 25 and 20. Outreach sent cap 20, minimum explicitly 0, authorised channel with delivery records, never counted as applications submitted.", "alternative": "", "scope": "3-Day Client Sprint, NGN 5,000, 3 days, max 2 active sprints", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "controlled cohort 3-day sprint, submitted minimum 0, clock after payment and complete accepted brief", "bundle": false, "pain": "Prospecting stops the moment delivery gets busy, so pipeline dies in cycles.", "buyer": "Businesses and freelancers who need qualified prospects and approved outreach", "included": ["Minimum 15 researched", "Minimum 8 qualified", "Minimum 5 contact-ready", "Outreach sent cap 20, minimum 0, authorised channel only", "Evidence and status in your dashboard", "Max 2 active sprints across all categories"], "notIncluded": ["Spam blasts or bought lists", "Collecting email passwords", "Promising clients or revenue", "Sending outside the brief or authorised channel"], "proof": ["Prospects researched and qualified", "Messages prepared under standing authorization", "Delivery record", "Replies received"], "youSupply": "Service offered, ideal client, target market, exclusions, authorised outreach channel and proof or assets. Never email passwords."},
+  {"slug": "airdrop-hunting-operator", "rank": 5, "name": "Airdrop Eligibility & Monitoring", "execution": "3 days, one public wallet: guaranteed minimum 10 programmes researched, 5 eligibility-checked, 1 claim pack prepared and 3 monitoring checks; agents work toward caps of 25, 15, 5 and 9 checks. Buyer-signed claims cap 5, minimum explicitly 0.", "alternative": "", "scope": "3-Day Airdrop Sprint, NGN 5,000, 3 days, max 2 active sprints", "pilotNgn": 5000, "depositNgn": 5000, "pilotUsd": 4, "subNgn": [5000, 5000], "subUsd": [4, 4], "subNote": "controlled cohort 3-day sprint, submitted minimum 0, clock after payment and complete accepted brief", "bundle": false, "pain": "Airdrops reward daily consistency. Most people miss eligibility windows, then stop.", "buyer": "Crypto users who want eligible programmes, deadlines and claims monitored", "included": ["Minimum 10 researched", "Minimum 5 eligibility-checked", "Minimum 1 prepared", "Minimum 3 monitoring checks", "Buyer-signed claims cap 5, minimum 0", "Evidence and status in your dashboard", "Max 2 active sprints across all categories"], "notIncluded": ["Guaranteeing any airdrop, token or reward", "Treating points as money", "Asking for seed phrase or private key", "Signing or spending without approval", "Sybil farming or breaking programme rules"], "proof": ["Programmes monitored", "Eligibility checks", "Deadlines and claims tracked", "Rewards received"], "youSupply": "Ecosystem preference, participation profile, region and one public wallet address if ready. Never your seed phrase or private key."},
 ];
 const CANONICAL_BY_SLUG = new Map(OFFERS.map((offer) => [offer.slug, offer]));
 const DISPLAY_NAME_BY_SLUG = new Map([...CANONICAL_BY_SLUG.values()].map((offer) => [offer.slug, offer.name]));
@@ -88,17 +89,17 @@ const canonicalOffer = (offer) => {
     shareUrl: `https://dropimus.com/executions/${canonical.slug}`,
     pain: canonical.pain, buyer: canonical.buyer,
     scope: sprint ? `${sprint.name}, NGN 5,000, 3 days, max 2 active sprints` : canonical.scope,
-    subNote: "one 3-day sprint, submitted floor 0, clock after payment and complete accepted brief",
+    subNote: "controlled cohort 3-day sprint, submitted minimum 0, clock after payment and complete accepted brief",
     pilotNgn: sprint?.ngn ?? canonical.pilotNgn, depositNgn: sprint?.ngn ?? canonical.depositNgn,
     pilotUsd: sprint?.usd ?? canonical.pilotUsd,
     subNgn: [sprint?.ngn ?? canonical.subNgn[0], sprint?.ngn ?? canonical.subNgn[1]],
     subUsd: [sprint?.usd ?? canonical.subUsd[0], sprint?.usd ?? canonical.subUsd[1]],
     windows, scopes, defaultScopeId: sprint?.id || strategy?.defaultScopeId || null,
     capText: strategy?.capText || "", inputPack: strategy?.inputPack || [], capacity: PRICING_CAPACITY,
-    accessModes: Object.values(ACCESS_MODES), lowSupplyPolicy: LOW_SUPPLY_POLICY, clockPolicy: CLOCK_POLICY, refundPolicy: REFUND_POLICY,
+    accessModes: Object.values(ACCESS_MODES), lowSupplyPolicy: LOW_SUPPLY_POLICY, clockPolicy: CLOCK_POLICY, refundPolicy: REFUND_POLICY, saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, admissionRequired: true,
     included: canonical.included, notIncluded: canonical.notIncluded, proof: canonical.proof,
     youSupply: canonical.youSupply,
-    alternative: "One controlled sprint is sold during validation; separate scopes are hypotheses, not sold until sprint floors, refunds and support load are measured.",
+    alternative: "Controlled validation only, no general sales. Admission code or sandbox test. separate scopes are hypotheses, not sold until floors, refunds, economics and support load are measured.",
     bundle: false };
 };
 let catalogReady;
@@ -240,13 +241,45 @@ function executionAvailability(offer, capacity) {
 // lane integration). Active = paid/free sprint not yet proof_ready, plus
 // sprint checkouts opened in the last 30 minutes, so a third buyer is
 // waitlisted before any payment instead of after it.
-async function activeSprintCount(env) {
-  if (!env?.DB) return 0;
-  const row = await env.DB.prepare(`SELECT COUNT(*) AS count FROM outcome_orders
+async function activeSprintRows(env) {
+  if (!env?.DB) return [];
+  const rows = await env.DB.prepare(`SELECT slug FROM outcome_orders
     WHERE scope_id LIKE '%-sprint-3d'
       AND ((payment_status IN ('Successful','Free') AND status IN ('queued','agent_working','awaiting_approval','approved','in_delivery','needs_info','rejected_by_user'))
-        OR (payment_status = 'Unpaid' AND status = 'awaiting_payment' AND EXISTS (SELECT 1 FROM outcome_checkout_sessions s WHERE s.order_id = outcome_orders.id AND s.status = 'Pending' AND (s.expires_at IS NULL OR s.expires_at > datetime('now')))))`).first().catch(() => null);
-  return Number(row?.count || 0);
+        OR (payment_status = 'Unpaid' AND status = 'awaiting_payment' AND EXISTS (SELECT 1 FROM outcome_checkout_sessions s WHERE s.order_id = outcome_orders.id AND s.status = 'Pending' AND (s.expires_at IS NULL OR s.expires_at > datetime('now')))))`).all().catch(() => ({ results: [] }));
+  return rows.results || [];
+}
+async function activeSprintCount(env) { return (await activeSprintRows(env)).length; }
+async function ensureControlledReleaseSchema(env) {
+  if (!env?.DB) return;
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS supply_snapshots (id TEXT PRIMARY KEY, category TEXT NOT NULL, order_id TEXT, guaranteed_supply INTEGER NOT NULL DEFAULT 0, conditional_supply INTEGER NOT NULL DEFAULT 0, conditional_usable INTEGER NOT NULL DEFAULT 0, ordinary_checkout_supply INTEGER NOT NULL DEFAULT 0, snapshot_json TEXT NOT NULL, captured_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run().catch(()=>{});
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS sprint_admission_codes (id TEXT PRIMARY KEY, code_hash TEXT NOT NULL UNIQUE, category TEXT, max_uses INTEGER NOT NULL DEFAULT 1, used_count INTEGER NOT NULL DEFAULT 0, expires_at TEXT, revoked_at TEXT, note TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run().catch(()=>{});
+}
+async function recordSupplySnapshot(env, snapshot, orderId = null) {
+  await ensureControlledReleaseSchema(env);
+  const id = crypto.randomUUID();
+  await env.DB.prepare(`INSERT INTO supply_snapshots (id, category, order_id, guaranteed_supply, conditional_supply, conditional_usable, ordinary_checkout_supply, snapshot_json, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, snapshot.category, orderId, snapshot.guaranteedSupply, snapshot.conditionalSupply, snapshot.conditionalUsable, snapshot.ordinaryCheckoutSupply, JSON.stringify(snapshot), snapshot.capturedAt).run().catch(()=>{});
+  return id;
+}
+async function admissionCodeRow(env, rawCode, slug) {
+  const code = String(rawCode || "").trim();
+  if (!code) return null;
+  await ensureControlledReleaseSchema(env);
+  const row = await env.DB.prepare("SELECT * FROM sprint_admission_codes WHERE code_hash = ?").bind(await sha256Hex(code)).first().catch(()=>null);
+  if (!row || row.revoked_at || Number(row.used_count || 0) >= Number(row.max_uses || 1)) return null;
+  if (row.expires_at && Date.parse(row.expires_at) <= Date.now()) return null;
+  if (row.category && row.category !== slug) return null;
+  return row;
+}
+async function consumeAdmissionCode(env, row) {
+  if (!row) return true;
+  const used = await env.DB.prepare(`UPDATE sprint_admission_codes SET used_count = used_count + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND revoked_at IS NULL AND used_count < max_uses AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)`).bind(row.id).run().catch(()=>null);
+  return Boolean(used?.meta?.changes);
+}
+async function releaseAdmissionCode(env, row) {
+  if (!row) return;
+  await env.DB.prepare("UPDATE sprint_admission_codes SET used_count = MAX(0, used_count - 1), updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(row.id).run().catch(()=>{});
 }
 async function recordGateDecision(env, { gate, category = null, routeId = null, orderId = null, promisedSubmittedFloor = null, guaranteedSupply = 0, conditionalSupply = 0, decision, reasons = [] }) {
   if (!env?.DB) return;
@@ -255,18 +288,41 @@ async function recordGateDecision(env, { gate, category = null, routeId = null, 
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(crypto.randomUUID(), gate, category, routeId, orderId, promisedSubmittedFloor, guaranteedSupply, conditionalSupply, decision, JSON.stringify(reasons)).run().catch(() => {});
 }
-async function checkoutGate(env, slug, selectedWindow) {
-  const admission = sprintAdmission(await activeSprintCount(env));
-  if (!admission.admitted) return { ok: false, status: 409, admission, error: admission.reason };
+async function checkoutGate(env, slug, selectedWindow, body = {}) {
+  const activeRows = await activeSprintRows(env);
+  const activeWeight = activeRows.reduce((sum,row)=>sum+(WORKLOAD_WEIGHTS[row.slug]||1),0);
+  const admission = sprintAdmission(activeRows.length, activeWeight, slug);
   const routes = await listPermissionRoutes(env).catch(() => []);
   const promisedSubmittedFloor = Number(selectedWindow?.floors?.submitted || 0);
-  const saleGate = evaluateSaleGate({ routes, category: slug, promisedSubmittedFloor, buyerConfirmationCapacity: 0 });
+  const buyerConfirmationCapacity = Math.max(0, Math.min(20, Math.floor(Number(body.buyerConfirmationCapacity || 0))));
+  const saleGate = evaluateSaleGate({ routes, category: slug, promisedSubmittedFloor, buyerConfirmationCapacity });
+  const snapshot = supplySnapshot({ routes, category: slug, buyerConfirmationCapacity });
   await recordGateDecision(env, { gate: "sale", category: slug, promisedSubmittedFloor,
     guaranteedSupply: saleGate.guaranteedSupply, conditionalSupply: saleGate.conditionalSupply,
     decision: saleGate.decision, reasons: saleGate.reasons });
+  if (!admission.admitted) return { ok: false, status: 409, admission, saleGate, supplySnapshot: snapshot, error: admission.reason };
   if (saleGate.decision !== "allow")
-    return { ok: false, status: 409, admission, saleGate, error: "Submitted-volume promise exceeds permitted supply right now. No payment was taken. Join the waitlist." };
-  return { ok: true, admission, saleGate };
+    return { ok: false, status: 409, admission, saleGate, supplySnapshot: snapshot, error: "Submitted-volume promise exceeds permitted supply right now. No payment was taken. Join the waitlist." };
+  const bachs = resolveBachsConfig(env);
+  const sandboxTest = bachs.environment === "sandbox" || isTestEmail(body.email);
+  const codeRow = sandboxTest ? null : await admissionCodeRow(env, body.admissionCode, slug);
+  if (!sandboxTest && !codeRow)
+    return { ok: false, status: 403, admission, saleGate, supplySnapshot: snapshot, waitlist: true, admissionRequired: true,
+      error: "Controlled validation only, no general sales yet. This sprint needs a Dropimus admission code. No payment was taken. Join the waitlist." };
+  if (!sandboxTest && body.contractAcknowledgement !== CONTRACT_VERSION)
+    return { ok: false, status: 400, admission, saleGate, supplySnapshot: snapshot, admissionRequired: true,
+      error: `Confirm the controlled sprint contract (${CONTRACT_VERSION}), including submitted minimum 0, before payment. Nothing was stored.` };
+  return { ok: true, admission, saleGate, supplySnapshot: snapshot, admissionCodeRow: codeRow, admissionSource: sandboxTest ? "sandbox_or_test" : "admission_code" };
+}
+function deliveryContext(row, environment = null) {
+  return { environment: ["live","sandbox"].includes(environment) ? environment : ["live","sandbox"].includes(row?.payment_environment) ? row.payment_environment : resolveBachsConfig({}).environment || null,
+    isTest: Boolean(Number(row?.is_test || 0)) || isTestEmail(row?.email) };
+}
+async function deliveryEventForOrder(env, row, type, options = {}) {
+  if (!row?.id) return false;
+  const ctx = deliveryContext(row, options.environment);
+  return recordDeliveryEvent(env, { orderId: row.id, type, environment: ctx.environment, isTest: ctx.isTest,
+    idempotencyKey: options.idempotencyKey || null, metadata: options.metadata || {}, measurement: options.measurement || {} }).catch(() => false);
 }
 async function pricing(request, env) {
   const offers = await catalogOffers(env);
@@ -1193,7 +1249,9 @@ async function startExecutionClock(env, row) {
   await env.DB.prepare(`UPDATE outcome_orders SET brief_complete_at = COALESCE(brief_complete_at, ?),
     execution_started_at = COALESCE(execution_started_at, ?), due_at = COALESCE(due_at, ?), updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
     .bind(startedAt, startedAt, dueAt, row.id).run().catch(() => null);
-  return await getOrder(env, row.id).catch(() => row) || row;
+  const started = await getOrder(env, row.id).catch(() => row) || row;
+  await deliveryEventForOrder(env, started, "brief_accepted", { metadata: { slug: started.slug, dueAt: started.due_at || dueAt } });
+  return started;
 }
 async function healBriefStatus(env, row) {
   if (!env?.DB || !row?.id || !pricingFor(row.slug)) return row;
@@ -1766,6 +1824,7 @@ async function claimOrder(env, id, identity) {
     await releaseDoctrineClaim(env, id, previousHolder, "stale_claim_takeover").catch(() => {});
     await recordDecision(env, { orderId: id, slug: fresh.slug, agentId: identity.id, gate: "authority", result: "stale_claim_takeover", reason: `Previous holder ${previousHolder} lease expired without meaningful progress, or holder was revoked or unseen for at least 45 minutes.` }).catch(() => {});
   }
+  if (!alreadyClaimed) await deliveryEventForOrder(env, fresh, "agent_claimed", { idempotencyKey: `${id}:agent_claimed:${identity.id}:${now}`, metadata: { agentId: identity.id, staleTakeover } });
   const doctrine = await registerClaim(env, fresh, identity);
   await auditEvent(env, { actorType: "agent", actorId: identity.id, action: alreadyClaimed ? "claim.renewed" : "claim.granted",
     orderId: id, accountId: fresh.account_id || null, metadata: { staleTakeover } }).catch(() => {});
@@ -2202,7 +2261,10 @@ async function markOrderPaid(env, order, { session = null, amountMinor = null, c
   const paid = await env.DB.prepare("UPDATE outcome_orders SET payment_status = 'Successful', status = 'queued', paid_at = COALESCE(paid_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status != 'Successful'")
     .bind(order.id).run();
   if (!paid?.meta?.changes) return { applied: false, alreadyPaid: true };
-  await startExecutionClock(env, await getOrder(env, order.id).catch(() => order)).catch(() => null);
+  const paidOrder = await getOrder(env, order.id).catch(() => order);
+  await deliveryEventForOrder(env, paidOrder, "payment_verified", { environment: environment || session?.environment || order.payment_environment || null, metadata: { slug: order.slug, currency: currency || order.checkout_currency, amountMinor: amountMinor ?? Number(order.deposit_minor || 0), parentOrderId: order.parent_order_id || null } });
+  if (order.parent_order_id) await deliveryEventForOrder(env, { ...paidOrder, id: order.parent_order_id }, "renewal_paid", { environment: environment || session?.environment || order.payment_environment || null, idempotencyKey: `${order.parent_order_id}:renewal_paid:${order.id}`, metadata: { renewalOrderId: order.id }, measurement: { renewalOrderId: order.id } });
+  await startExecutionClock(env, paidOrder).catch(() => null);
   await recordExecutionEvent(env, { type: "purchase", slug: order.slug, ref: order.attribution_ref, orderId: order.id, currency: currency || order.checkout_currency, amountMinor: amountMinor ?? Number(order.deposit_minor || 0), environment: environment || session?.environment || order.payment_environment || null, isTest: isTestEmail(order.email) || Number(order.is_test || 0) }).catch(() => {});
   await releaseCapacity(env, order.id).catch(() => {});
   await autoAssign(env, order.id).catch(() => null);
@@ -2295,6 +2357,7 @@ export async function executionsPaymentEvent(env, body, event) {
       await env.DB.prepare("UPDATE outcome_orders SET refunded_minor = ?, refunded_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(totalRefunded, order.id).run();
     }
+    await deliveryEventForOrder(env, order, "refund_recorded", { environment: session?.environment || order.payment_environment || null, idempotencyKey: `${order.id}:refund_recorded:${totalRefunded}`, metadata: { refundMinor: totalRefunded, currency: refundCurrency, full }, measurement: { refundMinor: totalRefunded } });
     return { matched: true, applied: true, reason: full ? "refunded" : "partially_refunded" };
   }
   if (["collection.chargeback", "chargeback.created", "dispute.created", "collection.disputed"].includes(body.type) || event.status === "CHARGEBACK") {
@@ -2875,6 +2938,16 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
   const noteReadback = { expectedHash: await sha256Hex(String(expectedNote || "")), actualHash: await sha256Hex(String(fresh.operator_note || "")),
     matches: String(fresh.operator_note || "") === String(expectedNote || ""), operatorNote: fresh.operator_note || "" };
   if (!noteReadback.matches) return { httpStatus: 500, payload: { ok: false, httpStatus: 500, error: "set_status note readback mismatch. Status moved but note did not persist exactly; escalate to Desk.", noteReadback } };
+  if (newBatch) await deliveryEventForOrder(env, fresh, "batch_prepared", { idempotencyKey: `${id}:batch_prepared:${newBatch.id}`, metadata: { batchId: newBatch.id, count: newBatch.count || newBatch.items?.length || 0 } });
+  if (proving && proofRecord) {
+    await deliveryEventForOrder(env, fresh, "proof_recorded", { idempotencyKey: `${id}:proof_recorded:${proofRecord.id}`, metadata: { proofId: proofRecord.id, batchId: proofRecord.batchId, itemCount: proofRecord.itemIds.length, verificationState: proofRecord.verificationState } });
+    if (next === "proof_ready") {
+      const ledger = await workLedgerFor(env, id).catch(() => ({ funnel: {} }));
+      const delivered = { researched: Number(ledger.funnel?.researched || 0), screened: Number(ledger.funnel?.screened || 0), qualified: Number(ledger.funnel?.screened || 0), eligibilityChecked: Number(ledger.funnel?.screened || 0), prepared: Number(ledger.funnel?.prepared || proofRecord.itemIds.length || 0), monitoringBatches: Number(ledger.funnel?.monitoringBatches || 0), submitted: Number(ledger.funnel?.submitted || 0) };
+      const floor = evaluateFloorDelivery({ snapshot: orderScopeSnapshot(fresh) || {}, delivered, priceMinor: Number(fresh.deposit_minor || 0) });
+      await deliveryEventForOrder(env, fresh, "window_completed", { metadata: { delivered, floorMet: floor.floorMet, refundDueMinor: floor.refund.refundMinor }, measurement: { floorMet: floor.floorMet } });
+    }
+  }
   let needsInfoHistoryId = null;
   if (next === "needs_info") needsInfoHistoryId = await recordNeedsInfoAsk(env, fresh, update, identity);
   else if (row.status === "needs_info") await resolveNeedsInfoHistory(env, id, `status_${next || fresh.status}`);
@@ -4288,6 +4361,7 @@ async function accountOrders(env, account) {
       })
       .map((d) => ({ id: d.id, fileName: d.file_name, mimeType: d.mime_type, scanStatus: d.scan_status || "not_scanned", contentSha256: d.content_sha256 || null, fileSizeBytes: Number(d.file_size_bytes || 0) }));
     shaped.workLedger = await workLedgerFor(env, row.id).catch(() => ({ items: [], counts: {}, funnel: {} }));
+    if ((shaped.proof || []).length) await deliveryEventForOrder(env, row, "evidence_viewed", { metadata: { proofCount: shaped.proof.length } });
     shaped.needsInfoHistory = await needsInfoHistoryFor(env, row.id);
     await ensureOrchestrationSchema(env).catch(() => {});
     const inbox = await env.DB.prepare("SELECT id, channel, sender, subject, classification, status, received_at FROM inbox_events WHERE order_id = ? ORDER BY created_at DESC LIMIT 50").bind(row.id).all().catch(() => ({ results: [] }));
@@ -4424,8 +4498,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const offers = await catalogOffers(env);
       const p = await pricing(request, env);
       const capacity = await capacityState(env).catch(() => null);
-      const admission = sprintAdmission(await activeSprintCount(env));
-      return json({ ok: true, currency: p.currency, note: p.note, capacity, sprintAdmission: admission, offers: offers.map((o, i) => ({ ...o, ...p.offers[i], sprintAdmission: admission, availability: admission.admitted ? executionAvailability(o, capacity) : { state: "sprint_full", label: "Sprint capacity full, waitlist open", purchasable: false, waitlist: true, reason: admission.reason } })) }, 200, cors);
+      const activeRows = await activeSprintRows(env); const admission = sprintAdmission(activeRows.length, activeRows.reduce((sum,row)=>sum+(WORKLOAD_WEIGHTS[row.slug]||1),0));
+      return json({ ok: true, currency: p.currency, note: p.note, capacity, saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, sprintAdmission: admission, offers: offers.map((o, i) => ({ ...o, ...p.offers[i], sprintAdmission: admission, availability: admission.admitted ? executionAvailability(o, capacity) : { state: "sprint_full", label: "Sprint capacity full, waitlist open", purchasable: false, waitlist: true, reason: admission.reason } })) }, 200, cors);
     }
     if ((path === "/api/outcomes/event" || path === "/api/outcomes/executions/event") && request.method === "POST") {
       if (!env.DB) return json({ ok: false, error: "Analytics unavailable." }, 503, cors);
@@ -4588,7 +4662,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         return json({ ok: false, error: "This checkout is tied to your signed-in account email. Use that email, or log out before buying for a different account. Nothing was stored." }, 409, cors);
       const businessFinal = business.length >= 2 ? business : `${name} pursuit`;
       if (details.length < 20) return json({ ok: false, error: "Pick a goal above or tell us a little more about your pursuit." }, 400, cors);
-      if (body.consent !== true) return json({ ok: false, error: "Approval gate consent is required: nothing sends in your name until you approve it." }, 400, cors);
+      if (body.consent !== true) return json({ ok: false, error: "Standing authorization and controlled sprint contract consent are required before payment. Nothing was stored." }, 400, cors);
       const requestedScope = body.scopeId ? scopeFor(body.slug, body.scopeId) : null;
       if (body.scopeId && (!requestedScope || requestedScope.id !== body.scopeId))
         return json({ ok: false, error: "Choose a valid execution scope first. Nothing was stored." }, 400, cors);
@@ -4623,8 +4697,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           return json({ ok: true, stored: true, id: existing.id, statusToken: replayCheckout.reusedPendingSession ? null : replayToken, reusedPendingSession: Boolean(replayCheckout.reusedPendingSession), attributionRef: existing.attribution_ref || null, idempotentReplay: true, checkout_url: replayCheckout.checkout_url || null, checkout_error: replayCheckout.error || null, checkout_code: replayCheckout.code || null, accountLinked: Boolean(existing.account_id || buyerAccount), returnTo: existing.account_id || buyerAccount ? "app" : "public", next: "Your saved order was reopened. No duplicate order was created." }, replayCheckout.checkout_url ? 200 : 202, cors);
         }
       }
-      const gate = await checkoutGate(env, body.slug, selectedWindow);
-      if (!gate.ok) return json({ ok: false, error: gate.error, waitlist: true, capacityFull: true, sprintAdmission: gate.admission, saleGate: gate.saleGate || null, next: "Join the waitlist. No payment was taken and no place is guaranteed." }, gate.status, cors);
+      const gate = await checkoutGate(env, body.slug, selectedWindow, body);
+      if (!gate.ok) return json({ ok: false, error: gate.error, waitlist: true, capacityFull: gate.status === 409, admissionRequired: Boolean(gate.admissionRequired), saleMode: SALE_MODE, sprintAdmission: gate.admission, saleGate: gate.saleGate || null, supplySnapshot: gate.supplySnapshot || null, next: "Join the waitlist. No payment was taken and no place is guaranteed." }, gate.status, cors);
       const p = await pricing(request, env);
       const pricedOffer = p.offers[offers.indexOf(offer)]; const pricedWindow = pricedOffer.scopes?.find((scope) => scope.id === selectedWindow.id) || pricedOffer.windows?.find((window) => window.id === selectedWindow.id); const priced = { ...pricedOffer, pilotDisplay: pricedWindow?.chargeDisplay || pricedOffer.chargeDisplay, depositDisplay: pricedWindow?.chargeDisplay || pricedOffer.chargeDisplay, localDisplay: pricedWindow?.localDisplay || pricedOffer.localDisplay };
       const isNg = p.country === "NG";
@@ -4642,7 +4716,12 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const statusToken = randomToken(32);
       const capacityReservation = await reserveCapacity(env, id, body.slug);
       if (!capacityReservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${capacityReservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken and no place is guaranteed.`, capacityFull: true, capacity: capacityReservation.capacity || null }, 409, cors);
+      if (!(await consumeAdmissionCode(env, gate.admissionCodeRow))) {
+        await releaseCapacity(env, id);
+        return json({ ok: false, error: "That admission code was just used or expired. No payment was taken. Join the waitlist.", waitlist: true, admissionRequired: true, saleMode: SALE_MODE }, 403, cors);
+      }
       if (evaluated.code && !(await reservePromo(env, evaluated, id, email, checkoutCurrency))) {
+        await releaseAdmissionCode(env, gate.admissionCodeRow);
         await releaseCapacity(env, id);
         return json({ ok: false, error: PROMO_GENERIC }, 400, cors);
       }
@@ -4669,14 +4748,20 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
             p.country, p.currency, priced.pilotDisplay, depositDisplay,
             depositMinor, checkoutCurrency, isFree ? "queued" : "awaiting_payment", isFree ? "Free" : "Unpaid", await sha256Hex(statusToken), selectedWindow.days, JSON.stringify(inputPack.clean), "complete", isTestEmail(email) ? 1 : 0, buyerAccount?.id || null, idempotencyHash, checkoutPayloadHash, attributionRef, attributionSource, compensation.attributionOperatorId, compensation.acquiredByOperatorId || compensation.attributionOperatorId, compensation.allocationBasis || ALLOCATION_BASIS, compensation.executingRateBps, compensation.referralRateBps, isFree ? 1 : 0).run();
       }
-      const snapshot = scopeSnapshot(body.slug, selectedWindow.id);
+      const snapshot = { ...scopeSnapshot(body.slug, selectedWindow.id), supplySnapshot: gate.supplySnapshot,
+        contractAcknowledgement: body.contractAcknowledgement || (gate.admissionSource === "sandbox_or_test" ? "sandbox_or_test" : null),
+        admissionSource: gate.admissionSource, buyerConfirmationCapacity: gate.supplySnapshot.conditionalUsable,
+        charge: { currency: checkoutCurrency, amountMinor: depositMinor, display: depositDisplay } };
       await env.DB.prepare(`UPDATE outcome_orders SET offer_name = ?, scope_id = ?, scope_name = ?, scope_snapshot_json = ?, access_mode = ? WHERE id = ?`)
         .bind(chosen.name, selectedWindow.id, selectedWindow.name, JSON.stringify(snapshot), inputPack.clean.access_mode || selectedWindow.accessMode, id).run();
       } catch (error) {
         await releaseCapacity(env, id);
+        await releaseAdmissionCode(env, gate.admissionCodeRow);
         if (evaluated.code) await releasePromo(env, id);
         throw error;
       }
+      await recordSupplySnapshot(env, gate.supplySnapshot, id).catch(()=>{});
+      await recordDeliveryEvent(env, { orderId: id, type: "checkout_created", environment: resolveBachsConfig(env).environment, isTest: isTestEmail(email), metadata: { slug: body.slug, scopeId: selectedWindow.id, admissionSource: gate.admissionSource } }).catch(()=>{});
       if (buyerAccount && attributionRef) await attachAttributionToAccount(env, buyerAccount, attributionRef, attributionSource).catch(() => {});
       const order = await getOrder(env, id);
       await recordCheckoutConsents(env, { accountId: buyerAccount?.id || null, orderId: id, email,
@@ -4688,12 +4773,12 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       let setupEmail = null;
       if (isFree) { await releaseCapacity(env, id); await startExecutionClock(env, await getOrder(env, id)).catch(() => null); await autoAssign(env, id); if (!buyerAccount) { try { setupEmail = await issueSetupLink(env, order, origin); } catch { /* payment return page explains email-code login */ } } }
       const checkout = isFree ? { checkout_url: null } : await createCheckout(env, order, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), statusToken, buyerAccount ? "app" : "public");
-      if (!checkout.checkout_url) { await releaseCapacity(env, id); if (evaluated.code) await releasePromo(env, id); }
+      if (!checkout.checkout_url && !isFree) { await releaseCapacity(env, id); await releaseAdmissionCode(env, gate.admissionCodeRow); if (evaluated.code) await releasePromo(env, id); }
       return json({
         ok: true, stored: true, id, statusToken,
         status: isFree ? "queued" : "awaiting_payment", statusLabel: isFree ? STATUS_LABELS.queued : STATUS_LABELS.awaiting_payment,
         pilotDisplay: priced.pilotDisplay, depositDisplay, localDisplay: priced.localDisplay, chargeDisplay: depositDisplay, chargeCurrency: checkoutCurrency, displayCurrency: p.currency, country: p.country, scopeId: selectedWindow.id, scopeName: selectedWindow.name, windowDays: selectedWindow.days, caps: selectedWindow.caps, accessMode: inputPack.clean.access_mode || selectedWindow.accessMode, clockPolicy: CLOCK_POLICY, lowSupplyPolicy: LOW_SUPPLY_POLICY, inputPackStatus: "complete",
-        promoCode: evaluated.code, promoDiscountMinor: evaluated.discountMinor, attributionRef, sprintAdmission: gate.admission, saleGate: { decision: gate.saleGate.decision, promisedSubmittedFloor: gate.saleGate.promisedSubmittedFloor, guaranteedSupply: gate.saleGate.guaranteedSupply },
+        promoCode: evaluated.code, promoDiscountMinor: evaluated.discountMinor, attributionRef, saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, supplySnapshot: gate.supplySnapshot, sprintAdmission: gate.admission, saleGate: { decision: gate.saleGate.decision, promisedSubmittedFloor: gate.saleGate.promisedSubmittedFloor, guaranteedSupply: gate.saleGate.guaranteedSupply, conditionalSupply: gate.saleGate.conditionalSupply, ordinaryCheckoutSupply: gate.saleGate.ordinaryCheckoutSupply, restrictedExcludedFromOrdinaryCheckout: gate.saleGate.restrictedExcludedFromOrdinaryCheckout },
         checkout_url: checkout.checkout_url || null,
         checkout_error: checkout.error || null,
         checkout_code: checkout.code || null,
@@ -5328,10 +5413,13 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         await recordCheckoutConsents(env, { accountId: account.id, orderId: child.id, email: account.email,
           marketing: parsed.body.marketingConsent === true, source: "renewal" }).catch(() => {});
         await recordExecutionEvent(env, { type: "checkout_start", slug: parent.slug, ref: renewalRef, orderId: child.id, currency, amountMinor: price.amountMinor, isTest: isTestEmail(parent.email), metadata: { source: "renewal", scopeId: price.scopeId } }).catch(() => {});
+        await deliveryEventForOrder(env, child, "checkout_created", { metadata: { slug: parent.slug, scopeId: price.scopeId, parentOrderId: parent.id, renewal: true } });
         if (price.amountMinor === 0) {
           await env.DB.prepare("UPDATE outcome_orders SET status = 'queued', payment_status = 'Free', paid_at = COALESCE(paid_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(child.id).run();
           await releaseCapacity(env, child.id);
           child = await getOrder(env, child.id);
+          await deliveryEventForOrder(env, child, "payment_verified", { metadata: { slug: parent.slug, freeRenewal: true, parentOrderId: parent.id } });
+          await deliveryEventForOrder(env, parent, "renewal_paid", { idempotencyKey: `${parent.id}:renewal_paid:${child.id}`, metadata: { renewalOrderId: child.id, freeRenewal: true }, measurement: { renewalOrderId: child.id } });
           await startExecutionClock(env, child).catch(() => null);
           child = await getOrder(env, child.id) || child;
           await autoAssign(env, child.id);
@@ -5501,6 +5589,52 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: "agent.allocation_updated", metadata: { agentId, daily, slice, maxConcurrent } }).catch(() => {});
         return json({ ok: true, defaults: ALLOCATION_DEFAULTS, allocations: await allocationSettings(env), capacity: await capacityState(env).catch(() => null), capacitySettings: await capacitySettings(env).catch(() => null) }, 200, cors);
       }
+    }
+    if (path === "/api/desk/delivery" && request.method === "GET") {
+      if (!controlRoomAdmin) return json({ ok: false, error: "Delivery measurement is Desk only." }, 403, cors);
+      if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
+      await ensureControlledReleaseSchema(env);
+      const codes = ((await env.DB.prepare("SELECT id, category, max_uses, used_count, expires_at, revoked_at, note, created_at FROM sprint_admission_codes ORDER BY created_at DESC LIMIT 100").all().catch(() => ({ results: [] }))).results || [])
+        .map((row) => ({ id: row.id, category: row.category, maxUses: row.max_uses, usedCount: row.used_count, expiresAt: row.expires_at, revokedAt: row.revoked_at, note: row.note, createdAt: row.created_at }));
+      const snapshots = ((await env.DB.prepare("SELECT category, guaranteed_supply, conditional_supply, conditional_usable, ordinary_checkout_supply, captured_at FROM supply_snapshots ORDER BY captured_at DESC LIMIT 100").all().catch(() => ({ results: [] }))).results || []);
+      const byCategory = {};
+      for (const row of snapshots) (byCategory[row.category] ||= []).push({ capturedAt: row.captured_at, guaranteedSupply: row.guaranteed_supply, conditionalSupply: row.conditional_supply, conditionalUsable: row.conditional_usable, ordinaryCheckoutSupply: row.ordinary_checkout_supply });
+      const releaseGates = Object.fromEntries(Object.entries(byCategory).map(([category, rows]) => [category, categoryReleaseGate(rows)]));
+      return json({ ok: true, saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, delivery: await deliverySummary(env), admissionCodes: codes, supplySnapshots: snapshots, releaseGates }, 200, cors);
+    }
+    if (path === "/api/desk/admission-codes" && request.method === "POST") {
+      if (!controlRoomAdmin) return json({ ok: false, error: "Admission codes are Desk only." }, 403, cors);
+      if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
+      const parsed = await readJsonBody(request, 4096); if (parsed.error) return json({ ok: false, error: "Admission code request could not be read." }, 400, cors);
+      const category = parsed.body.category && OPERATOR_PACKS[parsed.body.category] ? parsed.body.category : null;
+      const maxUses = Math.max(1, Math.min(10, Math.floor(Number(parsed.body.maxUses || 1))));
+      const days = Math.max(1, Math.min(30, Math.floor(Number(parsed.body.expiresDays || 7))));
+      const code = `DRP-${randomHex(4).toUpperCase()}-${randomHex(4).toUpperCase()}`;
+      const id = crypto.randomUUID(); const expiresAt = new Date(Date.now() + days * 86400000).toISOString();
+      await ensureControlledReleaseSchema(env);
+      await env.DB.prepare("INSERT INTO sprint_admission_codes (id, code_hash, category, max_uses, expires_at, note) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(id, await sha256Hex(code), category, maxUses, expiresAt, String(parsed.body.note || "Controlled cohort admission").slice(0, 200)).run();
+      await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: "admission_code.issued", metadata: { id, category, maxUses, expiresAt } }).catch(() => {});
+      return json({ ok: true, id, code, category, maxUses, expiresAt, note: "Shown once. Only the hash is stored." }, 201, cors);
+    }
+    if (path === "/api/desk/admission-codes/revoke" && request.method === "POST") {
+      if (!controlRoomAdmin) return json({ ok: false, error: "Admission codes are Desk only." }, 403, cors);
+      const parsed = await readJsonBody(request, 4096); if (parsed.error) return json({ ok: false, error: "Revoke request could not be read." }, 400, cors);
+      await ensureControlledReleaseSchema(env);
+      const changed = await env.DB.prepare("UPDATE sprint_admission_codes SET revoked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND revoked_at IS NULL").bind(String(parsed.body.id || "")).run().catch(() => null);
+      return json({ ok: Boolean(changed?.meta?.changes), revoked: Boolean(changed?.meta?.changes) }, changed?.meta?.changes ? 200 : 404, cors);
+    }
+    if (path === "/api/desk/delivery/measurement" && request.method === "POST") {
+      if (!controlRoomAdmin) return json({ ok: false, error: "Delivery measurement is Desk only." }, 403, cors);
+      const parsed = await readJsonBody(request, 8192); if (parsed.error) return json({ ok: false, error: "Measurement could not be read." }, 400, cors);
+      const row = await getOrder(env, String(parsed.body.orderId || "")); if (!row) return json({ ok: false, error: "Order not found." }, 404, cors);
+      const type = ["support_started","support_ended","refund_recorded","window_completed"].includes(parsed.body.type) ? parsed.body.type : "support_ended";
+      const measurement = {};
+      for (const key of ["tokenInput","tokenOutput","tokenCostMinor","supportMinutes","refundMinor"]) if (parsed.body[key] != null && parsed.body[key] !== "") measurement[key] = Number(parsed.body[key]);
+      if (parsed.body.tokenCostCurrency) measurement.tokenCostCurrency = String(parsed.body.tokenCostCurrency).toUpperCase().slice(0, 8);
+      if (parsed.body.floorMet != null) measurement.floorMet = parsed.body.floorMet === true;
+      const recorded = await deliveryEventForOrder(env, row, type, { idempotencyKey: String(parsed.body.idempotencyKey || `${row.id}:${type}:${Date.now()}`).slice(0, 160), metadata: { source: "desk_measurement" }, measurement });
+      return json({ ok: true, recorded, delivery: await deliverySummary(env) }, 200, cors);
     }
     if (path === "/api/desk/metrics" && request.method === "GET") {
       if (!controlRoomAdmin) return json({ ok: false, error: "Desk metrics are Desk only." }, 403, cors);

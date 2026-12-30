@@ -111,6 +111,8 @@ function DeskApp() {
   const [doctrine, setDoctrine] = useState<DoctrineRegistry | null>(null)
   const [metrics, setMetrics] = useState<any>(null)
   const [metricsError, setMetricsError] = useState('')
+  const [delivery, setDelivery] = useState<any>(null)
+  const [issuedAdmissionCode, setIssuedAdmissionCode] = useState('')
   const [operatorStatement, setOperatorStatement] = useState<any>(null)
   const [operatorError, setOperatorError] = useState('')
   const [allocations, setAllocations] = useState<Allocation[]>([])
@@ -130,14 +132,16 @@ function DeskApp() {
   }
   const loadDoctrine = async () => { try { setDoctrine(await deskApi('/api/doctrine')) } catch (error) { const reason = error instanceof Error ? error : new Error('AI Agent Doctrine could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) } }
   const loadMetrics = async () => { try { setMetrics(await deskApi('/api/desk/metrics')); setMetricsError('') } catch (error) { const reason = error instanceof Error ? error : new Error('Verified metrics could not be loaded.'); if (!handleDeskError(reason)) setMetricsError(reason.message) } }
+  const loadDelivery = async () => { try { setDelivery(await deskApi('/api/desk/delivery')) } catch { /* delivery panel stays honest unavailable */ } }
+  const issueAdmissionCode = async () => { try { const result = await deskApi('/api/desk/admission-codes', { method: 'POST', body: JSON.stringify({ maxUses: 1, expiresDays: 7, note: 'Controlled cohort admission' }) }); setIssuedAdmissionCode(result.code || ''); setNotice('Admission code issued. Copy it now, only its hash is stored.'); await loadDelivery() } catch (error) { setNotice(error instanceof Error ? error.message : 'Admission code could not be issued') } }
   const loadOperators = async () => { try { setOperatorStatement(await deskApi('/api/desk/operators')); setOperatorError('') } catch (error) { const reason = error instanceof Error ? error : new Error('Operator ledger could not be loaded.'); if (!handleDeskError(reason)) setOperatorError(reason.message) } }
   const loadAllocations = async () => { try { const payload = await deskApi('/api/desk/agent-allocations'); setAllocations(Array.isArray(payload.allocations) ? payload.allocations : []); setCapacity(payload.capacity || null); setCapacitySettings(payload.capacitySettings || null) } catch { /* defaults apply */ } }
   const loadCatalog = async () => { try { const payload = await deskApi('/api/executions/catalog'); setCatalog(Array.isArray(payload.offers) ? payload.offers : []); setWaitlist(Array.isArray(payload.waitlist) ? payload.waitlist : []) } catch (error) { const reason = error instanceof Error ? error : new Error('The catalog could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) } }
   useEffect(() => { if (!authenticated) return; const tick = () => { if (!document.hidden) void loadControlRoom() }; const timer = window.setInterval(tick, 15000); window.addEventListener('focus', tick); document.addEventListener('visibilitychange', tick); return () => { window.clearInterval(timer); window.removeEventListener('focus', tick); document.removeEventListener('visibilitychange', tick) } }, [authenticated])
-  useEffect(() => { deskApi('/api/auth/me').then((result) => { setAuthenticated(Boolean(result.authenticated)); if (result.authenticated) { loadInvoices(); void loadControlRoom(); void loadCatalog(); void loadDoctrine(); void loadMetrics(); void loadOperators(); void loadAllocations() } }).catch(() => setAuthenticated(false)) }, [])
+  useEffect(() => { deskApi('/api/auth/me').then((result) => { setAuthenticated(Boolean(result.authenticated)); if (result.authenticated) { loadInvoices(); void loadControlRoom(); void loadCatalog(); void loadDoctrine(); void loadMetrics(); void loadDelivery(); void loadOperators(); void loadAllocations() } }).catch(() => setAuthenticated(false)) }, [])
   const totals = useMemo(() => invoices.reduce((acc, invoice) => { const total = totalOf(invoice); const status = statusFor(invoice); acc.value += total; acc.received += invoice.paid; if (status === 'Paid') acc.paid += 1; if (status === 'Overdue') acc.overdue += 1; return acc }, { value: 0, received: 0, paid: 0, overdue: 0 }), [invoices])
   if (authenticated === null) return <DeskSkeleton />
-  if (!authenticated) return <LoginScreen onLogin={() => { setAuthenticated(true); loadInvoices(); void loadControlRoom(); void loadCatalog(); void loadDoctrine(); void loadMetrics(); void loadOperators(); void loadAllocations() }} />
+  if (!authenticated) return <LoginScreen onLogin={() => { setAuthenticated(true); loadInvoices(); void loadControlRoom(); void loadCatalog(); void loadDoctrine(); void loadMetrics(); void loadDelivery(); void loadOperators(); void loadAllocations() }} />
   const save = (next: Invoice[]) => setInvoices(next)
   const persistInvoice = async (invoice: Invoice) => { const saved = await deskApi('/api/invoices', { method: 'POST', body: JSON.stringify(invoice) }); const rows = await deskApi('/api/invoices'); setInvoices(rows.map((row: any) => { const next = fromApiInvoice(row); return next.id === saved.id ? { ...next, token: saved.token } : next })); setNotice(saved.status === 'Issued' ? 'Invoice issued and ready to share' : 'Draft invoice saved'); window.setTimeout(() => setNotice(''), 2600) }
   const visible = invoices.filter((invoice) => {
@@ -170,7 +174,7 @@ function DeskApp() {
       <header className="desk-header"><div><h1>{viewTitle}</h1></div><div className="desk-header-actions"><StatusPill tone={liveAgents ? 'ok' : 'muted'} size="compact">{agents.length ? `${liveAgents} of ${agents.length} agents connected` : 'No agents connected'}</StatusPill>{(view === 'overview' || view === 'invoices') && <button className="desk-primary" onClick={() => setShowCreate(true)}>New invoice</button>}</div></header>
       {notice === '__skeleton__' ? <div className="desk-toast" aria-busy="true" aria-label="Invoice"><ToastSkeleton /></div> : notice && <div className="desk-toast">{notice}</div>}
       {loadError && <div className="desk-alert">{loadError} <button onClick={loadInvoices}>Retry</button></div>}
-      {view === 'overview' && <Overview invoices={invoices} totals={totals} executions={executions} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={() => setView('executions')} onOpenAgents={() => setView('agents')} onOpenDoctrine={() => setView('doctrine')} />}
+      {view === 'overview' && <Overview invoices={invoices} totals={totals} executions={executions} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} delivery={delivery} issuedAdmissionCode={issuedAdmissionCode} onIssueAdmissionCode={issueAdmissionCode} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={() => setView('executions')} onOpenAgents={() => setView('agents')} onOpenDoctrine={() => setView('doctrine')} />}
       {view === 'invoices' && <InvoiceRegister invoices={visible} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} onIssue={issue} onCopy={copyLink} onView={openInvoice} invoiceAction={invoiceAction} onCreate={() => setShowCreate(true)} />}
       {view === 'executions' && <ExecutionsQueue entries={executions} agents={agents} opsAlerts={opsAlerts} allocations={allocations} capacity={capacity} capacitySettings={capacitySettings} onAllocations={setAllocations} onCapacity={(nextCapacity, nextSettings) => { setCapacity(nextCapacity); setCapacitySettings(nextSettings) }} error={controlRoomError} onRefresh={loadControlRoom} onUpdate={updateExecution} />}
       {view === 'agents' && <AgentsView agents={agents} opsAlerts={opsAlerts} error={controlRoomError} onRefresh={loadControlRoom} />}
@@ -280,7 +284,7 @@ function FlowMap({ executions, agents, doctrine, opsAlerts, onOpenExecutions, on
   </section>
 }
 
-function Overview({ invoices, totals, executions, agents, doctrine, opsAlerts, metrics, metricsError, onRefreshMetrics, onOpen, onCreate, onOpenExecutions, onOpenAgents, onOpenDoctrine }: { invoices: Invoice[]; totals: { value: number; received: number; paid: number; overdue: number }; executions: ExecutionEntry[]; agents: Agent[]; doctrine: DoctrineRegistry | null; opsAlerts: OpsAlert[]; metrics: any; metricsError: string; onRefreshMetrics: () => void; onOpen: () => void; onCreate: () => void; onOpenExecutions: () => void; onOpenAgents: () => void; onOpenDoctrine: () => void }) {
+function Overview({ invoices, totals, executions, agents, doctrine, opsAlerts, metrics, metricsError, onRefreshMetrics, delivery, issuedAdmissionCode, onIssueAdmissionCode, onOpen, onCreate, onOpenExecutions, onOpenAgents, onOpenDoctrine }: { invoices: Invoice[]; totals: { value: number; received: number; paid: number; overdue: number }; executions: ExecutionEntry[]; agents: Agent[]; doctrine: DoctrineRegistry | null; opsAlerts: OpsAlert[]; metrics: any; metricsError: string; onRefreshMetrics: () => void; delivery: any; issuedAdmissionCode: string; onIssueAdmissionCode: () => void; onOpen: () => void; onCreate: () => void; onOpenExecutions: () => void; onOpenAgents: () => void; onOpenDoctrine: () => void }) {
   const outstanding = totals.value - totals.received
   const live = agents.filter((agent) => agent.presence === 'connected' || agent.connected).length
   const awaiting = executions.filter((entry) => entry.status === 'awaiting_approval').length
@@ -304,6 +308,18 @@ function Overview({ invoices, totals, executions, agents, doctrine, opsAlerts, m
         </div>
         <p className="metrics-source">Source: {metrics.source}. Excluded: {metrics.excluded.sandbox} sandbox, {metrics.excluded.test} test, {metrics.excluded.unpaid} unpaid, {metrics.excluded.free} free, {metrics.excluded.legacyUnknownEnvironment} legacy unknown environment. Currencies are never blended.</p>
       </>}
+    </section>
+    <section className="desk-panel" aria-label="Controlled release delivery truth">
+      <div className="desk-panel-head"><div><h3>Controlled release, no general sales</h3><p>Admission code or sandbox only. Restricted supply is excluded from ordinary checkout. Sandbox never counts as paid proof.</p></div><button className="desk-secondary" onClick={onIssueAdmissionCode}>Issue admission code</button></div>
+      {issuedAdmissionCode && <p className="metrics-source" role="status">New code, shown once: <strong>{issuedAdmissionCode}</strong></p>}
+      {delivery?.delivery ? <div className="metrics-grid">
+        <div><span>Delivery score cap</span><strong>{delivery.delivery.score}/10</strong><small>{delivery.delivery.weakest}</small></div>
+        <div><span>Completed paid windows</span><strong>{delivery.delivery.completedPaidWindows}</strong><small>{delivery.delivery.realPaidOrders} real paid orders</small></div>
+        <div><span>Renewals</span><strong>{delivery.delivery.renewals}</strong><small>sandbox orders {delivery.delivery.sandboxOrders}</small></div>
+        <div><span>Measured completed</span><strong>{delivery.delivery.measuredCompleted}</strong><small>token and support known, unknown stays null</small></div>
+      </div> : <div className="desk-empty compact"><h4>Delivery measurement unavailable.</h4><p>No score is invented while the endpoint is unavailable.</p></div>}
+      {delivery?.admissionCodes?.length ? <p className="metrics-source">Admission codes: {delivery.admissionCodes.map((code: any) => `${code.category || 'any category'} ${code.usedCount}/${code.maxUses}${code.revokedAt ? ' revoked' : ''}`).join(' · ')}</p> : <p className="metrics-source">No admission codes issued yet.</p>}
+      {delivery?.releaseGates && <p className="metrics-source">Release gates: {Object.entries(delivery.releaseGates).map(([category, gate]: any) => `${category}: ${gate.generalSaleAllowed ? 'general sale allowed' : gate.reason}`).join(' · ') || 'No supply snapshots yet. General sale remains closed.'}</p>}
     </section>
     <section className="desk-panel" aria-label="Execution attribution analytics">
       <div className="desk-panel-head"><div><h3>Execution shares and conversion</h3><p>Internal attribution only. Sharing creates no public commission promise. Revenue is verified live payments net of refunds, by currency.</p></div></div>
