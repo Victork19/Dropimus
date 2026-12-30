@@ -1,6 +1,6 @@
 import test from "node:test"; import assert from "node:assert/strict"; import { readFileSync } from "node:fs";
 import { validateInputPack, canonicalizeInputPack } from "../worker/pricing.js";
-const ui=readFileSync(new URL("../src/executions.tsx",import.meta.url),"utf8");
+const ui=readFileSync(new URL("../src/executions.tsx",import.meta.url),"utf8")+readFileSync(new URL("../src/needs-info.js",import.meta.url),"utf8");
 const doc=readFileSync(new URL("../docs/private-document-storage.md",import.meta.url),"utf8");
 test("guided minimum-now packs unlock research without documents",()=>{
  assert.equal(validateInputPack("scholarship-operator",{study_level:"Masters degree",intended_field:"Data science",destination_countries:"Open worldwide",current_qualification:"BSc Computer Science"}).ok,true);

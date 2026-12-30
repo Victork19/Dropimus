@@ -1140,9 +1140,18 @@ async function inputDocumentsFor(env, row) {
         .bind(row.id).all().catch(() => ({ results: [] }));
     });
   const seen = new Set(); const docs = [];
-  for (const d of found.results || []) {
-    if (!d.storage_key || seen.has(d.storage_key)) continue;
-    seen.add(d.storage_key);
+  const orderedDocs = [...(found.results || [])].sort((a, b) =>
+    Number(b.status === "confirmed") - Number(a.status === "confirmed")
+    || String(a.created_at || "").localeCompare(String(b.created_at || "")));
+  for (const d of orderedDocs) {
+    // One attached state per document: re-uploads of the same CV under
+    // new storage keys are the same document to the buyer and agent.
+    const identity = String(d.content_sha256 || "").trim().toLowerCase()
+      || `${String(d.file_name || "").trim().toLowerCase()}|${Number(d.file_size_bytes || 0)}`;
+    if (!d.storage_key || seen.has(d.storage_key) || seen.has(identity)
+      || seen.has(`name:${String(d.file_name || "").trim().toLowerCase()}`)) continue;
+    seen.add(d.storage_key); seen.add(identity);
+    seen.add(`name:${String(d.file_name || "").trim().toLowerCase()}`);
     docs.push({ id: d.id, orderId: d.order_id, linkedOrderId: row.id, sameOrder: d.order_id === row.id,
       linkSource: d.link_source || "same_order",
       storageKey: d.storage_key, fileName: d.file_name, mimeType: d.mime_type,
@@ -2249,8 +2258,11 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
     return { httpStatus: 409, payload: { ok: false, error: "Revision rounds used. Work is paused until the buyer resets the scope in Approvals." } };
   }
   const transitions = {
-    agent_working: ["queued", "rejected_by_user", "needs_info", "proof_ready"],
-    needs_info: ["queued", "agent_working", "approved", "in_delivery", "rejected_by_user", "proof_ready"],
+    // needs_info -> needs_info supersedes the previous ask with one
+    // fresh structured note; without it a stale ask could never be
+    // replaced and the buyer faced it forever.
+    agent_working: ["queued", "rejected_by_user", "needs_info", "proof_ready", "agent_working"],
+    needs_info: ["queued", "agent_working", "approved", "in_delivery", "rejected_by_user", "proof_ready", "needs_info"],
     awaiting_approval: ["queued", "agent_working", "rejected_by_user", "needs_info", "proof_ready"],
     in_delivery: ["approved", "in_delivery"],
     proof_ready: ["approved", "in_delivery", "proof_ready"],
@@ -2396,6 +2408,13 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
         .bind(next, next, new Date().toISOString(), targetBatch.id).run();
     }
   }
+  const normalizeAsk = (value) => String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
+  const supersedingAsk = next === "needs_info" && row.status === "needs_info";
+  if (supersedingAsk && normalizeAsk(update.note) === normalizeAsk(row.operator_note)) {
+    // Same ask again is a duplicate, not a new wall entry.
+    const freshSame = await getOrder(env, id);
+    return { httpStatus: 200, payload: { ok: true, duplicate: true, superseded: false, batch: null, proof: null, notification: null, entry: shapeOrder(freshSame, await proofFor(env, id), true, await batchesFor(env, id), await inputDocumentsFor(env, freshSame)) } };
+  }
   const moved = await env.DB.prepare("UPDATE outcome_orders SET status = ?, prepared_batch_json = ?, operator_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = ?")
     .bind(next || row.status, preparedJson, update.note ? String(update.note).slice(0, 1000) : row.operator_note, id, row.status).run();
   if (!moved?.meta?.changes) {
@@ -2411,8 +2430,8 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
   if (identity) await recordDecision(env, { orderId: id, slug: fresh.slug, agentId: identity.id,
     gate: newBatch ? "approval" : proving ? "proof" : "execution",
     result: newBatch ? "awaiting_buyer_approval" : proving ? "proof_uploaded" : String(next || fresh.status),
-    reason: newBatch ? "Batch prepared for buyer approval. Agent did not self-approve." : proving ? "Proof uploaded to buyer dashboard after approval." : "AI agent status updated under Doctrine." }).catch(() => {});
-  return { httpStatus: 200, payload: { ok: true, batch: newBatch, proof: proofRecord ? { id: proofRecord.id, batchId: proofRecord.batchId, verifiedAt: proofRecord.verifiedAt } : null, notification, entry: shapeOrder(fresh, await proofFor(env, id), true, await batchesFor(env, id)) } };
+    reason: newBatch ? "Batch prepared for buyer approval. Agent did not self-approve." : proving ? "Proof uploaded to buyer dashboard after approval." : supersedingAsk ? "Previous needs-info ask superseded by one fresh structured ask. Buyer sees only the current template." : "AI agent status updated under Doctrine." }).catch(() => {});
+  return { httpStatus: 200, payload: { ok: true, superseded: Boolean(supersedingAsk), batch: newBatch, proof: proofRecord ? { id: proofRecord.id, batchId: proofRecord.batchId, verifiedAt: proofRecord.verifiedAt } : null, notification, entry: shapeOrder(fresh, await proofFor(env, id), true, await batchesFor(env, id)) } };
 }
 
 // ---- MCP create_invoice: direct client invoice for WhatsApp outreach ----
@@ -2794,7 +2813,7 @@ const MCP_TOOLS = [
   { name: "request_input_document_download", description: "Get a 10 minute presigned GET URL for one buyer input document on an order claimed by this AI agent. Pass the exact private R2 key from entry.inputDocuments on the claimed order. Documents are per-order. Another order document is available only after the buyer explicitly links it to this order. Quarantined files are blocked. Never share the URL.", inputSchema: { type: "object", properties: { id: { type: "string" }, storage_key: { type: "string" } }, required: ["id", "storage_key"] } },
   { name: "upload_proof", description: "Upload validated proof to the buyer dashboard at app.dropimus.com. Specific title and at least 20 characters of detail plus one verifiable artifact are required: an https source link or a stored evidence file verified in R2 by key, size, type and SHA-256. Empty or placeholder proof is refused and cannot close a batch. Email only notifies with a dashboard link, never the proof itself.", inputSchema: { type: "object", properties: { id: { type: "string" }, title: { type: "string" }, detail: { type: "string" }, link: { type: "string" }, file_name: { type: "string" }, mime_type: { type: "string" }, file_size_bytes: { type: "number" }, thumbnail_url: { type: "string" }, source_label: { type: "string" }, source_captured_at: { type: "string" }, content_sha256: { type: "string" }, storage_key: { type: "string" }, item_ids: { type: "array", items: { type: "string" } }, submission_id: { type: "string" }, submission_actor: { type: "string", enum: ["agent", "customer", "authorised_representative"] }, customer_confirmed: { type: "boolean" }, status: { type: "string", enum: ["in_delivery", "proof_ready"] }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "title", "detail"] } },
   { name: "request_document_upload", description: "Get a 10 minute presigned PUT URL for one private evidence file in Cloudflare R2. Upload exact bytes with returned headers, then upload_proof with storage_key, file_name, mime_type, file_size_bytes and content_sha256. The bucket is private; never make public links.", inputSchema: { type: "object", properties: { id: { type: "string" }, file_name: { type: "string" }, mime_type: { type: "string" }, file_size_bytes: { type: "number" }, content_sha256: { type: "string" } }, required: ["id", "file_name", "mime_type", "file_size_bytes", "content_sha256"] } },
-  { name: "set_status", description: "Move an order to agent_working or needs_info, with a note the buyer can see.", inputSchema: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["agent_working", "needs_info"] }, note: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "status"] } },
+  { name: "set_status", description: "Move an order to agent_working or needs_info, with a note the buyer can see. Calling needs_info again supersedes the previous ask with one fresh structured template; repeating the identical ask is a duplicate no-op. Never ask again for a document already in entry.inputDocuments.", inputSchema: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["agent_working", "needs_info"] }, note: { type: "string" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["id", "status"] } },
   { name: "agent_heartbeat", description: "Presence heartbeat. Agents check and work every 8 minutes; call at the start of each run and while working so Desk shows you connected, with your current order and batch. Report cumulative tokens_spent_total (and input/output totals when known) so Desk shows token spend per agent; never estimate tokens you cannot read. Connected means seen in the last 12 minutes, idle to 45, then offline. Heartbeat immediately sweeps eligible work within scope and fair capacity. Pass the same agent_id on every call for a durable named presence.", inputSchema: { type: "object", properties: { agent_id: { type: "string" }, agent_name: { type: "string" }, current_order_id: { type: "string" }, current_batch_title: { type: "string" }, current_batch_status: { type: "string" }, tokens_spent_total: { type: "number" }, input_tokens_total: { type: "number" }, output_tokens_total: { type: "number" } } } },
   { name: "create_invoice", description: "Create a payable client invoice for direct WhatsApp outreach and return the public payment link plus a ready wa.me send link. Approval gate: nothing is created until the buyer has agreed the exact amount and exact terms. You must pass buyer_agreed_exact_amount_and_terms true, agreement_evidence (for example the buyer WhatsApp reply), terms verbatim, expected_total_minor exactly equal to the items total, and a single-use approval_token Victor issued in the Desk for this exact invoice. Top-agent role only. Any mismatch refuses and creates nothing. Payment counts only on verified Bachs webhook.", inputSchema: { type: "object", properties: { client_name: { type: "string" }, client_email: { type: "string" }, client_whatsapp: { type: "string", description: "International format, for example +2348012345678" }, title: { type: "string" }, description: { type: "string" }, currency: { type: "string", enum: ["NGN", "USD"] }, items: { type: "array", items: { type: "object", properties: { name: { type: "string" }, description: { type: "string" }, quantity: { type: "number" }, unit_price_minor: { type: "number", description: "Exact unit price in kobo or cents" } }, required: ["name", "unit_price_minor"] } }, amount_minor: { type: "number", description: "Single line shortcut instead of items, exact total in minor units" }, item_name: { type: "string" }, discount_minor: { type: "number" }, tax_minor: { type: "number" }, charges_minor: { type: "number" }, expected_total_minor: { type: "number", description: "Exact total the buyer agreed, in minor units. Must equal the computed total." }, terms: { type: "string", description: "Exact agreed terms: what is delivered, deposit or full payment, balance timing" }, buyer_agreed_exact_amount_and_terms: { type: "boolean" }, approval_token: { type: "string", description: "Single-use approval token Victor issued in the Desk for {client_name, currency, expected_total_minor, terms}" }, agreement_evidence: { type: "string", description: "Evidence the buyer agreed, for example their WhatsApp reply with time" }, issue_date: { type: "string" }, due_date: { type: "string" }, idempotency_key: { type: "string", description: "Repeat calls with the same key return the first invoice instead of creating a duplicate" }, agent_id: { type: "string" }, agent_name: { type: "string" } }, required: ["client_name", "expected_total_minor", "terms", "buyer_agreed_exact_amount_and_terms", "agreement_evidence", "approval_token"] } },
   { name: "catalog_list", description: "List every catalog execution including archived ones, with full copy and prices. Read this before any catalog change so the expected snapshot is exact.", inputSchema: { type: "object", properties: { agent_id: { type: "string" }, agent_name: { type: "string" } } } },
@@ -3391,13 +3410,13 @@ async function reserveEmailQuota(env, kind, now = new Date()) {
   }
   return true;
 }
-async function sendTransactionalEmail(env, { toEmail, toName, subject, text, html, kind = "transactional" }) {
+async function sendTransactionalEmail(env, { toEmail, toName, subject, text, html, kind = "transactional", now }) {
   if (!emailConfigured(env)) return { sent: false, reason: "email-not-configured" };
   const senderEmail = String(env.BREVO_SENDER_EMAIL).trim();
   const recipientEmail = String(toEmail || "").trim();
   if (!senderEmail.includes("@") || !recipientEmail.includes("@"))
     return { sent: false, reason: "brevo-invalid-address" };
-  if (!(await reserveEmailQuota(env, kind))) return { sent: false, reason: "brevo-quota-guard" };
+  if (!(await reserveEmailQuota(env, kind, now))) return { sent: false, reason: "brevo-quota-guard" };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {
@@ -3488,7 +3507,7 @@ export async function sendDailyApprovalReminders(env, now = new Date()) {
     const text = [`Hello ${items[0].name || "there"},`, "", `${items.length} approval${items.length === 1 ? " is" : "s are"} still waiting in your Dropimus dashboard. Nothing sends in your name until you decide.`, "", ...lines, "", "Review and decide:", dashboardUrl(env), "", "This is your only approval reminder today. Proof and files live in your dashboard, not in email.", "", "Dropimus"].join("\n");
     const esc = (v) => String(v || "").replace(/[<>&"]/g, "");
     const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#FFFFFF;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="color:#090A0D">Approval still waiting.</h1><p>Hello ${esc(items[0].name || "there")}, ${items.length} approval${items.length === 1 ? " is" : "s are"} still waiting. Nothing sends in your name until you decide.</p><ul>${items.map((item) => `<li><b>${esc(canonicalOfferName(item.slug, item.offer_name))}</b>: ${esc(item.batch_title || "Prepared batch")}</li>`).join("")}</ul><p><a href="${dashboardUrl(env)}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Review approvals</a></p><p style="color:rgba(9,10,13,0.667)">This is your only approval reminder today.</p></div></div>`;
-    const result = await sendTransactionalEmail(env, { toEmail: email, toName: items[0].name, subject: `Dropimus: ${items.length} approval${items.length === 1 ? "" : "s"} still waiting`, text, html, kind: "approval_reminder" });
+    const result = await sendTransactionalEmail(env, { toEmail: email, toName: items[0].name, subject: `Dropimus: ${items.length} approval${items.length === 1 ? "" : "s"} still waiting`, text, html, kind: "approval_reminder", now });
     await env.DB.prepare("UPDATE email_digest_log SET status = ?, detail = ? WHERE email = ? AND digest_date = ? AND kind = 'approval_reminder'")
       .bind(result.sent ? "sent" : "not_sent", result.reason, email, lagos.date).run().catch(() => {});
     if (result.sent) sent += 1;
@@ -3639,12 +3658,27 @@ async function accountOrders(env, account) {
     const shaped = shapeOrder(row, await proofFor(env, row.id), false, await batchesFor(env, row.id), await inputDocumentsFor(env, row));
     shaped.operatorState = await operatorStateFor(env, row);
     await ensureSecuritySchema(env).catch(() => {});
-    const linkable = await env.DB.prepare(`SELECT d.id, d.file_name, d.mime_type, d.scan_status FROM buyer_document_uploads d
+    const linkable = await env.DB.prepare(`SELECT d.id, d.file_name, d.mime_type, d.scan_status, d.content_sha256, d.file_size_bytes FROM buyer_document_uploads d
       JOIN outcome_orders o ON o.id = d.order_id
       WHERE o.account_id = ? AND d.status = 'confirmed' AND d.order_id != ?
         AND NOT EXISTS (SELECT 1 FROM document_order_links l WHERE l.document_id = d.id AND l.order_id = ? AND l.revoked_at IS NULL)
       ORDER BY d.created_at DESC LIMIT 20`).bind(account.id, row.id, row.id).all().catch(() => ({ results: [] }));
-    shaped.linkableDocuments = (linkable.results || []).map((d) => ({ id: d.id, fileName: d.file_name, mimeType: d.mime_type, scanStatus: d.scan_status || "not_scanned" }));
+    const attachedIdentities = new Set();
+    for (const doc of shaped.inputDocuments || []) {
+      if (doc.contentSha256) attachedIdentities.add(String(doc.contentSha256).toLowerCase());
+      attachedIdentities.add(`name:${String(doc.fileName || "").trim().toLowerCase()}`);
+    }
+    const seenLinkable = new Set();
+    shaped.linkableDocuments = (linkable.results || [])
+      .filter((d) => {
+        const identity = String(d.content_sha256 || "").trim().toLowerCase()
+          || `${String(d.file_name || "").trim().toLowerCase()}|${Number(d.file_size_bytes || 0)}`;
+        const nameKey = `name:${String(d.file_name || "").trim().toLowerCase()}`;
+        if (attachedIdentities.has(identity) || attachedIdentities.has(nameKey)
+          || seenLinkable.has(identity) || seenLinkable.has(nameKey)) return false;
+        seenLinkable.add(identity); seenLinkable.add(nameKey); return true;
+      })
+      .map((d) => ({ id: d.id, fileName: d.file_name, mimeType: d.mime_type, scanStatus: d.scan_status || "not_scanned", contentSha256: d.content_sha256 || null, fileSizeBytes: Number(d.file_size_bytes || 0) }));
     shaped.workLedger = await workLedgerFor(env, row.id).catch(() => ({ items: [], counts: {}, funnel: {} }));
     await ensureOrchestrationSchema(env).catch(() => {});
     const inbox = await env.DB.prepare("SELECT id, channel, sender, subject, classification, status, received_at FROM inbox_events WHERE order_id = ? ORDER BY created_at DESC LIMIT 50").bind(row.id).all().catch(() => ({ results: [] }));

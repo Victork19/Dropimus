@@ -78,7 +78,7 @@ export function approvalCounts(records, orders = []) {
     counts[record.category] += 1
     if (record.category !== 'pending') counts.history += 1
   }
-  counts.needsInfo = (orders || []).filter((entry) => entry.status === 'needs_info').length
+  counts.needsInfo = new Set((orders || []).filter((entry) => entry.status === 'needs_info').map((entry) => entry.id)).size
   return counts
 }
 

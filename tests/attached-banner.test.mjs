@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const ui = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
+const needsInfo = readFileSync(new URL("../src/needs-info.js", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/v89.css", import.meta.url), "utf8");
 const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 
 test("attached banner dedupes duplicate CV filenames", () => {
-  assert.match(ui, /function attachedDocumentNames/);
-  assert.match(ui, /contentSha256/);
-  assert.match(ui, /name:\$\{name\.toLowerCase\(\)\}/);
+  assert.match(needsInfo, /function attachedDocumentNames/);
+  assert.match(needsInfo, /contentSha256/);
+  assert.match(needsInfo, /name:\$\{name\.toLowerCase\(\)\}/);
   assert.doesNotMatch(ui, /inputDocuments\.map\(\(doc: any\) => doc\.fileName/);
   assert.match(ui, /Already attached\.<\/strong>/);
   assert.match(ui, /No re-upload needed/);
