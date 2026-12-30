@@ -57,3 +57,13 @@
 }
 .landing-pursuit-media img{mix-blend-mode:normal!important}
 .execution-hero-copy h1 span{color:#FFFFFF!important;opacity:1!important}
+/* No side strips anywhere, Victor 30 Dec 2026. */
+.landing-pursuit-card.is-flagship,.catalog-v4 .catalog-operator.is-flagship,.simple-offer.is-flagship{border-left:1px solid rgba(9,10,13,.10)!important}
+.sample-proof-note,.scholarships-shell .scholarships-claim,.scholarships-shell .scholarships-intake-note,.confirm-next,.auth-success,.legal-copy section,.guided-example,.guided-upload-note,.catalog-delete-warning,.doctrine-flag{border-left-width:1px!important}
+.scroll-progress{display:none!important}
+/* Liked look, Victor 30 Dec 2026: pills on white image, no black panel. */
+.landing-pursuit-media{position:relative;background:#FFFFFF!important;padding:0!important;min-height:300px}
+.landing-pursuit-media img{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain;background:#FFFFFF;border-radius:0;padding:22px 22px 74px}
+.landing-pursuit-record{position:absolute;left:16px;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:7px;z-index:1}
+.landing-pursuit-record span{background:#090A0D;color:#FFFFFF;padding:7px 11px;font-size:11px}
+@media(max-width:900px){.landing-pursuit-media{min-height:250px}}
