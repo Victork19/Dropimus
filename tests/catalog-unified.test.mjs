@@ -24,7 +24,7 @@ test('unified catalog: exact five outcome categories, scope prices, windows and 
   for (const name of ['Job Search & Applications', 'Scholarship Pursuit', 'Funding & Grant Pursuit', 'Client Acquisition', 'Airdrop Eligibility & Monitoring']) {
     assert.match(executions, new RegExp(name))
   }
-  for (const price of ['₦5,000', '₦12,500', '₦15,000', '₦25,000', '₦30,000 to ₦50,000', '₦7,500', '₦20,000', '₦30,000', '₦6,500', '₦10,000', '₦18,000']) {
+  for (const price of ['₦5,000', 'job-sprint-3d', 'scholarship-sprint-3d', 'grant-sprint-3d', 'client-sprint-3d', 'airdrop-sprint-3d']) {
     assert.ok(executions.includes(price), `price ${price}`)
   }
   assert.match(catalog, /capLine\(scope\.caps\)/, 'caps render per scope')

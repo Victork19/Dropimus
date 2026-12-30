@@ -32,7 +32,7 @@ Admin-only, wired in `worker/index.js`:
 - `POST /api/desk/permission-registry/gate/submission` with `routeId`, `buyerAuthorization`, `buyerStepCompleted`, `priorSubmissionsInWindow`. Returns allow, stage_only for restricted routes awaiting the buyer step, or 409 deny.
 - `POST /api/desk/permission-registry/ledger` appends a ledger event. `receipt_verified` without `receiptRef` is refused.
 
-Integration points still to wire by the owning lanes: checkout must call the sale gate before taking money for any submitted-volume promise, and the submission path must call the submission gate and append ledger events. Those files were deliberately not touched here.
+Wired 30 Dec 2026 pricing-lane integration: checkout in `worker/executions.js` calls `sprintAdmission` (max 2 active sprints, third buyer waitlists with no payment) and the sale gate with the sprint submitted floor of 0 before creating an order, recording the decision in `supply_gate_decisions`. The proof/submission path calls the submission gate for any batch item naming `permission_route_id`, refuses stage-only or blocked routes as submitted, records the gate decision, and appends the supply ledger event (`receipt_verified` only with a submission receipt reference, otherwise `submitted` counted as zero, restricted routes `buyer_confirmation_requested`). Items without a registry route keep the existing public-permitted gate.
 
 ## Seeded verified routes, 30 Dec 2026
 

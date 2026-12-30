@@ -1,24 +1,60 @@
-// Dropimus execution catalog strategy, Victor approved 29 Dec 2026.
-// Outcome names lead. Scope is the product; execution window is the
-// service level underneath. Caps are ceilings, never quotas. Existing
-// orders keep their stored price and scope snapshot; legacy window caps
-// below remain only for orders created before scope snapshots existed.
+// Dropimus work-pack truth, controlled sprint validation 30 Dec 2026.
+// One purchasable pack per category: NGN 5,000, 3 days, max 2 active
+// sprints. Floors bind only work agents control (research, screening,
+// preparation, monitoring). Submitted is a distinct cap with floor 0:
+// permitted supply, terms and receipts decide it, never a false floor.
+// Every other scope below is a ladder hypothesis, retained for existing
+// order snapshots and history, not sold until sprint validation passes.
+// Existing orders keep their stored price and scope snapshot unchanged.
 export const ACCESS_MODES = {
   public_form: { id: "public_form", label: "Public form", detail: "No customer login is needed. Dropimus prepares the work and may submit only where permitted and explicitly authorised." },
   customer_account: { id: "customer_account", label: "Customer account required", detail: "You own the account, sign in yourself, handle OTPs, review the prepared materials and submit. Never share your password or OTP." },
   organisation_authorised: { id: "organisation_authorised", label: "Organisation authorised representative", detail: "An authorised representative approves declarations and restricted actions. Dropimus prepares the application and supporting documents." },
 };
-export const LOW_SUPPLY_POLICY = "Caps are maximum ceilings, not guaranteed quantities. If eligible supply is below the cap, Dropimus reports what was found and why other options did not qualify. If more time is likely to help, an extended search is offered at no extra charge. If the contracted work cannot reasonably be delivered, an appropriate partial refund or another clearly agreed remedy is offered.";
+export const LOW_SUPPLY_POLICY = "Floors are the minimum controllable work Dropimus must deliver or refund against. Caps are maximum ceilings, not quotas. Submitted has no floor: only permitted routes with buyer authorisation and a receipt count as submitted. Prepared, buyer-submitted and outreach sent are counted separately, never blended into submitted.";
+export const SPRINT_PRICE_NGN = 5000;
+export const SPRINT_DAYS = 3;
+export const SPRINT_CAPACITY = { maxActiveSprints: 2, admission: "waitlist_when_full", note: "Controlled validation: at most 2 active sprints across all categories. A third buyer waits; no payment is taken for a sprint that cannot start." };
+export function sprintAdmission(activeSprints) {
+  const active = Math.max(0, Math.floor(Number(activeSprints) || 0));
+  return active < SPRINT_CAPACITY.maxActiveSprints
+    ? { admitted: true, activeSprints: active, maxActiveSprints: SPRINT_CAPACITY.maxActiveSprints, waitlist: false }
+    : { admitted: false, activeSprints: active, maxActiveSprints: SPRINT_CAPACITY.maxActiveSprints, waitlist: true, reason: "Sprint capacity is full (2 active). Join the waitlist; no payment is taken." };
+}
+// Refund formula: refund fraction is the largest shortfall ratio across
+// floor stages, applied to price paid. Submitted (floor 0) never enters
+// the formula. Zero controllable work delivered means a full refund.
+export function sprintRefund({ priceNgn = SPRINT_PRICE_NGN, floors = {}, delivered = {} } = {}) {
+  const price = Math.max(0, Number(priceNgn) || 0);
+  const missed = [];
+  let fraction = 0;
+  for (const [stage, floorRaw] of Object.entries(floors || {})) {
+    const floor = Math.max(0, Number(floorRaw) || 0);
+    if (!floor) continue;
+    const got = Math.max(0, Number(delivered?.[stage]) || 0);
+    if (got < floor) { const shortfall = (floor - got) / floor; missed.push({ stage, floor, delivered: got, shortfall }); fraction = Math.max(fraction, shortfall); }
+  }
+  fraction = Math.min(1, fraction);
+  return { priceNgn: price, refundNgn: Math.round(price * fraction), refundFraction: fraction, missed,
+    formula: "refund = price x max over floor stages of (floor - delivered) / floor; submitted floor is 0 and never counts" };
+}
+export const REFUND_POLICY = "If a floor stage is missed, refund = price x the largest (floor - delivered) / floor across floor stages. Submitted has floor 0, so low permitted supply alone never triggers or blocks a refund; the controllable work does. No controllable work delivered means a full refund.";
+export const LADDER_HYPOTHESES = [
+  { id: "ladder-standard-7d", name: "Standard Execution, 7 days", ngn: 7500, days: 7, purchasable: false, validationState: "hypothesis_not_sold", gate: "Sell only after sprint floors, refund rate and support minutes are measured on paid sprints." },
+  { id: "ladder-intensive-14d", name: "Intensive Execution, 14 days", ngn: 15000, days: 14, purchasable: false, validationState: "hypothesis_not_sold", gate: "Sell only after sprint validation and measured preparation quality at volume." },
+  { id: "ladder-managed-30d", name: "Managed Month, 30 days", ngn: 25000, days: 30, purchasable: false, validationState: "hypothesis_not_sold", gate: "Sell only after repeat sprint buyers prove follow-through demand." },
+];
 export const CLOCK_POLICY = "The execution clock starts only after payment is confirmed, required intake is complete, required documents are supplied, authorisation is confirmed and Dropimus accepts the brief as executable. Customer delay pauses or delays the clock under this disclosed policy.";
 export const CATALOG_STRATEGY = {
   "job-application-operator": {
-    category: "Career applications", name: "Job Search & Applications", defaultScopeId: "job-search-shortlist",
+    category: "Career applications", name: "Job Search & Applications", defaultScopeId: "job-sprint-3d",
     positioning: "Find relevant roles and prepare targeted applications.",
     scopes: [
-      { id: "job-search-shortlist", name: "Job Search Shortlist", kind: "discovery", pilot: true, purchasable: true, days: 7, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 30, screened: 10, recommended: 5 }, deliverable: "Up to 30 roles researched, 10 screened and 5 recommended with fit notes and application links.", accessMode: "customer_account" },
-      { id: "job-application-preparation", name: "Application Preparation", kind: "preparation", upsell: true, purchasable: true, days: 7, ngn: 12500, usd: 10, priceLabel: "₦12,500", caps: { prepared: 3 }, deliverable: "Up to 3 selected applications with tailored CV content, cover letters and draft answers. Prepared is not submitted.", accessMode: "customer_account" },
+      { id: "job-sprint-3d", name: "3-Day Job Sprint", kind: "sprint", pilot: true, purchasable: true, renewable: true, days: 3, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 60, screened: 25, prepared: 10, submitted: 20 }, floors: { researched: 40, screened: 15, prepared: 5, submitted: 0 }, deliverable: "3 days: at least 40 roles researched, 15 screened and 5 applications prepared, up to caps of 60, 25 and 10. Up to 20 submitted on permitted public routes with receipts; submitted has no floor.", accessMode: "customer_account" },
+      { id: "job-search-shortlist", name: "Job Search Shortlist", validationState: "hypothesis_not_sold", kind: "discovery", purchasable: false, days: 7, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 30, screened: 10, recommended: 5 }, deliverable: "Up to 30 roles researched, 10 screened and 5 recommended with fit notes and application links.", accessMode: "customer_account" },
+      { id: "job-application-preparation", name: "Application Preparation", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, days: 7, ngn: 12500, usd: 10, priceLabel: "₦12,500", caps: { prepared: 3 }, deliverable: "Up to 3 selected applications with tailored CV content, cover letters and draft answers. Prepared is not submitted.", accessMode: "customer_account" },
     ],
-    capText: "Job Search Shortlist: up to 30 researched, 10 screened and 5 recommended. Application Preparation is a separate upsell for up to 3 selected applications.",
+    capText: "3-Day Job Sprint, NGN 5,000: floors 40 researched, 15 screened, 5 prepared; caps 60, 25, 10; submitted cap 20, floor 0. Max 2 active sprints.",
     inputPack: ["target_role", "target_location", "experience_context"],
     legacyWindows: [
       { days: 7, ngn: 5000, usd: 4, caps: { researched: 100, screened: 60, prepared: 20 } },
@@ -27,14 +63,15 @@ export const CATALOG_STRATEGY = {
     ],
   },
   "scholarship-operator": {
-    category: "Personal education funding", name: "Scholarship Pursuit", defaultScopeId: "scholarship-discovery",
+    category: "Personal education funding", name: "Scholarship Pursuit", defaultScopeId: "scholarship-sprint-3d",
     positioning: "Discover relevant scholarships and prepare applications.",
     scopes: [
-      { id: "scholarship-discovery", name: "Scholarship Discovery", kind: "discovery", pilot: true, purchasable: true, days: 7, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 15, screened: 5, prioritised: 3 }, deliverable: "Up to 15 opportunities researched, 5 eligibility-screened and 3 prioritised with deadlines, requirements and links.", accessMode: "customer_account" },
-      { id: "scholarship-application-preparation", name: "Scholarship Application Preparation", kind: "preparation", upsell: true, purchasable: true, days: 7, ngn: 15000, usd: 12, priceLabel: "From ₦15,000", priceType: "from", caps: { prepared: 1 }, deliverable: "One application prepared with requirements checklist, document review and tailored responses in your voice.", accessMode: "customer_account" },
-      { id: "scholarship-multiple-applications", name: "Multiple Applications", kind: "preparation", upsell: true, purchasable: true, days: 14, ngn: 25000, usd: 20, priceLabel: "From ₦25,000", priceType: "from", caps: { prepared: 3 }, deliverable: "Two or three applications prepared, subject to essay and document complexity confirmed before work starts.", accessMode: "customer_account" },
+      { id: "scholarship-sprint-3d", name: "3-Day Scholarship Sprint", kind: "sprint", pilot: true, purchasable: true, renewable: true, days: 3, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 30, screened: 12, prepared: 4, submitted: 4 }, floors: { researched: 20, screened: 8, prepared: 2, submitted: 0 }, deliverable: "3 days: at least 20 scholarships researched, 8 eligibility-screened and 2 application packs prepared, up to caps of 30, 12 and 4. Up to 4 submitted where programme terms permit, with receipts; submitted has no floor.", accessMode: "customer_account" },
+      { id: "scholarship-discovery", name: "Scholarship Discovery", validationState: "hypothesis_not_sold", kind: "discovery", purchasable: false, days: 7, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 15, screened: 5, prioritised: 3 }, deliverable: "Up to 15 opportunities researched, 5 eligibility-screened and 3 prioritised with deadlines, requirements and links.", accessMode: "customer_account" },
+      { id: "scholarship-application-preparation", name: "Scholarship Application Preparation", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, days: 7, ngn: 15000, usd: 12, priceLabel: "From ₦15,000", priceType: "from", caps: { prepared: 1 }, deliverable: "One application prepared with requirements checklist, document review and tailored responses in your voice.", accessMode: "customer_account" },
+      { id: "scholarship-multiple-applications", name: "Multiple Applications", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, days: 14, ngn: 25000, usd: 20, priceLabel: "From ₦25,000", priceType: "from", caps: { prepared: 3 }, deliverable: "Two or three applications prepared, subject to essay and document complexity confirmed before work starts.", accessMode: "customer_account" },
     ],
-    capText: "Scholarship Discovery: up to 15 researched, 5 screened and 3 prioritised. Preparation is separate: one application from ₦15,000, two or three from ₦25,000.",
+    capText: "3-Day Scholarship Sprint, NGN 5,000: floors 20 researched, 8 screened, 2 prepared; caps 30, 12, 4; submitted cap 4, floor 0. Max 2 active sprints.",
     inputPack: ["study_level", "intended_field", "destination_countries", "current_qualification"],
     legacyWindows: [
       { days: 7, ngn: 7500, usd: 6, caps: { researched: 15, screened: 5, prepared: 3 } },
@@ -43,14 +80,15 @@ export const CATALOG_STRATEGY = {
     ],
   },
   "grant-hunter-operator": {
-    category: "Project and business funding", name: "Funding & Grant Pursuit", defaultScopeId: "grant-discovery",
+    category: "Project and business funding", name: "Funding & Grant Pursuit", defaultScopeId: "grant-sprint-3d",
     positioning: "Find funding opportunities and prepare funding applications.",
     scopes: [
-      { id: "grant-discovery", name: "Grant Discovery Report", kind: "discovery", purchasable: true, days: 7, ngn: 15000, usd: 12, priceLabel: "₦15,000", caps: { researched: 10, screened: 3 }, deliverable: "Up to 10 opportunities researched and 3 eligibility-screened with deadlines and funding requirements.", accessMode: "organisation_authorised" },
-      { id: "grant-application-preparation", name: "Grant Application Preparation", kind: "preparation", upsell: true, purchasable: false, quoteOnly: true, days: 14, ngn: 30000, usd: 24, priceLabel: "₦30,000 to ₦50,000", priceType: "range", caps: { prepared: 1 }, deliverable: "One straightforward application including narrative, required responses and basic budget preparation. Exact quote after complexity review.", accessMode: "organisation_authorised" },
-      { id: "complex-grant-proposal", name: "Complex Grant Proposal", kind: "custom", purchasable: false, quoteOnly: true, days: 30, ngn: 0, usd: 0, priceLabel: "Custom quote", priceType: "custom", caps: { prepared: 1 }, deliverable: "Detailed proposal, financial model, supporting documentation and funder-specific requirements by custom quote.", accessMode: "organisation_authorised" },
+      { id: "grant-sprint-3d", name: "3-Day Funding Sprint", kind: "sprint", pilot: true, purchasable: true, renewable: true, days: 3, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 20, screened: 8, prepared: 2, submitted: 2 }, floors: { researched: 12, screened: 5, prepared: 1, submitted: 0 }, deliverable: "3 days: at least 12 funding opportunities researched, 5 eligibility-screened and 1 application draft pack prepared, up to caps of 20, 8 and 2. Up to 2 submitted where funder terms permit, with receipts; submitted has no floor.", accessMode: "organisation_authorised" },
+      { id: "grant-discovery", name: "Grant Discovery Report", validationState: "hypothesis_not_sold", kind: "discovery", purchasable: false, days: 7, ngn: 15000, usd: 12, priceLabel: "₦15,000", caps: { researched: 10, screened: 3 }, deliverable: "Up to 10 opportunities researched and 3 eligibility-screened with deadlines and funding requirements.", accessMode: "organisation_authorised" },
+      { id: "grant-application-preparation", name: "Grant Application Preparation", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, quoteOnly: true, days: 14, ngn: 30000, usd: 24, priceLabel: "₦30,000 to ₦50,000", priceType: "range", caps: { prepared: 1 }, deliverable: "One straightforward application including narrative, required responses and basic budget preparation. Exact quote after complexity review.", accessMode: "organisation_authorised" },
+      { id: "complex-grant-proposal", name: "Complex Grant Proposal", validationState: "hypothesis_not_sold", kind: "custom", purchasable: false, quoteOnly: true, days: 30, ngn: 0, usd: 0, priceLabel: "Custom quote", priceType: "custom", caps: { prepared: 1 }, deliverable: "Detailed proposal, financial model, supporting documentation and funder-specific requirements by custom quote.", accessMode: "organisation_authorised" },
     ],
-    capText: "Grant Discovery: up to 10 researched and 3 screened for ₦15,000. Grant preparation is quoted by complexity: ₦30,000 to ₦50,000 for one straightforward application, custom for complex proposals.",
+    capText: "3-Day Funding Sprint, NGN 5,000: floors 12 researched, 5 screened, 1 prepared; caps 20, 8, 2; submitted cap 2, floor 0. Max 2 active sprints.",
     inputPack: ["applicant_type", "funding_purpose", "sector", "operating_country"],
     legacyWindows: [
       { days: 7, ngn: 10000, usd: 8, caps: { researched: 10, screened: 3, prepared: 2 } },
@@ -59,15 +97,16 @@ export const CATALOG_STRATEGY = {
     ],
   },
   "client-acquisition-operator": {
-    category: "Client pipeline", name: "Client Acquisition", defaultScopeId: "client-prospect-discovery",
+    category: "Client pipeline", name: "Client Acquisition", defaultScopeId: "client-sprint-3d",
     positioning: "Find potential customers and help businesses start conversations.",
     scopes: [
-      { id: "client-prospect-discovery", name: "Client Prospect Discovery", kind: "discovery", pilot: true, purchasable: true, days: 7, ngn: 7500, usd: 6, priceLabel: "₦7,500", caps: { researched: 25, qualified: 10 }, deliverable: "25 prospects researched and up to 10 qualified against your criteria, with fit notes and exclusions applied.", accessMode: "public_form" },
-      { id: "client-outreach-preparation", name: "Outreach Preparation", kind: "preparation", upsell: true, purchasable: true, days: 7, ngn: 12500, usd: 10, priceLabel: "₦12,500", caps: { qualified: 10, initialOutreach: 10, followups: 10 }, deliverable: "10 qualified prospects, personalised initial messages and one follow-up draft per prospect. Drafts are not sends.", accessMode: "organisation_authorised" },
-      { id: "client-managed-outreach-14", name: "Managed Outreach, 14 days", kind: "managed", upsell: true, purchasable: true, renewable: true, days: 14, ngn: 20000, usd: 16, priceLabel: "From ₦20,000", priceType: "from", caps: { initialOutreach: 20, followups: 20 }, deliverable: "Approved messages sent through an authorised channel over 14 days, with delivery and response tracking.", accessMode: "organisation_authorised" },
-      { id: "client-managed-outreach-30", name: "Managed Outreach, 30 days", kind: "managed", upsell: true, purchasable: true, renewable: true, days: 30, ngn: 30000, usd: 24, priceLabel: "From ₦30,000", priceType: "from", caps: { initialOutreach: 40, followups: 40 }, deliverable: "Approved messages sent through an authorised channel over 30 days, with delivery and response tracking.", accessMode: "organisation_authorised" },
+      { id: "client-sprint-3d", name: "3-Day Client Sprint", kind: "sprint", pilot: true, purchasable: true, renewable: true, days: 3, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 60, qualified: 25, prepared: 20, submitted: 20 }, floors: { researched: 40, qualified: 15, prepared: 10, submitted: 0 }, deliverable: "3 days: at least 40 prospects researched, 15 qualified and 10 outreach messages prepared, up to caps of 60, 25 and 20. Up to 20 sent through your authorised channel with delivery records; sent has no floor and is not counted as applications submitted.", accessMode: "organisation_authorised" },
+      { id: "client-prospect-discovery", name: "Client Prospect Discovery", validationState: "hypothesis_not_sold", kind: "discovery", purchasable: false, days: 7, ngn: 7500, usd: 6, priceLabel: "₦7,500", caps: { researched: 25, qualified: 10 }, deliverable: "25 prospects researched and up to 10 qualified against your criteria, with fit notes and exclusions applied.", accessMode: "public_form" },
+      { id: "client-outreach-preparation", name: "Outreach Preparation", validationState: "hypothesis_not_sold", kind: "preparation", upsell: true, purchasable: false, days: 7, ngn: 12500, usd: 10, priceLabel: "₦12,500", caps: { qualified: 10, initialOutreach: 10, followups: 10 }, deliverable: "10 qualified prospects, personalised initial messages and one follow-up draft per prospect. Drafts are not sends.", accessMode: "organisation_authorised" },
+      { id: "client-managed-outreach-14", name: "Managed Outreach, 14 days", validationState: "hypothesis_not_sold", kind: "managed", upsell: true, purchasable: false, renewable: true, days: 14, ngn: 20000, usd: 16, priceLabel: "From ₦20,000", priceType: "from", caps: { initialOutreach: 20, followups: 20 }, deliverable: "Approved messages sent through an authorised channel over 14 days, with delivery and response tracking.", accessMode: "organisation_authorised" },
+      { id: "client-managed-outreach-30", name: "Managed Outreach, 30 days", validationState: "hypothesis_not_sold", kind: "managed", upsell: true, purchasable: false, renewable: true, days: 30, ngn: 30000, usd: 24, priceLabel: "From ₦30,000", priceType: "from", caps: { initialOutreach: 40, followups: 40 }, deliverable: "Approved messages sent through an authorised channel over 30 days, with delivery and response tracking.", accessMode: "organisation_authorised" },
     ],
-    capText: "Client Prospect Discovery: 25 researched and up to 10 qualified for ₦7,500. Outreach Preparation is ₦12,500. Managed Outreach starts at ₦20,000 for 14 days or ₦30,000 for 30 days.",
+    capText: "3-Day Client Sprint, NGN 5,000: floors 40 researched, 15 qualified, 10 prepared; caps 60, 25, 20; sent cap 20, floor 0. Max 2 active sprints.",
     inputPack: ["service_offered", "ideal_client", "target_market"],
     legacyWindows: [
       { days: 7, ngn: 6500, usd: 5.2, caps: { researched: 25, reviewed: 10, initialOutreach: 10, followups: 10 } },
@@ -76,14 +115,15 @@ export const CATALOG_STRATEGY = {
     ],
   },
   "airdrop-hunting-operator": {
-    category: "Eligible programmes and rewards", name: "Airdrop Eligibility & Monitoring", defaultScopeId: "airdrop-monitoring-7",
+    category: "Eligible programmes and rewards", name: "Airdrop Eligibility & Monitoring", defaultScopeId: "airdrop-sprint-3d",
     positioning: "Research programmes, check eligibility and monitor public wallet activity.",
     scopes: [
-      { id: "airdrop-monitoring-7", name: "7-day monitoring", kind: "monitoring", purchasable: true, renewable: true, days: 7, ngn: 6500, usd: 5.2, priceLabel: "₦6,500", caps: { publicWallets: 1, programmes: 10, monitoringBatches: 21 }, deliverable: "One public wallet, up to 10 programmes, three monitoring checks daily for 7 days.", accessMode: "public_form" },
-      { id: "airdrop-monitoring-14", name: "14-day monitoring", kind: "monitoring", purchasable: true, renewable: true, days: 14, ngn: 10000, usd: 8, priceLabel: "₦10,000", caps: { publicWallets: 1, programmes: 15, monitoringBatches: 42 }, deliverable: "One public wallet, up to 15 programmes, three monitoring checks daily for 14 days.", accessMode: "public_form" },
-      { id: "airdrop-monitoring-30", name: "30-day monitoring", kind: "monitoring", purchasable: true, renewable: true, days: 30, ngn: 18000, usd: 14.4, priceLabel: "₦18,000", caps: { publicWallets: 1, programmes: 20, monitoringBatches: 90 }, deliverable: "One public wallet, up to 20 programmes, three monitoring checks daily for 30 days.", accessMode: "public_form" },
+      { id: "airdrop-sprint-3d", name: "3-Day Airdrop Sprint", kind: "sprint", pilot: true, purchasable: true, renewable: true, days: 3, ngn: 5000, usd: 4, priceLabel: "₦5,000", caps: { researched: 25, eligibilityChecked: 15, prepared: 5, monitoringBatches: 9, submitted: 5 }, floors: { researched: 15, eligibilityChecked: 10, prepared: 2, monitoringBatches: 9, submitted: 0 }, deliverable: "3 days, one public wallet: at least 15 programmes researched, 10 eligibility-checked, 2 claim packs prepared and 9 monitoring checks, up to caps of 25, 15 and 5. Up to 5 buyer-signed registrations or claims prepared for your signature; submitted has no floor.", accessMode: "public_form" },
+      { id: "airdrop-monitoring-7", name: "7-day monitoring", validationState: "hypothesis_not_sold", kind: "monitoring", purchasable: false, renewable: true, days: 7, ngn: 6500, usd: 5.2, priceLabel: "₦6,500", caps: { publicWallets: 1, programmes: 10, monitoringBatches: 21 }, deliverable: "One public wallet, up to 10 programmes, three monitoring checks daily for 7 days.", accessMode: "public_form" },
+      { id: "airdrop-monitoring-14", name: "14-day monitoring", validationState: "hypothesis_not_sold", kind: "monitoring", purchasable: false, renewable: true, days: 14, ngn: 10000, usd: 8, priceLabel: "₦10,000", caps: { publicWallets: 1, programmes: 15, monitoringBatches: 42 }, deliverable: "One public wallet, up to 15 programmes, three monitoring checks daily for 14 days.", accessMode: "public_form" },
+      { id: "airdrop-monitoring-30", name: "30-day monitoring", validationState: "hypothesis_not_sold", kind: "monitoring", purchasable: false, renewable: true, days: 30, ngn: 18000, usd: 14.4, priceLabel: "₦18,000", caps: { publicWallets: 1, programmes: 20, monitoringBatches: 90 }, deliverable: "One public wallet, up to 20 programmes, three monitoring checks daily for 30 days.", accessMode: "public_form" },
     ],
-    capText: "One public wallet. 7 days: up to 10 programmes and 21 checks for ₦6,500. 14 days: up to 15 programmes and 42 checks for ₦10,000. 30 days: up to 20 programmes and 90 checks for ₦18,000.",
+    capText: "3-Day Airdrop Sprint, NGN 5,000, one public wallet: floors 15 researched, 10 eligibility-checked, 2 prepared, 9 checks; submitted cap 5, floor 0. Max 2 active sprints.",
     inputPack: ["ecosystem_preference", "participation_profile", "region_country"],
     legacyWindows: [
       { days: 7, ngn: 6500, usd: 5.2, caps: { publicWallets: 1, programmes: 10, monitoringBatches: 21 } },
@@ -108,18 +148,21 @@ export function scopeFor(slug, scopeId) {
 export function scopeSnapshot(slug, scopeId) {
   const entry = strategyFor(slug); const scope = scopeFor(slug, scopeId);
   if (!entry || !scope) return null;
-  return { version: 2, slug, category: entry.category, outcomeName: entry.name, scopeId: scope.id, scopeName: scope.name,
+  return { version: 3, slug, category: entry.category, outcomeName: entry.name, scopeId: scope.id, scopeName: scope.name,
     kind: scope.kind, pilot: Boolean(scope.pilot), upsell: Boolean(scope.upsell), purchasable: Boolean(scope.purchasable),
+    validationState: scope.validationState || (scope.kind === "sprint" ? "controlled_validation" : null),
     quoteOnly: Boolean(scope.quoteOnly), renewable: Boolean(scope.renewable), days: scope.days, ngn: scope.ngn, usd: scope.usd,
-    priceLabel: scope.priceLabel, priceType: scope.priceType || "exact", caps: scope.caps, deliverable: scope.deliverable,
+    priceLabel: scope.priceLabel, priceType: scope.priceType || "exact", caps: scope.caps, floors: scope.floors || null,
+    submittedFloor: scope.floors ? 0 : null, deliverable: scope.deliverable,
     accessMode: scope.accessMode, accessModeDetail: ACCESS_MODES[scope.accessMode]?.detail || "",
-    lowSupplyPolicy: LOW_SUPPLY_POLICY, clockPolicy: CLOCK_POLICY };
+    lowSupplyPolicy: LOW_SUPPLY_POLICY, clockPolicy: CLOCK_POLICY, refundPolicy: REFUND_POLICY,
+    sprintCapacity: scope.kind === "sprint" ? SPRINT_CAPACITY : null };
 }
 export function legacyWindowFor(slug, days = 7) {
   const pricing = OPERATOR_PRICING[slug];
   return pricing?.legacyWindows.find((window) => window.days === Number(days)) || pricing?.legacyWindows[0] || null;
 }
-export const CAPACITY = { mode: "dynamic", targetMinutesPerExecution: 120, minimumMinutesPerExecution: 25, maxQueueWaitHours: 48, connectionWindowMinutes: 30 };
+export const CAPACITY = { mode: "controlled_sprint", maxActiveSprints: SPRINT_CAPACITY.maxActiveSprints, targetMinutesPerExecution: 120, minimumMinutesPerExecution: 25, maxQueueWaitHours: 48, connectionWindowMinutes: 30 };
 export function pricingFor(slug) { return OPERATOR_PRICING[slug] || null; }
 export function windowFor(slug, days = 7) {
   // Compatibility for legacy orders only. New purchases select a scope.

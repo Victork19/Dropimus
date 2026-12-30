@@ -1,0 +1,175 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import worker from "../worker/index.js";
+
+const migrations = readdirSync(new URL("../migrations/", import.meta.url)).filter((n) => n.endsWith(".sql")).sort();
+function makeEnv() {
+  const db = new DatabaseSync(":memory:");
+  for (const name of migrations) db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
+  class Statement { constructor(sql, args = []) { this.sql = sql; this.args = args; } bind(...args) { return new Statement(this.sql, args); }
+    async first() { return db.prepare(this.sql).get(...this.args) ?? null; }
+    async all() { return { results: db.prepare(this.sql).all(...this.args) }; }
+    async run() { const i = db.prepare(this.sql).run(...this.args); return { meta: { changes: Number(i.changes) } }; } }
+  try {
+    db.prepare("INSERT OR IGNORE INTO agent_credentials (id, agent_id, name, role, token_hash) VALUES ('cred-test-capacity', 'agent-test-capacity', 'Capacity Agent', 'worker', 'hash-test-capacity')").run();
+    db.prepare("INSERT OR IGNORE INTO mcp_agents (id, name, status, last_seen_at, first_seen_at, updated_at) VALUES ('agent-test-capacity', 'Capacity Agent', 'connected', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)").run();
+    db.prepare("INSERT OR IGNORE INTO agent_allocation_settings (agent_id, daily_minutes_per_execution, slice_minutes, max_concurrent_executions) VALUES ('agent-test-capacity', 120, 25, 20)").run();
+  } catch {}
+  return { db, env: { DB: { prepare: (sql) => new Statement(sql), batch: async (ss) => { const o = []; for (const s of ss) o.push(await s.run()); return o; } },
+    ADMIN_EMAIL: "admin@example.com", ADMIN_PASSWORD: "correct-horse-battery", SESSION_SECRET: "test-session-secret",
+    BACHS_API_KEY: "sk_sandbox_test", BACHS_WEBHOOK_SECRET: "test-webhook-secret",
+    FRONTEND_ORIGIN: "https://app.dropimus.com", PUBLIC_ORIGIN: "https://dropimus.com", DESK_ORIGIN: "https://desk.dropimus.com",
+    ASSETS: { fetch: async () => new Response("asset", { status: 404 }) } } };
+}
+async function call(env, path, { method = "GET", body, headers = {} } = {}) {
+  const r = await worker.fetch(new Request(`https://worker.test${path}`, { method, headers: { "Content-Type": "application/json", Origin: "https://desk.dropimus.com", "cf-ipcountry": "NG", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }), env);
+  const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch {}
+  return { status: r.status, headers: r.headers, json, text };
+}
+const grantPack = { applicant_type: "Registered business", funding_purpose: "Equipment for studio", sector: "Media", operating_country: "Nigeria" };
+const jobPack = { target_role: "Remote support", target_location: "Remote", experience_context: "Three years support" };
+
+test("canonical offers expose exactly one sprint scope at NGN 5,000", async () => {
+  const { env } = makeEnv();
+  const r = await call(env, "/api/outcomes/offers");
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.offers.length, 5);
+  assert.equal(r.json.sprintAdmission.maxActiveSprints, 2);
+  for (const offer of r.json.offers) {
+    assert.equal(offer.scopes.length, 1, offer.slug);
+    assert.equal(offer.windows.length, 1, offer.slug);
+    assert.equal(offer.scopes[0].kind, "sprint", offer.slug);
+    assert.equal(offer.scopes[0].ngn, 5000, offer.slug);
+    assert.equal(offer.scopes[0].days, 3, offer.slug);
+    assert.equal(offer.scopes[0].floors.submitted, 0, offer.slug);
+    assert.equal(offer.pilotNgn, 5000, offer.slug);
+    assert.deepEqual(offer.subNgn, [5000, 5000], offer.slug);
+    assert.equal(offer.pilotDisplay, "₦5,000", offer.slug);
+    assert.equal(offer.subDisplay, "₦5,000", offer.slug);
+    assert.equal(offer.defaultScopeId, offer.scopes[0].id, offer.slug);
+  }
+});
+
+test("checkout waitlists third sprint with no payment, sale gate recorded when admitted", async () => {
+  const { env, db } = makeEnv();
+  const seed = (id, slug, scope) => db.prepare(`INSERT INTO outcome_orders
+    (id, slug, offer_name, name, email, business, details, deposit_minor, checkout_currency, status, payment_status, token_hash, scope_id, scope_name, window_days)
+    VALUES (?, ?, 'Sprint', 'Seed Buyer', ?, 'Seed', 'Seed sprint order details here.', 500000, 'NGN', 'in_delivery', 'Successful', 'hash', ?, 'Sprint', 3)`)
+    .run(id, slug, `${id}@example.com`, scope);
+  seed("seed_sprint_1", "job-application-operator", "job-sprint-3d");
+  seed("seed_sprint_2", "scholarship-operator", "scholarship-sprint-3d");
+  const body = { slug: "grant-hunter-operator", scopeId: "grant-sprint-3d", name: "Buyer One", email: "buyer@real.test", details: "Grant sprint for studio equipment.", consent: true, inputPack: grantPack };
+  const full = await call(env, "/api/outcomes/checkout", { method: "POST", body });
+  assert.equal(full.status, 409, full.text);
+  assert.equal(full.json.waitlist, true);
+  assert.equal(full.json.sprintAdmission.admitted, false);
+  assert.equal(full.json.sprintAdmission.activeSprints, 2);
+  assert.match(full.json.error, /no payment is taken/);
+  assert.equal(db.prepare("SELECT count(*) AS c FROM outcome_orders WHERE email = 'buyer@real.test'").get().c, 0, "no order, no payment");
+  const offers = await call(env, "/api/outcomes/offers");
+  assert.equal(offers.json.sprintAdmission.admitted, false);
+  assert.ok(offers.json.offers.every((o) => o.availability.purchasable === false && o.availability.waitlist === true));
+  db.prepare("UPDATE outcome_orders SET status = 'proof_ready' WHERE id = 'seed_sprint_2'").run();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ checkout_url: "https://pay.example.test/sprint", checkout_id: "chk_sprint" });
+  try {
+    const ok = await call(env, "/api/outcomes/checkout", { method: "POST", body });
+    assert.equal(ok.status, 200, ok.text);
+    assert.equal(ok.json.scopeId, "grant-sprint-3d");
+    assert.equal(ok.json.depositDisplay, "₦5,000");
+    assert.equal(ok.json.sprintAdmission.admitted, true);
+    assert.equal(ok.json.saleGate.decision, "allow");
+    assert.equal(ok.json.saleGate.promisedSubmittedFloor, 0);
+    const decision = db.prepare("SELECT gate, category, promised_submitted_floor, decision FROM supply_gate_decisions ORDER BY created_at DESC, rowid DESC LIMIT 1").get();
+    assert.equal(decision.gate, "sale");
+    assert.equal(decision.category, "grant-hunter-operator");
+    assert.equal(decision.promised_submitted_floor, 0);
+    assert.equal(decision.decision, "allow");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("fallback, legal and meta prices sync to the one sprint", () => {
+  const ui = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
+  const legal = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const meta = readFileSync(new URL("../worker/index.js", import.meta.url), "utf8");
+  for (const [name, text] of [["fallback", ui], ["legal", legal], ["meta", meta]]) {
+    assert.doesNotMatch(text, /₦(?:6,500|7,500|10,000|12,500|15,000|18,000|20,000|25,000|30,000)|NGN (?:6,500|7,500|10,000|12,500|15,000|18,000|20,000|25,000|30,000)/, name);
+  }
+  assert.match(legal, /exactly one scope: a 3-day sprint for NGN 5,000, with at most 2 active sprints/);
+  assert.match(legal, /Submitted is a separate cap with floor 0/);
+  assert.match(legal, /refund equals price multiplied by the largest floor shortfall/);
+  for (const id of ["job-sprint-3d", "scholarship-sprint-3d", "grant-sprint-3d", "client-sprint-3d", "airdrop-sprint-3d"])
+    assert.ok(ui.includes(id), id);
+  assert.doesNotMatch(ui, /"id":"(?:job-search-shortlist|scholarship-discovery|grant-discovery|client-prospect-discovery|airdrop-monitoring-7)"/);
+});
+
+test("submission path wires permission gate and supply ledger", () => {
+  const worker = readFileSync(new URL("../worker/executions.js", import.meta.url), "utf8");
+  assert.match(worker, /evaluateSubmissionGate\(\{ route,/);
+  assert.match(worker, /permission_route_id/);
+  assert.match(worker, /INSERT OR IGNORE INTO supply_ledger/);
+  assert.match(worker, /receipt_verified/);
+  assert.match(worker, /stage_only/);
+  assert.match(worker, /recordGateDecision\(env, \{ gate: "submission"/);
+  assert.match(worker, /checkoutGate\(env, body\.slug, selectedWindow\)/);
+});
+
+test("geo pricing: local display by country, exact charge currency at checkout", async () => {
+  const cases = [
+    ["NG", "NGN", "₦5,000", "NGN", "₦5,000", false],
+    ["GH", "GHS", null, "USD", "$4.00", true],
+    ["GB", "GBP", null, "USD", "$4.00", true],
+    ["KE", "KES", null, "USD", "$4.00", true],
+    ["US", "USD", "$4.00", "USD", "$4.00", false],
+    ["ZZ", "USD", "$4.00", "USD", "$4.00", false],
+  ];
+  for (const [country, currency, local, chargeCurrency, charge, indicative] of cases) {
+    const { env } = makeEnv();
+    const r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": country } });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.json.currency, currency, country);
+    assert.equal(r.json.sprintAdmission.maxActiveSprints, 2, country);
+    for (const offer of r.json.offers) {
+      assert.equal(offer.displayCurrency, currency, `${country} ${offer.slug}`);
+      assert.equal(offer.chargeCurrency, chargeCurrency, `${country} ${offer.slug}`);
+      assert.equal(offer.chargeDisplay, charge, `${country} ${offer.slug}`);
+      assert.equal(offer.indicative, indicative, `${country} ${offer.slug}`);
+      if (local) assert.equal(offer.localDisplay, local, `${country} ${offer.slug}`);
+      else assert.notEqual(offer.localDisplay, charge, `${country} local indicative differs from charge`);
+      assert.equal(offer.scopes[0].chargeDisplay, charge, `${country} scope charge`);
+      if (country !== "NG") assert.doesNotMatch(offer.capText, /NGN 5,000/, `${country} capText geo`);
+    }
+    if (indicative) assert.match(r.json.note, /indicative rate\. Checkout charges \$4\.00 USD/);
+  }
+  // Checkout from Ghana charges USD 400 minor, stores charge display, keeps local indicative separate.
+  const { env, db } = makeEnv();
+  const originalFetch = globalThis.fetch;
+  let bachsBody = null;
+  globalThis.fetch = async (url, init) => { bachsBody = JSON.parse(init.body); return Response.json({ checkout_url: "https://pay.example.test/gh", checkout_id: "chk_gh" }); };
+  try {
+    const ok = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "GH" },
+      body: { slug: "job-application-operator", scopeId: "job-sprint-3d", name: "Buyer One", email: "buyer@real.test", details: "Remote support roles sprint.", consent: true, inputPack: jobPack } });
+    assert.equal(ok.status, 200, ok.text);
+    assert.equal(ok.json.chargeCurrency, "USD");
+    assert.equal(ok.json.chargeDisplay, "$4.00");
+    assert.equal(ok.json.depositDisplay, "$4.00");
+    assert.equal(ok.json.displayCurrency, "GHS");
+    assert.notEqual(ok.json.localDisplay, "$4.00");
+    const row = db.prepare("SELECT deposit_minor, checkout_currency, deposit_display, country, currency FROM outcome_orders WHERE id = ?").get(ok.json.id);
+    assert.equal(row.deposit_minor, 400);
+    assert.equal(row.checkout_currency, "USD");
+    assert.equal(row.deposit_display, "$4.00");
+    assert.equal(row.country, "GH");
+    assert.equal(row.currency, "GHS");
+    assert.equal(bachsBody.pricing.currency, "USD");
+    assert.equal(Number(bachsBody.pricing.amount), 4);
+  } finally { globalThis.fetch = originalFetch; }
+  const legal = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(legal, /Outside Nigeria the sprint is charged at the USD 4\.00 anchor/);
+  assert.match(legal, /indicative conversions only/);
+  const ui = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(ui, /7-day operating window/);
+  assert.match(ui, /selectedWindow\?\.chargeDisplay/);
+});
