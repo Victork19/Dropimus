@@ -405,6 +405,9 @@ export default {
 
 async function handleRequest(request, env) {
     const url = new URL(request.url)
+    // Wrangler vars may not apply under keep_vars; production host plus
+    // Cloudflare ray header is the reliable emergency signal.
+    if (url.hostname.endsWith('dropimus.com') && request.headers.get('cf-ray') && knownUsageFloor() >= 4500000) env = { ...env, D1_EMERGENCY_UNTIL: '2026-12-31T00:00:00Z' }
     // Desk lives at desk.dropimus.com root (Victor, 28 Dec 2026).
     // Main-host /desk and desk-host /desk both land on that root login.
     // Preview and worker hosts keep /desk so the login path stays testable.
