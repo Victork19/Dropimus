@@ -1,0 +1,59 @@
+/* Landing restore, Victor 30 Dec 2026: liked Grainient + image cards.
+   Reverts harmful simplification (imageless bland rows) and fixed
+   light-Grainient wash over hero. Backend/P0/database untouched.
+   Geist, black #090A0D, ultramarine #4055E8, citron #D7E64B. */
+.executions-shell{background:radial-gradient(58rem 34rem at 88% 4%,rgba(215,230,75,.38),transparent 62%),radial-gradient(72rem 44rem at 6% 18%,rgba(64,85,232,.26),transparent 64%),linear-gradient(180deg,#E7EBFF 0%,#F4F7E8 34%,#EEF1FF 68%,#F7F9E9 100%)}
+.executions-shell>.nav{background:#090A0D!important;color:#FFFFFF}
+.execution-hero{color:#FFFFFF}
+.execution-hero-copy h1{color:#FFFFFF!important}
+.execution-hero .execution-lede{color:rgba(255,255,255,.84)!important}
+.landing-pursuits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.landing-pursuit-card{display:grid!important;grid-template-columns:42% 58%!important;gap:0!important;align-items:stretch;min-height:320px;background:#FFFFFF;border:1px solid rgba(9,10,13,.10);border-radius:26px;overflow:hidden;box-shadow:0 18px 44px rgba(9,10,13,.10);opacity:1!important;transform:none!important;filter:none!important}
+.landing-pursuit-card.is-flagship{grid-column:1/-1;grid-template-columns:34% 66%!important;border-left:6px solid #D7E64B}
+.landing-pursuit-media{background:#090A0D;display:flex;flex-direction:column;gap:14px;padding:18px;min-width:0}
+.landing-pursuit-media img{display:block;width:100%;flex:1;min-height:0;max-height:250px;object-fit:contain;background:#FFFFFF;border-radius:18px;padding:14px;box-sizing:border-box}
+.landing-pursuit-record{display:grid;gap:7px}
+.landing-pursuit-record span{display:flex;gap:9px;align-items:center;padding:8px 11px;border-radius:999px;background:rgba(255,255,255,.10);color:#FFFFFF;font-size:12px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.landing-pursuit-record b{color:#D7E64B;font-family:'Geist Mono',monospace;font-size:11px}
+.landing-pursuit-copy{display:flex;flex-direction:column;padding:28px;min-width:0}
+.landing-pursuit-copy h3{margin:16px 0 8px;font-size:clamp(25px,3vw,36px);line-height:1.04;letter-spacing:-.04em;color:#090A0D}
+.landing-pursuit-copy>p{margin:0;color:rgba(9,10,13,.64);font-size:16px;line-height:1.5}
+.landing-pursuit-foot{margin-top:auto;padding-top:22px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.landing-pursuit-foot span{font-weight:700;color:#090A0D}
+.landing-pursuit-foot a{padding:11px 20px;border-radius:999px;background:#D7E64B;color:#090A0D;font-weight:750;text-decoration:none}
+.scholarship-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px}
+.scholarship-choice{display:grid;gap:4px;padding:18px;border-radius:18px;background:#F4F7E8;border:1px solid rgba(9,10,13,.12);color:#090A0D;text-decoration:none}
+.scholarship-choice span{font-size:13px;font-weight:700;color:#4055E8}
+.scholarship-choice strong{font-size:24px;letter-spacing:-.03em}
+.scholarship-choice small{color:rgba(9,10,13,.62);font-size:13px;line-height:1.4}
+.scholarship-choice--featured{background:#090A0D;color:#FFFFFF;border-color:#090A0D}
+.scholarship-choice--featured span{color:#D7E64B}
+.scholarship-choice--featured small{color:rgba(255,255,255,.72)}
+.catalog-v4 .simple-offer{display:grid!important;grid-template-columns:300px minmax(0,1fr) auto!important;gap:0!important;align-items:stretch;padding:0!important;overflow:hidden;border-radius:26px!important;background:#FFFFFF!important;border:1px solid rgba(9,10,13,.10)!important;box-shadow:0 18px 44px rgba(9,10,13,.08)!important}
+.simple-offer .simple-offer-copy{padding:28px}
+.simple-offer .simple-offer-action{padding:28px 28px 28px 0;align-self:center}
+.simple-offer.is-flagship{border-left:6px solid #D7E64B!important}
+.simple-head{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:36px;align-items:center}
+.simple-head .scholarship-choices{max-width:620px}
+.category-image{background:#FFFFFF!important}
+.category-image img{object-fit:contain!important;padding:14px;box-sizing:border-box}
+.simple-how li{background:rgba(255,255,255,.82)!important;box-shadow:0 14px 36px rgba(64,85,232,.10)}
+.landing-final>div{background:#090A0D url('/vendor/grainient-bluerays-01.svg') 78% 42%/cover no-repeat;color:#FFFFFF;border-radius:28px;padding:clamp(30px,5vw,56px)}
+.landing-final h2{margin:0 0 8px;font-size:clamp(34px,5vw,56px);letter-spacing:-.045em;line-height:1}
+.landing-final p{margin:0 0 24px;color:rgba(255,255,255,.8);font-size:18px}
+.landing-final .button{background:#D7E64B!important;color:#090A0D!important;border:0!important;font-weight:750}
+@media(max-width:900px){
+ .landing-pursuits{grid-template-columns:1fr}
+ .landing-pursuit-card,.landing-pursuit-card.is-flagship{grid-template-columns:1fr!important;min-height:0}
+ .landing-pursuit-media img{max-height:200px}
+ .catalog-v4 .simple-offer{grid-template-columns:1fr!important}
+ .simple-offer .simple-offer-action{padding:0 22px 22px;grid-template-columns:1fr auto}
+ .simple-head{grid-template-columns:1fr}
+}
+@media(max-width:560px){
+ .scholarship-choices{grid-template-columns:1fr}
+ .landing-pursuit-copy,.simple-offer .simple-offer-copy{padding:22px}
+ .landing-pursuit-record span{white-space:normal}
+}
+.landing-pursuit-media img{mix-blend-mode:normal!important}
+.execution-hero-copy h1 span{color:#FFFFFF!important;opacity:1!important}

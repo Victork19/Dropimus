@@ -233,7 +233,7 @@ function ExecutionShell({ children }: { children: React.ReactNode }) {
   const item = (href: string, num: string, label: string, cta = false) => (
     <a key={label} className={cta ? 'nav-cta' : undefined} href={href} tabIndex={menuOpen ? 0 : -1}><small>{num}</small>{label}</a>
   )
-  return <div className="executions-shell"><GrainientBackground className="page-grainient" variant="light" /><div className="scroll-progress" aria-hidden="true"><span /></div>
+  return <div className="executions-shell"><div className="scroll-progress" aria-hidden="true"><span /></div>
     <header className={`nav executions-nav ${menuOpen ? 'nav-open' : ''} ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
       <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus</span></a>
       <nav className="masthead-inline" aria-label="Primary">
@@ -479,6 +479,11 @@ const OPERATOR_FOCUS: { slug: string; variant: 'jobs' | 'grant' | 'opportunity';
   { slug: 'airdrop-hunting-operator', variant: 'opportunity', tag: '05 · Eligible programmes and rewards', image: '/img/airdrop-wallet-v2.svg', alt: 'Airdrop parachutes, wallet and eligibility checklist', record: ['Eligibility checked', 'Task monitored', 'Claim announcements tracked'], title: <>{EXECUTION_NAMES['airdrop-hunting-operator']}</> },
 ]
 
+function CategoryImage({ slug }: { slug: string }) {
+  const focus = OPERATOR_FOCUS.find((item) => item.slug === slug)
+  if (!focus?.image) return null
+  return <figure className={`category-image category-image--${slug}`}><img src={focus.image} alt={focus.alt || ''} loading="lazy" /></figure>
+}
 function WorkStates() {
   return <div className="work-state-grid" aria-label="Prepared submitted completed distinction">{WORK_STATES.map(([title, detail]) => <article key={title}><h3>{title}</h3><p>{detail}</p></article>)}</div>
 }
@@ -502,19 +507,40 @@ function DashboardPromise() {
   return <section className="dashboard-promise" aria-label="Work states"><strong>Prepared is not submitted.</strong><span>Public applications move first. Account steps pause for you.</span><WorkStates /></section>
 }
 
+function ScholarshipChoices() {
+  return <div className="scholarship-choices" aria-label="Scholarship database and preparation choices">
+    <a className="scholarship-choice" href="/scholarships">
+      <span>Database only</span>
+      <strong>NGN 4,900</strong>
+      <small>15,204 routes · watermarked CSV</small>
+    </a>
+    <a className="scholarship-choice scholarship-choice--featured" href="/scholarships">
+      <span>Database + preparation</span>
+      <strong>NGN 14,900</strong>
+      <small>Top 10 prepared · feasibility first</small>
+    </a>
+  </div>
+}
+
 function LandingPursuits({ offers }: { offers: Offer[] }) {
-  return <div className="landing-pursuits simple-offers">
-    {OPERATOR_FOCUS.map((focus) => {
+  return <div className="landing-pursuits">
+    {OPERATOR_FOCUS.map((focus, index) => {
       const offer = offers.find((item) => item.slug === focus.slug)
       if (!offer) return null
       const scopes = (offer.scopes?.length ? offer.scopes : offer.windows || []).filter((scope) => scope.purchasable)
       const scope = scopes.find((item) => item.id === 'scholarship-full-access-applications') || scopes[0]
-      return <article className="landing-pursuit-card simple-offer" key={offer.slug}>
+      const flagship = offer.slug === FLAGSHIP_SLUG
+      return <article className={`landing-pursuit-card${flagship ? ' is-flagship' : ''}`} key={offer.slug}>
+        <div className="landing-pursuit-media">
+          {focus.image && <img src={focus.image} alt={focus.alt} loading="lazy" />}
+          <div className="landing-pursuit-record">{focus.record.map((item, i) => <span key={item}><b>{String(i + 1).padStart(2, '0')}</b>{item}</span>)}</div>
+        </div>
         <div className="landing-pursuit-copy">
+          <div className="landing-pursuit-meta"><span>{String(index + 1).padStart(2, '0')}</span><small>{flagship ? 'Flagship · ' : ''}{focus.tag.split(' · ')[1]}</small></div>
           <h3>{offer.name}</h3>
           <p>{SIMPLE_RELIEF[offer.slug]}</p>
-          {scope && <SimpleBullets slug={offer.slug} scope={scope} />}
-          <div className="landing-pursuit-foot"><span>{offer.slug === 'scholarship-operator' ? 'NGN 14,900' : scope?.display || offer.pilotDisplay}</span><a href={canonicalExecutionUrl(offer)}>View</a></div>
+          {flagship ? <ScholarshipChoices /> : scope && <SimpleBullets slug={offer.slug} scope={scope} />}
+          <div className="landing-pursuit-foot"><span>{flagship ? 'From NGN 4,900' : scope?.display || offer.pilotDisplay}</span><a href={flagship ? '/scholarships' : canonicalExecutionUrl(offer)}>View</a></div>
         </div>
       </article>
     })}
@@ -572,7 +598,7 @@ function LandingPage({ offers }: { offers: Offer[] }) {
     <div className="landing-flow landing-flow--clean">
       <GrainientBackground className="flow-grainient" variant="light" />
       <section className="landing-section" id="executions">
-        <header className="landing-section-head"><h2>Choose one.</h2></header>
+        <header className="landing-section-head"><h2>Choose one.</h2><p>Scholarship Pursuit leads. Every execution stays available.</p></header>
         <LandingPursuits offers={offers} />
         
       </section>
@@ -580,6 +606,7 @@ function LandingPage({ offers }: { offers: Offer[] }) {
       <HowItWorks />
 
       <section className="landing-section landing-proof"><SampleProof /></section>
+      <section className="landing-section landing-final" id="start"><div><h2>You buy execution.</h2><p>We show the work.</p><a className="button button-dark" href="/executions/">Explore executions</a></div></section>
 
     </div>
   </main>
@@ -741,17 +768,21 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
       {five.map((offer) => {
         const scopes = (offer.scopes?.length ? offer.scopes : offer.windows || []).filter((scope) => scope.purchasable)
         const scope = scopes.find((item) => item.id === 'scholarship-full-access-applications') || scopes[0]
-        const bundle = scopes.find((item) => item.id === 'scholarship-full-access-applications')
-        return <article className="catalog-operator simple-offer" key={offer.slug}>
+        const focus = OPERATOR_FOCUS.find((item) => item.slug === offer.slug)
+        return <article className={`catalog-operator simple-offer${offer.slug === FLAGSHIP_SLUG ? ' is-flagship' : ''}`} key={offer.slug}>
+          <div className="landing-pursuit-media catalog-media">
+            {focus?.image && <img src={focus.image} alt={focus.alt} loading="lazy" />}
+            <div className="landing-pursuit-record">{focus?.record.map((item, i) => <span key={item}><b>{String(i + 1).padStart(2, '0')}</b>{item}</span>)}</div>
+          </div>
           <div className="simple-offer-copy">
+            <div className="landing-pursuit-meta"><span>{focus?.tag.split(' · ')[0]}</span><small>{offer.slug === FLAGSHIP_SLUG ? 'Flagship · ' : ''}{focus?.tag.split(' · ')[1]}</small></div>
             <h2>{offer.name}</h2>
             <p>{SIMPLE_RELIEF[offer.slug]}</p>
-            {scope && <SimpleBullets slug={offer.slug} scope={scope} />}
-            {bundle && <p className="simple-bundle-line"><strong>3-Day Scholarship Sprint</strong><span>$4.00 · 8 researched · 2 prepared</span></p>}
+            {offer.slug === FLAGSHIP_SLUG ? <ScholarshipChoices /> : scope && <SimpleBullets slug={offer.slug} scope={scope} />}
           </div>
           <div className="simple-offer-action">
-            <strong>{offer.slug === 'scholarship-operator' ? 'NGN 14,900' : scope?.display || offer.pilotDisplay}</strong>
-            <a className="button catalog-hire" href={variant === 'app' ? `#/dashboard/marketplace/execution/${offer.slug}` : canonicalExecutionUrl(offer)} onClick={variant === 'app' ? (event) => { event.preventDefault(); onNavigate(`#/dashboard/marketplace/execution/${offer.slug}`) } : undefined}>View</a>
+            <strong>{offer.slug === 'scholarship-operator' ? 'From NGN 4,900' : scope?.display || offer.pilotDisplay}</strong>
+            <a className="button catalog-hire" href={offer.slug === 'scholarship-operator' && variant !== 'app' ? '/scholarships' : variant === 'app' ? `#/dashboard/marketplace/execution/${offer.slug}` : canonicalExecutionUrl(offer)} onClick={variant === 'app' ? (event) => { event.preventDefault(); onNavigate(`#/dashboard/marketplace/execution/${offer.slug}`) } : undefined}>View</a>
           </div>
         </article>
       })}
@@ -783,8 +814,8 @@ function DetailPage({ offer, currencyNote, onNavigate, variant = 'public', accou
   return <Root className={`execution-detail simple-detail${inApp ? ' execution-detail--app' : ''}`}><div className="execution-inner">
     <a className="execution-back" href={inApp ? '#/dashboard/marketplace' : '/executions/'} onClick={inApp ? (event) => { event.preventDefault(); onNavigate('#/dashboard/marketplace') } : undefined}>← Executions</a>
     <header className="execution-head simple-head">
-      <h1>{offer.name}</h1>
-      <p>{SIMPLE_RELIEF[offer.slug]}</p>
+      <div><h1>{offer.name}</h1><p>{SIMPLE_RELIEF[offer.slug]}</p></div>
+      <CategoryImage slug={offer.slug} />
     </header>
     <section className="execution-price simple-buybox" aria-label="Choose scope">
       <div className="execution-windows execution-scopes simple-scopes" role="radiogroup" aria-label="Choose scope">{scopes.map((scope) => <label key={scope.id} className={selectedScope?.id === scope.id ? 'selected' : ''}>

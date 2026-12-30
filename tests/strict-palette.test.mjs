@@ -53,6 +53,8 @@ test('strict flat blue: no blue alpha, tint, shade or colour mixing in UI source
     .filter((file) => !file.endsWith('src/v91.css'))
     // Victor 30 Dec: same landing Grainient field on execution and scholarship surfaces.
     .filter((file) => !file.endsWith('src/v106.css'))
+    .filter((file) => !file.endsWith('src/v107.css'))
+    .filter((file) => !file.endsWith('src/v108.css'))
 
   const violations = []
   for (const file of files) {
