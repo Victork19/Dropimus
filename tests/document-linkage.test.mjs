@@ -73,7 +73,7 @@ test("upload confirm route and frontend confirm are wired, insert never swallowe
   assert.match(workerSource, /document-upload\/confirm/);
   assert.match(workerSource, /verifyStoredObject\(env, \{ key: doc\.storage_key/);
   assert.match(workerSource, /entry\.inputDocuments|inputDocumentsFor\(env, row\)/);
-  assert.doesNotMatch(workerSource, /buyer_document_uploads[\s\S]{0,400}\.run\(\)\.catch\(\(\) => \{\}\)/);
+  assert.doesNotMatch(workerSource, /INSERT INTO buyer_document_uploads[\s\S]{0,600}\.run\(\)\.catch\(\(\) => \{\}\)/);
   assert.match(ui, /document-upload\/confirm/);
   assert.match(ui, /No re-upload needed/);
 });

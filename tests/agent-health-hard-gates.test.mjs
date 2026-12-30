@@ -6,7 +6,8 @@ import worker from "../worker/index.js";
 import { DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION } from "../worker/doctrine-identity.js";
 import { enforceAgentHealthGates, agentHealthSummary, AGENT_HEALTH_POLICY } from "../worker/agent-health.js";
 import { runWatchdog } from "../worker/orchestration.js";
-import { capacityState } from "../worker/doctrine.js";
+import { capacityState, bundleHashFor } from "../worker/doctrine.js";
+import { SCAR_LAYER_VERSION } from "../worker/scar-layer.js";
 
 const migrations = readdirSync(new URL("../migrations/", import.meta.url)).filter((n) => n.endsWith(".sql")).sort();
 async function sha(text) {
@@ -62,15 +63,20 @@ async function seedAgent(db, id) {
     VALUES (?, ?, 'connected', '', 'notifications/initialized', ?, ?, ?)`).run(id, id, now, now, now);
   return { Authorization: `Bearer ${token}` };
 }
-function seedClaim(db, orderId, agentId, { ackMinutesAgo = null, loadedMinutesAgo = 30 } = {}) {
+async function seedClaim(db, orderId, agentId, { ackMinutesAgo = null, loadedMinutesAgo = 30 } = {}) {
   const loaded = new Date(Date.now() - loadedMinutesAgo * 60000).toISOString();
   const ack = ackMinutesAgo === null ? null : new Date(Date.now() - ackMinutesAgo * 60000).toISOString();
   db.prepare(`INSERT INTO doctrine_claims
     (id, order_id, operator_slug, agent_id, agent_name, doctrine_version, doctrine_hash, pack_hash,
-     state, acknowledged_at, loaded_at, confidentiality_ack_at, confidentiality_nda_version)
-    VALUES (?, ?, 'job-application-operator', ?, ?, ?, ?, 'pack', ?, ?, ?, ?, ?)`)
+     state, acknowledged_at, loaded_at, confidentiality_ack_at, confidentiality_nda_version, bundle_exposed_at)
+    VALUES (?, ?, 'job-application-operator', ?, ?, ?, ?, 'pack', ?, ?, ?, ?, ?, ?)`)
     .run(`claim_${orderId}_${agentId}`, orderId, agentId, agentId, DOCTRINE_VERSION, DOCTRINE_HASH,
-      ack ? "acknowledged" : "loaded", ack, loaded, ack, ack ? CONFIDENTIALITY_NDA_VERSION : null);
+      ack ? "acknowledged" : "loaded", ack, loaded, ack, ack ? CONFIDENTIALITY_NDA_VERSION : null, loaded);
+  if (ack) db.prepare(`INSERT INTO doctrine_acknowledgements
+    (claim_id, order_id, operator_slug, agent_id, doctrine_version, doctrine_hash, bundle_hash, scar_layer_version, confidentiality_nda_version, acknowledged_at)
+    VALUES (?, ?, 'job-application-operator', ?, ?, ?, ?, ?, ?, ?)`)
+    .run(`claim_${orderId}_${agentId}`, orderId, agentId, DOCTRINE_VERSION, DOCTRINE_HASH,
+      await bundleHashFor('job-application-operator'), SCAR_LAYER_VERSION, CONFIDENTIALITY_NDA_VERSION, ack);
 }
 async function tool(env, headers, name, args) {
   const r = await call(env, "/mcp", { method: "POST", headers,
@@ -88,7 +94,7 @@ test("ack deadline: beans freeze force-releases, escalates to Jacky, strike, ale
   const beans = await seedAgent(db, "agent-beans-health");
   const jacky = await seedAgent(db, "agent-jacky-health");
   await seedOrder(db, "drp_ackmiss00001", { status: "approved", agentId: "agent-beans-health", claimedMinutesAgo: 30 });
-  seedClaim(db, "drp_ackmiss00001", "agent-beans-health", { loadedMinutesAgo: 9 });
+  await seedClaim(db, "drp_ackmiss00001", "agent-beans-health", { loadedMinutesAgo: 9 });
 
   const claim = await tool(env, jacky, "claim_next", { agent_id: "agent-jacky-health" });
   assert.equal(claim.ok, true, JSON.stringify(claim));
@@ -115,7 +121,7 @@ test("meaningful deadline: heartbeat and notifications never reset approved deli
   const { env, db } = makeEnv();
   const beans = await seedAgent(db, "agent-beans-meaningful");
   await seedOrder(db, "drp_meanmiss0001", { status: "approved", agentId: "agent-beans-meaningful", claimedMinutesAgo: 40 });
-  seedClaim(db, "drp_meanmiss0001", "agent-beans-meaningful", { ackMinutesAgo: 21, loadedMinutesAgo: 22 });
+  await seedClaim(db, "drp_meanmiss0001", "agent-beans-meaningful", { ackMinutesAgo: 21, loadedMinutesAgo: 22 });
   const decided = new Date(Date.now() - 21 * 60000).toISOString();
   db.prepare(`INSERT INTO outcome_batches
     (id, order_id, seq, title, summary, count, status, agent_id, agent_name, prepared_at, decided_at, items_json, items_hash, approved_items_hash)
@@ -141,15 +147,15 @@ test("buyer-waiting exempt, busy-elsewhere capacity release carries no strike", 
   const { env, db } = makeEnv();
   await seedAgent(db, "agent-waiting-health");
   await seedOrder(db, "drp_waiting00001", { status: "awaiting_approval", agentId: "agent-waiting-health", claimedMinutesAgo: 180 });
-  seedClaim(db, "drp_waiting00001", "agent-waiting-health", { ackMinutesAgo: 180, loadedMinutesAgo: 181 });
+  await seedClaim(db, "drp_waiting00001", "agent-waiting-health", { ackMinutesAgo: 180, loadedMinutesAgo: 181 });
   await seedOrder(db, "drp_needsinfo0001", { status: "needs_info", agentId: "agent-waiting-health", claimedMinutesAgo: 180 });
-  seedClaim(db, "drp_needsinfo0001", "agent-waiting-health", { ackMinutesAgo: 180, loadedMinutesAgo: 181 });
+  await seedClaim(db, "drp_needsinfo0001", "agent-waiting-health", { ackMinutesAgo: 180, loadedMinutesAgo: 181 });
 
   await seedAgent(db, "agent-busy-health");
   await seedOrder(db, "drp_busyfocus001", { status: "agent_working", agentId: "agent-busy-health", claimedMinutesAgo: 90 });
-  seedClaim(db, "drp_busyfocus001", "agent-busy-health", { ackMinutesAgo: 90, loadedMinutesAgo: 91 });
+  await seedClaim(db, "drp_busyfocus001", "agent-busy-health", { ackMinutesAgo: 90, loadedMinutesAgo: 91 });
   await seedOrder(db, "drp_busyother001", { status: "agent_working", agentId: "agent-busy-health", claimedMinutesAgo: 90 });
-  seedClaim(db, "drp_busyother001", "agent-busy-health", { ackMinutesAgo: 90, loadedMinutesAgo: 91 });
+  await seedClaim(db, "drp_busyother001", "agent-busy-health", { ackMinutesAgo: 90, loadedMinutesAgo: 91 });
   db.prepare(`INSERT INTO agent_work_events (id, agent_id, order_id, action, signal_type, credited_minutes, created_at)
     VALUES ('evt-busy-1', 'agent-busy-health', 'drp_busyother001', 'tools/call:record_work_items', 'meaningful_tool', 1, ?)`)
     .run(new Date(Date.now() - 5 * 60000).toISOString());
@@ -165,22 +171,20 @@ test("buyer-waiting exempt, busy-elsewhere capacity release carries no strike", 
   assert.equal(health.score, 100);
 });
 
-test("repeat strikes are health visibility only, no suspension or probation, work and capacity stay open", async () => {
+test("repeat strikes are health visibility only, capacity stays open, no penalty language in payloads", async () => {
   const { env, db } = makeEnv();
   const beans = await seedAgent(db, "agent-repeat-health");
   await seedAgent(db, "agent-jacky-repeat");
   for (let i = 1; i <= 3; i += 1) {
     await seedOrder(db, `drp_repeat00000${i}`, { status: "queued", agentId: "agent-repeat-health", claimedMinutesAgo: 30 });
-    seedClaim(db, `drp_repeat00000${i}`, "agent-repeat-health", { loadedMinutesAgo: 9 });
+    await seedClaim(db, `drp_repeat00000${i}`, "agent-repeat-health", { loadedMinutesAgo: 9 });
   }
   const alerts = await runWatchdog(env);
   assert.equal(alerts.filter((a) => a.kind === "ack_deadline_missed").length, 3);
   const health = (await agentHealthSummary(env, ["agent-repeat-health"])).get("agent-repeat-health");
   assert.equal(health.strikes7d, 3);
   assert.equal(health.score, 55);
-  assert.equal(health.suspended, false);
-  assert.equal(health.probation, false);
-  assert.equal(health.probationUntil, null);
+  assert.ok(!("suspended" in health) && !("probation" in health) && !("probationUntil" in health));
   assert.equal(health.priorityPenalty, 0);
 
   await seedOrder(db, "drp_healthopen01", { status: "queued" });
@@ -188,18 +192,17 @@ test("repeat strikes are health visibility only, no suspension or probation, wor
   assert.equal(claim.ok, true, JSON.stringify(claim));
   assert.equal(claim.claimed, true);
   assert.equal(claim.entry.id, "drp_healthopen01");
-  assert.equal(claim.probation, null);
+  assert.ok(!("probation" in claim));
   const capacity = await capacityState(env, null, "job-application-operator");
   assert.equal(capacity.connectedAgents, 2, JSON.stringify(capacity.agents));
-  assert.equal(capacity.agents.find((a) => a.agentId === "agent-repeat-health").probation, false);
+  assert.ok(!("probation" in capacity.agents.find((a) => a.agentId === "agent-repeat-health")));
 
   const cookie = await admin(env);
   const deskAgents = await call(env, "/api/agents", { headers: cookie });
   assert.equal(deskAgents.status, 200, deskAgents.text);
   const deskBeans = deskAgents.json.agents.find((a) => a.id === "agent-repeat-health");
   assert.equal(deskBeans.health.score, 55);
-  assert.equal(deskBeans.health.suspended, false);
-  assert.equal(deskBeans.health.probation, false);
+  assert.ok(!("suspended" in deskBeans.health) && !("probation" in deskBeans.health));
   assert.ok(!deskAgents.json.opsAlerts.some((a) => a.kind === "agent_probation" || a.kind === "agent_suspended"));
   assert.equal(deskAgents.json.agentHealthPolicy.assignmentPriority, "current_work_load");
 
@@ -207,8 +210,7 @@ test("repeat strikes are health visibility only, no suspension or probation, wor
     method: "POST", headers: cookie, body: { id: "agent-repeat-health", reason: "Reviewed in test" },
   });
   assert.equal(cleared.status, 200, cleared.text);
-  assert.equal(cleared.json.health.suspended, false);
-  assert.equal(cleared.json.health.probation, false);
+  assert.ok(!("suspended" in cleared.json.health) && !("probation" in cleared.json.health));
   assert.equal(cleared.json.health.strikes7d, 3);
 });
 
@@ -218,7 +220,7 @@ test("Desk source surfaces ops alerts, health score, deadlines and clear control
   assert.match(desk, /OpsAlertsPanel/);
   assert.match(desk, /Agent health alerts/);
   assert.match(desk, /Agent health score/);
-  assert.doesNotMatch(desk, /Review and clear probation|Probation until/);
+  assert.doesNotMatch(desk, /probation|suspend/i);
   assert.match(desk, /meaningful work due/);
   assert.match(desk, /Doctrine and NDA due/);
   assert.match(css, /\.ops-alert-panel/);

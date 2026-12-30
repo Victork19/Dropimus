@@ -465,7 +465,7 @@ test("approval gate and batch history: no overlap, buyer decides, proof closes, 
 
   const proof = await mcp(env, "tools/call", {
     name: "upload_proof",
-    arguments: { id: "vo_abcdef0123456789", ...validProof("Proof pack"), agent_id: "batch-agent" },
+    arguments: { id: "vo_abcdef0123456789", ...validProof("Proof pack"), batch_id: toolResult(first).batch.id, item_ids: ["batch-one-1","batch-one-2"], submission_id: "sub-proof-1", customer_confirmed: true, agent_id: "batch-agent" },
   });
   assert.equal(toolResult(proof).ok, true);
   assert.equal(toolResult(proof).entry.status, "proof_ready");
@@ -602,7 +602,7 @@ test("multi-agent claiming: claim_next splits work, conflicts 409, non-owner blo
   assert.equal(blockedProof.json.result.isError, true);
   assert.equal(toolResult(blockedProof).httpStatus, 409);
   const proof = await tool("upload_proof", {
-    id: ids[0], ...validProof("Owner proof pack"), ...agentA,
+    id: ids[0], ...validProof("Owner proof pack"), batch_id: toolResult(prepared).batch.id, item_ids: ["owner-item-1","owner-item-2"], submission_id: "sub-owner-1", customer_confirmed: true, ...agentA,
   });
   assert.equal(toolResult(proof).ok, true);
   assert.equal(toolResult(proof).entry.status, "proof_ready");
@@ -1465,7 +1465,7 @@ test("dashboard proof home: approval waits for daily digest, proof email only no
     const approved = await buyerDecide(env, db, "vo_abcdef0123456789", "approve");
     assert.equal(approved.status, 200);
     const proof = await tool("upload_proof", {
-      id: "vo_abcdef0123456789", title: "Secret proof title",
+      id: "vo_abcdef0123456789", batch_id: prepared.batch.id, item_ids: ["secret-item-1","secret-item-2"], submission_id: "sub-secret-1", customer_confirmed: true, title: "Secret proof title",
       detail: "Secret proof detail recorded for approved work.", link: "https://example.test/secret-proof-file",
     });
     assert.equal(proof.ok, true, JSON.stringify(proof));
@@ -1481,7 +1481,7 @@ test("dashboard proof home: approval waits for daily digest, proof email only no
     // Brevo failure is reported honestly and never leaks proof by email.
     globalThis.fetch = async () => Response.json({ code: "unauthorized" }, { status: 401 });
     const failed = await tool("upload_proof", {
-      id: "vo_abcdef0123456789", title: "Second secret proof",
+      id: "vo_abcdef0123456789", batch_id: prepared.batch.id, item_ids: ["secret-item-1"], submission_id: "sub-secret-2", customer_confirmed: true, title: "Second secret proof",
       detail: "Second secret detail recorded for approved work.", link: "https://example.test/second-secret",
     });
     assert.equal(failed.notification.sent, false);
@@ -1728,10 +1728,10 @@ test("evidence metadata: valid receipt stored, invalid metadata refused", async 
   const { env, db } = makeEnv();
   await seedOrder(db, { slug: "job-application-operator", offer_name: "Job Application Operator" });
   const tool = async (name, args) => toolResult(await mcp(env, "tools/call", { name, arguments: { agent_id: "evidence-agent", ...args } }));
-  assert.equal((await tool("prepare_batch", { id: "vo_abcdef0123456789", title: "Applications", summary: "Prepared exact applications", count: 2, items: batchItems(2, "Application") })).ok, true);
+  const evidencePrepared = await tool("prepare_batch", { id: "vo_abcdef0123456789", title: "Applications", summary: "Prepared exact applications", count: 2, items: batchItems(2, "Application") }); assert.equal(evidencePrepared.ok, true);
   assert.equal((await buyerDecide(env, db, "vo_abcdef0123456789", "approve")).status, 200);
   const invalid = await tool("upload_proof", {
-    id: "vo_abcdef0123456789", title: "Bad receipt", detail: "No",
+    id: "vo_abcdef0123456789", batch_id: evidencePrepared.batch.id, item_ids: ["application-1","application-2"], title: "Bad receipt", detail: "No",
     file_name: "receipt.exe", mime_type: "application/x-msdownload", file_size_bytes: 10,
   });
   assert.equal(invalid.ok, false);
@@ -1739,7 +1739,7 @@ test("evidence metadata: valid receipt stored, invalid metadata refused", async 
   assert.equal(db.prepare("SELECT count(*) AS count FROM outcome_proof").get().count, 0);
   const sha = "a".repeat(64);
   const valid = await tool("upload_proof", {
-    id: "vo_abcdef0123456789", title: "Submission receipt", detail: "Submitted application receipt recorded from the employer portal.",
+    id: "vo_abcdef0123456789", batch_id: evidencePrepared.batch.id, item_ids: ["application-1","application-2"], submission_id: "sub-receipt-1", customer_confirmed: true, title: "Submission receipt", detail: "Submitted application receipt recorded from the employer portal.",
     link: "https://example.com/receipt.pdf", file_name: "receipt.pdf",
     mime_type: "application/pdf", file_size_bytes: 2048,
     thumbnail_url: "https://example.com/receipt.png", source_label: "Employer portal",

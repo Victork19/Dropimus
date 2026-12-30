@@ -7,6 +7,11 @@ import { SCAR_REGISTRY, SCAR_LAYER_VERSION } from "./scar-layer.js";
 export const GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b";
 export const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
 const HIGH_RISK = new Set(["prepare_batch", "upload_proof", "needs_info", "spend_or_generate", "operator_report"]);
+const ACTIONS = new Set([...HIGH_RISK, "agent_output", "set_status", "heartbeat_report", "completion_report", "public_copy"]);
+const SLUGS = new Set(["job-application-operator","scholarship-operator","grant-hunter-operator","client-acquisition-operator","airdrop-hunting-operator"]);
+const STATUSES = new Set(["queued","agent_working","awaiting_approval","approved","in_delivery","proof_ready","needs_info","rejected_by_user"]);
+const NEEDS_CATEGORIES = new Set(["date_of_birth","legal_identity","payment_authorisation","specific_document","account_auth","personal_detail"]);
+const enumOrNull = (value, allowed) => allowed.has(value) ? value : null;
 
 export function groqReviewerStatus(env = {}) {
   const configured = Boolean(String(env.GROQ_API_KEY || "").trim());
@@ -37,11 +42,12 @@ const scrub = (value, max = 500) => String(value || "")
 export function redactedActionSummary(action, payload = {}, context = {}) {
   const items = Array.isArray(payload.items) ? payload.items : [];
   return {
-    action,
+    action: enumOrNull(action, ACTIONS),
+    classification: HIGH_RISK.has(action) ? "high_risk" : "low_risk",
     scarLayerVersion: SCAR_LAYER_VERSION,
-    pursuitSlug: context.slug || null,
-    orderStatus: context.orderStatus || null,
-    targetStatus: payload.status || null,
+    pursuitSlug: enumOrNull(context.slug, SLUGS),
+    orderStatus: enumOrNull(context.orderStatus, STATUSES),
+    targetStatus: enumOrNull(payload.status, STATUSES),
     risk: HIGH_RISK.has(action) ? "high" : "low",
     counts: {
       items: items.length,
@@ -61,8 +67,8 @@ export function redactedActionSummary(action, payload = {}, context = {}) {
       
     },
     // Structured enums and counts only. No free text leaves Dropimus.
-    needsInfoCategories: Array.isArray(context.needsInfoCategories) ? context.needsInfoCategories.filter((c) => /^[a-z_]+$/.test(c)) : [],
-    deterministicScarIds: (context.deterministicBlockers || []).map((b) => typeof b === "string" ? b : b.scarId).filter((id) => /^[a-z_]+$/.test(id || "")),
+    needsInfoCategories: Array.isArray(context.needsInfoCategories) ? context.needsInfoCategories.filter((c) => NEEDS_CATEGORIES.has(c)) : [],
+    deterministicScarIds: (context.deterministicBlockers || []).map((b) => typeof b === "string" ? b : b.scarId).filter((id) => SCAR_REGISTRY.some((s) => s.id === id)),
   };
 }
 

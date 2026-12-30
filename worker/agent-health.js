@@ -5,12 +5,13 @@
 // minutes on approved delivery and 45 minutes on general actionable
 // work. Misses force release, escalate the order back to the pool,
 // cool the same agent off that order, record a strike and raise a Desk
-// ops alert and health visibility only. No suspension and no probation:
-// agents are capacity. Assignment priority follows current work load.
+// ops alert and health visibility only. Agents are capacity and
+// capacity stays open. Assignment priority follows current work load.
 // Buyer-waiting states are exempt
 // from the meaningful-work deadline. Heartbeat, notifications, claim
 // and queue reads never reset either deadline.
 import { DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION } from "./doctrine-identity.js";
+import { SCAR_LAYER_VERSION } from "./scar-layer.js";
 
 export const AGENT_HEALTH_POLICY = {
   ackDeadlineMinutes: 8,
@@ -20,8 +21,7 @@ export const AGENT_HEALTH_POLICY = {
   focusSliceExtensionMinutes: 25,
   cooldownMinutes: 30,
   busyCooldownMinutes: 8,
-  suspensionBlocksWork: false,
-  probationBlocksWork: false,
+  capacityStaysOpen: true,
   assignmentPriority: "current_work_load",
   points: { ack_deadline_missed: -15, meaningful_work_deadline_missed: -20, stale_claim_takeover: -25 },
 };
@@ -52,6 +52,9 @@ export async function ensureAgentHealthSchema(env) {
       dedupe_key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL)`).run();
     await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_agent_health_events_agent_time
       ON agent_health_events(agent_id, created_at DESC)`).run();
+    const eventCols = new Set(((await env.DB.prepare("PRAGMA table_info(agent_health_events)").all().catch(() => ({ results: [] }))).results || []).map((c) => c.name));
+    if (eventCols.size && !eventCols.has("clears_event_id"))
+      await env.DB.prepare("ALTER TABLE agent_health_events ADD COLUMN clears_event_id TEXT").run().catch(() => {});
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS agent_health_state (
       agent_id TEXT PRIMARY KEY, suspended_until TEXT, suspension_reason TEXT,
       last_strike_at TEXT, updated_at TEXT NOT NULL)`).run();
@@ -60,8 +63,7 @@ export async function ensureAgentHealthSchema(env) {
       if (healthCols.size && !healthCols.has(column))
         await env.DB.prepare(`ALTER TABLE agent_health_state ADD COLUMN ${column} TEXT`).run().catch(() => {});
     }
-    // Victor, 30 Dec 2026: no suspension, no probation. Agents are
-    // capacity. Clear every legacy penalty on first touch after deploy.
+    // Agents are capacity. Clear every legacy penalty on first touch.
     await env.DB.prepare(`UPDATE agent_health_state
       SET probation_until = NULL, probation_reason = NULL,
           suspended_until = NULL, suspension_reason = NULL
@@ -82,9 +84,65 @@ export async function ensureAgentHealthSchema(env) {
       if (agentCols.size && !agentCols.has(column))
         await env.DB.prepare(`ALTER TABLE mcp_agents ADD COLUMN ${column} TEXT`).run().catch(() => {});
     }
+    await repairPlatformDefectStrikes(env).catch(() => {});
     return true;
   })().catch((error) => { ready = undefined; readyFor = undefined; throw error; });
   return ready;
+}
+
+// Strikes caused by platform defects are cleared and health is
+// recalculated: acknowledgement strikes where the bundle was hidden,
+// stale-versioned, or acknowledged in time; meaningful-work and stale
+// takeover strikes on orders whose confirmed documents had no proven
+// agent download path before the strike.
+export async function repairPlatformDefectStrikes(env) {
+  if (!env?.DB) return { cleared: 0 };
+  const tables = new Set(((await env.DB.prepare(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('doctrine_claims','buyer_document_uploads','security_audit_events','document_order_links')")
+    .all().catch(() => ({ results: [] }))).results || []).map((r) => r.name));
+  const strikes = (await env.DB.prepare(`SELECT e.* FROM agent_health_events e
+    WHERE e.kind IN ('ack_deadline_missed','meaningful_work_deadline_missed','stale_claim_takeover')
+      AND NOT EXISTS (SELECT 1 FROM agent_health_events c WHERE c.clears_event_id = e.id)
+    ORDER BY e.created_at ASC LIMIT 500`).all().catch(() => ({ results: [] }))).results || [];
+  let cleared = 0;
+  for (const event of strikes) {
+    let platformDefect = false; let reason = "";
+    if (event.kind === "ack_deadline_missed" && tables.has("doctrine_claims") && event.claim_id) {
+      const claim = await env.DB.prepare("SELECT doctrine_version, bundle_exposed_at, loaded_at, acknowledged_at FROM doctrine_claims WHERE id = ?")
+        .bind(event.claim_id).first().catch(() => null);
+      const ackedInTime = claim?.acknowledged_at && claim?.loaded_at
+        && Date.parse(claim.acknowledged_at) - Date.parse(claim.loaded_at) <= 8 * 60000;
+      if (!claim || !claim.bundle_exposed_at || claim.doctrine_version !== DOCTRINE_VERSION || ackedInTime) {
+        platformDefect = true; reason = "acknowledgement bundle hidden, stale-versioned, or acknowledged in time";
+      }
+    }
+    if (!platformDefect && event.kind !== "ack_deadline_missed" && event.order_id && tables.has("buyer_document_uploads")) {
+      const doc = await env.DB.prepare(`SELECT d.id FROM buyer_document_uploads d
+        WHERE d.status = 'confirmed' AND d.created_at <= ?
+          AND (d.order_id = ? ${tables.has("document_order_links") ? "OR EXISTS (SELECT 1 FROM document_order_links l WHERE l.document_id = d.id AND l.order_id = ? AND l.revoked_at IS NULL)" : ""})
+        LIMIT 1`).bind(event.created_at, event.order_id, ...(tables.has("document_order_links") ? [event.order_id] : []))
+        .first().catch(() => null);
+      let downloaded = false;
+      if (doc && tables.has("security_audit_events")) {
+        const audit = await env.DB.prepare(`SELECT id FROM security_audit_events
+          WHERE order_id = ? AND actor_id = ? AND event_type = 'mcp.tool_allowed'
+            AND metadata_redacted LIKE '%request_input_document_download%' AND created_at <= ? LIMIT 1`)
+          .bind(event.order_id, event.agent_id, event.created_at).first().catch(() => null);
+        downloaded = Boolean(audit);
+      }
+      if (doc && !downloaded) { platformDefect = true; reason = "confirmed document had no proven agent download path before the strike"; }
+    }
+    if (!platformDefect) continue;
+    const id = "ahe_" + crypto.randomUUID().replaceAll("-", "").slice(0, 24);
+    const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO agent_health_events
+      (id, agent_id, order_id, claim_id, kind, points, detail, dedupe_key, created_at, clears_event_id)
+      VALUES (?, ?, ?, ?, 'platform_defect_strike_cleared', 0, ?, ?, ?, ?)`)
+      .bind(id, event.agent_id, event.order_id, event.claim_id,
+        `Strike ${event.kind} cleared: platform defect (${reason}). Health recalculated without it.`,
+        `platform_defect_cleared:${event.id}`, new Date().toISOString(), event.id).run().catch(() => null);
+    if (inserted?.meta?.changes) cleared += 1;
+  }
+  return { cleared };
 }
 
 async function policyStartedMs(env) {
@@ -105,8 +163,8 @@ async function claimedRows(env, orderIds = null) {
   const rows = await env.DB.prepare(`SELECT o.id, o.slug, o.status, o.payment_status,
       o.assigned_agent_id, o.assigned_agent_name, o.claimed_at, o.lease_expires_at, o.last_progress_at,
       c.id AS claim_id, c.state AS claim_state, c.loaded_at AS claim_loaded_at,
-      c.acknowledged_at, c.confidentiality_ack_at, c.confidentiality_nda_version,
-      c.doctrine_version, c.doctrine_hash,
+      c.acknowledged_at, a.acknowledged_at AS ack_persisted_at, a.bundle_hash AS ack_bundle_hash, a.scar_layer_version AS ack_scar_layer_version, a.confidentiality_nda_version AS ack_nda_version,
+      c.doctrine_version, c.doctrine_hash, c.bundle_exposed_at,
       b.status AS batch_status, b.decided_at AS batch_decided_at, b.prepared_at AS batch_prepared_at,
       (SELECT MAX(w.created_at) FROM agent_work_events w
         WHERE w.agent_id = o.assigned_agent_id AND w.order_id = o.id
@@ -121,6 +179,7 @@ async function claimedRows(env, orderIds = null) {
       WHERE dc.order_id = o.id AND dc.agent_id = o.assigned_agent_id
         AND dc.state IN ('loaded', 'acknowledged')
       ORDER BY dc.loaded_at DESC LIMIT 1)
+    LEFT JOIN doctrine_acknowledgements a ON a.claim_id = c.id
     LEFT JOIN outcome_batches b ON b.id = (
       SELECT ob.id FROM outcome_batches ob WHERE ob.order_id = o.id
       ORDER BY ob.seq DESC, ob.prepared_at DESC LIMIT 1)
@@ -136,8 +195,9 @@ function evaluateRow(row, nowMs, policyStartMs, focusRank = 0) {
   const ackCurrent = row.claim_state === "acknowledged"
     && row.doctrine_version === DOCTRINE_VERSION
     && row.doctrine_hash === DOCTRINE_HASH
-    && Boolean(row.confidentiality_ack_at)
-    && row.confidentiality_nda_version === CONFIDENTIALITY_NDA_VERSION;
+    && Boolean(row.ack_persisted_at) && Boolean(row.ack_bundle_hash)
+    && row.ack_scar_layer_version === SCAR_LAYER_VERSION
+    && row.ack_nda_version === CONFIDENTIALITY_NDA_VERSION;
   const claimedMs = parseMs(row.claimed_at);
   const loadedMs = parseMs(row.claim_loaded_at);
   const ackBaselineRaw = loadedMs || claimedMs || policyStartMs;
@@ -163,7 +223,9 @@ function evaluateRow(row, nowMs, policyStartMs, focusRank = 0) {
   let violation = null;
   if (!ackCurrent && ackDeadlineMs !== null && nowMs >= ackDeadlineMs
     && (ACTIONABLE.has(row.status) || BUYER_WAITING.has(row.status)))
-    violation = { kind: "ack_deadline_missed", deadlineMs: ackDeadlineMs, strike: true };
+    violation = (!row.bundle_exposed_at || row.doctrine_version !== DOCTRINE_VERSION || row.doctrine_hash !== DOCTRINE_HASH)
+      ? { kind: "ack_bundle_unavailable", deadlineMs: ackDeadlineMs, strike: false }
+      : { kind: "ack_deadline_missed", deadlineMs: ackDeadlineMs, strike: true };
   else if (meaningfulDeadlineMs !== null && nowMs >= meaningfulDeadlineMs) {
     const otherMs = parseMs(row.last_other_meaningful_at);
     const busyElsewhere = Boolean(otherMs && otherMs > meaningfulBaseline);
@@ -179,8 +241,6 @@ function evaluateRow(row, nowMs, policyStartMs, focusRank = 0) {
     meaningfulDeadlineAt: meaningfulDeadlineMs ? iso(meaningfulDeadlineMs) : null,
     lastMeaningfulAt: lastMeaningfulMs ? iso(lastMeaningfulMs) : null,
     buyerWaitingExempt: BUYER_WAITING.has(row.status),
-    probation: false, probationUntil: null, probationReason: null,
-    suspended: false, suspendedUntil: null,
     violation: violation ? { ...violation, deadlineAt: iso(violation.deadlineMs) } : null,
     row,
   };
@@ -243,7 +303,7 @@ export async function agentHealthSummary(env, agentIds = null, now = new Date())
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
   const ids = agentIds ? [...new Set(agentIds.filter(Boolean))].slice(0, 200) : null;
   const clause = ids?.length ? ` WHERE agent_id IN (${ids.map(() => "?").join(", ")})` : "";
-  const events = await env.DB.prepare(`SELECT agent_id, kind, points, order_id, detail, created_at
+  const events = await env.DB.prepare(`SELECT id, agent_id, kind, points, order_id, detail, created_at, clears_event_id
     FROM agent_health_events${clause} ORDER BY created_at DESC LIMIT 1000`)
     .bind(...(ids || [])).all().catch(() => ({ results: [] }));
   const states = await env.DB.prepare(`SELECT * FROM agent_health_state${clause}`)
@@ -262,8 +322,6 @@ export async function agentHealthSummary(env, agentIds = null, now = new Date())
       byAgent.set(agentId, {
         agentId, score: 100, strikes7d: 0, strikes30d: 0, ackMisses: 0,
         meaningfulMisses: 0, staleTakeovers: 0, lastStrikeAt: state?.last_strike_at || null,
-        probationUntil: null, probationReason: null, probationReviewedAt: null,
-        suspendedUntil: null, suspensionReason: null,
         recentEvents: [],
       });
     }
@@ -271,8 +329,11 @@ export async function agentHealthSummary(env, agentIds = null, now = new Date())
   };
   for (const agentId of ids || []) ensure(agentId);
   for (const state of states.results || []) ensure(state.agent_id);
+  const clearedIds = new Set((events.results || []).map((e) => e.clears_event_id).filter(Boolean));
   for (const event of events.results || []) {
     const summary = ensure(event.agent_id);
+    if (event.kind === "platform_defect_strike_cleared") summary.clearedPlatformDefectStrikes = (summary.clearedPlatformDefectStrikes || 0) + 1;
+    if (clearedIds.has(event.id)) continue;
     const at = parseMs(event.created_at);
     if (at && nowMs - at <= 30 * 86400000) summary.score += Number(event.points || 0);
     if (STRIKE_KINDS.includes(event.kind) && at) {
@@ -289,9 +350,7 @@ export async function agentHealthSummary(env, agentIds = null, now = new Date())
   }
   for (const summary of byAgent.values()) {
     summary.score = Math.max(0, Math.min(100, summary.score + Math.min(10, (goodByAgent.get(summary.agentId) || 0) * 2)));
-    summary.probation = false;
     summary.priorityPenalty = 0;
-    summary.suspended = false;
     summary.healthLabel = summary.score >= 90 ? "Healthy" : summary.score >= 70 ? "Watch" : summary.score >= 50 ? "At risk" : "Critical";
   }
   return byAgent;
@@ -313,7 +372,7 @@ export async function recordStaleTakeover(env, { orderId, slug, previousAgentId,
     ON CONFLICT(agent_id, order_id) DO UPDATE SET until_at=excluded.until_at, reason=excluded.reason, created_at=excluded.created_at`)
     .bind(previousAgentId, orderId, iso(nowMs + AGENT_HEALTH_POLICY.cooldownMinutes * 60000), iso(nowMs)).run().catch(() => {});
   await raiseOpsAlert(env, "stale_claim_takeover", orderId, detail, `takeover:${orderId}:${nowMs}`);
-  return { recorded, probation: null, suspension: null };
+  return { recorded };
 }
 
 export async function enforceAgentHealthGates(env, { now = new Date(), source = "watchdog" } = {}) {
@@ -379,17 +438,12 @@ export async function enforceAgentHealthGates(env, { now = new Date(), source = 
     released.push({
       orderId: gate.orderId, slug: gate.slug, agentId: gate.agentId,
       kind: gate.violation.kind, deadlineAt: gate.violation.deadlineAt,
-      strike: gate.violation.strike, cooldownMinutes, probation: null, suspension: null,
+      strike: gate.violation.strike, cooldownMinutes,
     });
   }
   return { released, alerts: released.map((item) => ({ kind: item.kind, entityId: item.orderId, agentId: item.agentId })) };
 }
 
-// Compatibility: neither suspension nor probation exists.
-export async function agentProbation() { return null; }
-export async function agentSuspension() { return null; }
-export async function suspendedAgentIds() { return new Set(); }
-export async function probationAgentIds() { return new Set(); }
 
 export async function orderCooldown(env, agentId, orderId, now = new Date()) {
   if (!env?.DB || !agentId || !orderId) return null;
@@ -401,7 +455,7 @@ export async function orderCooldown(env, agentId, orderId, now = new Date()) {
     ? { untilAt: row.until_at, reason: row.reason } : null;
 }
 
-export async function clearAgentProbation(env, agentId, reason = "Legacy health penalty cleared in Desk") {
+export async function clearAgentHealthPenalty(env, agentId, reason = "Health penalty cleared in Desk") {
   await ensureAgentHealthSchema(env);
   const now = new Date().toISOString();
   await env.DB.prepare(`INSERT INTO agent_health_state
@@ -412,11 +466,11 @@ export async function clearAgentProbation(env, agentId, reason = "Legacy health 
       suspension_reason=NULL, updated_at=excluded.updated_at`).bind(agentId, now, now).run();
   await recordHealthEvent(env, {
     agentId, kind: "legacy_health_penalty_cleared", points: 0,
-    detail: `Legacy suspension/probation cleared in Desk. ${String(reason || "").slice(0, 300)}`,
+    detail: `Legacy health penalty cleared in Desk. ${String(reason || "").slice(0, 300)}`,
     dedupeKey: `legacy_health_penalty_cleared:${agentId}:${now}`, createdAt: now,
   });
   await raiseOpsAlert(env, "agent_health_penalty_cleared", agentId,
-    `Agent ${agentId} legacy health penalty cleared in Desk.`, `health-penalty-cleared:${agentId}:${now}`);
+    `Agent ${agentId} health penalty cleared in Desk.`, `health-penalty-cleared:${agentId}:${now}`);
   return (await agentHealthSummary(env, [agentId])).get(agentId);
 }
-export const clearAgentSuspension = clearAgentProbation;
+

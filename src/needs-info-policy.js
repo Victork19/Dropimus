@@ -19,9 +19,10 @@ const CATEGORIES = [
   ['payment_authorisation', /\b(pay|payment|fee|gas|spend|authori[sz]e (the )?(payment|fee|spend))\b/i],
   ['specific_document', /\b(upload|provide|confirm).{0,80}\b(certificate|transcript|statement|referee|reference letter|document)\b/i],
   ['account_auth', /\b(sign in|log in|otp|captcha|two.factor|authenticate)\b/i],
+  ['personal_detail', /\b(phone number|mobile number|current city|city of residence|country of residence|current address|home address|nationality|referee (name|email|phone|contact)|emergency contact|gender|marital status)\b/i],
 ]
 const DERIVABLE = new Set(['cv_profile','experience_years','stack','qualification','study_level','english_test','funding_level','notice_start','exclusions'])
-const BLOCKING = new Set(['date_of_birth','legal_identity','payment_authorisation','specific_document','account_auth'])
+const BLOCKING = new Set(['date_of_birth','legal_identity','payment_authorisation','specific_document','account_auth','personal_detail'])
 export function needsInfoCategories(note) {
   const text = String(note || '')
   return CATEGORIES.filter(([, re]) => re.test(text)).map(([key]) => key)
@@ -51,8 +52,8 @@ export function validateNeedsInfo(note, context = {}) {
   if (context.previousCategories?.length) {
     const repeated = categories.filter((c) => context.previousCategories.includes(c))
     if (repeated.length) errors.push(`Duplicate needs-info interruption for ${repeated.join(', ')}. Reuse the existing ask and answers; do not interrupt again.`)
-    else if (!categories.some((c) => ['legal_identity','payment_authorisation','account_auth'].includes(c))) {
-      errors.push('One needs-info interruption per pursuit. A later interruption is allowed only for a new legal, identity, payment-authorisation or account-auth blocker.')
+    else if (!categories.some((c) => ['legal_identity','payment_authorisation','account_auth','personal_detail'].includes(c))) {
+      errors.push('One needs-info interruption per pursuit. A later interruption is allowed only for a new legal, identity, payment-authorisation, account-auth or genuinely missing personal-field blocker.')
     }
   }
   if (context.siblingCategories?.length) {
@@ -67,4 +68,34 @@ export function suppressDerivableNeedsFields(fields, context = {}) {
     const cats = needsInfoCategories(`${field.label} ${field.question}`)
     return !cats.some((c) => DERIVABLE.has(c) || c === 'salary' || c === 'eligibility_mismatch')
   })
+}
+
+export const NEEDS_INFO_BLOCKING_CATEGORIES = ['date_of_birth','legal_identity','payment_authorisation','specific_document','account_auth','personal_detail']
+export function validateStructuredNeedsInfo(fields, context = {}) {
+  const errors = []
+  if (!Array.isArray(fields) || !fields.length) return { ok: false, categories: [], errors: ['Structured needs_info_fields required: 1 to 3 blocking fields with category, kind, label and question.'] }
+  if (fields.length > 3) errors.push('One interruption maximum, at most three structured blocking fields.')
+  const categories = []
+  for (const [i, field] of fields.entries()) {
+    const category = String(field?.category || '')
+    categories.push(category)
+    if (!NEEDS_INFO_BLOCKING_CATEGORIES.includes(category)) errors.push(`Field ${i + 1} category must be a blocking enum, not ${category || 'missing'}.`)
+    if (!['text','date','choice','upload','confirmation'].includes(field?.kind)) errors.push(`Field ${i + 1} kind must be text, date, choice, upload or confirmation.`)
+    if (String(field?.label || '').trim().length < 3 || String(field?.label || '').length > 120) errors.push(`Field ${i + 1} label must be 3 to 120 characters.`)
+    if (String(field?.question || '').trim().length < 10 || String(field?.question || '').length > 500) errors.push(`Field ${i + 1} question must be 10 to 500 characters.`)
+    if (field?.item_id && !/^[A-Za-z0-9_-]{1,80}$/.test(field.item_id)) errors.push(`Field ${i + 1} item_id is invalid.`)
+  }
+  const labels = fields.map((f) => String(f?.label || '').trim().toLowerCase())
+  if (new Set(labels).size !== labels.length) errors.push('Structured needs-info fields must be distinct; merge duplicates into one field.')
+  for (const [i, field] of fields.entries()) {
+    if (field?.category === 'personal_detail' && field?.source_checked !== true)
+      errors.push(`Field ${i + 1}: personal_detail is allowed only after checking CV, documents, brief and profile. Set source_checked true only when the exact field is genuinely absent from every source held.`)
+  }
+  const noteCheck = validateNeedsInfo(fields.map((f, i) => `${i + 1}) ${f.label}: ${f.question}`).join('\n'), context)
+  // Category enum is authority; regex note check still catches derivable wording inside questions.
+  for (const e of noteCheck.errors) if (!e.startsWith('Needs-info is only')) errors.push(e)
+  return { ok: errors.length === 0, categories, errors: [...new Set(errors)] }
+}
+export function structuredNeedsInfoNote(fields) {
+  return fields.map((f, i) => `${i + 1}) ${String(f.label).trim()}: ${String(f.question).trim()}`).join('\n')
 }
