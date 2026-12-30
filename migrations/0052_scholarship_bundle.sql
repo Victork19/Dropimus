@@ -19,12 +19,13 @@ CREATE TABLE IF NOT EXISTS scholarship_orders (
   commission_minor INTEGER NOT NULL DEFAULT 0, commission_status TEXT NOT NULL DEFAULT 'not_earned',
   commission_due_at TEXT, paid_at TEXT, refunded_at TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  reservation_expires_at TEXT
+  reservation_expires_at TEXT, product_id TEXT NOT NULL DEFAULT 'bundle', base_order_id TEXT
 );
 CREATE TABLE IF NOT EXISTS scholarship_entitlements (
   id TEXT PRIMARY KEY, order_id TEXT NOT NULL UNIQUE, account_id TEXT, email TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'active', activated_at TEXT NOT NULL, expires_at TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  product_id TEXT NOT NULL DEFAULT 'bundle'
 );
 CREATE TABLE IF NOT EXISTS scholarship_saved_routes (
   account_id TEXT NOT NULL, scholarship_id TEXT NOT NULL,
