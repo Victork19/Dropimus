@@ -207,23 +207,33 @@ export function ScholarshipsPage() {
       </header>
       <main>
         <section className="scholarships-hero">
-          <p className="scholarships-kicker">Flagship · Scholarship Pursuit · Full Access + Preparation Workflows</p>
-          <h1>Your Scholarship Pursuit, <em>with the full database inside it.</em></h1>
-          <p className="scholarships-lede">Search {buyerCount.toLocaleString()} buyer scholarship records inside your Scholarship Pursuit execution, from {shippedCount.toLocaleString()} live records counted in the dated snapshot with past exact deadlines excluded. A record is not proof it is open today or eligible for you. We recheck the official page, rank your matches, and guarantee a minimum of 10 qualifying preparation workflows on the same order. Submitted minimum is 0. Public routes are submitted with a receipt where permitted. Sign-in routes are prepared for you to submit.</p>
-          <div className="scholarships-price">
-            <strong>NGN 14,900</strong><span>Christmas launch test price until 5 Jan 2027{typeof remaining === 'number' ? ` · ${remaining} of 10 places left` : ''}</span>
+          <div className="sch-hero-copy">
+            <p className="scholarships-kicker">Scholarship Pursuit</p>
+            <h1>Stop guessing.<br/>Start applying.</h1>
+            <p className="scholarships-lede">We check if you qualify before you pay. Then we prepare your 10 strongest scholarship applications, with proof at every step.</p>
+            <div className="sch-hero-action">
+              <a className="sch-cta" href="#feasibility">Check my routes</a>
+              <div className="scholarships-price"><strong>NGN 14,900</strong><span>Christmas price until 5 Jan 2027{typeof remaining === 'number' ? `, ${remaining} of 10 places left` : ''}</span></div>
+            </div>
+            <p className="sch-hero-truth">{buyerCount.toLocaleString()} buyer records. Minimum 10 prepared. Submitted minimum 0, public routes submitted with receipt where permitted. No guaranteed award.</p>
+            {entitled && <p className="scholarships-access">Access active until {new Date(me.entitlement.expiresAt).toLocaleDateString('en-NG', { dateStyle: 'long' })}.</p>}
           </div>
-          <div className="scholarships-proof">
-            <span><ShieldCheck /> Official page rechecked before preparation</span>
-            <span><Target /> Minimum 10 preparation workflows, submitted minimum 0</span>
-            <span><Check /> Feasibility with deciding facts before payment, no guaranteed award</span>
-          </div>
-          {entitled && <p className="scholarships-access">Access active until {new Date(me.entitlement.expiresAt).toLocaleDateString('en-NG', { dateStyle: 'long' })}.</p>}
-          <section className="scholarships-claim" aria-label="What the record count means">
-            <h2>What the count means, exactly.</h2>
-            <p>{metrics ? `Counts restated from the offer API${metrics.asOf ? ` as of ${new Date(metrics.asOf).toLocaleDateString('en-NG', { dateStyle: 'long' })}` : ''}.` : 'Counts below are the dated audit fallback because this response carried no live metrics.'} We do not call every record live, strict-classified or verified today. Deadline alerts only fire for saved routes with an exact date.</p>
+          <aside className="sch-artefact" aria-label="Sample masked matches and preparation pack">
+            <div className="sch-art-head"><span>Your routes, ranked</span><strong>Sample</strong></div>
+            {[['Fully funded masters','Country and university revealed after payment','Fit 94'],['Tuition plus stipend','Deadline rechecked on official page','Fit 91'],['Research scholarship','Documents mapped before you pay','Fit 88']].map(([t,d,f])=>(
+              <div className="sch-match" key={t}><div><h3>{t}</h3><p>{d}</p></div><span>{f}</span></div>
+            ))}
+            <div className="sch-pack">
+              <h3>Preparation pack x10</h3>
+              <p><Check /> Eligibility screened</p><p><Check /> Answers prepared, copy by section</p><p><Check /> Receipt or buyer-submit proof</p>
+            </div>
+            <p className="sch-art-note">Masked before payment. Named, linked and rechecked after.</p>
+          </aside>
+          <details className="scholarships-claim">
+            <summary>What the {buyerCount.toLocaleString()} count means, exactly</summary>
+            <p>{metrics ? `Counts restated from the offer API${metrics.asOf ? ` as of ${new Date(metrics.asOf).toLocaleDateString('en-NG', { dateStyle: 'long' })}` : ''}.` : 'Dated audit fallback, this response carried no live metrics.'} We do not call every record live, strict-classified or verified today. Alerts only fire for saved routes with an exact date.</p>
             <dl>{claimRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-          </section>
+          </details>
         </section>
 
         <section className="scholarships-panel" aria-label="Scholarship search">
@@ -271,7 +281,7 @@ export function ScholarshipsPage() {
         )}
 
         {!entitled && (
-          <section className="scholarships-panel scholarships-feasibility">
+          <section className="scholarships-panel scholarships-feasibility" id="feasibility">
             <div><h2>Check feasibility before payment</h2><p>We only open checkout if at least 10 qualifying preparation workflows survive the hard gates for your profile. Citizenship, English status, documents and constraints are deciding facts, not optional notes. These answers carry into your Scholarship Pursuit brief after payment, so the 14-day clock does not restart with a second intake. The clock starts after payment, complete intake and documents. New here? Your account is created with an email code after the screen, no password needed.</p></div>
             <form onSubmit={checkFeasibility}>
               <input name="name" required placeholder="Full name" autoComplete="name" />
@@ -323,6 +333,7 @@ export function ScholarshipsPage() {
           {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
         </section>
       </main>
+      {!entitled && <a className="sch-sticky-cta" href="#feasibility">Check my routes, NGN 14,900</a>}
       {selected && (
         <div className="scholarship-detail-backdrop" role="presentation" onClick={() => setSelected(null)}>
           <article className="scholarship-detail" role="dialog" aria-modal="true" aria-label={selected.title} onClick={(e) => e.stopPropagation()}>
