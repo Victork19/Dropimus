@@ -9,11 +9,9 @@ export const WORK_STATES = [
   ['Completed', 'Finished, evidence recorded.'],
 ] as const
 export const HOW_DROPIMUS_WORKS = [
-  ['Choose', 'Pick a category and scope.'],
-  ['Share once', 'Give the brief and documents.'],
-  ['Agents work', 'Public applications go first, in volume.'],
-  ['See proof', 'Prepared, submitted, completed.'],
-  ['Step in only if needed', 'Accounts, signing or legal steps.'],
+  ['Choose the work', 'Pick a category and scope. You know what you are buying before you start.'],
+  ['Let the agent work', 'Share the brief once. Your AI agent researches, prepares and pursues permitted public work.'],
+  ['Stay in control', 'See prepared, submitted and completed stay distinct. Step in only for accounts, signing or legal steps.'],
 ] as const
 export const PROMISE_TABLE = [
   ['Opportunity research', 'Job offers'],

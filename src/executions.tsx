@@ -16,7 +16,6 @@ import { StatusPill } from './status-pill'
 import { EXECUTION_NAMES, executionName } from './names'
 import { CATEGORY_POSITIONING, DROPIMUS_PRINCIPLE, DROPIMUS_PROMISE, DROPIMUS_PROMISE_DETAIL, HOW_DROPIMUS_WORKS, PUBLIC_VOLUME_VALUE, WORK_STATES } from './positioning'
 import './positioning.css'
-import './landing.css'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
@@ -537,6 +536,20 @@ function PromiseBand() {
     <p className="promise-note">Execution is promised. Third-party outcomes are not.</p>
   </section>
 }
+function LandingProofBand() {
+  return <section className="landing-proof-band" aria-label="Execution record">
+    <div className="landing-proof-copy">
+      <p className="section-kicker">The record is the product</p>
+      <h2>Nothing disappears<br /><em>between steps.</em></h2>
+      <p>Each pursuit leaves a visible trail: what was found, what was prepared, what moved, and what still needs you.</p>
+    </div>
+    <div className="landing-proof-states">
+      <article><strong>Prepared</strong><span>Drafts and fit checks are visible before anything moves.</span></article>
+      <article><strong>Submitted</strong><span>Only permitted public work is sent. Restricted steps pause.</span></article>
+      <article><strong>Completed</strong><span>The work closes with evidence in your dashboard.</span></article>
+    </div>
+  </section>
+}
 function CategoryPositioning({ slug }: { slug: string }) {
   const c = CATEGORY_POSITIONING[slug]
   if (!c) return null
@@ -555,7 +568,7 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       <GrainientBackground className="hero-section-grainient" />
       <div className="hero-flow-dissolve" aria-hidden="true" />
       <div className="execution-hero-copy">
-        <h1><span className="hero-line-a">You buy execution.</span><span className="hero-line-b">We show the work.</span></h1>
+        <h1><span className="hero-line-a">Stop searching.</span><span className="hero-line-b">Start pursuing.</span></h1>
         <p className="execution-lede"><span>{DROPIMUS_PROMISE_DETAIL}</span></p>
         <div className="execution-actions">
           <a className="button button-dark" href="/executions/">Explore executions</a>
@@ -587,18 +600,18 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
     </section>
 
     <section className="scene process-scene simple-process" id="how">
-      <div className="scene-head"><div><h2>How it works.</h2></div></div>
-      <ol className="simple-steps">{HOW_DROPIMUS_WORKS.map(([title, detail]) => <li key={title}><strong>{title}</strong><span>{detail}</span></li>)}</ol>
+      <div className="scene-head"><div><p className="section-kicker">The operating model</p><h2>Simple by design.</h2></div><p>One brief. One operating window. Clear evidence at every stage.</p></div>
+      <ol className="simple-steps">{HOW_DROPIMUS_WORKS.map(([title, detail], index) => <li key={title}><span className="how-step-number">0{index + 1}</span><strong>{title}</strong><span>{detail}</span></li>)}</ol>
     </section>
 
     <section className="scene approval-scene" id="demo">
       <div className="approval-grid">
         <div className="approval-copy scroll-reveal">
-          <h2>Public applications move.</h2><p>{PUBLIC_VOLUME_VALUE}</p>
+          <h2>The public lane moves first.</h2><p>The agent clears permitted public work in volume. Your login, signature or judgment is requested only when the work truly needs you.</p>
           <div className="execution-actions"><a className="button button-dark" href="/executions/">Choose an execution</a><a className="execution-text-link" href="https://app.dropimus.com/">Open your dashboard</a></div>
         </div>
         <div className="approval-doc scroll-reveal" aria-label="Example approval batch structure">
-          <div className="approval-doc-head"><span>Live work</span><span>In delivery</span></div><h3>Prepared. Submitted. Completed.</h3>
+          <div className="approval-doc-head"><span>Execution ledger</span><span>Evidence trail</span></div><h3>Every handoff is visible.</h3>
           <div className="approval-doc-lines">
             <div><span>Researched and screened</span><b>Shown</b></div>
             <div><span>Prepared</span><b>Not submitted</b></div>
@@ -610,10 +623,10 @@ function LandingPage({ offers, onNavigate }: { offers: Offer[]; onNavigate: (has
       </div>
     </section>
 
-    <PromiseBand />
+    <LandingProofBand />
     <section className="scene faq-scene" id="story">
       <div className="scene-head scroll-reveal">
-        <div><h2>Questions.</h2></div>
+        <div><p className="section-kicker">Before you commit</p><h2>The questions that matter.</h2></div>
       </div>
       <div className="acc-stack">
         <Accordion title="What am I buying?" open><p>Execution in a clear scope. Prepared, submitted and completed stay distinct.</p></Accordion>
@@ -703,11 +716,12 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
     {variant !== 'app' && <section className="catalog-intro">
       <div className="catalog-intro-copy">
         <p className="catalog-kicker">Execution catalogue · Five categories</p>
-        <h1>{DROPIMUS_PROMISE}</h1>
-        <p>{DROPIMUS_PROMISE_DETAIL} Prepared, submitted and completed stay distinct.</p>
+        <h1>Choose the work.<br /><em>See the proof.</em></h1>
+        <p>{DROPIMUS_PROMISE_DETAIL} Every scope tells you what is included, what you supply and what stays yours.</p>
       </div>
       <p className="catalog-rule-line">Pilot discovery from ₦5,000 <span>·</span> Clock after complete brief <span>·</span> No result guaranteed</p>
     </section>}
+    {variant !== 'app' && <div className="catalog-list-intro"><strong>Pick the problem you want moved forward.</strong><span>Open a category to compare its scopes, caps, access mode and exact next step.</span></div>}
     <section className="catalog-list" id="executions" aria-label="The five Dropimus execution categories">
       {five.map((offer, i) => <article className="catalog-operator" key={offer.slug}>
         <div className="catalog-operator-main">
@@ -728,7 +742,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
         </div>
       </article>)}
     </section>
-    <PromiseBand />
+    <LandingProofBand />
     <p className="catalog-note">Caps are maximum ceilings, not quotas.</p>
   </Root>
 }

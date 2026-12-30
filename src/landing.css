@@ -1,7 +1,7 @@
 /* Landing system: one owner for the public page.
    Black is the stage. White is the record. Ultramarine is the signal.
    Citron is the one live marker. No competing palettes or decorative effects. */
-.landing-page {
+:root, .landing-page {
   --landing-black: #090A0D;
   --landing-white: #FFFFFF;
   --landing-blue: #4055E8;
@@ -39,7 +39,7 @@
 .landing-page .execution-hero-copy h1 {
   max-width: 12ch;
   color: var(--landing-white);
-  font-size: clamp(56px, 7.6vw, 112px) !important;
+  font-size: clamp(48px, 5.8vw, 82px) !important;
   line-height: .94 !important;
   letter-spacing: -.055em !important;
   font-weight: 500 !important;
@@ -47,12 +47,12 @@
 .landing-page .hero-line-b { color: var(--landing-citron); }
 .landing-page .execution-lede {
   max-width: 34em;
-  margin-top: 28px;
+  margin-top: 22px;
   color: var(--landing-gray-1);
   font-size: clamp(17px, 1.6vw, 20px) !important;
   line-height: 1.55 !important;
 }
-.landing-page .execution-actions { margin-top: 32px; gap: 12px 16px; }
+.landing-page .execution-actions { margin-top: 24px; gap: 12px 16px; }
 .landing-page .execution-hero .button-dark {
   background: var(--landing-white) !important;
   color: var(--landing-black) !important;
@@ -162,8 +162,21 @@
   background: var(--landing-citron);
   border-color: var(--landing-citron);
 }
+.landing-page .how-step-number {
+  display: block;
+  color: var(--landing-blue) !important;
+  font: 600 12px/1 "Geist Mono", monospace;
+  letter-spacing: .08em;
+}
 .landing-page .simple-steps strong { color: var(--landing-black); }
 .landing-page .simple-steps span { color: var(--landing-gray-3); }
+.landing-page .section-kicker {
+  margin: 0 0 12px;
+  color: var(--landing-blue) !important;
+  font: 600 12px/1.2 "Geist Mono", monospace;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
 
 .landing-page .approval-scene { background: var(--landing-black) !important; }
 .landing-page .approval-copy h2 { color: var(--landing-white) !important; }
@@ -176,6 +189,42 @@
   box-shadow: none !important;
 }
 .landing-page .approval-stamp { background: var(--landing-citron) !important; color: var(--landing-black) !important; }
+
+.landing-proof-band {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  gap: clamp(36px, 7vw, 96px);
+  align-items: start;
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: clamp(64px, 8vw, 112px) var(--pad);
+}
+.landing-proof-copy h2 {
+  color: var(--landing-black);
+  font-size: clamp(38px, 5vw, 66px);
+  line-height: .98;
+}
+.landing-proof-copy h2 em { color: var(--landing-blue); }
+.landing-proof-copy > p:last-child {
+  max-width: 34em;
+  margin-top: 22px;
+  color: var(--landing-gray-3);
+  font-size: 18px;
+}
+.landing-proof-states { display: grid; gap: 0; border-top: 1px solid var(--landing-gray-2); }
+.landing-proof-states article {
+  display: grid;
+  grid-template-columns: minmax(120px, .45fr) minmax(0, 1fr);
+  gap: 24px;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--landing-gray-2);
+}
+.landing-proof-states strong { color: var(--landing-black); font-size: 21px; }
+.landing-proof-states span { color: var(--landing-gray-3); line-height: 1.5; }
+.landing-proof-states article:nth-child(2) strong { color: var(--landing-blue); }
+.landing-proof-states article:nth-child(3) strong { color: var(--landing-black); }
 
 .landing-page .positioning-band { max-width: var(--max); padding-inline: var(--pad); }
 .landing-page .positioning-band h2 { color: var(--landing-black); }
@@ -199,12 +248,121 @@
 .landing-page .final-copy p { color: var(--landing-gray-1) !important; }
 .landing-page .final-copy .button { background: var(--landing-white) !important; color: var(--landing-black) !important; }
 .landing-page .final-copy .button:hover,
-.landing-page .final-copy .button:focus-visible { background: var(--landing-citron) !important; }
+  .landing-page .final-copy .button:focus-visible { background: var(--landing-citron) !important; }
+
+/* Public execution catalogue: one decision surface, not a wall of cards. */
+.catalog-public {
+  background: var(--landing-white) !important;
+  color: var(--landing-black) !important;
+  padding: 0 0 80px !important;
+}
+.catalog-public .catalog-intro {
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: clamp(72px, 10vw, 132px) var(--pad) 42px;
+  border-bottom: 1px solid var(--landing-gray-2);
+}
+.catalog-public .catalog-kicker {
+  margin: 0 0 18px;
+  color: var(--landing-blue) !important;
+  font: 600 12px/1.2 "Geist Mono", monospace;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.catalog-public .catalog-intro h1 {
+  color: var(--landing-black) !important;
+  font-size: clamp(48px, 7vw, 92px) !important;
+  line-height: .96 !important;
+  letter-spacing: -.055em !important;
+}
+.catalog-public .catalog-intro h1 em { color: var(--landing-blue); }
+.catalog-public .catalog-intro-copy > p:last-child {
+  max-width: 44em;
+  margin-top: 24px;
+  color: var(--landing-gray-3) !important;
+  font-size: 18px;
+  line-height: 1.55;
+}
+.catalog-public .catalog-rule-line {
+  margin-top: 34px;
+  color: var(--landing-black) !important;
+  font: 600 13px/1.4 "Geist Mono", monospace;
+  letter-spacing: .01em;
+}
+.catalog-public .catalog-rule-line span { color: var(--landing-citron); padding: 0 8px; }
+.catalog-public .catalog-list-intro {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 34px var(--pad) 14px;
+}
+.catalog-public .catalog-list-intro strong { color: var(--landing-black); font-size: 18px; }
+.catalog-public .catalog-list-intro span { max-width: 34em; color: var(--landing-gray-3); }
+.catalog-public .catalog-list {
+  display: grid;
+  gap: 12px;
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 0 var(--pad);
+}
+.catalog-public .catalog-operator {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(270px, .8fr) auto;
+  gap: 28px;
+  align-items: start;
+  padding: 26px 0;
+  border: 0 !important;
+  border-top: 1px solid var(--landing-gray-2) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.catalog-public .catalog-operator:hover { transform: none !important; }
+.catalog-public .catalog-operator-main { gap: 18px; }
+.catalog-public .catalog-index {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  background: var(--landing-citron) !important;
+  color: var(--landing-black) !important;
+}
+.catalog-public .catalog-tag { color: var(--landing-blue) !important; }
+.catalog-public .catalog-operator h2 {
+  color: var(--landing-black) !important;
+  font-size: 25px !important;
+  line-height: 1.1;
+}
+.catalog-public .catalog-operator-execution { color: var(--landing-gray-3) !important; line-height: 1.5; }
+.catalog-public .catalog-prices { gap: 12px; }
+.catalog-public .catalog-prices > span {
+  display: grid;
+  gap: 5px;
+  min-width: 120px;
+  padding-left: 14px;
+  border-left: 2px solid var(--landing-citron);
+}
+.catalog-public .catalog-prices small { color: var(--landing-gray-3); line-height: 1.35; }
+.catalog-public .catalog-prices b { color: var(--landing-black); font-size: 18px; }
+.catalog-public .catalog-prices em { color: var(--landing-gray-3); }
+.catalog-public .catalog-actions { display: flex; align-items: center; gap: 10px; }
+.catalog-public .catalog-hire {
+  background: var(--landing-black) !important;
+  border-color: var(--landing-black) !important;
+  color: var(--landing-white) !important;
+}
+.catalog-public .catalog-hire:hover,
+.catalog-public .catalog-hire:focus-visible { background: var(--landing-blue) !important; border-color: var(--landing-blue) !important; }
+.catalog-public .catalog-note { max-width: var(--max); margin: 22px auto 0; padding-inline: var(--pad); color: var(--landing-gray-3); }
 
 @media (max-width: 980px) {
   .landing-page .execution-hero { grid-template-columns: 1fr; min-height: 0; }
   .landing-page .hero-record { justify-self: stretch; width: 100%; }
   .landing-page .simple-steps { grid-template-columns: 1fr; }
+  .catalog-public .catalog-operator { grid-template-columns: minmax(0, 1fr) auto; }
+  .catalog-public .catalog-prices { grid-column: 1 / -1; }
 }
 @media (max-width: 760px) {
   .landing-page .execution-hero { padding: 64px 24px 72px; gap: 48px; }
@@ -215,6 +373,16 @@
   .landing-page .process-scene,
   .landing-page .faq-scene { padding-inline: 24px !important; }
   .landing-page .positioning-band { padding-inline: 24px; }
+  .landing-proof-band { grid-template-columns: 1fr; padding-inline: 24px; }
+  .landing-proof-states article { grid-template-columns: 1fr; gap: 8px; }
+  .catalog-public .catalog-intro,
+  .catalog-public .catalog-list-intro,
+  .catalog-public .catalog-list,
+  .catalog-public .catalog-note { padding-inline: 24px; }
+  .catalog-public .catalog-list-intro { display: grid; gap: 8px; }
+  .catalog-public .catalog-operator { grid-template-columns: 1fr; gap: 18px; }
+  .catalog-public .catalog-prices { grid-column: auto; }
+  .catalog-public .catalog-actions { justify-content: space-between; }
 }
 @media (prefers-reduced-motion: reduce) {
   .landing-page .op-row { transition: none !important; }
