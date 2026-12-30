@@ -559,22 +559,46 @@ const HOW_CONCRETE: [string, string][] = [
 ]
 
 function HowItWorks() {
-  const steps = [
-    ['01', 'Brief once', 'Tell us the target.'],
-    ['02', 'We work', 'Research, screening and preparation.'],
-    ['03', 'You see proof', 'Every step in your dashboard.'],
+  const acts = [
+    {
+      number: '01', label: 'Act one', title: 'Brief once.', copy: 'One target. One guided brief.', image: '/img/scholarship-checklist.svg', alt: 'Scholarship checklist artwork',
+      pills: ['Target', 'Documents', 'Boundaries'], artefact: 'brief',
+    },
+    {
+      number: '02', label: 'Act two', title: 'We work.', copy: 'Agents research, screen and prepare daily.', image: '/img/career-application.svg', alt: 'Career application artwork',
+      pills: ['Researched', 'Screened', 'Prepared'], artefact: 'work',
+    },
+    {
+      number: '03', label: 'Act three', title: 'You see proof.', copy: 'Every step. Every receipt. One dashboard.', image: '/img/grant-proposal.svg', alt: 'Grant proposal artwork',
+      pills: ['Submitted', 'Receipt', 'Evidence'], artefact: 'proof',
+    },
   ] as const
-  return <section className="landing-section landing-how simple-how" id="how" aria-labelledby="how-title">
-    <header className="simple-how-head">
-      <h2 id="how-title">How it works</h2>
-      <p>One brief. Daily work. Proof you can check.</p>
-    </header>
-    <ol>
-      {steps.map(([number, title, copy]) => <li key={number}>
-        <span className="simple-how-number" aria-hidden="true">{number}</span>
-        <div><strong>{title}</strong><p>{copy}</p></div>
-      </li>)}
-    </ol>
+  return <section className="landing-section landing-how simple-how cinematic-how" id="how" aria-labelledby="how-title">
+    <GrainientBackground className="cinematic-how-grainient" />
+    <div className="cinematic-how-shade" aria-hidden="true" />
+    <div className="cinematic-how-inner">
+      <header className="simple-how-head cinematic-how-head">
+        <p className="cinematic-how-kicker">The operating film</p>
+        <h2 id="how-title">How it<br /><span>works.</span></h2>
+        <p>One brief. Daily work. Proof you can check.</p>
+      </header>
+      <ol className="cinematic-how-acts">
+        {acts.map((act) => <li key={act.number} className={`cinematic-act cinematic-act--${act.artefact}`}>
+          <div className="cinematic-act-copy">
+            <span className="simple-how-number" aria-hidden="true">{act.number}</span>
+            <small>{act.label}</small>
+            <strong>{act.title}</strong>
+            <p>{act.copy}</p>
+          </div>
+          <div className="cinematic-artefact" aria-hidden="true">
+            <img src={act.image} alt="" loading="lazy" />
+            <div className="cinematic-pills">{act.pills.map((pill) => <span key={pill}>{pill}</span>)}</div>
+            {act.artefact === 'work' && <div className="cinematic-dashboard"><b>Today</b><span>Researching</span><span>Screening</span><span>Preparing</span></div>}
+            {act.artefact === 'proof' && <div className="cinematic-receipt"><b>Receipt recorded</b><span>Prepared is not submitted.</span></div>}
+          </div>
+        </li>)}
+      </ol>
+    </div>
   </section>
 }
 
