@@ -699,8 +699,8 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
   }
   if (path === '/api/scholarships/offer' && request.method === 'GET') { await chargeReadBudget(env, 5).catch(() => {}) // static dataset, capacity count cached, ~5 D1 rows
     const dataMetrics = cachedScholarshipMetrics(records)
-    return json({ ok: true, database: publicDatabase(dataMetrics.totalRoutes), bundle: publicBundle(dataMetrics.buyerRecordCount),
-      offers: [publicDatabase(dataMetrics.totalRoutes), publicBundle(dataMetrics.buyerRecordCount)],
+    return json({ ok: true, database: publicDatabase(dataMetrics.totalRoutes), bundle: publicBundle(dataMetrics.totalRoutes),
+      offers: [publicDatabase(dataMetrics.totalRoutes), publicBundle(dataMetrics.totalRoutes)],
       dataMetrics, terms: bundleTerms(dataMetrics), databaseTerms: databaseTerms(dataMetrics), capacity: await capacity(env), facets: ['critical', 'emergency'].includes(lastBudgetLevel(env)) ? {} : cachedFacets(records), readBudgetLevel: lastBudgetLevel(env) }, 200, cors)
   }
   if (path === '/api/scholarships/demo' && request.method === 'GET') {
@@ -945,8 +945,8 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       entitlement: entitlement ? { status: entitlement.status, productId: entitlement.product_id || 'bundle', activatedAt: entitlement.activated_at, expiresAt: entitlement.expires_at, executionOrderId: entitlement.execution_order_id || null,
         upgradeAvailable: (entitlement.product_id || 'bundle') === 'database', upgradePriceMinor: DATABASE_ACCESS.upgradePriceMinor } : null,
       database: publicDatabase(cachedScholarshipMetrics(records).totalRoutes),
-      bundle: publicBundle(cachedScholarshipMetrics(records).buyerRecordCount),
-      offers: [publicDatabase(cachedScholarshipMetrics(records).totalRoutes), publicBundle(cachedScholarshipMetrics(records).buyerRecordCount)],
+      bundle: publicBundle(cachedScholarshipMetrics(records).totalRoutes),
+      offers: [publicDatabase(cachedScholarshipMetrics(records).totalRoutes), publicBundle(cachedScholarshipMetrics(records).totalRoutes)],
       dataMetrics: cachedScholarshipMetrics(records), terms: bundleTerms(cachedScholarshipMetrics(records)), databaseTerms: databaseTerms(cachedScholarshipMetrics(records)), capacity: await capacity(env) }, 200, cors)
   }
   if (!account) return json({ ok: false, error: 'Log in to Dropimus to open scholarship access.' }, 401, cors)
