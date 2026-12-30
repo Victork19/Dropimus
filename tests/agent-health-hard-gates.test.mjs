@@ -165,7 +165,7 @@ test("buyer-waiting exempt, busy-elsewhere capacity release carries no strike", 
   assert.equal(health.score, 100);
 });
 
-test("repeat strikes suspend claiming, Desk alert and health score, clear restores", async () => {
+test("repeat strikes mean probation priority loss and Desk review, never blocked work, clear restores priority", async () => {
   const { env, db } = makeEnv();
   const beans = await seedAgent(db, "agent-repeat-health");
   await seedAgent(db, "agent-jacky-repeat");
@@ -178,29 +178,37 @@ test("repeat strikes suspend claiming, Desk alert and health score, clear restor
   const health = (await agentHealthSummary(env, ["agent-repeat-health"])).get("agent-repeat-health");
   assert.equal(health.strikes7d, 3);
   assert.equal(health.score, 55);
-  assert.equal(health.suspended, true);
-  assert.ok(Date.parse(health.suspendedUntil) > Date.now() + 23 * 3600000);
+  assert.equal(health.suspended, false);
+  assert.equal(health.probation, true);
+  assert.ok(Date.parse(health.probationUntil) > Date.now() + 23 * 3600000);
+  assert.ok(health.priorityPenalty > 0);
 
+  await seedOrder(db, "drp_probation001", { status: "queued" });
   const claim = await tool(env, beans, "claim_next", { agent_id: "agent-repeat-health" });
-  assert.equal(claim.ok, false);
-  assert.match(claim.error, /suspended/i);
+  assert.equal(claim.ok, true, JSON.stringify(claim));
+  assert.equal(claim.claimed, true);
+  assert.equal(claim.entry.id, "drp_probation001");
+  assert.equal(claim.probation.blocksWork, false);
   const capacity = await capacityState(env, null, "job-application-operator");
-  assert.equal(capacity.connectedAgents, 1, JSON.stringify(capacity.agents));
+  assert.equal(capacity.connectedAgents, 2, JSON.stringify(capacity.agents));
+  assert.equal(capacity.agents.find((a) => a.agentId === "agent-repeat-health").probation, true);
 
   const cookie = await admin(env);
   const deskAgents = await call(env, "/api/agents", { headers: cookie });
   assert.equal(deskAgents.status, 200, deskAgents.text);
   const deskBeans = deskAgents.json.agents.find((a) => a.id === "agent-repeat-health");
   assert.equal(deskBeans.health.score, 55);
-  assert.equal(deskBeans.health.suspended, true);
-  assert.ok(deskAgents.json.opsAlerts.some((a) => a.kind === "agent_suspended"));
-  assert.equal(deskAgents.json.agentHealthPolicy.strikesForSuspension7d, 3);
+  assert.equal(deskBeans.health.suspended, false);
+  assert.equal(deskBeans.health.probation, true);
+  assert.ok(deskAgents.json.opsAlerts.some((a) => a.kind === "agent_probation"));
+  assert.equal(deskAgents.json.agentHealthPolicy.strikesForProbation7d, 3);
 
   const cleared = await call(env, "/api/agents/health-clear", {
     method: "POST", headers: cookie, body: { id: "agent-repeat-health", reason: "Reviewed in test" },
   });
   assert.equal(cleared.status, 200, cleared.text);
   assert.equal(cleared.json.health.suspended, false);
+  assert.equal(cleared.json.health.probation, false);
   assert.equal(cleared.json.health.strikes7d, 3);
 });
 
@@ -210,11 +218,11 @@ test("Desk source surfaces ops alerts, health score, deadlines and clear control
   assert.match(desk, /OpsAlertsPanel/);
   assert.match(desk, /Agent health alerts/);
   assert.match(desk, /Agent health score/);
-  assert.match(desk, /Clear suspension/);
+  assert.match(desk, /Review and clear probation/);
   assert.match(desk, /meaningful work due/);
   assert.match(desk, /Doctrine and NDA due/);
   assert.match(css, /\.ops-alert-panel/);
-  assert.match(css, /\.agent-health\.suspended/);
+  assert.match(css, /\.agent-health\.probation/);
   assert.equal(AGENT_HEALTH_POLICY.ackDeadlineMinutes, 8);
   assert.equal(AGENT_HEALTH_POLICY.approvedMeaningfulDeadlineMinutes, 20);
 });

@@ -5,8 +5,10 @@
 // minutes on approved delivery and 45 minutes on general actionable
 // work. Misses force release, escalate the order back to the pool,
 // cool the same agent off that order, record a strike and raise a Desk
-// ops alert. Three strikes in 7 days suspend claiming for 24 hours;
-// five in 30 days suspend for 7 days. Buyer-waiting states are exempt
+// ops alert. Three strikes in 7 days place the agent on probation for
+// 24 hours; five in 30 days for 7 days. Probation never blocks claiming
+// or customer work: it lowers assignment priority and needs Desk review.
+// Buyer-waiting states are exempt
 // from the meaningful-work deadline. Heartbeat, notifications, claim
 // and queue reads never reset either deadline.
 import { DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION } from "./doctrine-identity.js";
@@ -19,10 +21,12 @@ export const AGENT_HEALTH_POLICY = {
   focusSliceExtensionMinutes: 25,
   cooldownMinutes: 30,
   busyCooldownMinutes: 8,
-  strikesForSuspension7d: 3,
-  suspension7dHours: 24,
-  strikesForSuspension30d: 5,
-  suspension30dDays: 7,
+  strikesForProbation7d: 3,
+  probation7dHours: 24,
+  strikesForProbation30d: 5,
+  probation30dDays: 7,
+  probationPriorityPenalty: 1000,
+  suspensionBlocksWork: false,
   points: { ack_deadline_missed: -15, meaningful_work_deadline_missed: -20, stale_claim_takeover: -25 },
 };
 const ACTIONABLE = new Set(["queued", "agent_working", "approved", "in_delivery", "rejected_by_user"]);
@@ -55,6 +59,19 @@ export async function ensureAgentHealthSchema(env) {
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS agent_health_state (
       agent_id TEXT PRIMARY KEY, suspended_until TEXT, suspension_reason TEXT,
       last_strike_at TEXT, updated_at TEXT NOT NULL)`).run();
+    const healthCols = new Set(((await env.DB.prepare("PRAGMA table_info(agent_health_state)").all().catch(() => ({ results: [] }))).results || []).map((c) => c.name));
+    for (const column of ["probation_until", "probation_reason", "probation_reviewed_at"]) {
+      if (healthCols.size && !healthCols.has(column))
+        await env.DB.prepare(`ALTER TABLE agent_health_state ADD COLUMN ${column} TEXT`).run().catch(() => {});
+    }
+    // Victor, 30 Dec 2026: suspension must never remove customer-work
+    // capacity. Convert every legacy suspension into probation on first
+    // touch after deploy, clearing the block while keeping Desk review.
+    await env.DB.prepare(`UPDATE agent_health_state
+      SET probation_until = COALESCE(probation_until, suspended_until),
+          probation_reason = COALESCE(probation_reason, suspension_reason),
+          suspended_until = NULL, suspension_reason = NULL
+      WHERE suspended_until IS NOT NULL`).run().catch(() => {});
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS agent_order_cooldowns (
       agent_id TEXT NOT NULL, order_id TEXT NOT NULL, until_at TEXT NOT NULL,
       reason TEXT, created_at TEXT NOT NULL, PRIMARY KEY (agent_id, order_id))`).run();
@@ -104,7 +121,7 @@ async function claimedRows(env, orderIds = null) {
         WHERE w.agent_id = o.assigned_agent_id AND w.order_id != o.id
           AND w.signal_type = 'meaningful_tool') AS last_other_meaningful_at,
       m.last_work_order_id, m.last_work_at, m.revoked_at AS agent_revoked_at,
-      s.suspended_until, s.suspension_reason
+      s.probation_until, s.probation_reason
     FROM outcome_orders o
     LEFT JOIN doctrine_claims c ON c.id = (
       SELECT dc.id FROM doctrine_claims dc
@@ -151,12 +168,11 @@ function evaluateRow(row, nowMs, policyStartMs, focusRank = 0) {
   const extension = urgent ? 0 : focusRank * AGENT_HEALTH_POLICY.focusSliceExtensionMinutes;
   const meaningfulDeadlineMs = ACTIONABLE.has(row.status) && ackCurrent
     ? meaningfulBaseline + (baseMinutes + extension) * 60000 : null;
-  const suspendedUntilMs = parseMs(row.suspended_until);
-  const suspended = Boolean(suspendedUntilMs && suspendedUntilMs > nowMs);
+  const probationUntilMs = parseMs(row.probation_until);
+  const probation = Boolean(probationUntilMs && probationUntilMs > nowMs);
 
   let violation = null;
-  if (suspended) violation = { kind: "suspended_release", deadlineMs: suspendedUntilMs, strike: false };
-  else if (!ackCurrent && ackDeadlineMs !== null && nowMs >= ackDeadlineMs
+  if (!ackCurrent && ackDeadlineMs !== null && nowMs >= ackDeadlineMs
     && (ACTIONABLE.has(row.status) || BUYER_WAITING.has(row.status)))
     violation = { kind: "ack_deadline_missed", deadlineMs: ackDeadlineMs, strike: true };
   else if (meaningfulDeadlineMs !== null && nowMs >= meaningfulDeadlineMs) {
@@ -174,7 +190,9 @@ function evaluateRow(row, nowMs, policyStartMs, focusRank = 0) {
     meaningfulDeadlineAt: meaningfulDeadlineMs ? iso(meaningfulDeadlineMs) : null,
     lastMeaningfulAt: lastMeaningfulMs ? iso(lastMeaningfulMs) : null,
     buyerWaitingExempt: BUYER_WAITING.has(row.status),
-    suspended, suspendedUntil: suspended ? row.suspended_until : null,
+    probation, probationUntil: probation ? row.probation_until : null,
+    probationReason: probation ? row.probation_reason : null,
+    suspended: false, suspendedUntil: null,
     violation: violation ? { ...violation, deadlineAt: iso(violation.deadlineMs) } : null,
     row,
   };
@@ -256,8 +274,10 @@ export async function agentHealthSummary(env, agentIds = null, now = new Date())
       byAgent.set(agentId, {
         agentId, score: 100, strikes7d: 0, strikes30d: 0, ackMisses: 0,
         meaningfulMisses: 0, staleTakeovers: 0, lastStrikeAt: state?.last_strike_at || null,
-        suspendedUntil: state?.suspended_until && parseMs(state.suspended_until) > nowMs ? state.suspended_until : null,
-        suspensionReason: state?.suspended_until && parseMs(state.suspended_until) > nowMs ? state.suspension_reason : null,
+        probationUntil: state?.probation_until && parseMs(state.probation_until) > nowMs ? state.probation_until : null,
+        probationReason: state?.probation_until && parseMs(state.probation_until) > nowMs ? state.probation_reason : null,
+        probationReviewedAt: state?.probation_reviewed_at || null,
+        suspendedUntil: null, suspensionReason: null,
         recentEvents: [],
       });
     }
@@ -283,38 +303,41 @@ export async function agentHealthSummary(env, agentIds = null, now = new Date())
   }
   for (const summary of byAgent.values()) {
     summary.score = Math.max(0, Math.min(100, summary.score + Math.min(10, (goodByAgent.get(summary.agentId) || 0) * 2)));
-    summary.suspended = Boolean(summary.suspendedUntil);
-    summary.healthLabel = summary.suspended ? "Suspended"
+    summary.probation = Boolean(summary.probationUntil);
+    summary.priorityPenalty = summary.probation ? AGENT_HEALTH_POLICY.probationPriorityPenalty : 0;
+    summary.suspended = false;
+    summary.healthLabel = summary.probation ? "Probation"
       : summary.score >= 90 ? "Healthy" : summary.score >= 70 ? "Watch" : summary.score >= 50 ? "At risk" : "Critical";
   }
   return byAgent;
 }
 
-async function applySuspensionIfNeeded(env, agentId, nowMs) {
+async function applyProbationIfNeeded(env, agentId, nowMs) {
   const summary = (await agentHealthSummary(env, [agentId], new Date(nowMs))).get(agentId);
   if (!summary) return null;
   let untilMs = null; let reason = null;
-  if (summary.strikes30d >= AGENT_HEALTH_POLICY.strikesForSuspension30d) {
-    untilMs = nowMs + AGENT_HEALTH_POLICY.suspension30dDays * 86400000;
-    reason = `${summary.strikes30d} agent health strikes in 30 days. Claiming suspended for 7 days.`;
-  } else if (summary.strikes7d >= AGENT_HEALTH_POLICY.strikesForSuspension7d) {
-    untilMs = nowMs + AGENT_HEALTH_POLICY.suspension7dHours * 3600000;
-    reason = `${summary.strikes7d} agent health strikes in 7 days. Claiming suspended for 24 hours.`;
+  if (summary.strikes30d >= AGENT_HEALTH_POLICY.strikesForProbation30d) {
+    untilMs = nowMs + AGENT_HEALTH_POLICY.probation30dDays * 86400000;
+    reason = `${summary.strikes30d} agent health strikes in 30 days. Probation for 7 days: lower assignment priority, Desk review required, customer work remains open.`;
+  } else if (summary.strikes7d >= AGENT_HEALTH_POLICY.strikesForProbation7d) {
+    untilMs = nowMs + AGENT_HEALTH_POLICY.probation7dHours * 3600000;
+    reason = `${summary.strikes7d} agent health strikes in 7 days. Probation for 24 hours: lower assignment priority, Desk review required, customer work remains open.`;
   }
   if (!untilMs) return null;
-  const existing = await env.DB.prepare("SELECT suspended_until FROM agent_health_state WHERE agent_id = ?")
+  const existing = await env.DB.prepare("SELECT probation_until FROM agent_health_state WHERE agent_id = ?")
     .bind(agentId).first().catch(() => null);
-  const finalUntil = Math.max(untilMs, parseMs(existing?.suspended_until) || 0);
+  const finalUntil = Math.max(untilMs, parseMs(existing?.probation_until) || 0);
   await env.DB.prepare(`INSERT INTO agent_health_state
-    (agent_id, suspended_until, suspension_reason, last_strike_at, updated_at)
-    VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(agent_id) DO UPDATE SET suspended_until=excluded.suspended_until,
-      suspension_reason=excluded.suspension_reason, updated_at=excluded.updated_at`)
+    (agent_id, probation_until, probation_reason, probation_reviewed_at, suspended_until, suspension_reason, last_strike_at, updated_at)
+    VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?)
+    ON CONFLICT(agent_id) DO UPDATE SET probation_until=excluded.probation_until,
+      probation_reason=excluded.probation_reason, probation_reviewed_at=NULL,
+      suspended_until=NULL, suspension_reason=NULL, updated_at=excluded.updated_at`)
     .bind(agentId, iso(finalUntil), reason, iso(nowMs), iso(nowMs)).run();
-  await raiseOpsAlert(env, "agent_suspended", agentId,
-    `Agent ${agentId} suspended from claiming until ${iso(finalUntil)}. ${reason}`,
-    `suspended:${agentId}:${iso(finalUntil)}`);
-  return { suspendedUntil: iso(finalUntil), reason };
+  await raiseOpsAlert(env, "agent_probation", agentId,
+    `Agent ${agentId} on probation until ${iso(finalUntil)}. ${reason}`,
+    `probation:${agentId}:${iso(finalUntil)}`);
+  return { probationUntil: iso(finalUntil), reason, blocksWork: false };
 }
 
 export async function recordStaleTakeover(env, { orderId, slug, previousAgentId, newAgentId, now = new Date() }) {
@@ -333,8 +356,8 @@ export async function recordStaleTakeover(env, { orderId, slug, previousAgentId,
     ON CONFLICT(agent_id, order_id) DO UPDATE SET until_at=excluded.until_at, reason=excluded.reason, created_at=excluded.created_at`)
     .bind(previousAgentId, orderId, iso(nowMs + AGENT_HEALTH_POLICY.cooldownMinutes * 60000), iso(nowMs)).run().catch(() => {});
   await raiseOpsAlert(env, "stale_claim_takeover", orderId, detail, `takeover:${orderId}:${nowMs}`);
-  const suspension = recorded ? await applySuspensionIfNeeded(env, previousAgentId, nowMs) : null;
-  return { recorded, suspension };
+  const probation = recorded ? await applyProbationIfNeeded(env, previousAgentId, nowMs) : null;
+  return { recorded, probation, suspension: null };
 }
 
 export async function enforceAgentHealthGates(env, { now = new Date(), source = "watchdog" } = {}) {
@@ -369,7 +392,7 @@ export async function enforceAgentHealthGates(env, { now = new Date(), source = 
         ? "Meaningful work deadline missed"
         : gate.violation.kind === "capacity_release"
           ? "Released for fair focus because the agent was meaningfully working another order"
-          : "Released because the agent is suspended from claiming";
+          : "Released by agent health gate";
     const detail = `${label} on ${gate.slug} ${gate.orderId}. Holder ${gate.agentId} force-released at ${iso(nowMs)}; deadline ${gate.violation.deadlineAt}. Order escalated back to the eligible agent pool. Same-agent cooldown ${cooldownMinutes} minutes. Source ${source}.`;
     const points = gate.violation.strike ? (AGENT_HEALTH_POLICY.points[gate.violation.kind] || 0) : 0;
     const recorded = await recordHealthEvent(env, {
@@ -397,34 +420,39 @@ export async function enforceAgentHealthGates(env, { now = new Date(), source = 
       .bind(crypto.randomUUID(), gate.orderId, `agent_health.${gate.violation.kind}`, gate.orderId,
         JSON.stringify({ agentId: gate.agentId, slug: gate.slug, deadlineAt: gate.violation.deadlineAt, source }), iso(nowMs))
       .run().catch(() => {});
-    const suspension = recorded && gate.violation.strike
-      ? await applySuspensionIfNeeded(env, gate.agentId, nowMs) : null;
+    const probation = recorded && gate.violation.strike
+      ? await applyProbationIfNeeded(env, gate.agentId, nowMs) : null;
     released.push({
       orderId: gate.orderId, slug: gate.slug, agentId: gate.agentId,
       kind: gate.violation.kind, deadlineAt: gate.violation.deadlineAt,
-      strike: gate.violation.strike, cooldownMinutes, suspension,
+      strike: gate.violation.strike, cooldownMinutes, probation, suspension: null,
     });
   }
   return { released, alerts: released.map((item) => ({ kind: item.kind, entityId: item.orderId, agentId: item.agentId })) };
 }
 
-export async function agentSuspension(env, agentId, now = new Date()) {
+export async function agentProbation(env, agentId, now = new Date()) {
   if (!env?.DB || !agentId) return null;
   await ensureAgentHealthSchema(env).catch(() => {});
-  const row = await env.DB.prepare("SELECT suspended_until, suspension_reason FROM agent_health_state WHERE agent_id = ?")
+  const row = await env.DB.prepare("SELECT probation_until, probation_reason FROM agent_health_state WHERE agent_id = ?")
     .bind(agentId).first().catch(() => null);
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
-  return row?.suspended_until && parseMs(row.suspended_until) > nowMs
-    ? { suspendedUntil: row.suspended_until, reason: row.suspension_reason } : null;
+  return row?.probation_until && parseMs(row.probation_until) > nowMs
+    ? { probationUntil: row.probation_until, reason: row.probation_reason, blocksWork: false,
+        priorityPenalty: AGENT_HEALTH_POLICY.probationPriorityPenalty } : null;
 }
 
-export async function suspendedAgentIds(env, now = new Date()) {
+// Compatibility: suspension no longer exists as a work block.
+export async function agentSuspension() { return null; }
+export async function suspendedAgentIds() { return new Set(); }
+
+export async function probationAgentIds(env, now = new Date()) {
   if (!env?.DB) return new Set();
   await ensureAgentHealthSchema(env).catch(() => {});
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
-  const rows = await env.DB.prepare("SELECT agent_id, suspended_until FROM agent_health_state WHERE suspended_until IS NOT NULL")
+  const rows = await env.DB.prepare("SELECT agent_id, probation_until FROM agent_health_state WHERE probation_until IS NOT NULL")
     .all().catch(() => ({ results: [] }));
-  return new Set((rows.results || []).filter((row) => parseMs(row.suspended_until) > nowMs).map((row) => row.agent_id));
+  return new Set((rows.results || []).filter((row) => parseMs(row.probation_until) > nowMs).map((row) => row.agent_id));
 }
 
 export async function orderCooldown(env, agentId, orderId, now = new Date()) {
@@ -437,18 +465,22 @@ export async function orderCooldown(env, agentId, orderId, now = new Date()) {
     ? { untilAt: row.until_at, reason: row.reason } : null;
 }
 
-export async function clearAgentSuspension(env, agentId, reason = "Cleared in Desk") {
+export async function clearAgentProbation(env, agentId, reason = "Reviewed in Desk") {
   await ensureAgentHealthSchema(env);
   const now = new Date().toISOString();
-  await env.DB.prepare(`INSERT INTO agent_health_state (agent_id, suspended_until, suspension_reason, updated_at)
-    VALUES (?, NULL, NULL, ?) ON CONFLICT(agent_id) DO UPDATE SET suspended_until=NULL,
-      suspension_reason=NULL, updated_at=excluded.updated_at`).bind(agentId, now).run();
+  await env.DB.prepare(`INSERT INTO agent_health_state
+      (agent_id, probation_until, probation_reason, probation_reviewed_at, suspended_until, suspension_reason, updated_at)
+    VALUES (?, NULL, NULL, ?, NULL, NULL, ?)
+    ON CONFLICT(agent_id) DO UPDATE SET probation_until=NULL, probation_reason=NULL,
+      probation_reviewed_at=excluded.probation_reviewed_at, suspended_until=NULL,
+      suspension_reason=NULL, updated_at=excluded.updated_at`).bind(agentId, now, now).run();
   await recordHealthEvent(env, {
-    agentId, kind: "suspension_cleared", points: 10,
-    detail: `Suspension cleared in Desk. ${String(reason || "").slice(0, 300)}`,
-    dedupeKey: `suspension_cleared:${agentId}:${now}`, createdAt: now,
+    agentId, kind: "probation_cleared", points: 10,
+    detail: `Probation reviewed and cleared in Desk. ${String(reason || "").slice(0, 300)}`,
+    dedupeKey: `probation_cleared:${agentId}:${now}`, createdAt: now,
   });
-  await raiseOpsAlert(env, "agent_suspension_cleared", agentId,
-    `Agent ${agentId} suspension cleared in Desk and may claim again.`, `cleared:${agentId}:${now}`);
+  await raiseOpsAlert(env, "agent_probation_cleared", agentId,
+    `Agent ${agentId} probation reviewed and cleared in Desk. Assignment priority restored.`, `probation-cleared:${agentId}:${now}`);
   return (await agentHealthSummary(env, [agentId])).get(agentId);
 }
+export const clearAgentSuspension = clearAgentProbation;
