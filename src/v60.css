@@ -25,7 +25,7 @@
 .catalog-app{padding:0!important;background:transparent!important}
 .catalog-app-account{
   margin:0 0 16px;padding:15px 18px;background:#FFFFFF;color:#3D3D3D;
-  border:1px solid rgba(9,10,13,.14);border-left:5px solid #4055E8;border-radius:16px;
+  border:1px solid rgba(9,10,13,.14);border-left:1px solid rgba(9,10,13,.12);border-radius:16px;
   font-size:15px;line-height:1.55;overflow-wrap:anywhere;
 }
 .cmd-page--marketplace .cmd-head{border-radius:28px;padding:34px 36px;margin-bottom:18px}

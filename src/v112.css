@@ -1,0 +1,65 @@
+/* v112: scholarships is a product view, not a second landing page.
+   Victor 31 Dec 2026: compact header, two product cards, no hero,
+   no sample ranked, no demo, no colored side strips ever. */
+.scholarships-shell{background:#FFFFFF;color:#090A0D}
+.scholarships-shell>.scholarships-grainient{opacity:.5!important}
+.scholarships-shell>.scholarships-grainient::after{background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.88))!important}
+.scholarships-shell main{position:relative;z-index:1;padding-top:clamp(28px,5vw,56px)}
+.sch-product-head{max-width:860px;margin:0 0 28px}
+.sch-product-head .scholarships-kicker{color:#4055E8}
+.sch-product-head h1{font-size:clamp(40px,6vw,72px);line-height:.98;letter-spacing:-.045em;margin:12px 0 14px;color:#090A0D}
+.sch-product-lede{font-size:clamp(17px,2vw,21px);line-height:1.45;color:rgba(9,10,13,.72);max-width:680px;margin:0}
+.sch-spec-pills{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 0}
+.sch-spec-pills span{background:#090A0D;color:#fff;border-radius:999px;padding:8px 13px;font:700 13px Geist,system-ui,sans-serif}
+.sch-spec-pills span:nth-child(2){background:#4055E8}
+.sch-spec-pills span:nth-child(4){background:#D7E64B;color:#090A0D}
+.sch-product-note{color:rgba(9,10,13,.62);font-size:14px;margin:14px 0 0}
+.scholarships-shell .scholarships-access{color:#4055E8}
+.scholarships-shell .scholarships-claim{margin-top:22px;padding:18px 20px;border:1px solid rgba(9,10,13,.12);border-radius:18px;background:rgba(255,255,255,.82);color:rgba(9,10,13,.74)}
+.scholarships-shell .scholarships-claim summary{color:#090A0D;font-size:16px}
+.scholarships-shell .scholarships-claim dt{color:#4055E8}
+.sch-choices{align-items:stretch}
+.sch-choice{display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(9,10,13,.14)}
+.sch-product-image{position:relative;margin:0 0 22px;border-radius:20px;overflow:hidden;background:#fff;aspect-ratio:16/9}
+.sch-product-image img{width:100%;height:100%;object-fit:cover;display:block}
+.sch-product-image figcaption{position:absolute;left:14px;bottom:14px;display:flex;flex-wrap:wrap;gap:8px}
+.sch-product-image figcaption span{background:#090A0D;color:#fff;border-radius:999px;padding:7px 11px;font:700 12px Geist,system-ui,sans-serif}
+.sch-product-image figcaption span:last-child{background:#D7E64B;color:#090A0D}
+.sch-choice .scholarships-kicker{color:#4055E8}
+.sch-choice-featured .scholarships-kicker{color:#D7E64B}
+.sch-choice ul{flex:1}
+.sch-choice .sch-primary,.sch-choice .sch-cta{align-self:flex-start}
+.scholarships-shell .scholarships-terms{color:#090A0D}
+.scholarships-shell .scholarships-terms summary{font-weight:800;cursor:pointer;font-size:18px}
+.scholarships-shell .scholarships-terms p{color:rgba(9,10,13,.72)}
+/* No colored side strips ever: flagship and note cards carry no edge bar. */
+.catalog-v4 .catalog-operator.is-flagship,
+.landing-pursuit-card.is-flagship,
+.simple-offer.is-flagship,
+.sample-proof-note,
+.buyer-app .cmd-overview-value,
+.scholarships-shell .scholarships-claim{border-left:1px solid rgba(9,10,13,.12)!important}
+@media(max-width:620px){
+  .scholarships-shell main{padding-top:26px}
+  .sch-product-head h1{font-size:44px}
+  .sch-product-image{aspect-ratio:4/3}
+}
+/* Menu dropdown: clean panel, outside tap and Escape close in code. */
+.scholarships-bar{position:sticky}
+.sch-menu-wrap{position:relative}
+.sch-menu-btn{border:1px solid rgba(255,255,255,.28);background:transparent;color:#fff;border-radius:999px;padding:10px 18px;font:700 14px Geist,system-ui,sans-serif;cursor:pointer}
+.sch-menu{position:absolute;right:0;top:calc(100% + 12px);z-index:60;width:min(300px,calc(100vw - 36px));display:grid;gap:4px;background:#FFFFFF;color:#090A0D;border:1px solid rgba(9,10,13,.12);border-radius:20px;padding:10px;box-shadow:0 28px 70px rgba(9,10,13,.32)}
+.sch-menu a{color:#090A0D;text-decoration:none;font:650 16px Geist,system-ui,sans-serif;padding:13px 14px;border-radius:14px}
+.sch-menu a:hover,.sch-menu a:focus-visible{background:#4055E8;color:#FFFFFF;outline:none}
+.executions-nav{position:relative}
+.executions-nav .nav-links{pointer-events:none;opacity:0;visibility:hidden;transform:translateY(-6px);transition:opacity .18s ease,transform .18s ease,visibility .18s}
+.executions-nav.nav-open .nav-links{pointer-events:auto;opacity:1;visibility:visible;transform:none;position:absolute;right:clamp(14px,4vw,48px);top:calc(100% + 10px);z-index:80;width:min(340px,calc(100vw - 28px));display:grid;gap:4px;background:#FFFFFF;border:1px solid rgba(9,10,13,.12);border-radius:22px;padding:10px;box-shadow:0 28px 70px rgba(9,10,13,.34)}
+.executions-nav.nav-open .nav-links a,.executions-nav.nav-open .nav-links button{color:#090A0D!important;background:transparent;border:0;text-align:left;text-decoration:none;font:650 16px Geist,system-ui,sans-serif;padding:13px 14px;border-radius:14px;cursor:pointer}
+.executions-nav.nav-open .nav-links a:hover,.executions-nav.nav-open .nav-links button:hover{background:#4055E8;color:#FFFFFF!important}
+.executions-nav.nav-open .nav-links small{color:#4055E8;margin-right:10px;font:700 11px "Geist Mono",monospace}
+.executions-nav.nav-open .nav-links a:hover small{color:#D7E64B}
+@media(prefers-reduced-motion:reduce){.executions-nav .nav-links{transition:none}}
+.sch-success{border:1px solid rgba(9,10,13,.12)}
+.sch-success .scholarships-kicker{color:#4055E8}
+.sch-success-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
+.sch-success-actions .sch-cta{border:0;cursor:pointer}

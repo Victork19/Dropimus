@@ -199,6 +199,7 @@ function ExecutionShell({ children }: { children: React.ReactNode }) {
   const [mastheadScrolled, setMastheadScrolled] = useState(false)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    const onPointer = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('.executions-nav')) setMenuOpen(false) }
     let frame = 0
     const onScroll = () => {
       if (frame) return
@@ -209,10 +210,12 @@ function ExecutionShell({ children }: { children: React.ReactNode }) {
     }
     onScroll()
     window.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPointer)
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       if (frame) window.cancelAnimationFrame(frame)
       window.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onPointer)
       window.removeEventListener('scroll', onScroll)
     }
   }, [])

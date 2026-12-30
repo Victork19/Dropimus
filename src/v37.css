@@ -16,11 +16,11 @@ main h1:focus,main h1:focus-visible,.execution-hero-copy h1:focus,.execution-her
 /* Status is never colour alone: labels and icons carry meaning. */
 .auth-error,.execution-state.error,.desk-error,.form-error{
   background:#FAFAFA;
-  border:1px solid #4055E8;border-left:6px solid #090A0D;color:#090A0D;
+  border:1px solid #4055E8;border-left:1px solid rgba(9,10,13,.12);color:#090A0D;
 }
 .auth-success,.execution-state.success{
   background:#F7F7F7;
-  border:1px solid #090A0D;border-left:6px solid #D7E64B;color:#090A0D;
+  border:1px solid #090A0D;border-left:1px solid rgba(9,10,13,.12);color:#090A0D;
 }
 .status-awaiting{background:#4055E8;color:#FFFFFF}
 .status-paid{background:#D7E64B;color:#090A0D}

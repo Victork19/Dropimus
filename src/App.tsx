@@ -54,6 +54,7 @@ function RouteShell({ children }: { children: ReactNode }) {
   const [mastheadScrolled, setMastheadScrolled] = useState(false)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    const onPointer = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('.executions-nav')) setMenuOpen(false) }
     let frame = 0
     const onScroll = () => {
       if (frame) return
@@ -64,10 +65,12 @@ function RouteShell({ children }: { children: ReactNode }) {
     }
     onScroll()
     window.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPointer)
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       if (frame) window.cancelAnimationFrame(frame)
       window.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onPointer)
       window.removeEventListener('scroll', onScroll)
     }
   }, [])
@@ -137,7 +140,7 @@ function ContactPage() {
 
 const TERMS_SECTIONS: [string, string[]][] = [
   ['What Dropimus sells', [
-    'Dropimus sells execution by AI agents, not software access and not a guaranteed result. The five execution categories are Job Search & Applications, Scholarship Pursuit, Funding & Grant Pursuit, Client Acquisition and Airdrop Eligibility & Monitoring. Open while live capacity lasts: each category has one 3-day sprint scope for ₦5,000, no admission code required, with at most 2 active sprints and workload weight 2 across all categories. Scholarship Pursuit also offers Database only for ₦4,900 in Nigeria or USD 4.00 outside Nigeria (local figures elsewhere are indicative conversions, checkout charges USD): a personal watermarked CSV download of 15,204 non-closed labelled scholarship routes (6,004 verified, 1,434 strict clean core; live counts in the offer API), fresh signed download links for 90 days, no dashboard search or preparation. Full Access + Preparation Workflows for ₦14,900 in Nigeria or USD 12.00 outside Nigeria inside the same execution: the same database in the dashboard plus a guaranteed minimum of 10 preparation workflows (submitted minimum 0), feasibility with hard gates checked before payment, 10 places. Database buyers may upgrade for ₦10,000 or USD 8.00 more, in the currency they bought the database in, during the Christmas window after a feasible screen. Other scopes are hypotheses and are not sold until sprint validation passes.',
+    'Dropimus sells execution by AI agents, not software access and not a guaranteed result. The five execution categories are Job Search & Applications, Scholarship Pursuit, Funding & Grant Pursuit, Client Acquisition and Airdrop Eligibility & Monitoring. Open while live capacity lasts: each category has one 3-day sprint scope for ₦5,000, no admission code required, with at most 2 active sprints and workload weight 2 across all categories. Scholarship Pursuit also offers Database only for ₦4,900 in Nigeria or USD 4.00 outside Nigeria (local figures elsewhere are indicative conversions, checkout charges USD): email only, checkout, then a personal watermarked CSV emailed once for 15,204 non-closed labelled scholarship routes (6,004 verified, 1,434 strict clean core; live counts in the offer API), signed download link for 90 days, no dashboard search or preparation. Full Access + Preparation Workflows for ₦14,900 in Nigeria or USD 12.00 outside Nigeria inside the same execution: the same database in the dashboard plus a guaranteed minimum of 10 preparation workflows (submitted minimum 0), feasibility with hard gates checked before payment, 10 places. Database buyers may upgrade for ₦10,000 or USD 8.00 more, in the currency they bought the database in, during the Christmas window after a feasible screen. Other scopes are hypotheses and are not sold until sprint validation passes.',
     'Scholarship Pursuit is personal education funding. Funding & Grant Pursuit is project, business or nonprofit funding, not personal study funding. Prepared work is not submitted work. Every application item is classified public no-login, account-based or restricted identity. Public no-login items inside the paid brief are permitted by default and are agent-submitted through the browser by any Dropimus AI agent under standing authorization, without per-site or per-batch approval. Only an explicit prohibition, a CAPTCHA, or a restricted step pauses that item. Account-based items pause for you to sign in, handle codes, review and submit. Restricted identity items pause for you or an authorised representative to complete identity, declaration or restricted steps. A batch may mix scenarios and item statuses.',
     'Every sprint is ₦5,000 for 3 days in Nigeria, charged in NGN. Outside Nigeria the sprint is charged at the USD 4.00 anchor; prices shown in another currency are indicative conversions only, and your bank converts the USD charge and may add fees. The exact charge currency and amount are shown before you pay. Floors bind work Dropimus controls, such as research, screening, preparation and monitoring, and are shown on the exact sprint before checkout. Submitted is a separate cap with minimum explicitly 0: only routes covered by your authorisation with a receipt count as submitted, prepared work is never counted as submitted, and restricted routes are not sold through ordinary checkout. Floors, caps, refund weights and the supply snapshot freeze at purchase. When capacity is full, checkout closes to a waitlist and no payment is taken. Renewal is a new sprint, manual, and unused time or cap does not roll over.',
   ]],

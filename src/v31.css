@@ -11,7 +11,7 @@
 .buyer-app-brand.dark{color:#090A0D}
 .buyer-app-brand.dark small{color:#4055E8}
 .buyer-app-nav{display:grid;gap:4px;margin-top:52px}
-.buyer-app-nav button{display:flex;align-items:center;gap:12px;width:100%;padding:12px 12px;border:0;border-left:3px solid transparent;background:transparent;color:#CFCFCF;font:600 13px var(--sans,'Geist',Arial,sans-serif);text-align:left;cursor:pointer}
+.buyer-app-nav button{display:flex;align-items:center;gap:12px;width:100%;padding:12px 12px;border:0;border-left:1px solid rgba(9,10,13,.12);background:transparent;color:#CFCFCF;font:600 13px var(--sans,'Geist',Arial,sans-serif);text-align:left;cursor:pointer}
 .buyer-app-nav button span{font-size:10px;letter-spacing:.14em;color:#8A8A8A}
 .buyer-app-nav button:hover{color:#FFFFFF;background:#111111}
 .buyer-app-nav button.active{color:#FFFFFF;background:#131313;border-left-color:#D7E64B}
@@ -44,7 +44,7 @@
 .auth-form label{display:grid;gap:8px;font-weight:600;color:#090A0D;font-size:14px}
 .auth-form input{padding:14px 16px;border:1px solid #EAEAEA;background:#FFFFFF;color:#090A0D;font:inherit;border-radius:2px}
 .auth-form input:focus{outline:3px solid rgba(9,10,13,0.3);border-color:#4055E8}
-.auth-success{margin:0;padding:14px 16px;background:#F9F9F9;border-left:4px solid #4055E8;color:#090A0D;font-weight:600}
+.auth-success{margin:0;padding:14px 16px;background:#F9F9F9;border-left:1px solid rgba(9,10,13,.12);color:#090A0D;font-weight:600}
 .auth-alt{margin-top:18px;color:#696969;font-size:14px}
 .auth-alt a{color:#4055E8;font-weight:700}
 .form-error{color:#4055E8;font-weight:600}

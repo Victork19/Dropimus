@@ -928,8 +928,8 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
           metadata: { scholarship_order_id: orderId, feasibility_id: feasibility.id, partner_code: partner?.code || '',
             product_id: product, base_order_id: baseOrder?.id || '', execution_slug: BUNDLE.executionSlug,
             scope_id: product === 'database' ? DATABASE_ACCESS.slug : BUNDLE.scopeId },
-          success_url: product === 'database' ? 'https://dropimus.com/scholarships?payment=database-return#database-checkout' : 'https://app.dropimus.com/#/dashboard/overview?payment=return',
-          cancel_url: 'https://dropimus.com/scholarships?payment=cancelled',
+          success_url: `https://dropimus.com/scholarships?payment=success&product=${product}&order=${orderId}`,
+          cancel_url: `https://dropimus.com/scholarships?payment=cancelled&product=${product}&order=${orderId}`,
         }),
       })
     } catch {
@@ -1004,6 +1004,35 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       ? await env.DB.prepare('SELECT * FROM scholarship_fulfilment_minutes WHERE order_id = ?').bind(orderId).all().catch(() => ({ results: [] }))
       : await env.DB.prepare('SELECT * FROM scholarship_fulfilment_minutes ORDER BY updated_at DESC LIMIT 100').all().catch(() => ({ results: [] }))
     return json({ ok: true, fulfilment: rows.results || [] }, 200, cors)
+  }
+
+  if (path === '/api/scholarships/order-status' && request.method === 'GET') {
+    // Checkout success page (Victor, 31 Dec 2026): honest pending,
+    // confirmed and failed states. Order id is the unguessable
+    // reference from the Bachs success redirect; email is masked.
+    if (!env.DB) return json({ ok: false, error: 'Database is not configured.' }, 503, cors)
+    await ensureScholarshipTables(env)
+    const orderId = clean(url.searchParams.get('order'), 80)
+    if (!orderId) return json({ ok: false, error: 'Order reference is required.', code: 'order_required' }, 400, cors)
+    const order = await env.DB.prepare('SELECT id, email, product_id, status, amount_minor, currency, paid_at, execution_order_id FROM scholarship_orders WHERE id = ?').bind(orderId).first().catch(() => null)
+    if (!order) return json({ ok: false, error: 'Order not found.', code: 'order_not_found' }, 404, cors)
+    const product = order.product_id || 'bundle'
+    const paid = order.status === 'paid'
+    const failed = ['payment_failed', 'expired', 'refunded'].includes(order.status)
+    const maskedEmail = String(order.email || '').replace(/^(.).*(@.*)$/, '$1***$2')
+    let csvEmailSent = false
+    let downloadUrl = null
+    if (paid) {
+      const log = await env.DB.prepare("SELECT status FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
+      csvEmailSent = log?.status === 'sent'
+      const expiresAt = Date.now() + 15 * 60000
+      const token = await signedDownloadToken(env, { accountId: null, email: order.email, orderId: order.id, productId: product, expiresAt }).catch(() => null)
+      if (token) downloadUrl = `/api/scholarships/download.csv?token=${encodeURIComponent(token)}`
+    }
+    return json({ ok: true, orderRef: order.id, product, status: paid ? 'confirmed' : failed ? 'failed' : 'pending',
+      orderStatus: order.status, maskedEmail, amountMinor: order.amount_minor, currency: order.currency,
+      paidAt: order.paid_at || null, executionOrderId: order.execution_order_id || null,
+      csvEmailSent, downloadUrl, recordCount: records.length }, 200, cors)
   }
 
   const account = await buyerFromRequest(request, env)
@@ -1118,7 +1147,7 @@ export async function databaseCsvEmail(env, order) {
     'Confirm eligibility and deadlines on the official page. No award is guaranteed.', '', 'Dropimus',
   ].join('\n')
   const esc = (v) => String(v || '').replace(/[<>&"]/g, '')
-  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;border-top:6px solid #4055E8;padding-top:24px"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Your scholarship database is ready</h1><p>${count} labelled scholarship routes, personal watermarked CSV.</p><p>${attachment ? `Attached as <b>dropimus-scholarships-${records.length}.csv.gz</b>. Unzip it to open the CSV.` : 'Use the signed download link below.'}</p>${downloadUrl ? `<p><a href="${esc(downloadUrl)}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Download CSV</a></p><p style="color:rgba(9,10,13,.67)">Signed link valid for 90 days while access is active.</p>` : ''}<p><b>Order:</b> ${esc(order.id)}</p><p style="color:rgba(9,10,13,.67)">Personal use only. Every row is watermarked to this email and order. Confirm eligibility and deadlines on the official page.</p></div></div>`
+  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;padding-top:24px"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Your scholarship database is ready</h1><p>${count} labelled scholarship routes, personal watermarked CSV.</p><p>${attachment ? `Attached as <b>dropimus-scholarships-${records.length}.csv.gz</b>. Unzip it to open the CSV.` : 'Use the signed download link below.'}</p>${downloadUrl ? `<p><a href="${esc(downloadUrl)}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Download CSV</a></p><p style="color:rgba(9,10,13,.67)">Signed link valid for 90 days while access is active.</p>` : ''}<p><b>Order:</b> ${esc(order.id)}</p><p style="color:rgba(9,10,13,.67)">Personal use only. Every row is watermarked to this email and order. Confirm eligibility and deadlines on the official page.</p></div></div>`
   const result = await sendTransactionalEmail(env, {
     toEmail: order.email, toName: order.name,
     subject: `Dropimus: your ${count} scholarship routes CSV`,

@@ -19,7 +19,7 @@ test("attached banner dedupes duplicate CV filenames", () => {
 test("attached banner owns dark text on white, compact, imported last", () => {
   assert.match(css, /\.needs-info-attached\{[^}]*background:#FFFFFF!important;color:#090A0D!important/);
   assert.match(css, /\.needs-info-attached p\{[^}]*color:#090A0D!important/);
-  assert.match(css, /border-left:5px solid #D7E64B/);
+  assert.doesNotMatch(css, /border-left:(?:[3-9]|[0-9]{2,})px/, 'no colored side strips ever');
   assert.match(css, /\.needs-info-flow\{gap:10px!important\}/);
   assert.ok(main.indexOf("v89.css") > main.indexOf("v88.css"), "v89 must import after v88");
 });

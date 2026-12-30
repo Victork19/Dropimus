@@ -61,7 +61,7 @@
 .desk-primary:disabled{opacity:.45}
 .desk-secondary{background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:2px}
 .desk-secondary:hover{border-color:var(--ink)}
-.desk-toast{background:#090A0D;color:#FFFFFF;border-left:3px solid var(--ultra);border-radius:2px}
+.desk-toast{background:#090A0D;color:#FFFFFF;border-left:1px solid rgba(9,10,13,.12);border-radius:2px}
 .dropimus-toast-mark{background:var(--ultra);color:#FFFFFF;border-radius:2px}
 .agent-tokens strong{color:var(--ultra)}
 .work-state.working .work-indicator i{background:var(--ultra)}

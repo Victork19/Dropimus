@@ -7,7 +7,7 @@
 .catalog-delete-modal{max-width:640px}
 .catalog-delete-body{display:grid;gap:18px;padding:26px 28px;min-width:0}
 .catalog-delete-body p{margin:0;line-height:1.55;overflow-wrap:anywhere}
-.catalog-delete-warning{border-left:5px solid #4055E8;background:#F4F4F4;padding:16px 18px}
+.catalog-delete-warning{border-left:1px solid rgba(9,10,13,.12);background:#F4F4F4;padding:16px 18px}
 .catalog-delete-references{display:grid;gap:6px;border:1px solid #E3E3E3;border-radius:16px;padding:16px 18px;background:#FFFFFF}
 .catalog-delete-references span{color:#555555;overflow-wrap:anywhere}
 .catalog-delete-check{display:flex;gap:12px;align-items:flex-start;line-height:1.5;cursor:pointer}

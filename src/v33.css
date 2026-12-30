@@ -187,7 +187,7 @@
 .auth-form label,.buyer-auth label{color:var(--drp-black);font-weight:650}
 .auth-form input,.buyer-auth input{background:#FCFCFC;border:1.5px solid var(--drp-line);border-radius:14px;color:var(--drp-black)}
 .auth-form input:focus,.buyer-auth input:focus{border-color:var(--drp-ultra);outline:3px solid rgba(9,10,13,0.28)}
-.auth-success{background:#F4F4F4;border:1px solid var(--drp-citron);border-left:6px solid var(--drp-black);border-radius:16px;color:var(--drp-black)}
+.auth-success{background:#F4F4F4;border:1px solid var(--drp-citron);border-left:1px solid rgba(9,10,13,.12);border-radius:16px;color:var(--drp-black)}
 .buyer-error,.form-error{color:#4055E8;font-weight:650}
 .login-tabs{border-radius:16px;overflow:hidden}
 
@@ -212,7 +212,7 @@
 .form-note{color:var(--drp-ink-soft)}
 .form-note a{color:var(--drp-ultra-deep);font-weight:700}
 .legal-copy{display:grid;gap:16px}
-.legal-copy section{background:var(--drp-white);border:1px solid var(--drp-line);border-left:6px solid var(--drp-black);border-radius:20px;box-shadow:0 12px 30px rgba(9,10,13,0.08);padding:24px 28px}
+.legal-copy section{background:var(--drp-white);border:1px solid var(--drp-line);border-left:1px solid rgba(9,10,13,.12);border-radius:20px;box-shadow:0 12px 30px rgba(9,10,13,0.08);padding:24px 28px}
 .legal-copy section:nth-child(3n+2){border-left-color:var(--drp-ultra)}
 .legal-copy h2{color:var(--drp-black);margin-top:0}
 .legal-copy p{color:var(--drp-ink-soft)}
@@ -225,7 +225,7 @@
 .desk-sidebar{background:linear-gradient(180deg,#101010,var(--drp-black) 60%,#191919)}
 .desk-nav button{border-radius:14px;transition:background-color .16s ease,color .16s ease,transform .16s ease}
 .desk-nav button:hover{background:rgba(255,255,255,0.08);color:var(--drp-white)}
-.desk-nav button.active{background:#4055E8;color:var(--drp-white);box-shadow:inset 3px 0 0 var(--drp-citron)}
+.desk-nav button.active{background:#4055E8;color:var(--drp-white);box-shadow:none}
 .desk-nav button.active span{color:var(--drp-citron)}
 .desk-header{background:rgba(255,255,255,0.9);border-bottom:1px solid var(--drp-line)}
 .desk-header h1{color:var(--drp-black)}
@@ -262,7 +262,7 @@
 .invoice-form-modal>header h2{color:var(--drp-white)}
 .modal-close{color:var(--drp-citron)}
 .invoice-paper{background:var(--drp-white);border-radius:24px;box-shadow:var(--drp-shadow-lift)}
-.desk-toast{background:var(--drp-black);color:var(--drp-white);border-left:5px solid var(--drp-citron);border-radius:16px;box-shadow:0 22px 48px rgba(9,10,13,0.36)}
+.desk-toast{background:var(--drp-black);color:var(--drp-white);border-left:1px solid rgba(9,10,13,.12);border-radius:16px;box-shadow:0 22px 48px rgba(9,10,13,0.36)}
 .desk-alert{border-radius:16px}
 
 /* Mobile: same hierarchy, no overflow, decision and forms first */

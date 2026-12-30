@@ -165,7 +165,7 @@
 .cmd-dossier{padding:30px 28px;background:
   linear-gradient(165deg,#FFFFFF 0%,#F9F9F9 48%,#F1F1F1 100%);
   border:1px solid rgba(9,10,13,0.3);
-  box-shadow:inset 3px 0 0 #4055E8,inset 0 1px 0 #FFFFFF,0 2px 4px rgba(9,10,13,0.05),0 18px 40px rgba(9,10,13,0.16),0 42px 84px rgba(9,10,13,0.2)}
+  box-shadow:inset 0 1px 0 #FFFFFF,0 2px 4px rgba(9,10,13,0.05),0 18px 40px rgba(9,10,13,0.16),0 42px 84px rgba(9,10,13,0.2)}
 .cmd-dossier-label{color:#4055E8}
 .cmd-pursuit{color:#222222}
 .cmd-facts{border-top:1px solid rgba(9,10,13,0.22)}
@@ -246,7 +246,7 @@
 
 /* Operator indicator: plain words only, truthful state. */
 .cmd-operator{display:flex;align-items:center;gap:16px;margin-bottom:22px;padding:18px 22px;background:linear-gradient(120deg,#FFFFFF 0%,#F8F8F8 58%,#F2F2F2 100%);border:1px solid rgba(9,10,13,0.34);
-  box-shadow:inset 3px 0 0 #4055E8,inset 0 1px 0 #FFFFFF,0 16px 38px rgba(9,10,13,0.16),0 36px 72px rgba(9,10,13,0.14)}
+  box-shadow:inset 0 1px 0 #FFFFFF,0 16px 38px rgba(9,10,13,0.16),0 36px 72px rgba(9,10,13,0.14)}
 
 .cmd-operator b{font-family:var(--display);font-size:22px;font-weight:600;letter-spacing:-.02em;color:#090A0D}
 .cmd-operator p{margin:4px 0 0;color:#222222;font-size:14px;line-height:1.5}
@@ -275,7 +275,7 @@
    lift. Buttons are tactile: hover lifts, press sinks, focus rings.
    Inputs are wells cut into the surface. No neumorphism, no glass. */
 .cmd-dossier,.cmd-ledger,.cmd-operator{
-  box-shadow:inset 3px 0 0 #4055E8,inset 0 1px 0 #FFFFFF,inset 0 -2px 0 rgba(9,10,13,0.2),inset -1px 0 0 rgba(9,10,13,0.1),
+  box-shadow:inset 0 1px 0 #FFFFFF,inset 0 -2px 0 rgba(9,10,13,0.2),inset -1px 0 0 rgba(9,10,13,0.1),
   0 2px 3px rgba(9,10,13,0.08),0 14px 28px rgba(9,10,13,0.16),0 38px 76px rgba(9,10,13,0.2)}
 .cmd-ledger{box-shadow:inset 0 1px 0 #FFFFFF,inset 0 -2px 0 rgba(9,10,13,0.2),inset 1px 0 0 rgba(255,255,255,0.7),inset -1px 0 0 rgba(9,10,13,0.1),
   0 2px 3px rgba(9,10,13,0.08),0 16px 34px rgba(9,10,13,0.15),0 44px 88px rgba(9,10,13,0.18)}
@@ -343,7 +343,7 @@
 .cmd-index a{transition:padding-left .16s ease,color .16s ease}
 .cmd-index a:hover{padding-left:8px}
 .cmd-row{transition:background .16s ease,box-shadow .16s ease}
-.cmd-row:hover{background:linear-gradient(90deg,rgba(9,10,13,0.08),rgba(255,255,255,0) 62%);box-shadow:inset 3px 0 0 #4055E8}
+.cmd-row:hover{background:linear-gradient(90deg,rgba(9,10,13,0.08),rgba(255,255,255,0) 62%);box-shadow:none}
 .password-eye{transition:color .16s ease,background .16s ease,box-shadow .16s ease}
 .password-eye:hover{background:linear-gradient(180deg,#FFFFFF,#F6F6F6);box-shadow:inset 0 1px 0 #FFFFFF,inset 0 -2px 0 rgba(9,10,13,0.2),0 6px 14px rgba(9,10,13,0.18)}
 .password-eye:active{box-shadow:inset 0 2px 6px rgba(9,10,13,0.25)}
@@ -394,7 +394,7 @@
 
 /* Softened shadows: wider, lighter, same light source. */
 .cmd-dossier,.cmd-operator{
-  box-shadow:inset 3px 0 0 #4055E8,inset 0 1px 0 #FFFFFF,inset 0 -2px 0 rgba(9,10,13,0.16),
+  box-shadow:inset 0 1px 0 #FFFFFF,inset 0 -2px 0 rgba(9,10,13,0.16),
   0 2px 4px rgba(9,10,13,0.05),0 20px 44px rgba(9,10,13,0.13),0 52px 104px rgba(9,10,13,0.16)}
 .cmd-ledger{
   box-shadow:inset 0 1px 0 #FFFFFF,inset 0 -2px 0 rgba(9,10,13,0.16),

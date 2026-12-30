@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Check, FileText, ShieldCheck, Target } from 'lucide-react'
 import { Mark } from './logo'
 import { CustomSelect } from './custom-select'
-import { SampleProof } from './executions'
 import { GrainientBackground } from './grainient-background'
 import './scholarships.css'
 
@@ -39,10 +38,15 @@ export function ScholarshipsPage() {
   const [guestCode, setGuestCode] = useState('')
   const [codeSent, setCodeSent] = useState(false)
   const [authBusy, setAuthBusy] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [showFeasibility, setShowFeasibility] = useState(false)
   const [alerts, setAlerts] = useState<RecordItem[]>([])
   const [feasibilityField, setFeasibilityField] = useState('')
   const partnerCode = useMemo(() => new URLSearchParams(window.location.search).get('partner') || new URLSearchParams(window.location.search).get('ref') || '', [])
   const paymentReturn = useMemo(() => new URLSearchParams(window.location.search).get('payment') || '', [])
+  const returnProduct = useMemo(() => new URLSearchParams(window.location.search).get('product') || 'database', [])
+  const returnOrder = useMemo(() => new URLSearchParams(window.location.search).get('order') || '', [])
+  const [orderStatus, setOrderStatus] = useState<any>(null)
   const entitled = Boolean(me?.entitlement)
   const productId = me?.entitlement?.productId || (entitled ? 'bundle' : null)
   const upgradeAvailable = Boolean(me?.entitlement?.upgradeAvailable)
@@ -85,6 +89,34 @@ export function ScholarshipsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    const onPointer = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest('.scholarships-bar')) setMenuOpen(false) }
+    window.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPointer)
+    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onPointer) }
+  }, [menuOpen])
+  const choosePreparation = () => {
+    setShowFeasibility(true)
+    window.setTimeout(() => document.getElementById('feasibility')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+  }
+  useEffect(() => {
+    if (paymentReturn !== 'success' || !returnOrder) return
+    let cancelled = false
+    let tries = 0
+    const poll = async () => {
+      tries += 1
+      try {
+        const response = await fetch(api(`/api/scholarships/order-status?order=${encodeURIComponent(returnOrder)}`), { credentials: 'include' })
+        const data = await response.json().catch(() => ({}))
+        if (!cancelled && data.ok) setOrderStatus(data)
+        if (!cancelled && data.status === 'pending' && tries < 30) window.setTimeout(poll, 4000)
+      } catch { if (!cancelled && tries < 30) window.setTimeout(poll, 4000) }
+    }
+    void poll()
+    return () => { cancelled = true }
+  }, [paymentReturn, returnOrder])
   const search = (event: FormEvent) => { event.preventDefault(); void loadRecords(filters, savedOnly, entitled) }
   const toggleSaved = async (record: RecordItem) => {
     if (!entitled) return
@@ -226,36 +258,35 @@ export function ScholarshipsPage() {
   ]
   return (
     <div className="scholarships-shell">
-      <GrainientBackground className="scholarships-grainient" />
+      <GrainientBackground className="scholarships-grainient" variant="light" />
       <header className="scholarships-bar">
         <a className="scholarships-brand" href="/"><Mark tone="light" /><span>Dropimus</span></a>
-        <nav><a href="/executions/scholarship-operator">Scholarship Pursuit</a><a href="/executions/">Executions</a><a href="https://app.dropimus.com/#/dashboard/overview">Dashboard</a></nav>
+        <div className="sch-menu-wrap">
+          <button type="button" className="sch-menu-btn" aria-expanded={menuOpen} aria-controls="scholarships-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}>{menuOpen ? 'Close' : 'Menu'}</button>
+          {menuOpen && (
+            <nav className="sch-menu" id="scholarships-menu" aria-label="Main navigation" onClick={() => setMenuOpen(false)}>
+              <a href="/">Home</a>
+              <a href="/executions/">Executions</a>
+              <a href="/executions/scholarship-operator">Scholarship Pursuit</a>
+              <a href="https://app.dropimus.com/#/dashboard/overview">Dashboard</a>
+              <a href="/contact">Contact</a>
+            </nav>
+          )}
+        </div>
       </header>
       <main>
-        <section className="scholarships-hero">
-          <div className="sch-hero-copy">
-            <p className="scholarships-kicker">Scholarship Pursuit</p>
-            <h1>Stop guessing.<br/>Start applying.</h1>
-            <p className="scholarships-lede">Download the labelled CSV yourself, or let Dropimus prepare 10 applications.</p>
-            <div className="sch-hero-action">
-              <a className="sch-cta" href="#choose">Choose access</a>
-              <div className="scholarships-price"><strong>From {dbPrice}</strong><span>Christmas price until 5 Jan 2027</span></div>
-            </div>
-            {indicativeNote && <p className="sch-hero-truth">{indicativeNote}</p>}
-            <p className="sch-hero-truth">{buyerCount.toLocaleString()} routes · {verifiedCount.toLocaleString()} verified · {strictCoreCount.toLocaleString()} strict core</p>
-            {entitled && <p className="scholarships-access">Access active until {new Date(me.entitlement.expiresAt).toLocaleDateString('en-NG', { dateStyle: 'long' })}.</p>}
+        <section className="sch-product-head" aria-label="Scholarship database products">
+          <p className="scholarships-kicker">Scholarship Pursuit · Product</p>
+          <h1>Scholarship database</h1>
+          <p className="sch-product-lede">Two ways to buy it. Download the labelled CSV yourself, or add top 10 application preparation.</p>
+          <div className="sch-spec-pills" aria-label="Database specifications">
+            <span>{buyerCount.toLocaleString()} routes</span>
+            <span>{verifiedCount.toLocaleString()} verified</span>
+            <span>{strictCoreCount.toLocaleString()} strict core</span>
+            <span>Christmas price until 5 Jan 2027</span>
           </div>
-          <aside className="sch-artefact" aria-label="Sample masked matches and preparation pack">
-            <div className="sch-art-head"><span>Your routes, ranked</span><strong>Sample</strong></div>
-            {[['Fully funded masters','Country and university revealed after payment','Fit 94'],['Tuition plus stipend','Deadline rechecked on official page','Fit 91'],['Research scholarship','Documents mapped before you pay','Fit 88']].map(([t,d,f])=>(
-              <div className="sch-match" key={t}><div><h3>{t}</h3><p>{d}</p></div><span>{f}</span></div>
-            ))}
-            <div className="sch-pack">
-              <h3>Preparation pack x10</h3>
-              <p><Check /> Eligibility screened</p><p><Check /> Answers prepared, copy by section</p><p><Check /> Receipt or buyer-submit proof</p>
-            </div>
-            <p className="sch-art-note">Masked before payment. Named, linked and rechecked after.</p>
-          </aside>
+          {indicativeNote && <p className="sch-product-note">{indicativeNote}</p>}
+          {entitled && <p className="scholarships-access">Access active until {new Date(me.entitlement.expiresAt).toLocaleDateString('en-NG', { dateStyle: 'long' })}.</p>}
           <details className="scholarships-claim">
             <summary>What the {buyerCount.toLocaleString()} count means, exactly</summary>
             <p>{metrics ? `Counts restated from the offer API${metrics.asOf ? ` as of ${new Date(metrics.asOf).toLocaleDateString('en-NG', { dateStyle: 'long' })}` : ''}.` : 'Dated audit fallback, this response carried no live metrics.'} We do not call every record live, strict-classified or verified today. Alerts only fire for saved routes with an exact date.</p>
@@ -263,9 +294,44 @@ export function ScholarshipsPage() {
           </details>
         </section>
 
+        {(paymentReturn === 'success' || paymentReturn === 'cancelled') && (
+          <section className="scholarships-panel sch-success" aria-label="Checkout confirmation">
+            {paymentReturn === 'cancelled' ? (
+              <><p className="scholarships-kicker">Checkout cancelled</p>
+              <h2>Nothing was charged.</h2>
+              <p>Your order was not completed. Choose Database CSV or Database + Preparation below when you are ready.</p></>
+            ) : !orderStatus || orderStatus.status === 'pending' ? (
+              <><p className="scholarships-kicker">Confirming payment</p>
+              <h2>Waiting for payment confirmation...</h2>
+              <p>Do not pay again. This page checks automatically. Order reference: <strong>{returnOrder || 'shown after confirmation'}</strong></p></>
+            ) : orderStatus.status === 'failed' ? (
+              <><p className="scholarships-kicker">Payment not confirmed</p>
+              <h2>Payment failed or expired.</h2>
+              <p>No access was activated for order <strong>{orderStatus.orderRef}</strong>. If money left your account, contact support with this reference before paying again.</p></>
+            ) : (
+              <><p className="scholarships-kicker">Payment confirmed</p>
+              <h2>{orderStatus.product === 'database' ? 'Your scholarship CSV is on its way.' : 'Your preparation is confirmed.'}</h2>
+              {orderStatus.product === 'database'
+                ? <p>{orderStatus.csvEmailSent ? 'CSV sent' : 'CSV email is being sent'} to <strong>{orderStatus.maskedEmail}</strong>. Check your inbox and spam folder. The email carries the watermarked CSV attachment and a signed download link.</p>
+                : <p>Confirmation for <strong>{orderStatus.maskedEmail}</strong>. Your top 10 preparation workflows are in your Dropimus dashboard. Check your inbox and spam folder for account email.</p>}
+              <p>Order reference: <strong>{orderStatus.orderRef}</strong> · {orderStatus.recordCount?.toLocaleString()} routes</p>
+              <div className="sch-success-actions">
+                {orderStatus.downloadUrl && <a className="sch-primary" href={orderStatus.downloadUrl}>Download CSV now</a>}
+                {orderStatus.product === 'database'
+                  ? <button type="button" className="sch-cta" onClick={choosePreparation}>Upgrade to preparation</button>
+                  : <a className="sch-cta" href="https://app.dropimus.com/#/dashboard/overview">Open dashboard</a>}
+              </div></>
+            )}
+          </section>
+        )}
+
         <section className="sch-choices" id="choose" aria-label="Choose scholarship access">
           <article className="sch-choice">
-            <p className="scholarships-kicker">Database only</p>
+            <figure className="sch-product-image">
+              <img src="/img/scholarship-checklist.svg" alt="Scholarship database checklist" loading="lazy" />
+              <figcaption><span>CSV download</span><span>{buyerCount.toLocaleString()} routes</span></figcaption>
+            </figure>
+            <p className="scholarships-kicker">Database CSV</p>
             <h2>{dbPrice}</h2>
             <ul><li>{buyerCount.toLocaleString()} non-closed routes, watermarked CSV emailed after payment</li><li>Email only. No account code before checkout</li><li>Signed download link for 90 days</li><li>{verifiedCount.toLocaleString()} verified · {strictCoreCount.toLocaleString()} strict core</li><li>Broader, partial, conditional labelled</li><li>No dashboard search or applications prepared</li></ul>
             {entitled
@@ -273,12 +339,16 @@ export function ScholarshipsPage() {
               : <a className="sch-primary" href="#database-checkout">Get database</a>}
           </article>
           <article className="sch-choice sch-choice-featured">
-            <p className="scholarships-kicker">Full Access + Preparation</p>
+            <figure className="sch-product-image">
+              <img src="/img/funding.svg" alt="Scholarship application preparation" loading="lazy" />
+              <figcaption><span>Database included</span><span>Top 10 prepared</span></figcaption>
+            </figure>
+            <p className="scholarships-kicker">Database + Preparation</p>
             <h2>{bundlePrice}</h2>
             <ul><li>Same database</li><li>Feasibility first, top 10 prepared</li><li>Checklist, receipts, replacement</li><li>Refund terms in disclosure</li></ul>
             {productId === 'bundle' || productId === 'upgrade'
               ? <p className="sch-choice-state">Active.</p>
-              : <a className="sch-cta" href="#feasibility">{upgradeAvailable ? `Upgrade for ${upgradePrice}` : 'Check my routes'}</a>}
+              : <button type="button" className="sch-cta" onClick={choosePreparation}>{upgradeAvailable ? `Upgrade for ${upgradePrice}` : 'Check my routes'}</button>}
             {typeof remaining === 'number' && <p className="sch-choice-note">{remaining} of 10 preparation places left</p>}
           </article>
         </section>
@@ -347,7 +417,7 @@ export function ScholarshipsPage() {
           </section>
         )}
 
-        {(!entitled || upgradeAvailable) && (
+        {showFeasibility && (!entitled || upgradeAvailable) && (
           <section className="scholarships-panel scholarships-feasibility" id="feasibility">
             <div><h2>{upgradeAvailable ? 'Upgrade to preparation' : 'Check my routes'}</h2><p>{upgradeAvailable ? `Pay ${upgradePrice} more only if 10 routes qualify.` : 'Preparation checkout opens only if 10 routes qualify.'}</p></div>
             <form onSubmit={checkFeasibility}>
@@ -392,7 +462,6 @@ export function ScholarshipsPage() {
           </section>
         )}
 
-        <SampleProof />
         <details className="scholarships-terms terms-disclosure">
           <summary>Terms, clock and refunds</summary>
           <div>

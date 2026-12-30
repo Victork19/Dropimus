@@ -11,7 +11,7 @@
 .confirm-summary .confirm-total{border-bottom:0;padding:18px 0}
 .confirm-summary .confirm-total dd{font-size:30px;line-height:1;color:#FFFFFF}
 .confirm-brief{margin:0!important;padding:20px 24px 24px;background:#141414;color:#FFFFFF!important;line-height:1.55}
-.confirm-next{margin-top:18px;padding:18px 20px;background:#F9F9F9;color:#090A0D;border-left:5px solid #4055E8}
+.confirm-next{margin-top:18px;padding:18px 20px;background:#F9F9F9;color:#090A0D;border-left:1px solid rgba(9,10,13,.12)}
 .confirm-next strong{display:block;margin-bottom:6px}
 .confirm-next p{margin:0;color:#151515;line-height:1.55}
 .promo-details{margin-top:16px;color:#090A0D}

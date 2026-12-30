@@ -216,7 +216,7 @@ a{color:inherit}
 .chat-choice{background:var(--white);color:var(--black);border-color:var(--black)}
 .chat-choice:hover,.chat-choice:focus-visible{
   background:var(--ultra);color:var(--white);border-color:var(--ultra);
-  box-shadow:inset 4px 0 0 var(--citron);
+  box-shadow:none;
 }
 .chat-summary{background:var(--black);color:var(--white)}
 .login-tabs button{background:var(--white);color:var(--black);border-color:var(--black)}
@@ -278,7 +278,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--ultra);outline:2px so
 .desk-nav button:hover{background:rgba(255,255,255,0.08);color:var(--white)}
 .desk-nav button.active{
   background:rgba(9,10,13,0.24);color:var(--white);
-  box-shadow:inset 3px 0 0 var(--citron);
+  box-shadow:none;
 }
 .desk-nav button.active span,.desk-nav button.active b{color:var(--white)}
 
