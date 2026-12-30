@@ -1,0 +1,132 @@
+// Groq SCAR reviewer. Deterministic gates run first and always win.
+// Groq is second review on a redacted action summary only. Customer
+// documents, names, emails, destinations, drafts and proof content
+// never leave Dropimus in this call.
+import { SCAR_REGISTRY, SCAR_LAYER_VERSION } from "./scar-layer.js";
+
+export const GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b";
+export const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
+const HIGH_RISK = new Set(["prepare_batch", "upload_proof", "needs_info", "spend_or_generate", "operator_report"]);
+
+export function groqReviewerStatus(env = {}) {
+  const configured = Boolean(String(env.GROQ_API_KEY || "").trim());
+  return {
+    provider: "groq",
+    configured,
+    active: configured,
+    status: configured ? "configured" : "not_configured",
+    model: String(env.GROQ_MODEL || GROQ_DEFAULT_MODEL),
+    secretEnv: "GROQ_API_KEY",
+    modelEnv: "GROQ_MODEL",
+    mode: "deterministic_first_groq_second_redacted_summary",
+    highRiskWhenUnavailable: "fail_closed_escalate",
+    lowRiskWhenUnavailable: "continue_deterministic",
+    note: configured
+      ? "Groq reviewer configured. Deterministic SCAR gates still run first."
+      : "Groq reviewer not configured. Deterministic SCAR gates only. Add GROQ_API_KEY as a Worker secret to activate second review.",
+  };
+}
+
+const scrub = (value, max = 500) => String(value || "")
+  .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[email]")
+  .replace(/https?:\/\/\S+/g, "[url]")
+  .replace(/\+?\d[\d\s-]{7,}\d/g, "[number]")
+  .replace(/\b[0-9a-f]{24,}\b/gi, "[id]")
+  .slice(0, max);
+
+export function redactedActionSummary(action, payload = {}, context = {}) {
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  return {
+    action,
+    scarLayerVersion: SCAR_LAYER_VERSION,
+    pursuitSlug: context.slug || null,
+    orderStatus: context.orderStatus || null,
+    targetStatus: payload.status || null,
+    risk: HIGH_RISK.has(action) ? "high" : "low",
+    counts: {
+      items: items.length,
+      publicNoLogin: items.filter((i) => i.access_scenario === "public_no_login").length,
+      accountBased: items.filter((i) => i.access_scenario === "account_based").length,
+      restrictedIdentity: items.filter((i) => i.access_scenario === "restricted_identity").length,
+      termsPermitted: items.filter((i) => i.destination_terms_status === "permitted").length,
+      termsUnknownOrProhibited: items.filter((i) => i.destination_terms_status && i.destination_terms_status !== "permitted").length,
+      expiredDeadlines: items.filter((i) => i.deadline_at && Date.parse(i.deadline_at) < Date.now()).length,
+    },
+    flags: {
+      hasNote: Boolean(payload.note),
+      hasProofLink: Boolean(payload.link),
+      hasStoredProof: Boolean(payload.storage_key || payload.storageKey),
+      hasSubmissionId: Boolean(payload.submission_id),
+      customerConfirmed: payload.customer_confirmed === true,
+      deterministicBlockers: context.deterministicBlockers || [],
+    },
+    // Agent-authored short summary only, scrubbed. No item detail,
+    // destination, customer document or customer identity fields.
+    agentSummary: scrub(payload.summary || payload.title || ""),
+    noteCategoryText: action === "needs_info" ? scrub(payload.note || "", 700) : "",
+  };
+}
+
+export async function reviewWithGroq(env = {}, input = {}, fetcher = globalThis.fetch) {
+  const status = groqReviewerStatus(env);
+  const summary = redactedActionSummary(input.action, input.payload || {}, input.context || {});
+  const highRisk = summary.risk === "high";
+  if (!status.configured) {
+    return { ...status, decision: "pass_deterministic_only", reviewed: false, summary };
+  }
+  if (!highRisk && !input.forceReview) {
+    return { ...status, decision: "pass_low_risk_deterministic", reviewed: false, summary };
+  }
+  const registry = SCAR_REGISTRY.map((s) => `${s.id}: ${s.title}. Gate: ${s.gate}`).join("\n");
+  try {
+    const response = await fetcher(GROQ_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${env.GROQ_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: status.model,
+        temperature: 0,
+        max_completion_tokens: 300,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content: `You are the Dropimus SCAR reviewer. Deterministic gates already passed. Review only the redacted action summary. Return JSON only: {"verdict":"pass|block|escalate","scar_ids":["..."],"reason":"short"}. Block only for a clear repeat of a listed scar. Escalate when risk is high and evidence in the summary is insufficient. Never invent customer facts.\nSCAR registry:\n${registry}`,
+          },
+          { role: "user", content: JSON.stringify(summary) },
+        ],
+      }),
+    });
+    if (!response?.ok) throw new Error(`Groq HTTP ${response?.status || "unavailable"}`);
+    const data = await response.json();
+    const content = data?.choices?.[0]?.message?.content;
+    const parsed = typeof content === "string" ? JSON.parse(content) : content;
+    const verdict = ["pass", "block", "escalate"].includes(parsed?.verdict) ? parsed.verdict : null;
+    if (!verdict) throw new Error("Groq verdict invalid");
+    const validIds = new Set(SCAR_REGISTRY.map((s) => s.id));
+    const scarIds = (Array.isArray(parsed.scar_ids) ? parsed.scar_ids : []).filter((id) => validIds.has(id));
+    return {
+      ...status,
+      reviewed: true,
+      decision: verdict,
+      scarIds: verdict === "pass" ? [] : (scarIds.length ? scarIds : ["completion_without_proof"]),
+      reason: scrub(parsed.reason || "", 300),
+      summary,
+    };
+  } catch (error) {
+    return {
+      ...status,
+      reviewed: false,
+      unavailable: true,
+      decision: highRisk ? "escalate" : "pass_low_risk_deterministic",
+      scarIds: highRisk ? ["completion_without_proof"] : [],
+      reason: highRisk
+        ? "Groq reviewer configured but unavailable. High-risk action fails closed and escalates to Desk."
+        : "Groq reviewer unavailable. Low-risk action continues on deterministic gates.",
+      error: scrub(error?.message || "Groq unavailable", 160),
+      summary,
+    };
+  }
+}

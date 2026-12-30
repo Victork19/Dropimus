@@ -150,7 +150,7 @@ test("approved queued batch heals, notification holder loses stale lease, CV vis
     claim_id: claim.doctrineBundle.audit.claimId,
     doctrine_version: claim.doctrineBundle.doctrine.version,
     doctrine_hash: claim.doctrineBundle.doctrine.hash,
-    confidentiality_acknowledged: true,
+    confidentiality_acknowledged: true, scar_layer_acknowledged: true, scar_layer_version: "1.0.0",
     confidentiality_nda_version: claim.doctrineBundle.confidentialityGate.ndaVersion,
     agent_id: "agent-jacky-test",
   });
@@ -212,7 +212,7 @@ test("actual work aggregation: Desk queue carries per-order per-agent day totals
     claim_id: claim.doctrineBundle.audit.claimId,
     doctrine_version: claim.doctrineBundle.doctrine.version,
     doctrine_hash: claim.doctrineBundle.doctrine.hash,
-    confidentiality_acknowledged: true,
+    confidentiality_acknowledged: true, scar_layer_acknowledged: true, scar_layer_version: "1.0.0",
     confidentiality_nda_version: claim.doctrineBundle.confidentialityGate.ndaVersion,
     agent_id: "agent-jacky-actual",
   });

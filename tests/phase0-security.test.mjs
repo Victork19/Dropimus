@@ -97,11 +97,11 @@ test("NDA gate blocks work, mixed batch prepares, breach flag audits without con
   assert.equal(claim.ok, true, JSON.stringify(claim));
   assert.match(claim.doctrineBundle.confidentialityGate.statement, /never expose customer/);
   const noNda = await tool(env, auth, "doctrine_acknowledge", { claim_id: claim.doctrineBundle.audit.claimId,
-    doctrine_version: claim.doctrineBundle.doctrine.version, doctrine_hash: claim.doctrineBundle.doctrine.hash, agent_id: "phase-agent" });
+    doctrine_version: claim.doctrineBundle.doctrine.version, doctrine_hash: claim.doctrineBundle.doctrine.hash, scar_layer_acknowledged: true, scar_layer_version: "1.0.0", agent_id: "phase-agent" });
   assert.equal(noNda.ok, false); assert.match(noNda.error, /Confidentiality NDA/);
   const ack = await tool(env, auth, "doctrine_acknowledge", { claim_id: claim.doctrineBundle.audit.claimId,
     doctrine_version: claim.doctrineBundle.doctrine.version, doctrine_hash: claim.doctrineBundle.doctrine.hash,
-    confidentiality_acknowledged: true, confidentiality_nda_version: claim.doctrineBundle.confidentialityGate.ndaVersion, agent_id: "phase-agent" });
+    confidentiality_acknowledged: true, scar_layer_acknowledged: true, scar_layer_version: "1.0.0", confidentiality_nda_version: claim.doctrineBundle.confidentialityGate.ndaVersion, agent_id: "phase-agent" });
   assert.equal(ack.ok, true, JSON.stringify(ack));
   const item = (n, scenario, terms) => ({ id: `item-${n}`, kind: "application", title: `Scholarship ${n}`,
     destination: `https://example.org/${n}`, recipient: `Fund ${n}`, source_url: `https://example.org/${n}`,

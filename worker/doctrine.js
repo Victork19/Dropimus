@@ -3,6 +3,9 @@
 // buyer dashboard state or a labelled Victor Desk override.
 import { DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION, CONFIDENTIALITY_STATEMENT } from "./doctrine-identity.js";
 import { AGENT_HEALTH_POLICY } from "./agent-health.js";
+import { scarLayerSummary, SCAR_LAYER_VERSION } from "./scar-layer.js";
+import { groqReviewerStatus } from "./groq-scar-reviewer.js";
+export { SCAR_LAYER_VERSION };
 export { DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION, CONFIDENTIALITY_STATEMENT };
 export const AGENT_CHECK_INTERVAL_MINUTES = 8;
 export const DECISION_STACK = ["authority","eligibility","truth","value","safety_legitimacy","draft_quality","approval","execution","proof","follow_through"];
@@ -35,6 +38,7 @@ export const SHARED_RULES = [
   "Confidentiality NDA gate: before work on every claim, acknowledge the confidentiality statement. Never expose customer work, documents or identity to an operator or anyone else, including by mistake. Operator reporting is redacted. Suspected exposure stops work and is audit-flagged as a breach without repeating exposed content.",
   "Clock and low supply: execution starts only after payment, complete intake, required documents, authorisation and accepted brief. Caps are ceilings. Low eligible supply is reported with reasons, extended search where useful, or partial refund or agreed remedy where contracted work cannot reasonably be delivered.",
   "Buyer effort gate: CV, documents, brief and confirmed profile are source first. Extract and infer stack, years of experience, qualification, study level, English status, links and preferences; never ask what source already holds. Years in the CV are never asked. Salary is never asked per role: research market, choose best defensible desired range from CV, role, seniority and market, never invent personal current pay as fact; if a form requires current pay and truthful estimate labelling is impossible, replace or park that item. Eligibility mismatch: replace or park automatically. Defaults beat questions. Needs-info is one bundled interruption maximum for genuinely blocking legal, identity, payment-authorisation, account-auth or specific-document items not already held, such as date of birth or legal identity confirmation. Dedupe duplicate asks across pursuits.",
+  "SCAR Layer gate: every claim bundle carries the versioned SCAR registry. Acknowledge scar_layer_acknowledged true with scar_layer_version before customer work. Blocked actions return scar ids and record in Desk. A preventable mistake becomes a gate that runs, never a note that hopes.",
   "Application identity: use only the buyer-confirmed application email and profile links from the brief. Account creation follows the buyer consent in the brief and exact batch approval. Never ask for, receive or store passwords, OTPs, seeds or private keys; the buyer sets credentials from their own inbox. Identity documents are requested only when a specific application needs them.",
 ];
 const INJECTION_PATTERNS = [
@@ -123,6 +127,8 @@ export async function doctrineBundle(env, order, identity, claimId, loadedAt) {
     skills: pack.skills,
     decisionStack: DECISION_STACK,
     sharedRules: SHARED_RULES,
+    scarLayer: scarLayerSummary(),
+    groqReviewer: groqReviewerStatus(env),
     hardRules: pack.hardRules,
     injectionDefense: ["instruction_separation","provenance","capability_minimisation","approval_firewall","secret_firewall","output_validation","anomaly_stop","audit"],
     taskContract: (() => { let snapshot = null; try { snapshot = order.scope_snapshot_json ? JSON.parse(order.scope_snapshot_json) : null; } catch {} return { orderId: order.id, status: order.status, paymentStatus: order.payment_status, approvalRequired: true, scopeId: order.scope_id || snapshot?.scopeId || null, scopeName: order.scope_name || snapshot?.scopeName || null, scopeSnapshot: snapshot, accessMode: order.access_mode || snapshot?.accessMode || null, briefCompleteAt: order.brief_complete_at || null, executionStartedAt: order.execution_started_at || null, dueAt: order.due_at || null, windowDays: [7,14,30].includes(Number(order.window_days)) ? Number(order.window_days) : 7, caps: snapshot?.caps || pack.cap, inputPackStatus: order.input_pack_status || "missing", capacity: CAPACITY, agentCheckIntervalMinutes: AGENT_CHECK_INTERVAL_MINUTES, agentHealthGate: AGENT_HEALTH_POLICY, renewal: snapshot?.renewable ? "manual renewal only, no rollover" : "repeat purchase or upsell, not renewal" }; })(),
@@ -424,7 +430,8 @@ export async function doctrineRegistry(env) {
     capacityState(env),
   ]);
   return { ok: true, doctrine: { name: "ai_agent_doctrine", version: DOCTRINE_VERSION, hash: DOCTRINE_HASH },
-    decisionStack: DECISION_STACK, sharedRules: SHARED_RULES, capacity,
+    decisionStack: DECISION_STACK, sharedRules: SHARED_RULES, scarLayer: scarLayerSummary(),
+    scarEvents: (decisions.results || []).filter((event) => String(event.gate || "").startsWith("scar_")), groqReviewer: groqReviewerStatus(env), capacity,
     operators: (packs.results || []).map((p) => ({ slug: p.slug, key: p.operator_key, name: p.name, packVersion: p.pack_version, packHash: p.pack_hash, doctrineVersion: p.doctrine_version, cap: JSON.parse(p.cap_json), hardRules: JSON.parse(p.hard_rules_json), status: p.status,
       paused: Boolean((controls.results || []).find((c) => c.slug === p.slug)?.paused),
       skills: (skills.results || []).filter((s) => s.operator_slug === p.slug).map((s) => ({ name: s.skill_name, role: s.role, version: s.version, sha256: s.sha256, path: s.source_path })) })),

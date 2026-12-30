@@ -74,7 +74,7 @@ function RouteShell({ children }: { children: ReactNode }) {
   return (
     <div className="route-shell">
       <header className={`nav executions-nav route-masthead ${menuOpen ? 'nav-open' : ''} ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
-        <a className="brand" href="/" aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>EXECUTIONS</small></span></a>
+        <a className="brand" href="/" aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus</span></a>
         <nav className="masthead-inline" aria-label="Primary">
           <a href="/executions/">Executions</a>
           <a href="/#how">How it works</a>

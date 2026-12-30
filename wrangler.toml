@@ -8,6 +8,7 @@ keep_vars = true
 FRONTEND_ORIGIN = "https://app.dropimus.com"
 PUBLIC_ORIGIN = "https://dropimus.com"
 DESK_ORIGIN = "https://desk.dropimus.com"
+GROQ_MODEL = "openai/gpt-oss-120b"
 
 
 [assets]

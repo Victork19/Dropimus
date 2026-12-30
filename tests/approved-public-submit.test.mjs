@@ -14,7 +14,7 @@ test("approved permitted public item is ready to submit immediately", () => {
 });
 
 test("doctrine forbids extra confirmation and requires blocked notice", () => {
-  assert.equal(DOCTRINE_VERSION, "1.11.0");
+  assert.equal(DOCTRINE_VERSION, "1.12.0");
   assert.match(SHARED_RULES.join(" "), /submit immediately.*Never ask for extra confirmation/s);
   assert.match(SHARED_RULES.join(" "), /Blocked-item dashboard notice.*exact blocker.*exact next action/s);
 });

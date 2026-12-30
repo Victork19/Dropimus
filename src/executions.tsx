@@ -283,7 +283,7 @@ function ExecutionShell({ children }: { children: React.ReactNode }) {
   )
   return <div className="executions-shell"><div className="scroll-progress" aria-hidden="true"><span /></div>
     <header className={`nav executions-nav ${menuOpen ? 'nav-open' : ''} ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
-      <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>EXECUTIONS</small></span></a>
+      <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus</span></a>
       <nav className="masthead-inline" aria-label="Primary">
         <a href={`${site}/executions/`}>Executions</a>
         <a href={`${site}/#how`}>How it works</a>
@@ -307,7 +307,7 @@ function ExecutionShell({ children }: { children: React.ReactNode }) {
     <footer className="ledger-footer">
       <div className="ledger-grid">
         <div className="ledger-brand">
-          <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus<small>EXECUTIONS</small></span></a>
+          <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus</span></a>
           <p className="ledger-statement">Nothing moves<br />without your <em>approval.</em></p>
           <p className="ledger-sub">You buy execution. We show the work, in your dashboard, before anything sends in your name.</p>
         </div>
