@@ -51,6 +51,8 @@ test('strict flat blue: no blue alpha, tint, shade or colour mixing in UI source
     .filter((file) => !file.endsWith('src/v84.css'))
     // Victor exception 29 Dec: Desk liquid glass parity, exact citron/ultramarine alpha only.
     .filter((file) => !file.endsWith('src/v91.css'))
+    // Victor 30 Dec: same landing Grainient field on execution and scholarship surfaces.
+    .filter((file) => !file.endsWith('src/v106.css'))
 
   const violations = []
   for (const file of files) {

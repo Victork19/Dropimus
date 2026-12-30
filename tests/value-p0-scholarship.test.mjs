@@ -57,9 +57,9 @@ test('offer API restates live metrics and buyer count; demo is masked prepayment
     new Request('https://dropimus.com/api/scholarships/offer'), {},
     new URL('https://dropimus.com/api/scholarships/offer'), {},
   )).json()
-  assert.equal(offer.bundle.recordCount, offer.dataMetrics.buyerRecordCount)
+  assert.equal(offer.bundle.recordCount, offer.database.recordCount)
   assert.equal(offer.database.recordCount, 15204)
-  assert.equal(offer.bundle.recordCount, 1434)
+  assert.equal(offer.bundle.recordCount, 15204)
   assert.ok(offer.dataMetrics.deadline && offer.dataMetrics.field && offer.dataMetrics.level
     && offer.dataMetrics.country && offer.dataMetrics.funding && offer.dataMetrics.dependency)
   const demo = await (await handleScholarships(

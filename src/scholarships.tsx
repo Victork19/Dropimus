@@ -3,6 +3,7 @@ import { Check, FileText, ShieldCheck, Target } from 'lucide-react'
 import { Mark } from './logo'
 import { CustomSelect } from './custom-select'
 import { SampleProof } from './executions'
+import { GrainientBackground } from './grainient-background'
 import './scholarships.css'
 
 type RecordItem = {
@@ -216,6 +217,7 @@ export function ScholarshipsPage() {
   ]
   return (
     <div className="scholarships-shell">
+      <GrainientBackground className="scholarships-grainient" />
       <header className="scholarships-bar">
         <a className="scholarships-brand" href="/"><Mark tone="light" /><span>Dropimus</span></a>
         <nav><a href="/executions/scholarship-operator">Scholarship Pursuit</a><a href="/executions/">Executions</a><a href="https://app.dropimus.com/#/dashboard/overview">Dashboard</a></nav>

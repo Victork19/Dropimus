@@ -109,3 +109,4 @@ import './v103.css'
 import './v104.css'
 
 import './v105.css'
+import './v106.css'

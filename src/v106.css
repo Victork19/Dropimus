@@ -1,0 +1,53 @@
+/* Same Grainient family as landing, Victor 30 Dec 2026.
+   Public execution surfaces use the lighter landing-flow field:
+   white base, ultramarine flow, citron-green touches. Scholarships
+   uses the dark hero field. Dashboard already uses light Grainient.
+   Cards stay translucent white for readability. */
+.executions-shell,.payment-shell{
+  position:relative;isolation:isolate;overflow-x:clip;
+  background:
+    radial-gradient(58rem 34rem at 88% 4%,rgba(215,230,75,.42),transparent 62%),
+    radial-gradient(72rem 44rem at 6% 18%,rgba(64,85,232,.30),transparent 64%),
+    radial-gradient(64rem 40rem at 96% 52%,rgba(64,85,232,.22),transparent 66%),
+    radial-gradient(52rem 34rem at 8% 82%,rgba(215,230,75,.34),transparent 64%),
+    linear-gradient(180deg,#DCE2FF 0%,#F4F7E8 18%,#EEF1FF 42%,#F7F9E9 68%,#E4E9FF 100%);
+}
+.executions-shell>.page-grainient,.payment-shell>.page-grainient{
+  position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.72;
+}
+.executions-shell>.page-grainient::after,.payment-shell>.page-grainient::after{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.08) 34%,rgba(255,255,255,.30) 100%);
+}
+.executions-shell>.nav,.executions-shell>main,.executions-shell>section,.executions-shell>footer,
+.payment-shell>.payment-shell-bar,.payment-shell>main,.payment-shell>section{position:relative;z-index:1}
+.simple-catalog,.simple-detail,.execution-page{background:transparent!important}
+.catalog-v4 .simple-offer,.simple-scopes label,.simple-scopes button,.execution-waitlist{
+  background:rgba(255,255,255,.82)!important;
+  border-color:rgba(255,255,255,.9)!important;
+  box-shadow:0 24px 70px rgba(64,85,232,.14)!important;
+  backdrop-filter:blur(16px) saturate(1.08);
+}
+.simple-bullets li{background:rgba(255,255,255,.72)!important}
+.buyer-app>.dashboard-grainient{opacity:.78}
+
+/* Scholarships: dark landing-hero Grainient behind the whole shell,
+   opaque white panels keep forms and records readable. */
+.scholarships-shell{position:relative;isolation:isolate;overflow-x:clip;background:#090A0D}
+.scholarships-shell>.scholarships-grainient{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.92}
+.scholarships-shell>.scholarships-grainient::after{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(9,10,13,.18),rgba(9,10,13,.42) 55%,rgba(9,10,13,.72));
+}
+.scholarships-shell>.scholarships-bar,.scholarships-shell>main{position:relative;z-index:1}
+.scholarships-shell .scholarships-panel,.scholarships-shell .sch-choice:not(.sch-choice-featured){
+  background:rgba(255,255,255,.94);
+  backdrop-filter:blur(16px) saturate(1.08);
+}
+@media(max-width:640px){
+  .executions-shell>.page-grainient,.payment-shell>.page-grainient{opacity:.62}
+  .scholarships-shell>.scholarships-grainient{opacity:.86}
+}
+@media(prefers-reduced-motion:reduce){
+  .executions-shell>.page-grainient,.payment-shell>.page-grainient,.scholarships-shell>.scholarships-grainient{opacity:.5}
+}

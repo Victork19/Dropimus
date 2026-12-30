@@ -233,7 +233,7 @@ function ExecutionShell({ children }: { children: React.ReactNode }) {
   const item = (href: string, num: string, label: string, cta = false) => (
     <a key={label} className={cta ? 'nav-cta' : undefined} href={href} tabIndex={menuOpen ? 0 : -1}><small>{num}</small>{label}</a>
   )
-  return <div className="executions-shell"><div className="scroll-progress" aria-hidden="true"><span /></div>
+  return <div className="executions-shell"><GrainientBackground className="page-grainient" variant="light" /><div className="scroll-progress" aria-hidden="true"><span /></div>
     <header className={`nav executions-nav ${menuOpen ? 'nav-open' : ''} ${mastheadScrolled ? 'nav-scrolled' : ''}`}>
       <a className="brand" href={`${site}/`} aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus</span></a>
       <nav className="masthead-inline" aria-label="Primary">
@@ -333,6 +333,7 @@ function PaymentShell({ children }: { children: React.ReactNode }) {
   const host = window.location.hostname
   const site = host.endsWith('dropimus.com') ? 'https://dropimus.com' : ''
   return <div className="payment-shell">
+    <GrainientBackground className="page-grainient" variant="light" />
     <header className="payment-shell-bar">
       <a className="cmd-brand payment-brand" href="https://app.dropimus.com/" aria-label="Dropimus app home"><Mark tone="light" /><span>Dropimus<small>APP</small></span></a>
       <a className="payment-dashboard-cta" href="https://app.dropimus.com/">Log in to dashboard</a>

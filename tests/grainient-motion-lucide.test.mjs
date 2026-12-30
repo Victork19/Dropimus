@@ -68,7 +68,7 @@ test('grainient is lazy, still on low power, old fluid removed', () => {
   assert.match(grainient, /hardwareConcurrency/)
   assert.match(grainient, /IntersectionObserver/)
   assert.match(grainient, /rootMargin: '240px'/)
-  assert.equal((executions.match(/<GrainientBackground/g) || []).length, 4)
+  assert.equal((executions.match(/<GrainientBackground/g) || []).length, 6)
   assert.match(executions, /<section className="execution-hero">\s*<GrainientBackground className="hero-section-grainient" \/>/)
   assert.doesNotMatch(executions, /SilkCanvas|silk-canvas/)
   const recordStart = executions.indexOf('<m.aside className="hero-record"')
