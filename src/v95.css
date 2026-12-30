@@ -1,0 +1,5 @@
+/* Dashboard first-load visibility guard: page content must never wait
+   on lazy motion features or sit invisible behind the app shell. */
+.buyer-app>.buyer-app-main{position:relative;z-index:2;opacity:1!important;visibility:visible!important}
+.buyer-app .cmd-page{opacity:1!important;visibility:visible!important}
+.buyer-app .sk-page .sk-shape{opacity:1!important;visibility:visible!important}

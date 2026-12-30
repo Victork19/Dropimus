@@ -1,3 +1,4 @@
+import { needsInfoCategories } from './needs-info-policy.js'
 // One structured needs-info template per pursuit (Victor, 29 Dec 2026).
 // A stale ask must never render as a wall of duplicates: repeated
 // questions collapse to one field, a CV already attached satisfies the
@@ -40,12 +41,18 @@ export function dedupeLinkableDocuments(docs, attachedNames = []) {
 
 export function dedupeApprovalOrders(orders) {
   const byId = new Map()
+  const semantic = new Map()
   for (const entry of Array.isArray(orders) ? orders : []) {
     if (!entry?.id) continue
     const existing = byId.get(entry.id)
     if (!existing || String(entry.updatedAt || '') >= String(existing.updatedAt || '')) byId.set(entry.id, entry)
   }
-  return [...byId.values()]
+  for (const entry of byId.values()) {
+    const cats = needsInfoCategories(entry.operatorNote).sort().join(','); const key = entry.status === 'needs_info' && entry.slug && cats ? `${entry.slug}:${cats}` : entry.id
+    const existing = semantic.get(key)
+    if (!existing || String(entry.updatedAt || '') >= String(existing.updatedAt || '')) semantic.set(key, entry)
+  }
+  return [...semantic.values()]
 }
 
 function needsLabel(q) {

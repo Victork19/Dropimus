@@ -1,0 +1,67 @@
+// Victor, 30 Dec 2026: needs-info must not make the buyer do the
+// agent's work. CV, documents, brief and confirmed profile are source
+// first. Only genuinely blocking legal, identity, payment-authorisation
+// or specific-document items may interrupt, bundled once.
+const CATEGORIES = [
+  ['cv_profile', /\b(cv|resume|linkedin|github|portfolio|profile links?)\b/i],
+  ['experience_years', /\b(years? (of )?experience|experience years?|how many years)\b/i],
+  ['stack', /\b(primary stack|tech stack|languages|frameworks|skills)\b/i],
+  ['qualification', /\b(degree|qualification|cgpa|grade|graduation year|transcript)\b/i],
+  ['study_level', /\b(second bachelor|master'?s|study level|undergraduate|postgraduate)\b/i],
+  ['salary', /\b(current (pay|salary)|desired (pay|salary)|salary|compensation|pay range)\b/i],
+  ['eligibility_mismatch', /\b(eligible|eligibility|work authori[sz]ation|authori[sz]ed to work|country restriction|india listed|replace (this|the) item)\b/i],
+  ['english_test', /\b(ielts|toefl|duolingo|english test)\b/i],
+  ['funding_level', /\b(fully funded|partial scholarships?|funding level)\b/i],
+  ['notice_start', /\b(notice period|start date|availability)\b/i],
+  ['exclusions', /\b(exclude|exclusions|companies to avoid|role types to avoid)\b/i],
+  ['date_of_birth', /\b(date of birth|dob|age limit)\b/i],
+  ['legal_identity', /\b(legal name|identity confirmation|identity document|passport|national id|declaration|sign the|signature)\b/i],
+  ['payment_authorisation', /\b(pay|payment|fee|gas|spend|authori[sz]e (the )?(payment|fee|spend))\b/i],
+  ['specific_document', /\b(upload|provide|confirm).{0,80}\b(certificate|transcript|statement|referee|reference letter|document)\b/i],
+  ['account_auth', /\b(sign in|log in|otp|captcha|two.factor|authenticate)\b/i],
+]
+const DERIVABLE = new Set(['cv_profile','experience_years','stack','qualification','study_level','english_test','funding_level','notice_start','exclusions'])
+const BLOCKING = new Set(['date_of_birth','legal_identity','payment_authorisation','specific_document','account_auth'])
+export function needsInfoCategories(note) {
+  const text = String(note || '')
+  return CATEGORIES.filter(([, re]) => re.test(text)).map(([key]) => key)
+}
+export function validateNeedsInfo(note, context = {}) {
+  const categories = needsInfoCategories(note)
+  const errors = []
+  if (categories.includes('salary')) errors.push('Salary is never a buyer question. Research the market and choose a defensible desired range from CV, role, seniority and market. Never invent personal current pay; if a form requires current pay without truthful estimate labelling, replace or park that item.')
+  if (categories.includes('eligibility_mismatch')) errors.push('Eligibility mismatch is agent work. Replace or park the mismatched item automatically and continue with eligible items; do not ask the buyer to decide eligibility.')
+  const hasSource = Boolean(context.hasDocuments || context.hasProfile || context.hasBrief)
+  const derivable = categories.filter((c) => DERIVABLE.has(c))
+  if (derivable.length && (hasSource || derivable.includes('experience_years') || derivable.includes('cv_profile'))) {
+    errors.push(`Derivable from CV, documents, brief or profile: ${derivable.join(', ')}. Extract or infer it, record profile facts, and continue. Years of experience already in the CV are never asked.`)
+  }
+  const nonBlocking = categories.filter((c) => !BLOCKING.has(c) && c !== 'salary' && c !== 'eligibility_mismatch' && !derivable.includes(c))
+  if (!categories.some((c) => BLOCKING.has(c)) && !errors.length) {
+    errors.push('Needs-info is only for genuinely blocking legal, identity, payment-authorisation, account-auth or specific-document items not already held. Use defaults, extract from source, replace mismatches, or continue.')
+  }
+  if (nonBlocking.length && categories.some((c) => BLOCKING.has(c))) {
+    errors.push(`Remove non-blocking questions from this interruption: ${nonBlocking.join(', ')}. Bundle only truly blocking items, once.`)
+  }
+  const questionCount = (String(note || '').match(/(?:^|\s)(?:\(\d+\)|\d+\))\s/g) || []).length
+  if (questionCount > 3) errors.push('One interruption maximum, at most three truly blocking fields. Extract, default, replace or park everything else.')
+  if (context.previousCategories?.length) {
+    const repeated = categories.filter((c) => context.previousCategories.includes(c))
+    if (repeated.length) errors.push(`Duplicate needs-info interruption for ${repeated.join(', ')}. Reuse the existing ask and answers; do not interrupt again.`)
+    else if (!categories.some((c) => ['legal_identity','payment_authorisation','account_auth'].includes(c))) {
+      errors.push('One needs-info interruption per pursuit. A later interruption is allowed only for a new legal, identity, payment-authorisation or account-auth blocker.')
+    }
+  }
+  if (context.siblingCategories?.length) {
+    const duplicate = categories.filter((c) => context.siblingCategories.includes(c))
+    if (duplicate.length) errors.push(`Duplicate Scholarship/pursuit ask already open for ${duplicate.join(', ')}. Dedupe across pursuits and reuse one answer.`)
+  }
+  return { ok: errors.length === 0, categories, errors }
+}
+export function suppressDerivableNeedsFields(fields, context = {}) {
+  if (!context.hasDocuments && !context.hasProfile && !context.hasBrief) return fields
+  return (fields || []).filter((field) => {
+    const cats = needsInfoCategories(`${field.label} ${field.question}`)
+    return !cats.some((c) => DERIVABLE.has(c) || c === 'salary' || c === 'eligibility_mismatch')
+  })
+}

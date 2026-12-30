@@ -5,6 +5,7 @@ import { GridBackground } from './library-components'
 import { GrainientBackground } from './grainient-background'
 import { approvalCounts, approvalRecords, entryMatchesApprovalSearch, filterApprovalRecords, isCurrentApproval, type ApprovalFilter } from './approval-records.js'
 import { attachedDocumentNames, dedupeApprovalOrders, dedupeLinkableDocuments, needsInfoStorageKey, parseNeedsInfo } from './needs-info.js'
+import { suppressDerivableNeedsFields } from './needs-info-policy.js'
 import { LazyMotion, MotionConfig, m } from 'motion/react'
 const loadMotionFeatures = () => import('./motion-features').then((mod) => mod.domAnimation)
 import { Activity, Check, CircleCheck, CircleHelp, CircleUserRound, Clock3, Download, FileText, Layers3, LayoutGrid, LogOut, Plus, ReceiptText, RotateCcw, ShieldCheck, Target } from 'lucide-react'
@@ -1329,7 +1330,9 @@ function OperatorIndicator({ entry }: { entry: any }) {
 
 function NeedsInfoForm({ entry, busy, onSend, onUpload }: { entry: any; busy: boolean; onSend: (message: string) => void; onUpload?: (file: File, progress: (percent: number) => void) => Promise<string> }) {
   const attached = attachedDocumentNames(entry.inputDocuments)
-  const { why, outro, fields } = parseNeedsInfo(entry.operatorNote || '', attached)
+  const parsed = parseNeedsInfo(entry.operatorNote || '', attached)
+  const why = parsed.why; const outro = parsed.outro
+  const fields = suppressDerivableNeedsFields(parsed.fields, { hasDocuments: attached.length > 0, hasProfile: Boolean(entry.profileFacts?.length), hasBrief: Boolean(entry.inputPack && Object.keys(entry.inputPack).length) })
   const linkable = dedupeLinkableDocuments(entry.linkableDocuments, attached)
   const hasUploadField = fields.some((field) => field.kind === 'upload')
   const storageKey = needsInfoStorageKey(entry)
@@ -1420,7 +1423,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   useEffect(() => { if (!Object.values(approvalCodeCooldowns).some((until) => until > Date.now())) return; const timer = window.setInterval(() => setApprovalCodeNow(Date.now()), 1000); return () => window.clearInterval(timer) }, [approvalCodeCooldowns])
   useEffect(() => { if (!packNotice || toastPaused) return; const timer = window.setTimeout(() => setPackNotice(null), packNotice.type === 'error' ? 8000 : 5000); return () => window.clearTimeout(timer) }, [packNotice, toastPaused])
   useEffect(() => { try { if (selectedPursuitId) localStorage.setItem('drp_selected_pursuit', selectedPursuitId) } catch { /* storage unavailable */ } }, [selectedPursuitId])
-  const load = async (silent = false) => { if (!silent) setLoading(true); try { const response = await fetch(api('/api/executions/account/me'), { credentials: 'include' }); const data = await response.json().catch(() => ({})); if (response.ok && data.ok) { setAccount(data.account); setOrders(data.orders || []); setLoadError('') } else if (response.status === 401) { setAccount((current: any) => { if (current) setError('Your session expired. Log in again to continue.'); return null }); setOrders([]); setLoadError('') } else setLoadError('Your dashboard could not load. Check your connection and try again.') } catch { setLoadError('Your dashboard could not load. Check your connection and try again.') } finally { if (!silent) setLoading(false) } }
+  const load = async (silent = false) => { if (!silent) setLoading(true); try { const response = await fetch(api('/api/executions/account/me'), { credentials: 'include', signal: AbortSignal.timeout(12000) }); const data = await response.json().catch(() => ({})); if (response.ok && data.ok) { setAccount(data.account); setOrders(data.orders || []); setLoadError('') } else if (response.status === 401) { setAccount((current: any) => { if (current) setError('Your session expired. Log in again to continue.'); return null }); setOrders([]); setLoadError('') } else setLoadError('Your dashboard could not load. Check your connection and try again.') } catch { setLoadError('Your dashboard could not load. Check your connection and try again.') } finally { if (!silent) setLoading(false) } }
   useEffect(() => { void load() }, [])
   useEffect(() => { window.dispatchEvent(new CustomEvent('dropimus-auth', { detail: account ? true : loading ? null : false })) }, [account, loading])
   useEffect(() => { const count = orders.filter((o) => o.status === 'awaiting_approval' || o.status === 'needs_info').length; window.dispatchEvent(new CustomEvent('dropimus-approvals', { detail: count })) }, [orders])
@@ -1624,7 +1627,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       </article>) : <p className="cmd-empty">No archived approvals match. Clear search or choose another filter.</p>}
     </div>}
   </section> : null
-  return <m.main key={page} className={`cmd-page cmd-page--${page}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
+  return <m.main key={page} className={`cmd-page cmd-page--${page}`} initial={false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
     <div className="cmd-head">
       <div>
         <p className="cmd-kicker">{pageCopy[page].kicker}</p>
