@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 const desk = readFileSync(new URL('../src/desk.tsx', import.meta.url), 'utf8')
 const index = readFileSync(new URL('../worker/index.js', import.meta.url), 'utf8')
 const wrangler = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8')
+const executions = readFileSync(new URL('../worker/executions.js', import.meta.url), 'utf8')
 
 test('D1 degrade is Desk data paused, never backend disconnected or false zero', () => {
   assert.ok(index.includes("code: 'd1_emergency_degrade'"))
@@ -27,6 +28,8 @@ test('pause guard removed in config, authenticated Desk never paused', () => {
   assert.ok(wrangler.includes('D1_EMERGENCY_UNTIL = ""'))
   assert.ok(!wrangler.includes('2027-01-01T00:00:00Z'))
   assert.ok(index.includes('an authenticated Desk session is never paused'))
+  assert.ok(!executions.includes('Desk data is paused'))
+  assert.ok(executions.includes('desk_data_unavailable'))
   assert.ok(index.includes('Boolean(await sessionFor(request, env))'))
   assert.ok(index.includes('Unauthenticated and agent reads keep the guard'))
   for (const path of ['/api/auth/login', '/api/webhooks/bachs', '/api/scholarships/download.csv']) {
