@@ -676,24 +676,37 @@ async function buyerFromRequest(request, env) {
     WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?`)
     .bind(await sha256Hex(decodeURIComponent(match[1])), new Date().toISOString()).first().catch(() => null)
 }
+function currentBachsEnvironment(env) {
+  const config = resolveBachsConfig(env)
+  return config.ok ? config.environment : null
+}
 async function entitlementFor(env, account) {
   if (!env.DB || !account) return null
   await ensureScholarshipTables(env)
+  const environment = currentBachsEnvironment(env)
   if (shouldRunThrottled(env, `scholarship-entitlement-link:${account.id}`, 60000))
-    await env.DB.prepare('UPDATE scholarship_entitlements SET account_id = ?, updated_at = CURRENT_TIMESTAMP WHERE account_id IS NULL AND lower(email) = ?')
-      .bind(account.id, String(account.email).toLowerCase()).run().catch(() => {})
-  return env.DB.prepare(`SELECT * FROM scholarship_entitlements
-    WHERE (account_id = ? OR lower(email) = ?) AND status = 'active' AND expires_at > ?
-    ORDER BY CASE WHEN COALESCE(product_id,'bundle') IN ('bundle','upgrade') THEN 0 ELSE 1 END, expires_at DESC LIMIT 1`)
-    .bind(account.id, String(account.email).toLowerCase(), new Date().toISOString()).first().catch(() => null)
+    await env.DB.prepare(`UPDATE scholarship_entitlements SET account_id = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE account_id IS NULL AND lower(email) = ?
+      ${environment ? 'AND EXISTS (SELECT 1 FROM scholarship_orders o WHERE o.id = scholarship_entitlements.order_id AND o.environment = ?)' : ''}`)
+      .bind(account.id, String(account.email).toLowerCase(), ...(environment ? [environment] : [])).run().catch(() => {})
+  // Sandbox test entitlements must never grant or block live access
+  // after Bachs keys rotate, and live entitlements must not leak into
+  // sandbox. Join the paid order and match its Bachs environment.
+  return env.DB.prepare(`SELECT e.* FROM scholarship_entitlements e
+    ${environment ? 'JOIN scholarship_orders o ON o.id = e.order_id AND o.environment = ?' : ''}
+    WHERE (e.account_id = ? OR lower(e.email) = ?) AND e.status = 'active' AND e.expires_at > ?
+    ORDER BY CASE WHEN COALESCE(e.product_id,'bundle') IN ('bundle','upgrade') THEN 0 ELSE 1 END, e.expires_at DESC LIMIT 1`)
+    .bind(...(environment ? [environment] : []), account.id, String(account.email).toLowerCase(), new Date().toISOString()).first().catch(() => null)
 }
 async function entitlementForEmail(env, email) {
   if (!env.DB || !emailOk(email)) return null
   await ensureScholarshipTables(env)
-  return env.DB.prepare(`SELECT * FROM scholarship_entitlements
-    WHERE lower(email) = ? AND status = 'active' AND expires_at > ?
-    ORDER BY CASE WHEN COALESCE(product_id,'bundle') IN ('bundle','upgrade') THEN 0 ELSE 1 END, expires_at DESC LIMIT 1`)
-    .bind(String(email).toLowerCase(), new Date().toISOString()).first().catch(() => null)
+  const environment = currentBachsEnvironment(env)
+  return env.DB.prepare(`SELECT e.* FROM scholarship_entitlements e
+    ${environment ? 'JOIN scholarship_orders o ON o.id = e.order_id AND o.environment = ?' : ''}
+    WHERE lower(e.email) = ? AND e.status = 'active' AND e.expires_at > ?
+    ORDER BY CASE WHEN COALESCE(e.product_id,'bundle') IN ('bundle','upgrade') THEN 0 ELSE 1 END, e.expires_at DESC LIMIT 1`)
+    .bind(...(environment ? [environment] : []), String(email).toLowerCase(), new Date().toISOString()).first().catch(() => null)
 }
 async function readBody(request) {
   try { return await request.json() } catch { return {} }
@@ -711,10 +724,12 @@ async function capacity(env, { forceFresh = false } = {}) {
 }
 async function capacityFresh(env) {
   await ensureScholarshipTables(env)
+  const environment = currentBachsEnvironment(env)
   const row = await env.DB.prepare(`SELECT COUNT(*) AS count FROM scholarship_orders
     WHERE COALESCE(product_id,'bundle') IN ('bundle','upgrade')
-      AND (status = 'paid' OR (status = 'awaiting_payment' AND reservation_expires_at > ?))`)
-    .bind(new Date().toISOString()).first().catch(() => ({ count: 0 }))
+      AND (status = 'paid' OR (status = 'awaiting_payment' AND reservation_expires_at > ?))
+      ${environment ? 'AND environment = ?' : ''}`)
+    .bind(new Date().toISOString(), ...(environment ? [environment] : [])).first().catch(() => ({ count: 0 }))
   const used = Number(row?.count || 0)
   return { capacity: BUNDLE.capacity, used, remaining: Math.max(0, BUNDLE.capacity - used) }
 }
@@ -732,7 +747,8 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if (!tokenData) return json({ ok: false, error: 'Download link expired or invalid. Open Dropimus and request a fresh link.' }, 401, cors)
     await chargeReadBudget(env, 3).catch(() => {}) // one indexed entitlement/order recheck; CSV built from static edge dataset, 0 search rows
     let order = null
-    if (env.DB) { await ensureScholarshipTables(env); order = await env.DB.prepare(`SELECT o.id, o.email, o.product_id FROM scholarship_orders o JOIN scholarship_entitlements e ON e.order_id = o.id WHERE o.id = ? AND o.status = 'paid' AND e.status = 'active' AND e.expires_at > ?`).bind(tokenData.orderId, new Date().toISOString()).first().catch(() => null) }
+    const environment = currentBachsEnvironment(env)
+    if (env.DB) { await ensureScholarshipTables(env); order = await env.DB.prepare(`SELECT o.id, o.email, o.product_id FROM scholarship_orders o JOIN scholarship_entitlements e ON e.order_id = o.id WHERE o.id = ? AND o.status = 'paid' AND e.status = 'active' AND e.expires_at > ? ${environment ? 'AND o.environment = ?' : ''}`).bind(tokenData.orderId, new Date().toISOString(), ...(environment ? [environment] : [])).first().catch(() => null) }
     if (!order || String(order.email).toLowerCase() !== String(tokenData.email).toLowerCase()) return json({ ok: false, error: 'Paid access could not be verified for this download.' }, 403, cors)
     const csv = scholarshipCsv(records, { email: tokenData.email, orderId: tokenData.orderId })
     return new Response(csv, { status: 200, headers: { ...cors, 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="dropimus-scholarships-${records.length}.csv"`, 'cache-control': 'private, no-store', 'x-dropimus-record-count': String(records.length) } })
@@ -795,13 +811,15 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if (!env.DB) return json({ ok: false, error: 'Database is not configured. Nothing was charged.' }, 503, cors)
     await ensureScholarshipTables(env)
     if (new Date() > new Date(BUNDLE.windowEndsAt)) return json({ ok: false, error: 'The Christmas window has closed. No payment was taken.' }, 400, cors)
+    const bachs = resolveBachsConfig(env)
+    if (!bachs.ok) return json({ ok: false, error: 'Checkout could not start. Nothing was charged. Please retry shortly.', code: 'checkout_unavailable' }, 503, cors)
     let price = scholarshipPrice(product, pricingContext(request).country)
     let amountMinor = price.amountMinor
     let priceLabel = price.chargeDisplay
     const activeEntitlement = account ? await entitlementFor(env, account) : await entitlementForEmail(env, databaseEmail)
     const activeProduct = activeEntitlement?.product_id || (activeEntitlement ? 'bundle' : null)
     if (product === 'database' && activeEntitlement) {
-      return json({ ok: true, alreadyPaid: true, product: activeProduct, next: 'Database access is already active for this email. Your CSV email and signed link remain valid.' }, 200, cors)
+      return json({ ok: true, alreadyPaid: true, product: activeProduct, next: 'Database access is already active for this email. No new payment was taken. Use the CSV email and signed download link already sent to this address, or choose Database + Preparation to upgrade.' }, 200, cors)
     }
     if (product === 'bundle' && activeProduct === 'database') {
       return json({ ok: false, code: 'upgrade_required', upgradePriceMinor: DATABASE_ACCESS.upgradePriceMinor,
@@ -826,8 +844,9 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       baseOrder = await env.DB.prepare(`SELECT o.* FROM scholarship_orders o
         JOIN scholarship_entitlements e ON e.order_id = o.id
         WHERE o.product_id = 'database' AND o.status = 'paid' AND e.status = 'active' AND e.expires_at > ?
+          AND o.environment = ?
           AND (o.account_id = ? OR lower(o.email) = ?) ORDER BY o.paid_at DESC LIMIT 1`)
-        .bind(new Date().toISOString(), account.id, String(account.email).toLowerCase()).first().catch(() => null)
+        .bind(new Date().toISOString(), bachs.environment, account.id, String(account.email).toLowerCase()).first().catch(() => null)
       if (!baseOrder) return json({ ok: false, code: 'database_required', error: 'Upgrade needs paid, active Database only access first. No payment was taken.' }, 409, cors)
       // Upgrade is the exact difference in the currency the database
       // was bought in: ₦10,000 after ₦4,900, USD 8 after USD 4.
@@ -859,9 +878,10 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     }
     const existing = await env.DB.prepare(`SELECT * FROM scholarship_orders
       WHERE COALESCE(product_id,'bundle') = ? AND (account_id = ? OR lower(email) = ?)
+        AND environment = ?
         AND (status = 'paid' OR (status = 'awaiting_payment' AND reservation_expires_at > ?))
       ORDER BY created_at DESC LIMIT 1`)
-      .bind(product, account?.id || '', buyerEmail, new Date().toISOString()).first().catch(() => null)
+      .bind(product, account?.id || '', buyerEmail, bachs.environment, new Date().toISOString()).first().catch(() => null)
     let reusableExisting = existing
     if (existing?.status === 'awaiting_payment'
       && (Number(existing.amount_minor) !== amountMinor || existing.currency !== price.currency)) {
@@ -876,8 +896,6 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       return json({ ok: true, alreadyPaid: true, product, orderId: existing.id, executionOrderId: existing.execution_order_id || null,
         next: product === 'database' ? 'Database access is active.' : 'Open your Scholarship Pursuit execution in the Dropimus dashboard.' }, 200, cors)
     }
-    const bachs = resolveBachsConfig(env)
-    if (!bachs.ok) return json({ ok: false, error: `${bachs.error} Nothing was charged.`, code: bachs.code }, bachs.status, cors)
     const partnerCode = clean(body.partnerCode, 40) || feasibility.partner_code || baseOrder?.partner_code || ''
     const partner = partnerCode ? await partnerForCode(env, partnerCode) : null
     const orderId = reusableExisting?.id || crypto.randomUUID()
@@ -1014,7 +1032,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     await ensureScholarshipTables(env)
     const orderId = clean(url.searchParams.get('order'), 80)
     if (!orderId) return json({ ok: false, error: 'Order reference is required.', code: 'order_required' }, 400, cors)
-    const order = await env.DB.prepare('SELECT id, email, product_id, status, amount_minor, currency, paid_at, execution_order_id FROM scholarship_orders WHERE id = ?').bind(orderId).first().catch(() => null)
+    const order = await env.DB.prepare('SELECT id, email, product_id, status, amount_minor, currency, paid_at, execution_order_id, environment FROM scholarship_orders WHERE id = ?').bind(orderId).first().catch(() => null)
     if (!order) return json({ ok: false, error: 'Order not found.', code: 'order_not_found' }, 404, cors)
     const product = order.product_id || 'bundle'
     const paid = order.status === 'paid'
@@ -1022,7 +1040,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     const maskedEmail = String(order.email || '').replace(/^(.).*(@.*)$/, '$1***$2')
     let csvEmailSent = false
     let downloadUrl = null
-    if (paid) {
+    if (paid && (!currentBachsEnvironment(env) || order.environment === currentBachsEnvironment(env))) {
       const log = await env.DB.prepare("SELECT status FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
       csvEmailSent = log?.status === 'sent'
       const expiresAt = Date.now() + 15 * 60000

@@ -35,6 +35,7 @@ export function ScholarshipsPage() {
   const [paying, setPaying] = useState(false)
   const [checkoutError, setCheckoutError] = useState('')
   const [checkoutUrl, setCheckoutUrl] = useState('')
+  const [checkoutNotice, setCheckoutNotice] = useState('')
   const [feasibilityLevel, setFeasibilityLevel] = useState('')
   const [guestEmail, setGuestEmail] = useState('')
   const [guestCode, setGuestCode] = useState('')
@@ -168,7 +169,7 @@ export function ScholarshipsPage() {
         return
       }
     }
-    setPaying(true); setError(''); setCheckoutError(''); setCheckoutUrl('')
+    setPaying(true); setError(''); setCheckoutError(''); setCheckoutUrl(''); setCheckoutNotice('')
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 20000)
     try {
@@ -182,7 +183,7 @@ export function ScholarshipsPage() {
       if (data.code === 'email_required') throw new Error('Enter the email where your CSV should be sent. No payment was taken.')
       if (!response.ok || !data.ok) throw new Error('Checkout could not start. Nothing was charged. Please retry shortly.')
       if (data.checkout_url) { setCheckoutUrl(data.checkout_url); window.location.assign(data.checkout_url) }
-      else if (data.alreadyPaid) window.location.reload()
+      else if (data.alreadyPaid) setCheckoutNotice(data.next || 'Access is already active for this email. No new payment was taken.')
       else throw new Error('Checkout link was not returned. Nothing was charged. Try again.')
     } catch (e) {
       const raw = e instanceof Error ? e.message : ''
@@ -379,6 +380,7 @@ export function ScholarshipsPage() {
               <button type="submit" className="sch-primary" disabled={paying} aria-busy={paying}>{paying ? 'Opening secure checkout...' : `Continue to checkout · ${dbCharge}`}</button>
               {paying && <p className="sch-checkout-status" role="status">Creating your Bachs checkout. Do not tap again.</p>}
               {checkoutError && <p className="scholarships-error sch-checkout-error" role="alert">{checkoutError}</p>}
+              {checkoutNotice && <p className="sch-checkout-status" role="status">{checkoutNotice}</p>}
               {checkoutUrl && <p className="sch-checkout-status" role="status">Checkout created. If it does not open, <a href={checkoutUrl}>open secure checkout</a>.</p>}
             </form>
           </section>
@@ -476,6 +478,7 @@ export function ScholarshipsPage() {
                   </div>
                 )}
                 {feasibility.feasible && me?.account && <button className="sch-primary" disabled={paying} onClick={() => void checkout(upgradeAvailable ? 'upgrade' : 'bundle')}>{paying ? 'Opening checkout...' : upgradeAvailable ? `Pay ${upgradeCharge} upgrade` : `Pay ${bundleCharge}`}</button>}
+                {checkoutNotice && <p className="sch-checkout-status" role="status">{checkoutNotice}</p>}
               </div>
             )}
           </section>

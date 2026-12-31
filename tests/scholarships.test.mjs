@@ -130,16 +130,17 @@ function fakeDb(seed = {}) {
       const a = this.args
       if (/PRAGMA table_info\(scholarship_partner_codes\)/.test(sql)) return null
       if (/FROM buyer_sessions/.test(sql)) return tables.sessionHash === a[0] ? tables.account : null
-      if (/COUNT\(\*\).*scholarship_orders/s.test(sql)) return { count: tables.orders.filter((o) => ['bundle','upgrade'].includes(o.product_id || 'bundle') && o.status === 'paid').length }
-      if (/JOIN scholarship_entitlements/.test(sql)) return tables.orders.find((o) => o.product_id === 'database' && o.status === 'paid' && tables.entitlements.some((e) => e.order_id === o.id && e.status === 'active')) || null
-      if (/FROM scholarship_orders\s+WHERE COALESCE\(product_id/.test(sql)) return tables.orders.find((o) => (o.product_id || 'bundle') === a[0] && (o.account_id === a[1] || o.email === a[2]) && (o.status === 'paid' || o.status === 'awaiting_payment')) || null
+      if (/COUNT\(\*\).*scholarship_orders/s.test(sql)) return { count: tables.orders.filter((o) => ['bundle','upgrade'].includes(o.product_id || 'bundle') && o.status === 'paid' && (!/environment = \?/.test(sql) || o.environment === a[a.length - 1])).length }
+      if (/JOIN scholarship_entitlements e/.test(sql) && /o\.id = \?/.test(sql)) return tables.orders.find((o) => o.id === a[0] && o.status === 'paid' && o.environment === a[2] && tables.entitlements.some((e) => e.order_id === o.id && e.status === 'active')) || null
+      if (/JOIN scholarship_entitlements e/.test(sql) && /o\.product_id = 'database'/.test(sql)) return tables.orders.find((o) => o.product_id === 'database' && o.status === 'paid' && o.environment === a[1] && tables.entitlements.some((e) => e.order_id === o.id && e.status === 'active')) || null
+      if (/FROM scholarship_orders\s+WHERE COALESCE\(product_id/.test(sql)) return tables.orders.find((o) => (o.product_id || 'bundle') === a[0] && (o.account_id === a[1] || o.email === a[2]) && o.environment === a[3] && (o.status === 'paid' || o.status === 'awaiting_payment')) || null
       if (/FROM scholarship_partner_codes WHERE code/.test(sql)) return tables.partners.find((r) => r.code === a[0] && r.active === 1) || null
       if (/FROM scholarship_feasibility WHERE id/.test(sql)) return tables.feasibility.find((r) => r.id === a[0] && r.feasible === 1) || null
       if (/FROM scholarship_orders WHERE feasibility_id/.test(sql)) return tables.orders.find((o) => o.feasibility_id === a[0]) || null
       if (/FROM scholarship_orders WHERE id = \? OR payment_reference/.test(sql)) return tables.orders.find((o) => o.id === a[0] || o.payment_reference === a[1] || o.provider_reference === a[2]) || null
       if (/FROM scholarship_orders WHERE id = \?/.test(sql)) return tables.orders.find((o) => o.id === a[0]) || null
       if (/FROM buyer_accounts/.test(sql)) return tables.account
-      if (/FROM scholarship_entitlements/.test(sql)) return tables.entitlements.find((e) => e.status === 'active') || null
+      if (/FROM scholarship_entitlements/.test(sql)) return tables.entitlements.find((e) => e.status === 'active' && (!/JOIN scholarship_orders o/.test(sql) || tables.orders.some((o) => o.id === e.order_id && o.environment === a[0]))) || null
       if (/UPDATE email_quota_counters/.test(sql)) return { count: 1 }
       if (/COUNT\(\*\).*scholarship_saved_routes/s.test(sql)) return { count: tables.saved.length }
       return null
@@ -456,5 +457,19 @@ test('database email-only checkout, no code, CSV emailed once with attachment an
       { status: 'SUCCEEDED', amount: '4900.00', currency: 'NGN', reference: order.payment_reference, metadata: { scholarship_order_id: order.id } })
     assert.equal(duplicate.email.duplicate, true)
     assert.equal(calls.filter((c) => c.url.includes('brevo.com')).length, 1, 'duplicate webhook sends no second email')
+    const againSandbox = await (await callScholarships(env, '/api/scholarships/checkout', {
+      method: 'POST', body: { product: 'database', email: 'buyer@example.com' },
+    })).json()
+    assert.equal(againSandbox.alreadyPaid, true, 'same-environment active access is explicit, not silent')
+    assert.match(againSandbox.next, /already active/)
+    assert.doesNotMatch(page, /alreadyPaid.*location\.reload/)
+    assert.match(page, /checkoutNotice/)
+    const liveEnv = { ...env, BACHS_API_KEY: 'sk_live_unit_test' }
+    const liveCheckout = await (await callScholarships(liveEnv, '/api/scholarships/checkout', {
+      method: 'POST', body: { product: 'database', email: 'buyer@example.com' },
+    })).json()
+    assert.equal(liveCheckout.ok, true)
+    assert.equal(liveCheckout.environment, 'live', 'sandbox entitlement must not block live checkout')
+    assert.ok(liveCheckout.checkout_url)
   } finally { globalThis.fetch = realFetch }
 })
