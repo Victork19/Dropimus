@@ -47,10 +47,10 @@ function App() {
 function CsvDownloadRecovery() {
   // Secure download page (Victor, 31 Dec 2026): auto-start exactly
   // once, say clearly that it is starting, keep the button locked
-  // while starting and just after it starts so a second tap cannot
+  // while starting, downloading and just after completion so a second tap cannot
   // create a duplicate download, then unlock a retry only after a
   // timeout or a failure.
-  const [state, setState] = useState<'starting' | 'started' | 'ready-retry' | 'failed'>('starting')
+  const [state, setState] = useState<'starting' | 'downloading' | 'complete' | 'ready-retry' | 'failed'>('starting')
   const [progress, setProgress] = useState(0)
   const [filename, setFilename] = useState('dropimus-scholarships-15204.csv')
   const inFlight = useRef(false)
@@ -68,6 +68,7 @@ function CsvDownloadRecovery() {
     try {
       const response = await fetch(`https://www.dropimus.com/api/scholarships/download.csv${window.location.search}`, { signal: controller.signal })
       if (!response.ok) throw new Error('download failed')
+      setState('downloading')
       const disposition = response.headers.get('content-disposition') || ''
       const named = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)?.[1]
       const name = named ? decodeURIComponent(named) : 'dropimus-scholarships-15204.csv'
@@ -97,8 +98,8 @@ function CsvDownloadRecovery() {
       anchor.click()
       anchor.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 60000)
-      setState('started')
-      // Locked briefly after starting: the browser is already saving
+      setState('complete')
+      // Locked briefly after completion: the browser has saved
       // the file, a second tap would only duplicate it. If nothing
       // landed, the retry unlocks on its own.
       unlockTimer.current = window.setTimeout(() => setState('ready-retry'), 12000)
@@ -118,26 +119,29 @@ function CsvDownloadRecovery() {
     return () => window.clearTimeout(unlockTimer.current)
   }, [download])
 
-  const locked = state === 'starting' || state === 'started'
+  const locked = state === 'starting' || state === 'downloading' || state === 'complete'
   const heading = state === 'failed' ? 'Download did not start'
-    : state === 'started' ? 'Download started'
+    : state === 'complete' ? 'Download complete'
     : state === 'ready-retry' ? 'Check your downloads'
-    : 'Your download is starting'
-  const headingMeta = state === 'starting' ? `${progress}%`
-    : state === 'started' ? 'File ready'
+    : state === 'downloading' ? 'Downloading'
+    : 'Starting download'
+  const headingMeta = state === 'starting' || state === 'downloading' ? `${progress}%`
+    : state === 'complete' ? 'File downloaded'
     : state === 'ready-retry' ? 'Retry ready'
     : 'Try again'
-  const status = state === 'starting' ? `Download starting automatically${progress > 0 ? `, ${progress}%` : ''}. Please wait.`
-    : state === 'started' ? 'Check your downloads folder for the file.'
+  const status = state === 'starting' ? 'Your download is starting automatically. Please wait.'
+    : state === 'downloading' ? `Downloading your file${progress > 0 ? `, ${progress}%` : ''}. Please wait.`
+    : state === 'complete' ? 'Check your downloads folder for the file.'
     : 'If the download did not start, tap Download again below.'
-  const buttonLabel = state === 'starting' ? 'Starting, please wait'
-    : state === 'started' ? 'Download started'
+  const buttonLabel = state === 'starting' ? 'Starting download'
+    : state === 'downloading' ? 'Downloading'
+    : state === 'complete' ? 'File downloaded'
     : state === 'ready-retry' ? 'Download again'
     : 'Try download again'
-  const note = state === 'starting'
-    ? 'Do not tap again while it starts, that can create a duplicate download.'
-    : state === 'started'
-      ? 'Button locked briefly so you do not start a duplicate.'
+  const note = state === 'starting' || state === 'downloading'
+    ? 'Do not tap again while it downloads, that can create a duplicate download.'
+    : state === 'complete'
+      ? 'Button locked briefly so you do not start a duplicate. Download again unlocks if you need another copy.'
       : 'One tap is enough. Wait for the file before tapping again.'
 
   return (
@@ -159,7 +163,7 @@ function CsvDownloadRecovery() {
           <section className="cmd-overview-value csv-download-value" aria-label="Download progress and next action">
             <div className="cmd-day-row"><strong>{heading}</strong><span>{headingMeta}</span></div>
             <div className="cmd-day-bar" role="progressbar" aria-label="Download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={state === 'failed' ? 0 : progress}>
-              <i style={{ width: `${state === 'failed' ? 0 : Math.max(progress, state === 'starting' ? 4 : 100)}%` }} />
+              <i style={{ width: `${state === 'failed' ? 0 : Math.max(progress, state === 'starting' || state === 'downloading' ? 4 : 100)}%` }} />
             </div>
             <dl className="cmd-count-tiles csv-download-tiles">
               <div><dd>15,204</dd><dt>Routes</dt></div>
@@ -172,7 +176,7 @@ function CsvDownloadRecovery() {
                 <strong role="status" aria-live="polite">{status}</strong>
               </div>
               <button type="button" className="csv-download-button" disabled={locked} aria-disabled={locked} onClick={() => void download()}>
-                {state === 'failed' || state === 'ready-retry' ? <RotateCcw aria-hidden="true" /> : state === 'started' ? <Check aria-hidden="true" /> : <Download aria-hidden="true" />}
+                {state === 'failed' || state === 'ready-retry' ? <RotateCcw aria-hidden="true" /> : state === 'complete' ? <Check aria-hidden="true" /> : <Download aria-hidden="true" />}
                 {buttonLabel}
               </button>
             </div>
