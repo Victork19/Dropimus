@@ -16,7 +16,7 @@ const VIEWPORT_MARGIN = 12
 const MENU_MAX_HEIGHT = 320
 const OPTION_HEIGHT = 44
 
-export function CustomSelect({ label, value, onChange, options, name, required, disabled, placeholder = 'Choose one', className = '' }: {
+export function CustomSelect({ label, value, onChange, options, name, required, disabled, placeholder = 'Choose one', className = '', id, error }: {
   label?: string
   value: string
   onChange: (value: string) => void
@@ -26,6 +26,8 @@ export function CustomSelect({ label, value, onChange, options, name, required, 
   disabled?: boolean
   placeholder?: string
   className?: string
+  id?: string
+  error?: string
 }) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(() => Math.max(0, options.findIndex((o) => o.value === value)))
@@ -37,6 +39,7 @@ export function CustomSelect({ label, value, onChange, options, name, required, 
   const keyboardNavRef = useRef(false)
   const listId = useId()
   const labelId = useId()
+  const errorId = useId()
   const selected = options.find((o) => o.value === value)
   const enabled = options.map((o, i) => o.disabled ? -1 : i).filter((i) => i >= 0)
 
@@ -202,18 +205,19 @@ export function CustomSelect({ label, value, onChange, options, name, required, 
 
   return <div className={`custom-select ${open ? 'is-open' : ''} ${className}`} ref={rootRef}>
     {label && <span className="custom-select-label" id={labelId}>{label}</span>}
-    {name && <input type="hidden" name={name} value={value} required={required} />}
+    {name && <input type="hidden" name={name} value={value} />}
     <button
       ref={buttonRef}
+      id={id}
       type="button"
       className="custom-select-button"
       aria-haspopup="listbox"
       aria-expanded={open}
       aria-controls={listId}
-      aria-labelledby={label ? labelId : undefined}
-      aria-label={label ? undefined : placeholder}
+      aria-label={label ? `${label}: ${selected?.label || placeholder}` : placeholder}
       aria-required={required || undefined}
-      aria-invalid={required && !value ? true : undefined}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={error ? errorId : undefined}
       aria-activedescendant={open ? `${listId}-${active}` : undefined}
       disabled={disabled}
       onClick={() => open ? setOpen(false) : openMenu()}
@@ -222,6 +226,7 @@ export function CustomSelect({ label, value, onChange, options, name, required, 
       <span className={selected ? '' : 'custom-select-placeholder'}>{selected?.label || placeholder}</span>
       <span className="custom-select-chevron" aria-hidden="true" />
     </button>
+    {error && <span className="custom-select-error" id={errorId} role="alert">{error}</span>}
     {menu}
   </div>
 }

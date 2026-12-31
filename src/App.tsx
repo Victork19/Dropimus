@@ -12,7 +12,9 @@ import { EXECUTION_NAME_LIST } from './names'
 import { DROPIMUS_PROMISE, PUBLIC_VOLUME_VALUE } from './positioning'
 
 function App() {
-  const path = window.location.pathname
+  /* Trailing-slash normalisation: /terms/ is /terms, never a 404. */
+  const rawPath = window.location.pathname
+  const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath
   const host = window.location.hostname
   // PWA capture scar (Victor, 31 Dec 2026): Android opened the email
   // download link inside the installed PWA and the SPA rendered its
@@ -182,7 +184,7 @@ function CsvDownloadRecovery() {
             <dl className="cmd-count-tiles csv-download-tiles">
               <div><dd>{shippedRoutesLabel}</dd><dt>Routes</dt></div>
               <div><dd>{verifiedShippedLabel}</dd><dt>Verified</dt></div>
-              <div className="needs-you"><dd>{strictCore ? strictCore.toLocaleString() : 'Live'}</dd><dt>Strict core</dt></div>
+              {strictCore !== null && <div className="needs-you"><dd>{strictCore.toLocaleString()}</dd><dt>Strict core</dt></div>}
             </dl>
             <div className="cmd-next-action csv-download-next">
               <div>
@@ -278,6 +280,7 @@ function RouteShell({ children }: { children: ReactNode }) {
 
 function ContactPage() {
   const [agent, setAgent] = useState('')
+  const [categoryError, setCategoryError] = useState('')
   const [windowChoice, setWindowChoice] = useState('3-Day Sprint, ₦5,000 in Nigeria or USD 4.00 outside')
   return (
     <RouteShell>
@@ -289,18 +292,18 @@ function ContactPage() {
           <aside className="contact-card">
             <h2>Before you write</h2>
             <p><strong>Four execution categories:</strong> {EXECUTION_NAME_LIST.slice(0,3).join(', ')} and {EXECUTION_NAME_LIST[3]}.</p>
-            <p><strong>Scopes:</strong> clear caps, shown before checkout.</p>
+            <p><strong>Scopes:</strong> clear caps, shown before checkout. When capacity is full, request execution instead: no payment is taken and no clock starts until an agent confirms your place.</p>
             <p>{PUBLIC_VOLUME_VALUE}</p>
             <p><strong>Never send:</strong> seed phrases, private keys, passwords, one-time codes or card details.</p>
             <p><strong>Signed-in buyer:</strong> open Account in your dashboard and create a support case there, so the case stays tied to your account and order. No response-time promise is published.</p><p><strong>Order help:</strong> email <a href="mailto:contact@dropimus.com">contact@dropimus.com</a> from the email you paid with, with your order reference and what went wrong. Refund requests need the order reference: see the <a href="/refunds">refund policy</a>.</p>
             <p><strong>CSV not arrived:</strong> check spam first, then use the resend button on your checkout confirmation page. That is faster than email.</p>
             <p><strong>Response time:</strong> Dropimus does not publish a response-time SLA yet, so do not rely on email for a same-day deadline. Proof and next actions stay in your dashboard while you wait.</p>
           </aside>
-          <form className="contact-form" action="mailto:contact@dropimus.com" method="post" encType="text/plain">
+          <form className="contact-form" action="mailto:contact@dropimus.com" method="post" encType="text/plain" onSubmit={(event) => { if (!agent) { event.preventDefault(); setCategoryError('Choose an execution category, or Not sure yet.'); document.getElementById('contact-category')?.focus() } }}>
             <label>Full name<input name="full_name" required autoComplete="name" /></label>
             <label>Email<input type="email" name="email" required autoComplete="email" /></label>
-            <CustomSelect label="Execution category" name="execution_category" required value={agent} onChange={setAgent} options={[...EXECUTION_NAME_LIST,'Not sure yet'].map((label) => ({ value: label, label }))} />
-            <CustomSelect label="Scope" name="scope" required value={windowChoice} onChange={setWindowChoice} options={['3-Day Sprint, ₦5,000 in Nigeria or USD 4.00 outside','Waitlist when sprint capacity is full','Not sure yet'].map((label) => ({ value: label, label }))} />
+            <CustomSelect id="contact-category" label="Execution category" name="execution_category" required value={agent} error={categoryError} onChange={(value) => { setAgent(value); setCategoryError('') }} options={[...EXECUTION_NAME_LIST,'Not sure yet'].map((label) => ({ value: label, label }))} />
+            <CustomSelect label="Scope" name="scope" required value={windowChoice} onChange={setWindowChoice} options={['3-Day Sprint, ₦5,000 in Nigeria or USD 4.00 outside','Request execution when sprint capacity is full','Not sure yet'].map((label) => ({ value: label, label }))} />
             <label className="full-field">Where are you starting from?<input name="starting_point" placeholder="CV ready, documents ready, offer ready, public wallet ready" /></label>
             <label className="full-field">What should your AI agent work on?<textarea name="pursuit" rows={6} required placeholder="Execution needed, deadline, constraints and what success would look like. No result is guaranteed." /></label>
             <button className="button button-dark" type="submit">Open email to send</button>
@@ -316,7 +319,7 @@ const TERMS_SECTIONS: [string, string[]][] = [
   ['What Dropimus sells', [
     `Dropimus sells execution by AI agents, not software access and not a guaranteed result. The four execution categories are Job Search & Applications, Scholarship Pursuit, Funding & Grant Pursuit and Client Acquisition. Each category has one 3-day sprint scope for ₦5,000, no admission code required, with at most 2 active sprints and workload weight 2 across all categories. Scholarship Pursuit also offers Database only for ₦4,900 in Nigeria or USD 4.00 outside Nigeria (local figures elsewhere are indicative conversions, checkout charges USD): email only, checkout, then a personal watermarked CSV emailed once for ${shippedRoutesLabel} non-closed labelled scholarship routes (${verifiedShippedLabel} verified; the strict core count is shown once, from the live offer API on the scholarships page, and defined at dropimus.com/data-methodology), signed download link for 90 days, no dashboard search or preparation. Full Access + Preparation Workflows for ₦14,900 in Nigeria or USD 12.00 outside Nigeria inside the same execution: the same database in the dashboard plus a guaranteed minimum of 10 preparation workflows (submitted minimum 0), feasibility with hard gates checked before payment, a 10-place cohort drawing on the one shared execution pool across all categories. Database buyers may upgrade for ₦10,000 or USD 8.00 more, in the currency they bought the database in, during the Christmas window after a feasible screen. Other scopes are hypotheses and are not sold until sprint validation passes.`,
     'Scholarship Pursuit is personal education funding. Funding & Grant Pursuit is project, business or nonprofit funding, not personal study funding. Prepared work is not submitted work. Every application item is classified public no-login, account-based or restricted identity. Public no-login items inside the paid brief are permitted by default and are agent-submitted through the browser by any Dropimus AI agent under standing authorization, without per-site or per-batch approval. Only an explicit prohibition, a CAPTCHA, or a restricted step pauses that item. Account-based items pause for you to sign in, handle codes, review and submit. Restricted identity items pause for you or an authorised representative to complete identity, declaration or restricted steps. A batch may mix scenarios and item statuses.',
-    'Every sprint is ₦5,000 for 3 days in Nigeria, charged in NGN. Outside Nigeria the sprint is charged at the USD 4.00 anchor; prices shown in another currency are indicative conversions only, and your bank converts the USD charge and may add fees. The exact charge currency and amount are shown before you pay. Floors bind work Dropimus controls, such as research, screening, preparation and monitoring, and are shown on the exact sprint before checkout. Submitted is a separate cap with minimum explicitly 0: only routes covered by your authorisation with a receipt count as submitted, prepared work is never counted as submitted, and restricted routes are not sold through ordinary checkout. Floors, caps, refund weights and the supply snapshot freeze at purchase. When agent capacity is full, requests are queued until an agent is ready. Renewal is a new sprint, manual, and unused time or cap does not roll over.',
+    'Every sprint is ₦5,000 for 3 days in Nigeria, charged in NGN. Outside Nigeria the sprint is charged at the USD 4.00 anchor; prices shown in another currency are indicative conversions only, and your bank converts the USD charge and may add fees. The exact charge currency and amount are shown before you pay. Floors bind work Dropimus controls, such as research, screening, preparation and monitoring, and are shown on the exact sprint before checkout. Submitted is a separate cap with minimum explicitly 0: only routes covered by your authorisation with a receipt count as submitted, prepared work is never counted as submitted, and restricted routes are not sold through ordinary checkout. Floors, caps, refund weights and the supply snapshot freeze at purchase. When agent capacity is full, checkout closes and you can request execution instead: no payment is taken and no clock starts until an agent confirms your place and you pay the exact amount shown. Renewal is a new sprint, manual, and unused time or cap does not roll over.',
   ]],
   ['How the work runs', [
     'Jobs, scholarships and grants start immediately by matching your CV or brief to ready public inventory. Client Acquisition is the only execution that needs your data before hunting begins: service offer, ideal client, target market, proof and pricing must be complete before prospect hunting starts. You choose the category, complete the brief, confirm the summary and pay the exact amount shown at checkout, ₦5,000 in Nigeria or USD 4.00 outside Nigeria. The 3-day clock starts only after payment is confirmed, required intake is complete, required documents are supplied, authorisation is confirmed and Dropimus accepts the brief as executable. Agents work requests in order and upload proof to your dashboard for confirmation.',

@@ -150,7 +150,7 @@ export async function poolAdmission(env, slug = null, { forceFresh = false, excl
       activeWorkloadWeight: null, requestedWorkloadWeight: slug ? (WORKLOAD_WEIGHTS[slug] || 1) : 0,
       maxActiveSprints: SPRINT_CAPACITY.maxActiveSprints, maxWorkloadWeight: SPRINT_CAPACITY.maxWorkloadWeight,
       placesOpen: 0, waitlist: true, overCap: false, pool: "one_pool", capacityUnknown: true,
-      reason: "Capacity could not be verified right now. Join the waitlist; no payment is taken." } };
+      reason: "Capacity could not be verified right now. Request execution instead; no payment is taken and no clock starts." } };
   }
 }
 

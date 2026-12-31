@@ -121,12 +121,13 @@ test("distilled positioning, Desk operator only, no landing blur or horizontal t
     "Stop searching. Start pursuing.",
     "Find funding opportunities worth pursuing. We'll handle the groundwork.",
     "Spend less time hunting for clients. Focus on winning business.",
-    "Stay ahead of opportunities. Let us handle the monitoring.",
   ]) assert.ok(positioning.includes(phrase), phrase);
+  // Airdrop is closed to new buyers: its monitoring positioning must not return.
+  assert.ok(!positioning.includes("Stay ahead of opportunities. Let us handle the monitoring."));
   // Buyer copy budget: no rendered positioning string may become a wall.
   for (const match of positioning.matchAll(/'([^'\n]{121,})'/g)) assert.fail(`positioning wall: ${match[1].slice(0, 80)}`);
   assert.doesNotMatch(desk, /from '\.\/positioning'|You buy execution|PROMISE_TABLE|CATEGORY_POSITIONING/);
-  assert.match(desk, /Live orchestration/);
+  assert.match(desk, /Buyer requests land here/); assert.match(desk, /Needs you/);
   assert.doesNotMatch(executions, /process-count|process-hint|data-ghost|panel-blur|Nothing moves|before anything sends/);
   assert.match(executions, /landing-how/);
   assert.match(executions, /Public applications move/);

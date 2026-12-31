@@ -90,8 +90,12 @@ export function waitingActionFor(item) {
   const isAuth = status === 'awaiting_customer_auth' || /sign in|log in|create (an )?account|sign up|register|account/.test(hay)
   const isConfirm = /confirm|travel|overlap|own words|why /.test(hay) && !isAuth
   const kind = isAuth ? 'sign_in' : isConfirm ? 'confirm' : 'action'
+  const prepared = displayText(item?.detail)
+  const hasPrepared = Boolean(prepared)
   const step = kind === 'sign_in'
-    ? `Open ${host}, sign in, paste the prepared answers, and submit it there.`
+    ? hasPrepared
+      ? `Open ${host}, sign in, paste the prepared answers, and submit it there.`
+      : `Open ${host} and sign in. No prepared answers are recorded for this item yet, so this goes back to your agent to prepare before you submit.`
     : displayText(actionText)
       || (kind === 'confirm' ? 'Confirm this one detail.' : 'Complete this one step.')
   return {
@@ -100,12 +104,13 @@ export function waitingActionFor(item) {
     host,
     link: /^https?:\/\//.test(destination) ? destination : '',
     linkLabel: kind === 'sign_in' ? 'Open and complete' : 'Open application',
-    prepared: displayText(item?.detail) || 'Your agent already prepared this application from your brief and documents.',
-    preparedSections: parsePreparedSections(displayText(item?.detail) || 'Your agent already prepared this application from your brief and documents.'),
+    prepared,
+    hasPrepared,
+    preparedSections: parsePreparedSections(prepared),
     after: kind === 'sign_in'
       ? 'Tap Done, I submitted here. It records as customer submitted in Evidence, and your agent moves to the next item without resubmitting this one.'
-      : 'Agent picks this up first within about 8 minutes, then submits or returns the exact next step.',
-    estimate: kind === 'sign_in' ? 'About 3 minutes' : 'About 1 minute',
+      : 'Your agent picks this up next, then submits or returns the exact next step.',
+    estimate: kind === 'sign_in' ? 'Your step on the site' : 'One detail to confirm',
     deadline: clean(item?.deadlineAt || item?.deadline_at) || null,
     doneLabel: kind === 'sign_in' ? 'Done, I submitted' : 'Done',
     action: kind === 'sign_in' ? 'customer_submitted' : 'done',
@@ -115,31 +120,36 @@ export function waitingActionFor(item) {
 }
 
 export function waitingActionsFromOrders(orders = []) {
-  const out = []
-  const seen = new Set()
+  // Latest version of each item wins first (slice B P0): an awaiting
+  // version in an older batch must never resurrect after a later batch
+  // records the same item submitted, replaced or blocked. Only emit a
+  // waiting card when the latest status is still awaiting.
+  const latestByItem = new Map()
   for (const order of orders || []) {
     const batches = [...(order?.batches || [])].sort((a, b) => Number(a?.seq || 0) - Number(b?.seq || 0))
     for (const batch of batches) {
       const excluded = new Set((batch?.excludedItemIds || []).map(String))
       for (const item of batch?.items || []) {
-        const status = clean(item?.item_status || item?.status)
-        if (!['awaiting_customer_auth', 'awaiting_customer_action'].includes(status)) continue
-        if (excluded.has(String(item?.id))) continue
         const key = `${order.id}:${item?.id || item?.destination || item?.title}`
-        if (seen.has(key)) continue
-        seen.add(key)
-        out.push({
-          key,
-          orderId: order.id,
-          pursuitName: order.offerName || 'Pursuit',
-          batchId: batch?.id || null,
-          itemId: item?.id || null,
-          title: displayText(item?.title) || 'Application',
-          status,
-          ...waitingActionFor(item),
-        })
+        latestByItem.set(key, { key, order, batch, item, excluded: excluded.has(String(item?.id)) })
       }
     }
+  }
+  const out = []
+  for (const { key, order, batch, item, excluded } of latestByItem.values()) {
+    const status = clean(item?.item_status || item?.status)
+    if (!['awaiting_customer_auth', 'awaiting_customer_action'].includes(status)) continue
+    if (excluded) continue
+    out.push({
+      key,
+      orderId: order.id,
+      pursuitName: order.offerName || 'Pursuit',
+      batchId: batch?.id || null,
+      itemId: item?.id || null,
+      title: displayText(item?.title) || 'Application',
+      status,
+      ...waitingActionFor(item),
+    })
   }
   return out
 }

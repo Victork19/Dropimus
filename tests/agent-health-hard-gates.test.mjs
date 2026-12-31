@@ -240,8 +240,8 @@ test("Desk source surfaces ops alerts, health score, deadlines and clear control
   assert.match(desk, /operator-health-notice/);
   assert.match(desk, /informed here only, work stays open/);
   assert.doesNotMatch(desk, /probation|suspend/i);
-  assert.match(desk, /meaningful work due/);
-  assert.match(desk, /Doctrine and NDA due/);
+  assert.match(desk, /meaningful misses/);
+  assert.match(desk, /Missed claim releases and returns for reassignment/);
   assert.match(css, /\.ops-alert-panel/);
   assert.match(css, /\.agent-health\.at-risk/);
   assert.equal(AGENT_HEALTH_POLICY.ackDeadlineMinutes, 8);

@@ -70,14 +70,4 @@ export const CATEGORY_POSITIONING: Record<string, CategoryPositioning> = {
     independent: 'Research prospects and prepare or send permitted outreach',
     customerNeeded: 'Sales conversations, negotiations and closing',
   },
-  'airdrop-hunting-operator': {
-    slug: 'airdrop-hunting-operator',
-    headline: 'Stay ahead of opportunities. Let us handle the monitoring.',
-    intro: '3-day sprint. Eligibility monitored, claims ready.',
-    handle: ['Minimum 10 programmes researched', 'Minimum 5 checked, 3 monitoring checks', 'Minimum 1 claim pack, claims cap 5 minimum 0'],
-    receive: 'Monitored opportunities and next actions.',
-    know: 'Wallet actions and identity checks stay yours.',
-    independent: 'Monitor projects, research requirements and track eligibility',
-    customerNeeded: 'Wallet-authorised actions, identity checks and transactions',
-  },
 }

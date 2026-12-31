@@ -694,7 +694,11 @@ test("connect agent auto-generates ID and credential, scope, rotate, revoke, aud
   assert.match(first.json.token, /^drp_agent_/);
   assert.equal(first.json.operator_scope, "scholarship-operator");
   assert.ok(first.json.config.includes(first.json.token));
-  const reused = await issue({ name: "Jacky", role: "worker", operator_scope: "scholarship-operator" });
+  const clash = await issue({ name: "Jacky", role: "worker", operator_scope: "scholarship-operator" });
+  assert.equal(clash.status, 409, "existing name never silently rotates");
+  assert.equal(clash.json.code, "agent_name_exists");
+  assert.equal(clash.json.agent_id, first.json.agent_id);
+  const reused = await issue({ name: "Jacky", role: "worker", operator_scope: "scholarship-operator", confirm_rotate_existing: true });
   assert.equal(reused.json.agent_id, first.json.agent_id);
   assert.equal(reused.json.reused_existing_agent, true);
   const second = await issue({ name: "Jacky", role: "worker", force_new_agent: true });
@@ -820,7 +824,12 @@ test("agent tokens reported per agent; disconnect revokes heartbeat and claim, r
   });
   assert.equal(reconnected.status, 200);
   assert.equal(reconnected.json.agent.revokedAt, null);
-  const beatAgain = await mcp(env, "tools/call", { name: "agent_heartbeat", arguments: { agent_id: "token-agent", agent_name: "Token Agent" } });
+  assert.equal(reconnected.json.connection_state, "pending_connection");
+  assert.equal(reconnected.json.rotated, true);
+  assert.match(reconnected.json.token, /^drp_agent_/);
+  const staleBeat = await mcp(env, "tools/call", { name: "agent_heartbeat", arguments: { agent_id: "token-agent", agent_name: "Token Agent" } });
+  assert.equal(staleBeat.status, 401, "reconnect rotates: the pre-disconnect credential stays dead");
+  const beatAgain = await call(env, "/mcp", { method: "POST", headers: { Authorization: `Bearer ${reconnected.json.token}` }, body: { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "agent_heartbeat", arguments: { agent_id: "token-agent", agent_name: "Token Agent" } } } });
   assert.equal(toolResult(beatAgain).ok, true);
 });
 

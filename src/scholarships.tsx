@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Check, FileText, ShieldCheck, Target } from 'lucide-react'
 import { Mark } from './logo'
 import { CustomSelect } from './custom-select'
-import { SCHOLARSHIP_COUNTS, SCHOLARSHIP_PRICE_LABELS, shippedRoutesLabel, verifiedShippedLabel, inventoryTotalLabel, closedExcludedLabel } from './scholarship-counts'
+import { SCHOLARSHIP_COUNTS, shippedRoutesLabel, verifiedShippedLabel, inventoryTotalLabel, closedExcludedLabel } from './scholarship-counts'
 import { GrainientBackground } from './grainient-background'
 import './scholarships.css'
 import { writeExpiring, PII_SESSION_TTL_MS } from './storage-privacy'
@@ -24,6 +24,16 @@ const label = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (c)
 
 export function ScholarshipsPage() {
   const [offer, setOffer] = useState<any>(null)
+  /* Slice C: prices and checkout exist only after the live offer
+     verifies. Checking and unavailable states never show a bundled
+     fallback price or an enabled checkout. */
+  const [offerState, setOfferState] = useState<'checking' | 'verified' | 'unavailable'>('checking')
+  const [showRequest, setShowRequest] = useState(false)
+  const [requestScopeId, setRequestScopeId] = useState('scholarship-full-access-applications')
+  const [requestName, setRequestName] = useState('')
+  const [requestEmail, setRequestEmail] = useState('')
+  const [requestState, setRequestState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle')
+  const [requestMessage, setRequestMessage] = useState('')
   const [me, setMe] = useState<any>(null)
   const [records, setRecords] = useState<RecordItem[]>([])
   const [facets, setFacets] = useState<Facets>({})
@@ -82,12 +92,19 @@ export function ScholarshipsPage() {
 
   useEffect(() => {
     ;(async () => {
-      const [offerResponse, meResponse] = await Promise.all([
-        fetch(api('/api/scholarships/offer')),
-        fetch(api('/api/scholarships/me'), { credentials: 'include' }),
-      ])
-      const offerData = await offerResponse.json().catch(() => ({}))
-      const meData = await meResponse.json().catch(() => ({}))
+      let offerData: any = {}
+      let meData: any = {}
+      try {
+        const [offerResponse, meResponse] = await Promise.all([
+          fetch(api('/api/scholarships/offer')),
+          fetch(api('/api/scholarships/me'), { credentials: 'include' }),
+        ])
+        offerData = await offerResponse.json().catch(() => ({}))
+        meData = await meResponse.json().catch(() => ({}))
+        const liveDb = offerData?.database?.display || offerData?.pricing?.database?.display
+        const liveBundle = offerData?.bundle?.display || offerData?.pricing?.bundle?.display
+        setOfferState(offerResponse.ok && liveDb && liveBundle ? 'verified' : 'unavailable')
+      } catch { setOfferState('unavailable') }
       setOffer(offerData); setMe(meData); setFacets(offerData.facets || {})
       if (meData.entitlement && (meData.entitlement.productId || 'bundle') !== 'database') await loadRecords(filters, false, true)
       else setLoading(false)
@@ -109,7 +126,23 @@ export function ScholarshipsPage() {
     document.addEventListener('pointerdown', onPointer)
     return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onPointer) }
   }, [menuOpen])
-  const choosePreparation = () => { if (offer?.bundle?.waitlist) { window.location.href = '/contact'; return }
+  const openRequest = (scopeId: string) => {
+    setRequestScopeId(scopeId); setShowRequest(true)
+    window.setTimeout(() => document.getElementById('request-execution')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+  }
+  const submitRequest = async (event: FormEvent) => {
+    event.preventDefault(); if (requestState === 'busy') return
+    setRequestState('busy'); setRequestMessage('')
+    try {
+      const response = await fetch(api('/api/executions/waitlist'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: 'scholarship-operator', scopeId: requestScopeId, name: requestName, email: requestEmail, attributionRef: partnerCode || undefined }) })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Request could not be saved.')
+      setRequestState('done'); setRequestMessage('Request saved. No payment was taken and no clock has started. An agent will confirm the next step.')
+    } catch (e) { setRequestState('error'); setRequestMessage(e instanceof Error ? e.message : 'Request could not be saved.') }
+  }
+  const choosePreparation = () => {
+    if (offer?.bundle?.waitlist) { openRequest('scholarship-full-access-applications'); return }
+    if (offerState !== 'verified') return
     setShowFeasibility(true)
     window.setTimeout(() => document.getElementById('feasibility')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
@@ -206,6 +239,7 @@ export function ScholarshipsPage() {
     finally { setChecking(false) }
   }
   const checkout = async (product: 'database' | 'bundle' | 'upgrade' = 'bundle') => {
+    if (offerState !== 'verified') { setCheckoutError('Live price is still being checked. Nothing was charged. Refresh in a moment.'); return }
     if (product !== 'database' && !feasibility?.feasibilityId) { setCheckoutError('Check your routes first, then checkout opens. Nothing was charged.'); return }
     const cleanEmail = guestEmail.trim().toLowerCase().replace(/[.,;]+$/, '')
     if (product === 'database') {
@@ -228,7 +262,7 @@ export function ScholarshipsPage() {
       const data = await response.json().catch(() => ({}))
       if (data.code === 'login_required') throw new Error('Create your account with the email code below first. No payment was taken.')
       if (data.code === 'email_required') throw new Error('Enter the email where your CSV should be sent. No payment was taken.')
-      if (data.code === 'capacity_full') { setCheckoutNotice('Agent capacity is full right now. Leave your details and we will contact you when an agent is ready.'); return }
+      if (data.code === 'capacity_full') { setCheckoutNotice('Agent capacity is full right now. No payment was taken and no clock has started. Request execution below and an agent will confirm the next step.'); openRequest(product === 'database' ? 'scholarship-sprint-3d' : 'scholarship-full-access-applications'); return }
       if (!response.ok || !data.ok) throw new Error('Checkout could not start. Nothing was charged. Please retry shortly.')
       if (data.checkout_url) { setCheckoutUrl(data.checkout_url); window.location.assign(data.checkout_url) }
       else if (data.code === 'check_email') setCheckoutNotice('Check that email inbox. If access or a checkout is already active for it, the secure link is sent there only. No new payment was taken.')
@@ -296,13 +330,18 @@ export function ScholarshipsPage() {
   }
 
   const terms = offer?.terms || {}
-  const dbPrice = offer?.database?.display || offer?.pricing?.database?.display || SCHOLARSHIP_PRICE_LABELS.database
-  const bundlePrice = offer?.bundle?.display || offer?.pricing?.bundle?.display || SCHOLARSHIP_PRICE_LABELS.bundle
-  const upgradePrice = offer?.database?.upgradeDisplay || offer?.pricing?.upgrade?.display || '₦10,000'
+  const offerVerified = offerState === 'verified'
+  const dbPrice = offerVerified ? (offer?.database?.display || offer?.pricing?.database?.display || '') : ''
+  const bundlePrice = offerVerified ? (offer?.bundle?.display || offer?.pricing?.bundle?.display || '') : ''
+  const upgradePrice = offerVerified ? (offer?.database?.upgradeDisplay || offer?.pricing?.upgrade?.display || '') : ''
+  const priceChecking = offerState === 'checking' ? 'Checking live price' : 'Live price unavailable'
+  const dbPriceLabel = dbPrice || priceChecking
+  const bundlePriceLabel = bundlePrice || priceChecking
+  const upgradePriceLabel = upgradePrice || priceChecking
   const dbCharge = offer?.database?.chargeDisplay || dbPrice
   const bundleCharge = offer?.bundle?.chargeDisplay || bundlePrice
   const upgradeCharge = offer?.database?.upgradeChargeDisplay || upgradePrice
-  const indicativeNote = offer?.indicative ? `Shown in ${offer.displayCurrency} indicative. Checkout charges ${dbCharge} / ${bundleCharge} USD.` : ''
+  const indicativeNote = offerVerified && offer?.indicative ? `Shown in ${offer.displayCurrency} indicative. Checkout charges ${dbCharge} / ${bundleCharge} USD.` : ''
   const remaining = offer?.capacity?.remaining
   const bundleHeld = Boolean(offer?.bundle?.waitlist)
   const databaseHeld = offer?.database?.purchasable === false
@@ -318,21 +357,20 @@ export function ScholarshipsPage() {
   // No hardcoded fallback figure that can disagree with it.
   const strictCoreRaw = Number(metrics?.strictCoreCount)
   const strictCoreCount = Number.isFinite(strictCoreRaw) && strictCoreRaw > 0 ? strictCoreRaw : null
-  const strictCoreLabel = strictCoreCount ? strictCoreCount.toLocaleString() : 'Live'
   const shippedCount = Number(metrics?.shippedRecords || SCHOLARSHIP_COUNTS.shippedRoutes)
   const claimRows: [string, string][] = metrics ? [
     ['Non-closed routes', `${buyerCount.toLocaleString()} from ${inventoryTotalLabel} inventory, ${closedExcludedLabel} closed-flagged excluded`],
-    ['Verified and strict core', `${verifiedCount.toLocaleString()} verified · ${strictCoreLabel} strict core`],
-    ['Strict core deadline', `${Number(metrics.deadline?.futureExact || 0).toLocaleString()} future exact · ${Number(metrics.deadline?.noExactDate || 0).toLocaleString()} with no exact date`],
+    ['Verified', `${verifiedCount.toLocaleString()} verified`],
+    ['Deadline dates', `${Number(metrics.deadline?.futureExact || 0).toLocaleString()} future exact · ${Number(metrics.deadline?.noExactDate || 0).toLocaleString()} with no exact date`],
     ['Nigerian eligibility', `${Number(metrics.nigerianCounts?.explicit_nigerian || 0).toLocaleString()} explicit Nigerian · ${Number(metrics.nigerianCounts?.open_international || 0).toLocaleString()} open international · ${Number(metrics.nigerianCounts?.unknown_check_official || 0).toLocaleString()} check official page`],
-    ['Strict core sign-in', `${Number(metrics.dependency?.accountOrPortal || 0).toLocaleString()} account-or-portal dependent · ${Number(metrics.dependency?.noAccountStated || 0).toLocaleString()} stating no account`],
+    ['Sign-in dependency', `${Number(metrics.dependency?.accountOrPortal || 0).toLocaleString()} account-or-portal dependent · ${Number(metrics.dependency?.noAccountStated || 0).toLocaleString()} stating no account`],
     ['Classified and ready', `${Number(metrics.qualifyingClassifiedReady || 0).toLocaleString()} classified routes passing the ready screen before your deciding facts`],
   ] : [
-    ['Non-closed routes', `${shippedRoutesLabel} from ${inventoryTotalLabel} inventory, ${closedExcludedLabel} closed-flagged excluded. Live recount not in this response.`],
-    ['Verified and strict core', `${verifiedShippedLabel} verified · strict core count shown live in the offer, no second figure here`],
-    ['Strict core deadline', 'Exact-date breakdown shown live in the offer; most strict routes carry no exact date'],
-    ['Nigerian eligibility', '7,871 explicit Nigerian · 2,120 open international · 5,196 check official page'],
-    ['Labels', '1,315 conditional unverified · 537 partial unverified · 186 strict-signalled unverified'],
+    /* No live metrics in this response: dated snapshot counts only,
+       from scholarship-counts.ts. Breakdown rows are dropped rather
+       than restating hardcoded figures that can go stale. */
+    ['Non-closed routes', `${shippedRoutesLabel} from ${inventoryTotalLabel} inventory, ${closedExcludedLabel} closed-flagged excluded. Snapshot ${SCHOLARSHIP_COUNTS.snapshotLabel}. Live recount not in this response.`],
+    ['Verified', `${verifiedShippedLabel} verified in the ${SCHOLARSHIP_COUNTS.snapshotLabel} snapshot`],
   ]
   return (
     <div className="scholarships-shell executions-shell">
@@ -406,8 +444,8 @@ export function ScholarshipsPage() {
           <div className="sch-spec-pills" aria-label="Database specifications">
             <span>{buyerCount.toLocaleString()} routes</span>
             <span>{verifiedCount.toLocaleString()} verified</span>
-            <span>{strictCoreLabel} strict core</span>
-            <span>{offer?.christmasWindow?.open === false ? 'Christmas window closed. New checkout waits for the next approved price; paid access is unaffected.' : 'Christmas price until 5 Jan 2027. After that, new checkout closes until the next approved price is published; no payment is taken at the old price.'}</span>
+            {strictCoreCount !== null && <span>{strictCoreCount.toLocaleString()} strict core</span>}
+            {offerVerified && offer?.christmasWindow && <span>{offer.christmasWindow.open === false ? 'Christmas window closed. New checkout waits for the next approved price; paid access is unaffected.' : 'Christmas price until 5 Jan 2027. After that, new checkout closes until the next approved price is published; no payment is taken at the old price.'}</span>}
           </div>
           {indicativeNote && <p className="sch-product-note">{indicativeNote}</p>}
           {entitled && <p className="scholarships-access">Access active until {new Date(me.entitlement.expiresAt).toLocaleDateString('en-NG', { dateStyle: 'long' })}.</p>}
@@ -425,32 +463,46 @@ export function ScholarshipsPage() {
         <section className="sch-choices" id="choose" aria-label="Choose scholarship access">
           <article className="sch-choice">
             <p className="scholarships-kicker">Database CSV</p>
-            <h2>{dbPrice}</h2>
-            <ul><li>{buyerCount.toLocaleString()} non-closed routes, watermarked CSV emailed after payment</li><li>Email only. No account code before checkout</li><li>Signed download link for 90 days</li><li>{verifiedCount.toLocaleString()} verified · {strictCoreLabel} strict core</li><li>Broader, partial, conditional labelled</li><li>No dashboard search or applications prepared</li></ul>
+            <h2 aria-busy={!offerVerified}><span className={offerVerified ? undefined : 'sch-price-checking'}>{dbPriceLabel}</span></h2>
+            <ul><li>{buyerCount.toLocaleString()} non-closed routes, watermarked CSV emailed after payment</li><li>Email only. No account code before checkout</li><li>Signed download link for 90 days</li><li>Broader, partial, conditional labelled</li><li>No dashboard search or applications prepared</li></ul>
             {entitled
               ? <p className="sch-choice-state">{upgradeAvailable ? 'Active. Download your CSV, or upgrade below.' : 'Included in your access.'}</p>
-              : databaseHeld ? <a className="sch-primary" href="/contact">Request execution</a> : <a className="sch-primary" href="#database-checkout">Get database</a>}
+              : !offerVerified ? <button type="button" className="sch-primary" disabled aria-busy={offerState === 'checking'}>{priceChecking}</button>
+              : databaseHeld ? <button type="button" className="sch-primary" onClick={() => openRequest('scholarship-sprint-3d')}>Request execution</button> : <a className="sch-primary" href="#database-checkout">Get database</a>}
           </article>
           <article className="sch-choice sch-choice-featured">
             <p className="scholarships-kicker">Database + Preparation</p>
-            <h2>{bundlePrice}</h2>
+            <h2 aria-busy={!offerVerified}><span className={offerVerified ? undefined : 'sch-price-checking'}>{bundlePriceLabel}</span></h2>
             <ul><li>Same personal watermarked CSV as Database only, plus dashboard search</li><li>Minimums first: 10 researched, 10 screened, 10 prepared. Submitted minimum 0</li><li>Feasibility first. A failed screen never charges</li><li>Checklist, receipts, replacement. Refund terms in disclosure</li></ul>
             {productId === 'bundle' || productId === 'upgrade'
               ? <p className="sch-choice-state">Active.</p>
-              : <button type="button" className="sch-cta" onClick={choosePreparation}>{bundleHeld ? 'Request execution' : upgradeAvailable ? `Upgrade for ${upgradePrice}` : 'Check my routes'}</button>}
-            {bundleHeld && <p className="sch-choice-note">An agent prepares your routes and uploads proof for you to confirm.</p>}
+              : <button type="button" className="sch-cta" disabled={!offerVerified && !bundleHeld} aria-busy={offerState === 'checking'} onClick={choosePreparation}>{bundleHeld ? 'Request execution' : !offerVerified ? priceChecking : upgradeAvailable ? `Upgrade for ${upgradePriceLabel}` : 'Check my routes'}</button>}
+            {bundleHeld && <p className="sch-choice-note">Preparation capacity is full right now. Request execution here: no payment is taken and no clock starts until an agent confirms your place.</p>}
             {!bundleHeld && typeof remaining === 'number' && <p className="sch-choice-note">{remaining} preparation {remaining === 1 ? 'place' : 'places'} open now, from a 10-place cohort that shares one execution pool with every category (max 2 active at once)</p>}
           </article>
         </section>
 
+        {showRequest && (
+          <section className="scholarships-panel scholarships-feasibility" id="request-execution" aria-label="Request execution">
+            <div><h2>Request execution</h2><p>Capacity is full right now, so checkout is closed for this scope. Leave your name and email here and an agent will confirm the next step. No payment is taken and no clock starts.</p></div>
+            <form onSubmit={submitRequest}>
+              <input value={requestName} onChange={(e) => setRequestName(e.target.value)} placeholder="Your name" autoComplete="name" required minLength={2} aria-label="Your name" />
+              <input value={requestEmail} onChange={(e) => setRequestEmail(e.target.value)} placeholder="Email" type="email" autoComplete="email" required aria-label="Email" />
+              <button type="submit" className="sch-primary" disabled={requestState === 'busy' || requestState === 'done'}>{requestState === 'busy' ? 'Saving...' : requestState === 'done' ? 'Saved' : 'Request execution'}</button>
+              {requestMessage && <p className={requestState === 'error' ? 'scholarships-error' : 'sch-checkout-status'} role={requestState === 'error' ? 'alert' : 'status'}>{requestMessage}</p>}
+            </form>
+          </section>
+        )}
+
         {!entitled && (
           <section className="scholarships-panel scholarships-feasibility" id="database-checkout">
-            <div><h2>Get database</h2><p>{dbPrice}. Enter your email, continue to checkout, and the CSV is emailed to you after payment. If download access cannot be activated, contact contact@dropimus.com and we will sort it out for you.</p>
+            <div><h2>Get database</h2><p>{dbPriceLabel}. Enter your email, continue to checkout, and the CSV is emailed to you after payment. If download access cannot be activated, contact contact@dropimus.com and we will sort it out for you.</p>
             {paymentReturn === 'database-return' && <p className="scholarships-access">Payment received check: if Bachs confirmed it, one email with your CSV is on its way. Check spam if needed.</p>}
             </div>
             <form noValidate onSubmit={(event) => { event.preventDefault(); void checkout('database') }}>
               <input id="database-email" value={guestEmail} onChange={(e) => { setGuestEmail(e.target.value); setCheckoutError('') }} placeholder="Email for your CSV" type="email" inputMode="email" autoComplete="email" aria-label="Email for your CSV" aria-invalid={Boolean(checkoutError)} />
-              <button type="submit" className="sch-primary" disabled={paying || databaseHeld} aria-busy={paying}>{paying ? 'Opening secure checkout...' : `Continue to checkout · ${dbCharge}`}</button>
+              <button type="submit" className="sch-primary" disabled={paying || databaseHeld || !offerVerified} aria-busy={paying || offerState === 'checking'}>{paying ? 'Opening secure checkout...' : !offerVerified ? priceChecking : databaseHeld ? 'Checkout closed right now' : `Continue to checkout · ${dbCharge}`}</button>
+              {databaseHeld && offerVerified && <p className="sch-checkout-status" role="status">Database checkout is closed right now. No payment is taken and no clock starts. <button type="button" className="sch-chip" onClick={() => openRequest('scholarship-sprint-3d')}>Request execution</button></p>}
               {paying && <p className="sch-checkout-status" role="status">Creating your Bachs checkout. Do not tap again.</p>}
               {checkoutError && <p className="scholarships-error sch-checkout-error" role="alert">{checkoutError}</p>}
               {checkoutNotice && <p className="sch-checkout-status" role="status">{checkoutNotice}</p>}
@@ -513,7 +565,7 @@ export function ScholarshipsPage() {
 
         {showFeasibility && (!entitled || upgradeAvailable) && (
           <section className="scholarships-panel scholarships-feasibility" id="feasibility">
-            <div><h2>{upgradeAvailable ? 'Upgrade to preparation' : 'Check my routes'}</h2><p>{upgradeAvailable ? `Pay ${upgradePrice} more only if 10 routes qualify.` : 'Preparation checkout opens only if 10 routes qualify.'}</p></div>
+            <div><h2>{upgradeAvailable ? 'Upgrade to preparation' : 'Check my routes'}</h2><p>{upgradeAvailable ? `Pay ${upgradePriceLabel} more only if 10 routes qualify.` : 'Preparation checkout opens only if 10 routes qualify.'}</p></div>
             <form onSubmit={checkFeasibility}>
               <input name="name" required placeholder="Full name" autoComplete="name" />
               <input name="email" required type="email" placeholder="Email" autoComplete="email" />
@@ -550,7 +602,7 @@ export function ScholarshipsPage() {
                         </div>}
                   </div>
                 )}
-                {feasibility.feasible && me?.account && <button className="sch-primary" disabled={paying} onClick={() => void checkout(upgradeAvailable ? 'upgrade' : 'bundle')}>{paying ? 'Opening checkout...' : upgradeAvailable ? `Pay ${upgradeCharge} upgrade` : `Pay ${bundleCharge}`}</button>}
+                {feasibility.feasible && me?.account && <button className="sch-primary" disabled={paying || !offerVerified} aria-busy={paying || offerState === 'checking'} onClick={() => void checkout(upgradeAvailable ? 'upgrade' : 'bundle')}>{paying ? 'Opening checkout...' : !offerVerified ? priceChecking : upgradeAvailable ? `Pay ${upgradeCharge} upgrade` : `Pay ${bundleCharge}`}</button>}
                 {checkoutNotice && <p className="sch-checkout-status" role="status">{checkoutNotice}</p>}
               </div>
             )}
@@ -560,8 +612,8 @@ export function ScholarshipsPage() {
         <details className="scholarships-terms terms-disclosure">
           <summary>Terms, clock and refunds</summary>
           <div>
-            <p><strong>Database only, {dbPrice}:</strong> email only, checkout, then watermarked CSV emailed once with a signed download link for 90 days. No dashboard search or preparation workflows. If download access cannot be activated, contact contact@dropimus.com and we will sort it out for you. No change-of-mind refund after download. Personal watermark on every row.</p>
-            <p><strong>Full Access + Preparation, {bundlePrice}:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. {`Database buyers can add preparation for ${upgradePrice} after a feasible screen.`}</p>
+            <p><strong>Database only, {dbPriceLabel}:</strong> email only, checkout, then watermarked CSV emailed once with a signed download link for 90 days. No dashboard search or preparation workflows. If download access cannot be activated, contact contact@dropimus.com and we will sort it out for you. No change-of-mind refund after download. Personal watermark on every row.</p>
+            <p><strong>Full Access + Preparation, {bundlePriceLabel}:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. {`Database buyers can add preparation for ${upgradePriceLabel} after a feasible screen.`}</p>
             {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
             <p><a href="/refunds">Refund policy</a> · <a href="/csv-licence">CSV licence</a> · <a href="/data-methodology">Data methodology</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/contact">Contact</a></p>
           </div>

@@ -108,7 +108,7 @@ test("fallback, legal and meta prices sync to the one sprint", () => {
   assert.match(legal, /one 3-day sprint scope for ₦5,000/); assert.match(legal, /shippedRoutesLabel[^`]*non-closed labelled scholarship routes \(\$\{verifiedShippedLabel\} verified; the strict core count is shown once, from the live offer API/); assert.doesNotMatch(legal, /1,434 strict/); assert.match(legal, /guaranteed minimum of 10 preparation workflows/); assert.doesNotMatch(legal, /1,465 verified|up to 10 qualifying/); assert.doesNotMatch(ui, /partnerRateBps|1,465 verified/);
   assert.match(legal, /Submitted is a separate cap with minimum explicitly 0/);
   assert.match(legal, /Refund equals price multiplied by the sum of frozen stage weight times shortfall ratio/);
-  for (const id of ["job-sprint-3d", "scholarship-sprint-3d", "grant-sprint-3d", "client-sprint-3d", "airdrop-sprint-3d"])
+  for (const id of ["job-sprint-3d", "scholarship-sprint-3d", "grant-sprint-3d", "client-sprint-3d"])
     assert.ok(ui.includes(id), id);
   assert.doesNotMatch(ui, /"id":"(?:job-search-shortlist|scholarship-discovery|grant-discovery|client-prospect-discovery|airdrop-monitoring-7)"/);
 });

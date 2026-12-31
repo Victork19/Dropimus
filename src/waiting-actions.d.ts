@@ -12,6 +12,7 @@ export type WaitingAction = {
   link: string
   linkLabel: string
   prepared: string
+  hasPrepared: boolean
   preparedSections: { label: string; text: string }[]
   after: string
   estimate: string

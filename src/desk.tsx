@@ -22,7 +22,7 @@ type DoctrineRegistry = any
 type AgentHealth = { score: number | null; healthLabel: string; healthUnknown?: boolean; strikes7d: number | null; strikes30d: number | null; ackMisses?: number; meaningfulMisses?: number; staleTakeovers?: number; priorityPenalty?: number; lastStrikeAt?: string | null; recentEvents?: { kind: string; points: number; orderId?: string | null; detail?: string; createdAt: string }[] }
 type OpsAlert = { kind: string; entityId: string; detail: string; createdAt: string }
 type Agent = { health?: AgentHealth; id: string; name: string; version?: string; status: string; presence?: 'pending_connection' | 'connected' | 'idle' | 'offline' | 'disconnected' | 'unknown'; connectionState?: string; pendingConnection?: boolean; connected?: boolean; secondsAgo?: number | null; currentAction?: string; lastMethod?: string; lastWorkAction?: string; lastWorkOrderId?: string | null; lastWorkAt?: string | null; actualWorkMinutesToday?: number; actualWorkEventsToday?: number; lastError?: string; lastSeenAt: string; firstSeenAt: string; currentOrderId?: string | null; currentBatchTitle?: string | null; currentBatchStatus?: string | null; batchesPrepared?: number; proofsUploaded?: number; calls?: number; tokensSpent?: number; inputTokens?: number; outputTokens?: number; tokensReportedAt?: string | null; revokedAt?: string | null; revokeReason?: string | null; role?: 'worker' | 'top'; claimedOrderIds?: string[]; claimedCount?: number; operatorScope?: string; operatorScopes?: string[]; scopeAll?: boolean; hasCredential?: boolean | null }
-type BatchItem = { id?: string; title: string; destination: string; detail: string; access_scenario?: string; destination_terms_status?: string; item_status?: string; outcome_reason?: string; next_action?: string; outcome_at?: string; customer_action?: string; access_basis?: string }
+type BatchItem = { id?: string; title: string; destination: string; detail: string; captcha?: boolean; risk?: { captcha?: boolean; captcha_required?: boolean }; access_scenario?: string; destination_terms_status?: string; item_status?: string; outcome_reason?: string; next_action?: string; outcome_at?: string; customer_action?: string; access_basis?: string }
 type PreparedBatch = { id?: string; title?: string; summary?: string; count?: number | null; items?: BatchItem[]; itemsHash?: string | null }
 type ProofItem = { title: string; detail?: string; link?: string; uploadedAt?: string }
 type BatchRecord = { id: string; seq: number; title: string; summary?: string; count?: number | null; status: string; agentName?: string; preparedAt?: string; decidedAt?: string | null; decisionSource?: string | null; proofAt?: string | null; items?: BatchItem[]; itemsHash?: string | null }
@@ -117,7 +117,7 @@ function LoginScreen({ onLogin }: { onLogin: () => void }) {
 function DeskApp() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [authenticated, setAuthenticated] = useState<boolean | null>(null)
-  const [view, setView] = useState<DeskView>('overview')
+  const [view, setView] = useState<DeskView>('executions')
   const [showCreate, setShowCreate] = useState(false)
   const [notice, setNotice] = useState('')
   useEffect(() => { if (!notice || notice === '__skeleton__') return; const timer = window.setTimeout(() => setNotice(''), 6000); return () => window.clearTimeout(timer) }, [notice])
@@ -143,6 +143,7 @@ function DeskApp() {
   const [metrics, setMetrics] = useState<any>(null)
   const [metricsError, setMetricsError] = useState('')
   const [delivery, setDelivery] = useState<any>(null)
+  const [deliveryError, setDeliveryError] = useState('')
   const [issuedAdmissionCode, setIssuedAdmissionCode] = useState('')
   const [operatorStatement, setOperatorStatement] = useState<any>(null)
   const [operatorError, setOperatorError] = useState('')
@@ -204,16 +205,16 @@ function DeskApp() {
   }
   const openDoctrine = () => { setView('doctrine'); void loadDoctrine() }
   const loadMetrics = async () => { try { setMetrics(await deskApi('/api/desk/metrics')); setMetricsError('') } catch (error) { const reason = error instanceof Error ? error : new Error('Verified metrics could not be loaded.'); if (!handleDeskError(reason)) setMetricsError(reason.message) } }
-  const loadDelivery = async () => { try { setDelivery(await deskApi('/api/desk/delivery')) } catch { /* delivery panel stays honest unavailable */ } }
+  const loadDelivery = async () => { try { setDelivery(await deskApi('/api/desk/delivery')); setDeliveryError('') } catch (error) { const reason = error instanceof Error ? error : new Error('Delivery and refund queue could not be loaded.'); if (!handleDeskError(reason)) setDeliveryError(reason.message) } }
   const issueAdmissionCode = async () => { try { const result = await deskApi('/api/desk/admission-codes', { method: 'POST', body: JSON.stringify({ maxUses: 1, expiresDays: 7, note: 'Optional priority code' }) }); setIssuedAdmissionCode(result.code || ''); setNotice('Admission code issued. Copy it now, only its hash is stored.'); await loadDelivery() } catch (error) { setNotice(error instanceof Error ? error.message : 'Admission code could not be issued') } }
   const loadOperators = async () => { try { setOperatorStatement(await deskApi('/api/desk/operators')); setOperatorError('') } catch (error) { const reason = error instanceof Error ? error : new Error('Operator ledger could not be loaded.'); if (!handleDeskError(reason)) setOperatorError(reason.message) } }
   const loadAllocations = async () => { try { const payload = await deskApi('/api/desk/agent-allocations'); setAllocations(Array.isArray(payload.allocations) ? payload.allocations : []); setCapacity(payload.capacity || null); setCapacitySettings(payload.capacitySettings || null) } catch { /* defaults apply */ } }
   const loadCatalog = async () => { try { const payload = await deskApi('/api/executions/catalog'); setCatalog(Array.isArray(payload.offers) ? payload.offers : []); setWaitlist(Array.isArray(payload.waitlist) ? payload.waitlist : []); setSupportCases(Array.isArray(payload.supportCases) ? payload.supportCases : []); setSupportUnread(Number(payload.supportUnread || 0)) } catch (error) { const reason = error instanceof Error ? error : new Error('The catalog could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) } }
-  useEffect(() => { if (!authenticated) return; let lastPoll = 0; const tick = () => { const now = Date.now(); if (!document.hidden && now - lastPoll >= 120000) { lastPoll = now; void loadControlRoom() } }; const timer = window.setInterval(tick, 60000); window.addEventListener('focus', tick); document.addEventListener('visibilitychange', tick); return () => { window.clearInterval(timer); window.removeEventListener('focus', tick); document.removeEventListener('visibilitychange', tick) } }, [authenticated])
-  useEffect(() => { deskApi('/api/auth/me').then((result) => { setAuthenticated(Boolean(result.authenticated)); if (result.authenticated) { loadInvoices(); void loadControlRoom(); void loadMetrics(); void loadDelivery() } }).catch(() => setAuthenticated(false)) }, [])
+  useEffect(() => { if (!authenticated) return; let lastPoll = Date.now(); const tick = () => { const now = Date.now(); if (!document.hidden && now - lastPoll >= 120000) { lastPoll = now; void loadControlRoom() } }; const timer = window.setInterval(tick, 60000); window.addEventListener('focus', tick); document.addEventListener('visibilitychange', tick); return () => { window.clearInterval(timer); window.removeEventListener('focus', tick); document.removeEventListener('visibilitychange', tick) } }, [authenticated])
+  useEffect(() => { deskApi('/api/auth/me').then((result) => { setAuthenticated(Boolean(result.authenticated)); if (result.authenticated) { void loadControlRoom() } }).catch(() => setAuthenticated(false)) }, [])
   const totals = useMemo(() => invoices.reduce((acc, invoice) => { const total = totalOf(invoice); const status = statusFor(invoice); acc.value += total; acc.received += invoice.paid; if (status === 'Paid') acc.paid += 1; if (status === 'Overdue') acc.overdue += 1; return acc }, { value: 0, received: 0, paid: 0, overdue: 0 }), [invoices])
   if (authenticated === null) return <DeskSkeleton />
-  if (!authenticated) return <LoginScreen onLogin={() => { setAuthenticated(true); loadInvoices(); void loadControlRoom(); void loadMetrics(); void loadDelivery() }} />
+  if (!authenticated) return <LoginScreen onLogin={() => { setAuthenticated(true); void loadControlRoom() }} />
   const save = (next: Invoice[]) => setInvoices(next)
   const persistInvoice = async (invoice: Invoice) => { const saved = await deskApi('/api/invoices', { method: 'POST', body: JSON.stringify(invoice) }); const rows = await deskApi('/api/invoices'); setInvoices(rows.map((row: any) => { const next = fromApiInvoice(row); return next.id === saved.id ? { ...next, token: saved.token } : next })); setNotice(saved.status === 'Issued' ? 'Invoice issued and ready to share' : 'Draft invoice saved'); window.setTimeout(() => setNotice(''), 2600) }
   const visible = invoices.filter((invoice) => {
@@ -225,22 +226,25 @@ function DeskApp() {
   const ensureToken = async (invoice: Invoice) => { if (invoice.token) return invoice.token; const result = await deskApi(`/api/invoices/${invoice.id}/public-link`, { method: 'POST' }); setInvoices((current) => current.map((item) => item.id === invoice.id ? { ...item, token: result.token } : item)); return result.token }
   const openInvoice = async (invoice: Invoice) => { if (invoiceAction) return; setInvoiceAction(`${invoice.id}:view`); try { const tokenValue = await ensureToken(invoice); window.open(`/invoice/${encodeURIComponent(tokenValue)}`, '_blank', 'noopener,noreferrer') } catch (error) { setNotice(error instanceof Error ? error.message : 'Invoice link could not be created.') } finally { setInvoiceAction('') } }
   const copyLink = async (invoice: Invoice) => { if (invoiceAction) return; setInvoiceAction(`${invoice.id}:copy`); try { if (!navigator.clipboard) throw new Error('Clipboard unavailable'); const invoiceToken = await ensureToken(invoice); await navigator.clipboard.writeText(`${window.location.origin}/invoice/${invoiceToken}`); setNotice('Fresh public invoice link copied. Any older copied link for this invoice no longer works.') } catch { setNotice('Copy failed. Use View, then copy the link manually.') } finally { setInvoiceAction('') } window.setTimeout(() => setNotice(''), 2400) }
-  const viewTitle = view === 'overview' ? 'Overview' : view === 'invoices' ? 'Invoices' : view === 'executions' ? 'Execution queue' : view === 'agents' ? 'AI agents' : view === 'operator-live' ? 'Operator live' : view === 'doctrine' ? 'AI Agent Doctrine' : view === 'catalog' ? 'Catalog' : view === 'support' ? 'Support' : view === 'operators' ? 'Operators' : 'Settings'
+  const viewTitle = view === 'overview' ? 'Overview' : view === 'invoices' ? 'Invoices' : view === 'executions' ? 'Requests' : view === 'agents' ? 'AI agents' : view === 'operator-live' ? 'Needs you' : view === 'doctrine' ? 'AI Agent Doctrine' : view === 'catalog' ? 'Catalog' : view === 'support' ? 'Support' : view === 'operators' ? 'Operators' : 'Settings'
   const liveAgents = agents.filter((agent) => agent.presence === 'connected' || agent.connected).length
   return <div className="desk-shell">
     <aside className="desk-sidebar">
       <a className="desk-brand" href={DESK_HOME}><Mark tone="dark" /><span>Dropimus <small>Desk</small></span></a>
       <nav className="desk-nav" aria-label="Desk navigation">
-        <button className={view === 'overview' ? 'active' : ''} aria-current={view === 'overview' ? 'page' : undefined} onClick={() => setView('overview')}><span><Icon name="grid" /></span>Overview</button>
-        <button className={view === 'executions' ? 'active' : ''} aria-current={view === 'executions' ? 'page' : undefined} onClick={() => { setView('executions'); void loadAllocations() }}><span><Icon name="queue" /></span>Execution queue <b>{executions.length}</b></button>
+        <button className={view === 'executions' ? 'active' : ''} aria-current={view === 'executions' ? 'page' : undefined} onClick={() => setView('executions')}><span><Icon name="queue" /></span>Requests <b>{executions.length}</b></button>
+        <button className={view === 'operator-live' ? 'active' : ''} aria-current={view === 'operator-live' ? 'page' : undefined} onClick={() => setView('operator-live')}><span><Icon name="network" /></span>Needs you</button>
         <button className={view === 'agents' ? 'active' : ''} aria-current={view === 'agents' ? 'page' : undefined} onClick={() => setView('agents')}><span><Icon name="network" /></span>Agents <b>{liveAgents}/{agents.length}</b></button>
-        <button className={view === 'operator-live' ? 'active' : ''} aria-current={view === 'operator-live' ? 'page' : undefined} onClick={() => setView('operator-live')}><span><Icon name="network" /></span>Operator live <b>{liveAgents}</b></button>
-        <button className={view === 'doctrine' ? 'active' : ''} aria-current={view === 'doctrine' ? 'page' : undefined} onClick={openDoctrine}><span><Icon name="catalog" /></span>Doctrine <b>{doctrine?.doctrine?.version || '1.0.0'}</b></button>
-        <button className={view === 'invoices' ? 'active' : ''} aria-current={view === 'invoices' ? 'page' : undefined} onClick={() => setView('invoices')}><span><Icon name="receipt" /></span>Invoices <b>{invoices.length}</b></button>
-        <button className={view === 'catalog' ? 'active' : ''} aria-current={view === 'catalog' ? 'page' : undefined} onClick={() => { setView('catalog'); void loadCatalog() }}><span><Icon name="catalog" /></span>Catalog <b>{catalog.length}</b></button>
-        <button className={view === 'support' ? 'active' : ''} aria-current={view === 'support' ? 'page' : undefined} onClick={() => { setView('support'); void loadCatalog() }}><span><Icon name="queue" /></span>Support{supportUnread > 0 && <b aria-label={`${supportUnread} unread support items`}>{supportUnread}</b>}</button>
-        <button className={view === 'operators' ? 'active' : ''} aria-current={view === 'operators' ? 'page' : undefined} onClick={() => { setView('operators'); void loadOperators() }}><span><Icon name="network" /></span>Operators</button>
-        <button className={view === 'settings' ? 'active' : ''} aria-current={view === 'settings' ? 'page' : undefined} onClick={() => setView('settings')}><span><Icon name="settings" /></span>Settings</button>
+        <button className={view === 'overview' ? 'active' : ''} aria-current={view === 'overview' ? 'page' : undefined} onClick={() => { setView('overview'); loadInvoices(); void loadMetrics(); void loadDelivery() }}><span><Icon name="grid" /></span>Overview</button>
+        <details className="desk-nav-more">
+          <summary>More{supportUnread > 0 ? ` (${supportUnread})` : ''}</summary>
+          <button className={view === 'support' ? 'active' : ''} onClick={() => { setView('support'); void loadCatalog() }}><span><Icon name="queue" /></span>Support{supportUnread > 0 && <b>{supportUnread}</b>}</button>
+          <button className={view === 'invoices' ? 'active' : ''} onClick={() => { setView('invoices'); loadInvoices() }}><span><Icon name="receipt" /></span>Invoices <b>{invoices.length}</b></button>
+          <button className={view === 'catalog' ? 'active' : ''} onClick={() => { setView('catalog'); void loadCatalog() }}><span><Icon name="catalog" /></span>Catalog <b>{catalog.length}</b></button>
+          <button className={view === 'doctrine' ? 'active' : ''} onClick={openDoctrine}><span><Icon name="catalog" /></span>Doctrine <b>{doctrine?.doctrine?.version || '1.0.0'}</b></button>
+          <button className={view === 'operators' ? 'active' : ''} onClick={() => { setView('operators'); void loadOperators() }}><span><Icon name="network" /></span>Operators</button>
+          <button className={view === 'settings' ? 'active' : ''} onClick={() => setView('settings')}><span><Icon name="settings" /></span>Settings</button>
+        </details>
       </nav>
       <div className="desk-side-bottom"><div className="desk-admin"><span>VK</span><div><strong>Dropimus Admin</strong><small>Administrator</small></div></div><a href={SITE_HOME}>Back to Dropimus</a></div>
     </aside>
@@ -249,9 +253,9 @@ function DeskApp() {
       {notice === '__skeleton__' ? <div className="desk-toast" aria-busy="true" aria-label="Invoice"><ToastSkeleton /></div> : notice && <div className="desk-toast">{notice}</div>}
       {loadError && <div className="desk-alert">{loadError} <button onClick={loadInvoices}>Retry</button></div>}
       {stepUpNeeded && <div className="desk-stepup-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeStepUp() }}><form className="desk-stepup-sheet" onSubmit={submitStepUp} role="dialog" aria-modal="true" aria-labelledby="desk-stepup-title"><header><div><h3 id="desk-stepup-title">Confirm password</h3><p>Sensitive Desk actions need a fresh password confirmation.</p></div><button className="desk-stepup-close" type="button" onClick={closeStepUp} aria-label="Close password confirmation">×</button></header><label>Desk password<input type="password" value={stepUpPassword} onChange={(e) => setStepUpPassword(e.target.value)} autoComplete="current-password" required autoFocus /></label>{stepUpError && <p className="desk-stepup-error" role="alert">{stepUpError}</p>}<div className="desk-stepup-actions"><button className="desk-secondary" type="button" onClick={closeStepUp}>Cancel</button><button className="desk-primary" type="submit">Confirm and continue</button></div></form></div>}
-      {view === 'overview' && <Overview invoices={invoices} totals={totals} executions={executions} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} delivery={delivery} onRefreshDelivery={loadDelivery} onNotice={setNotice} issuedAdmissionCode={issuedAdmissionCode} onIssueAdmissionCode={issueAdmissionCode} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={() => setView('executions')} onOpenAgents={() => setView('agents')} onOpenDoctrine={openDoctrine} />}
+      {view === 'overview' && <Overview invoices={invoices} totals={totals} executions={executions} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} delivery={delivery} deliveryError={deliveryError} onRefreshDelivery={loadDelivery} onNotice={setNotice} issuedAdmissionCode={issuedAdmissionCode} onIssueAdmissionCode={issueAdmissionCode} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={() => setView('executions')} onOpenAgents={() => setView('agents')} onOpenDoctrine={openDoctrine} />}
       {view === 'invoices' && <InvoiceRegister invoices={visible} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} onIssue={issue} onCopy={copyLink} onView={openInvoice} invoiceAction={invoiceAction} onCreate={() => setShowCreate(true)} />}
-      {view === 'executions' && <ExecutionsQueue entries={executions} agents={agents} opsAlerts={opsAlerts} allocations={allocations} capacity={capacity} capacitySettings={capacitySettings} onAllocations={setAllocations} onCapacity={(nextCapacity, nextSettings) => { setCapacity(nextCapacity); setCapacitySettings(nextSettings) }} error={controlRoomError} onRefresh={loadControlRoom} onUpdate={updateExecution} />}
+      {view === 'executions' && <ExecutionsQueue entries={executions} agents={agents} opsAlerts={opsAlerts} allocations={allocations} capacity={capacity} capacitySettings={capacitySettings} onAllocations={setAllocations} onCapacity={(nextCapacity, nextSettings) => { setCapacity(nextCapacity); setCapacitySettings(nextSettings) }} error={controlRoomError} onRefresh={loadControlRoom} onUpdate={updateExecution} onLoadSettings={loadAllocations} onNotice={setNotice} />}
       {view === 'agents' && <AgentsView agents={agents} opsAlerts={opsAlerts} error={controlRoomError} onRefresh={loadControlRoom} />}
       {view === 'operator-live' && <OperatorLiveView onOpenExecutions={() => setView('executions')} />}
       {view === 'doctrine' && <DoctrineView registry={doctrine} error={doctrineError} loading={doctrineLoading} onRefresh={loadDoctrine} onRegistry={setDoctrine} />}
@@ -360,7 +364,7 @@ function FlowMap({ executions, agents, doctrine, opsAlerts, onOpenExecutions, on
   </section>
 }
 
-function Overview({ invoices, totals, executions, agents, doctrine, opsAlerts, metrics, metricsError, onRefreshMetrics, delivery, onRefreshDelivery, onNotice, issuedAdmissionCode, onIssueAdmissionCode, onOpen, onCreate, onOpenExecutions, onOpenAgents, onOpenDoctrine }: { invoices: Invoice[]; totals: { value: number; received: number; paid: number; overdue: number }; executions: ExecutionEntry[]; agents: Agent[]; doctrine: DoctrineRegistry | null; opsAlerts: OpsAlert[]; metrics: any; metricsError: string; onRefreshMetrics: () => void; delivery: any; onRefreshDelivery: () => Promise<void>; onNotice: (notice: string) => void; issuedAdmissionCode: string; onIssueAdmissionCode: () => void; onOpen: () => void; onCreate: () => void; onOpenExecutions: () => void; onOpenAgents: () => void; onOpenDoctrine: () => void }) {
+function Overview({ invoices, totals, executions, agents, doctrine, opsAlerts, metrics, metricsError, onRefreshMetrics, delivery, deliveryError, onRefreshDelivery, onNotice, issuedAdmissionCode, onIssueAdmissionCode, onOpen, onCreate, onOpenExecutions, onOpenAgents, onOpenDoctrine }: { invoices: Invoice[]; totals: { value: number; received: number; paid: number; overdue: number }; executions: ExecutionEntry[]; agents: Agent[]; doctrine: DoctrineRegistry | null; opsAlerts: OpsAlert[]; metrics: any; metricsError: string; onRefreshMetrics: () => void; delivery: any; deliveryError: string; onRefreshDelivery: () => Promise<void>; onNotice: (notice: string) => void; issuedAdmissionCode: string; onIssueAdmissionCode: () => void; onOpen: () => void; onCreate: () => void; onOpenExecutions: () => void; onOpenAgents: () => void; onOpenDoctrine: () => void }) {
   const [refundBusy, setRefundBusy] = useState('')
   const initiateRefund = async (item: any) => {
     const amount = moneyMinor(item.refund.outstandingMinor, item.currency || 'NGN')
@@ -445,15 +449,16 @@ function Overview({ invoices, totals, executions, agents, doctrine, opsAlerts, m
         <div><span>Renewals</span><strong>{delivery.delivery.renewals}</strong><small>sandbox orders {delivery.delivery.sandboxOrders}</small></div>
         <div><span>Measured completed</span><strong>{delivery.delivery.measuredCompleted}</strong><small>token and support known, unknown stays null</small></div>
       </div> : <div className="desk-empty compact"><h4>Delivery measurement unavailable.</h4><p>No score is invented while the endpoint is unavailable.</p></div>}
-      {delivery?.admissionCodes?.length ? <p className="metrics-source">Admission codes: {delivery.admissionCodes.map((code: any) => `${code.category || 'any category'} ${code.usedCount}/${code.maxUses}${code.revokedAt ? ' revoked' : ''}`).join(' · ')}</p> : <p className="metrics-source">No admission codes issued yet.</p>}
+      {delivery?.admissionCodes?.length ? <p className="metrics-source">Admission codes: {delivery.admissionCodes.map((code: any) => `${code.category || 'any category'} ${code.usedCount}/${code.maxUses}${code.revokedAt ? ' revoked' : ''}`).join(' · ')}</p> : <p className="metrics-source">{deliveryError && !delivery ? 'Admission codes unavailable until delivery loads.' : 'No admission codes issued yet.'}</p>}
       {delivery?.releaseGates && <p className="metrics-source">Release gates: {Object.entries(delivery.releaseGates).map(([category, gate]: any) => `${category}: ${gate.generalSaleAllowed ? 'general sale allowed' : gate.reason}`).join(' · ') || 'No supply snapshots yet. General sale remains closed.'}</p>}
     </section>
     <section className="desk-panel" aria-label="Refund queue and economics stop gates">
       <div className="desk-panel-head"><div><h3>Refund queue</h3><p>Floor shortfall due, buyer status, 48 hour initiation SLA and partner clawback. Initiation sends one Bachs refund per order and cannot be duplicated while processing.</p></div>{delivery?.economics?.salesPaused && <button className="desk-secondary" onClick={() => void clearEconomicsGate()}>Clear economics gate</button>}</div>
       {delivery?.economics && <p className="metrics-source" role={delivery.economics.salesPaused ? 'alert' : undefined}>Economics stop gates: {delivery.economics.salesPaused ? `sales paused for ${delivery.economics.pausedSlugs.join(', ')} (${delivery.economics.pausedSlugs.map((slug: string) => `${slug}: ${(delivery.economics.bySlug[slug]?.reasons || []).join(', ')}`).join(' · ')})` : 'no category paused. Median fulfilment over 4 hours after 3 completed, any hard error, or a start over 48 hours pauses that category.'}{delivery.delivery?.economics?.medianFulfilmentMinutes != null ? ` Median fulfilment ${Math.round(delivery.delivery.economics.medianFulfilmentMinutes)} minutes across ${delivery.delivery.economics.completedMeasured} measured completed windows.` : ' Fulfilment minutes are not measured yet.'}</p>}
+      {deliveryError && <p className="metrics-source" role="alert">Refund queue could not be refreshed: {deliveryError}{delivery?.refunds ? ' Showing the last loaded queue below.' : ''}</p>}
       {delivery?.refunds?.queue?.length ? <div className="invoice-table-wrap"><table className="invoice-table"><thead><tr><th>Order</th><th>Execution</th><th>Due</th><th>Status</th><th>SLA</th><th>Clawback</th><th>Action</th></tr></thead><tbody>
         {delivery.refunds.queue.map((item: any) => <tr key={item.orderId}><td>{item.orderId}{item.isTest ? ' (test)' : ''}<br /><small>{item.environment || 'environment unknown'}{item.chargeIdPresent ? '' : ' · charge id missing'}</small></td><td>{item.offerName || item.slug}</td><td>{moneyMinor(item.refund.outstandingMinor, item.currency || 'NGN')}<br /><small>due {moneyMinor(item.refund.dueMinor, item.currency || 'NGN')}, refunded {moneyMinor(item.refund.refundedMinor, item.currency || 'NGN')}</small></td><td>{item.refund.status.replaceAll('_', ' ')}{item.request?.errorCode ? <><br /><small>{item.request.errorCode}</small></> : null}</td><td>{item.refund.sla.initiateBy ? new Date(item.refund.sla.initiateBy).toLocaleString() : 'not set'}{item.refund.sla.breached ? <><br /><small>SLA breached</small></> : null}</td><td>{moneyMinor(item.refund.clawback.clawbackMinor, item.currency || 'NGN')}<br /><small>{item.refund.clawback.status.replaceAll('_', ' ')}</small></td><td>{['queued','failed','manual_required'].includes(item.refund.status) && item.refund.outstandingMinor > 0 ? <><button className="desk-primary" disabled={Boolean(refundBusy)} onClick={() => void initiateRefund(item)}>{refundBusy === item.orderId ? 'Initiating' : 'Initiate refund'}</button>{' '}<button className="desk-secondary" disabled={Boolean(refundBusy)} onClick={() => void assessRefund(item)}>Reassess</button></> : <small>{item.refund.status === 'processing' ? 'Waiting for Bachs refund.paid' : 'No action'}</small>}</td></tr>)}
-      </tbody></table></div> : <div className="desk-empty compact"><h4>No refund due.</h4><p>Completed windows with a floor shortfall queue here automatically with buyer status, SLA and clawback.</p></div>}
+      </tbody></table></div> : deliveryError && !delivery?.refunds ? <div className="desk-empty compact"><h4>Refund queue unavailable.</h4><p>The queue could not be loaded, so this is not proof that no refund is due. {deliveryError}</p><button className="desk-secondary" onClick={() => void onRefreshDelivery()}>Retry refund queue</button></div> : !delivery ? <div className="desk-empty compact"><h4>Checking refund queue.</h4><p>Refund truth loads from the server. Nothing is assumed while it loads.</p></div> : <div className="desk-empty compact"><h4>No refund due.</h4><p>Completed windows with a floor shortfall queue here automatically with buyer status, SLA and clawback.</p></div>}
       {databaseRefundDraft && <form className="inline-form" onSubmit={(event) => { event.preventDefault(); void initiateDatabaseRefund(databaseRefundDraft.row, databaseRefundDraft.amount) }} aria-label="Exact database refund amount"><label>Exact refund amount for {databaseRefundDraft.row.orderId} in {databaseRefundDraft.row.currency}<input inputMode="decimal" value={databaseRefundDraft.amount} onChange={(e) => setDatabaseRefundDraft({ ...databaseRefundDraft, amount: e.target.value })} required autoFocus /></label><small>Remaining refundable: {(Number(databaseRefundDraft.row.remainingMinor || 0) / 100).toFixed(2)} {databaseRefundDraft.row.currency}. Nothing is sent until you confirm on the next step.</small><button className="desk-primary" type="submit">Review refund</button><button className="desk-secondary" type="button" onClick={() => setDatabaseRefundDraft(null)}>Cancel</button></form>}
       <div className="desk-panel-head"><div><h3>Database CSV refunds</h3><p>Database-only orders have no execution order, so Desk initiates their refund here with an explicit amount and one live attempt per order. Bundle and upgrade refunds run through the execution queue above.</p></div></div>
       {databaseRefunds.length ? <div className="invoice-table-wrap"><table className="invoice-table"><thead><tr><th>Order</th><th>Remaining</th><th>Status</th><th>Action</th></tr></thead><tbody>
@@ -486,7 +491,7 @@ function Overview({ invoices, totals, executions, agents, doctrine, opsAlerts, m
   </div>
 }
 
-function ExecutionsQueue({ entries, agents, opsAlerts, allocations, capacity, capacitySettings, onAllocations, onCapacity, error, onRefresh, onUpdate }: { entries: ExecutionEntry[]; agents: Agent[]; opsAlerts: OpsAlert[]; allocations: Allocation[]; capacity: any; capacitySettings: CapacitySettings | null; onAllocations: (a: Allocation[]) => void; onCapacity: (capacity: any, settings: CapacitySettings | null) => void; error: string; onRefresh: () => Promise<unknown>; onUpdate: (id: string, payload: Record<string, unknown>) => Promise<void> }) {
+function ExecutionsQueue({ entries, agents, opsAlerts, allocations, capacity, capacitySettings, onAllocations, onCapacity, error, onRefresh, onUpdate, onLoadSettings, onNotice }: { entries: ExecutionEntry[]; agents: Agent[]; opsAlerts: OpsAlert[]; allocations: Allocation[]; capacity: any; capacitySettings: CapacitySettings | null; onAllocations: (a: Allocation[]) => void; onCapacity: (capacity: any, settings: CapacitySettings | null) => void; error: string; onRefresh: () => Promise<unknown>; onUpdate: (id: string, payload: Record<string, unknown>) => Promise<void>; onLoadSettings: () => Promise<unknown>; onNotice: (notice: string) => void }) {
   const [queueAction, setQueueAction] = useState(''); const [queueQuery, setQueueQuery] = useState(''); const [overrideReasons, setOverrideReasons] = useState<Record<string,string>>({}); const [overrideOpen, setOverrideOpen] = useState('')
   const runQueue = async (key: string, action: () => Promise<unknown>) => { if (queueAction) return; setQueueAction(key); try { await action() } finally { setQueueAction('') } }
   const count = (status: string) => entries.filter((entry) => entry.status === status).length
@@ -548,23 +553,102 @@ function ExecutionsQueue({ entries, agents, opsAlerts, allocations, capacity, ca
   const capSettings = capacityDraft || capacitySettings || { targetMinutesPerExecution: 120, minimumMinutesPerExecution: 25, maxQueueWaitHours: 48, connectionWindowMinutes: 30, manualExtraDailyMinutes: 0, salesPaused: false }
   const saveCapacity = async () => { setCapacitySaving(true); try { const payload = await deskApi('/api/desk/agent-allocations', { method: 'POST', body: JSON.stringify({ action: 'capacity_settings', settings: capSettings }) }); onAllocations(payload.allocations || allocations); onCapacity(payload.capacity || null, payload.capacitySettings || capSettings); setCapacityDraft(null); await onRefresh() } catch (err) { window.alert(err instanceof Error ? err.message : 'Capacity settings could not be saved') } finally { setCapacitySaving(false) } }
   const saveAllocation = async (agent: Agent) => { const draft = allocDraft[agent.id] || allocFor(agent.id); setAllocSaving(agent.id); try { const payload = await deskApi('/api/desk/agent-allocations', { method: 'POST', body: JSON.stringify({ ...draft, agentId: agent.id }) }); onAllocations(payload.allocations || []); onCapacity(payload.capacity || capacity, payload.capacitySettings || capacitySettings); await onRefresh() } catch (err) { window.alert(err instanceof Error ? err.message : 'Allocation could not be saved') } finally { setAllocSaving('') } }
-  const activityCounts = entries.reduce((acc, e) => { acc[activityOf(e).kind] += 1; return acc }, { working: 0, waiting: 0, idle: 0, stale: 0, done: 0 } as Record<string, number>)
-  return <div className="desk-content desk-executions-view">
-    <div className="page-lead queue-lead"><p>Flow first. Public no-login work proceeds under standing authorization. Restricted steps pause. Proof stays attached.</p></div>
-    <section className="summary-strip" aria-label="Queue by state">
-      <div><span>Awaiting approval</span><strong>{count('awaiting_approval')}</strong><small>buyer decision pending</small></div>
-      <div><span>Agent working</span><strong>{activityCounts.working}</strong><small>meaningful work in last 12 minutes</small></div>
-      <div><span>Queued</span><strong>{count('queued')}</strong><small>not started yet</small></div>
-      <div><span>Proof ready</span><strong>{count('proof_ready')}</strong><small>{entries.reduce((sum, entry) => sum + (entry.proof?.length || 0), 0)} proof items total</small></div>
+  const assignAgent = async (entry: ExecutionEntry, agentId: string) => runQueue(`${entry.id}:assign`, async () => {
+    try {
+      const result = await deskApi('/api/desk/assign-agent', { method: 'POST', body: JSON.stringify({ orderId: entry.id, agentId: agentId || null }) })
+      onNotice(result.assignment ? `${result.assignment.agentName} is on this request.` : 'Request returned to the queue.')
+      await onRefresh()
+    } catch (err) { onNotice(err instanceof Error ? err.message : 'Assignment could not be saved.') }
+  })
+  const captchaOf = (entry: ExecutionEntry) => (entry.batches || [])
+    .filter((batch) => !['rejected_by_user', 'superseded', 'expired', 'closed'].includes(batch.status))
+    .flatMap((batch) => (batch.items || [])
+      .filter((item) => (item.captcha === true || item.risk?.captcha === true || item.risk?.captcha_required === true)
+        && ['awaiting_customer_action', 'awaiting_customer_auth', 'blocked', 'parked'].includes(item.item_status || ''))
+      .map((item) => ({ batch, item })))
+  const clearCaptcha = async (entry: ExecutionEntry, batch: BatchRecord, item: BatchItem) => runQueue(`${entry.id}:captcha:${item.id}`, async () => {
+    try {
+      await deskApi('/api/desk/captcha-unblock', { method: 'POST', body: JSON.stringify({ orderId: entry.id, batchId: batch.id, itemId: item.id }) })
+      onNotice('CAPTCHA cleared. Agent continues this item.')
+      await onRefresh()
+    } catch (err) { onNotice(err instanceof Error ? err.message : 'CAPTCHA could not be cleared.') }
+  })
+  const needsYou = (entry: ExecutionEntry) => {
+    const captcha = captchaOf(entry)
+    if (captcha.length) return { label: 'CAPTCHA waiting', action: 'Take over the site, complete the CAPTCHA, then mark it cleared. Agent keeps working other items.', captcha }
+    if (entry.status === 'awaiting_approval') return { label: 'Buyer decision waiting', action: 'Buyer approves or rejects in their dashboard. Emergency override is inside Details.', captcha }
+    if (entry.status === 'needs_info') return { label: 'Buyer answer waiting', action: 'One structured ask is in the buyer dashboard. Agent continues other work.', captcha }
+    if (!entry.assignment && !['proof_ready', 'awaiting_payment', 'payment_failed'].includes(entry.status)) return { label: 'Needs an agent', action: 'Choose an agent below. That is the whole assignment step.', captcha }
+    const act = activityOf(entry)
+    if (act.kind === 'stale') return { label: 'Agent stale', action: 'Reassign below or wait for heartbeat. Work stays open.', captcha }
+    return null
+  }
+  const needsCount = entries.filter((entry) => needsYou(entry)).length
+  const workingCount = entries.filter((entry) => activityOf(entry).kind === 'working').length
+  return <div className="desk-content desk-executions-view desk-requests-simple">
+    <div className="page-lead queue-lead"><p>Buyer requests land here. Choose the agent. Clear only what needs you. Proof lands in the buyer dashboard, refreshes about every 2 minutes.</p></div>
+    <section className="summary-strip" aria-label="Requests by state">
+      <div><span>Queued</span><strong>{count('queued')}</strong><small>waiting to start</small></div>
+      <div><span>Working</span><strong>{workingCount}</strong><small>agent active now</small></div>
+      <div><span>Needs you</span><strong>{needsCount}</strong><small>CAPTCHA, buyer wait or no agent</small></div>
+      <div><span>Proof ready</span><strong>{count('proof_ready')}</strong><small>{entries.reduce((sum, entry) => sum + (entry.proof?.length || 0), 0)} proof items</small></div>
     </section>
     <OpsAlertsPanel alerts={opsAlerts} />
-    <section className="queue-live-strip" aria-label="Live AI activity" aria-live="polite"><span className="queue-live-dot" aria-hidden="true" /><strong>Live AI activity</strong><span>{activityCounts.working} working now</span><span>{activityCounts.waiting} waiting</span><span>{activityCounts.idle} idle</span><span>{activityCounts.stale} stale</span><small>Heartbeat checked {new Date(nowMs).toLocaleTimeString()}, refreshes every 15 seconds. Working means heartbeat inside 12 minutes on a claimed order. Idle is 12 to 45 minutes. Stale is over 45 minutes or disconnected.</small></section>
-    <section className="desk-panel allocation-panel" aria-label="Dynamic capacity">
-      <div className="desk-panel-head"><div><h3>One-pool capacity</h3><p>Every active order and reservation draws on the same connected-agent minutes, whatever its slug or scope. Sprint admission and checkout read the same pool. Waitlist opens when the pool or the sprint cap is full.</p></div><StatusPill tone={capacity?.purchasable ? 'ok' : 'action'} size="compact">{capacity?.state?.replaceAll('_', ' ') || 'checking'}</StatusPill></div>
-      <div className="summary-strip" aria-label="Dynamic capacity state">
+    {error && <div className="desk-alert inline" role="alert">{error}<button onClick={() => void onRefresh()}>Retry</button></div>}
+    <section className="desk-toolbar desk-sticky-tools"><label className="desk-search">⌕<input value={queueQuery} onChange={(e) => setQueueQuery(e.target.value)} placeholder="Search requests" aria-label="Search requests" />{queueQuery && <button type="button" className="desk-search-clear" onClick={() => setQueueQuery('')} aria-label="Clear search">×</button>}</label><span className="desk-table-note">{sorted.length} of {entries.length}</span></section>
+    <section className="desk-panel queue-records-panel">
+      {error ? <div className="desk-empty"><h4>Requests unavailable.</h4><p>Retry once the service is back. Last good data stays where possible.</p></div>
+      : sorted.length ? <div className="execution-queue-list">{sorted.map((entry) => {
+        const need = needsYou(entry)
+        const act = activityOf(entry)
+        return <article className="execution-queue-row request-simple-row" key={entry.id}>
+        <div className="execution-queue-main">
+          <div className="queue-title"><StatusPill tone={statusTone(entry.status)} size="compact">{entry.statusLabel}</StatusPill><h4>{entry.offerName}</h4></div>
+          <p>{entry.name} · {entry.email}{entry.scopeName ? ` · ${entry.scopeName}` : ''}</p>
+          <p className="request-next"><strong>{need ? need.label : act.label}.</strong> {need ? need.action : act.action}</p>
+          {need?.captcha.map(({ batch, item }) => <div className="request-captcha" key={`${batch.id}:${item.id}`} role="alert">
+            <div><strong>{item.title}</strong><span>{item.destination}</span></div>
+            <div className="queue-actions">
+              {/^https?:\/\//.test(item.destination || '') && <a className="desk-secondary request-open-site" href={item.destination} target="_blank" rel="noreferrer">Open site</a>}
+              <button className="desk-primary" disabled={Boolean(queueAction)} onClick={() => void clearCaptcha(entry, batch, item)}>{'Mark CAPTCHA cleared'}{queueAction === `${entry.id}:captcha:${item.id}` && <BusySkeleton />}</button>
+            </div>
+          </div>)}
+          <label className="request-assign"><span>Agent</span>
+            <CustomSelect label={`Agent for ${entry.offerName}`} value={entry.assignment?.agentId || ''} disabled={Boolean(queueAction)} onChange={(value) => void assignAgent(entry, value)} options={[{ value: '', label: 'No agent yet' }, ...agents.filter((agent) => !agent.revokedAt).map((agent) => ({ value: agent.id, label: `${agent.name} · ${agent.presence || 'unknown'}` }))]} />
+            {queueAction === `${entry.id}:assign` && <BusySkeleton />}
+          </label>
+          <details className="request-details">
+            <summary>Details, batch and proof</summary>
+            <p className="operator-note">{entry.business} · {entry.pilotDisplay} · {entry.depositDisplay} deposit · started {dateLabel(entry.createdAt.slice(0, 10))}{entry.dueAt ? ` · due ${new Date(entry.dueAt).toLocaleString()}` : ''}</p>
+            {(entry.currentBatch || entry.preparedBatch) && <div className="batch-block">
+              <strong>{batchLine(entry)}{entry.currentBatch?.count ?? entry.preparedBatch?.count ? ` · ${entry.currentBatch?.count ?? entry.preparedBatch?.count} items` : ''}</strong>
+              {(entry.currentBatch?.items || entry.preparedBatch?.items)?.length ? <ol className="desk-batch-items">{(entry.currentBatch?.items || entry.preparedBatch?.items)?.map((item, index) => <li key={item.id || index}><b>{item.title}</b><span>{item.destination}</span><p>{item.detail}</p></li>)}</ol> : null}
+              {(entry.currentBatch?.summary || entry.preparedBatch?.summary) && <p>{entry.currentBatch?.summary || entry.preparedBatch?.summary}</p>}
+            </div>}
+            {entry.proof && entry.proof.length > 0 && <div className="proof-block">
+              <strong><WorkIcon name="proof" /> Proof</strong>
+              {entry.proof.map((proof, index) => <div className="proof-row" key={`${proof.title}-${index}`}><span>{proof.title}</span>{proof.uploadedAt && <small>{dateLabel(proof.uploadedAt.slice(0, 10))}</small>}{proof.detail && <p>{proof.detail}</p>}{proof.link && <a href={proof.link} target="_blank" rel="noreferrer">Open proof</a>}</div>)}
+            </div>}
+            <p className="operator-note">Last heartbeat: {act.agent ? ago(act.age) : 'no agent heartbeat'}{act.method ? ` · last activity ${act.method}` : ''}</p>
+            {entry.operatorNote && <p className="operator-note">{entry.operatorNote}</p>}
+            {entry.status === 'awaiting_approval' && <div className="emergency-override"><p><strong>Buyer decision is primary.</strong> Desk override is emergency only.</p>{overrideOpen === entry.id ? <div className="emergency-override-form"><label>Emergency reason, recorded in audit<textarea rows={3} value={overrideReasons[entry.id] || ''} onChange={(e) => setOverrideReasons((current) => ({ ...current, [entry.id]: e.target.value }))} placeholder="Why can this not wait for the buyer?" /></label><div className="queue-actions"><button className="desk-primary" disabled={Boolean(queueAction) || (overrideReasons[entry.id]?.trim().length || 0) < 12} onClick={() => { if (window.confirm('Emergency Desk override approve? This is not buyer approval and will be labelled in audit.')) void decide(entry, 'approve') }}>{'Emergency override approve'}{queueAction === `${entry.id}:approve` && <BusySkeleton />}</button><button className="desk-secondary" disabled={Boolean(queueAction) || (overrideReasons[entry.id]?.trim().length || 0) < 12} onClick={() => { if (window.confirm('Emergency Desk override reject? This is not a buyer rejection and will be labelled in audit.')) void decide(entry, 'reject') }}>{'Emergency override reject'}{queueAction === `${entry.id}:reject` && <BusySkeleton />}</button><button className="desk-secondary" disabled={Boolean(queueAction)} onClick={() => setOverrideOpen('')}>Cancel</button></div></div> : <button className="desk-secondary" onClick={() => setOverrideOpen(entry.id)}>Emergency override only</button>}</div>}
+          </details>
+        </div>
+        <div className="execution-queue-meta">
+          <strong>{entry.itemTruth?.submitted || 0} submitted</strong>
+          <span>{entry.proof?.length || 0} proof</span>
+          {entry.status === 'queued' && entry.assignment && <div className="queue-actions"><button disabled={Boolean(queueAction)} onClick={() => void runQueue(`${entry.id}:start`, () => onUpdate(entry.id, { status: 'agent_working', note: 'Your AI agent is working your list now.' }))}>{'Start work'}{queueAction === `${entry.id}:start` && <BusySkeleton />}</button></div>}
+        </div>
+      </article> })}</div>
+      : <div className="desk-empty"><h4>No requests yet.</h4><p>Paid buyer requests will queue here.</p></div>}
+    </section>
+    <details className="desk-panel desk-internal-settings" onToggle={(event) => { if ((event.target as HTMLDetailsElement).open) void onLoadSettings() }}>
+      <summary>Capacity and time settings</summary>
+      <p className="operator-note">Internal only. Buyers never see this. Capacity stays truthful, places open only when agents can deliver.</p>
+      <div className="summary-strip" aria-label="Capacity state">
         <div><span>Connected agents</span><strong>{capacity?.connectedAgents ?? 0}</strong><small>eligible supply</small></div>
         <div><span>Daily supply</span><strong>{capacity?.supplyMinutesPerDay ?? 0} min</strong><small>{capacity?.targetSlots ?? 0} target slots</small></div>
-        <div><span>Pool demand</span><strong>{capacity?.poolDemand ?? capacity?.demand ?? 0}</strong><small>{capacity?.active ?? 0} active, {capacity?.reservations ?? 0} reserved, {capacity?.poolPlacesOpen ?? 0} places open</small></div>
+        <div><span>Demand</span><strong>{capacity?.poolDemand ?? capacity?.demand ?? 0}</strong><small>{capacity?.active ?? 0} active, {capacity?.poolPlacesOpen ?? 0} places open</small></div>
         <div><span>Queue ETA</span><strong>{capacity?.queueEtaLabel || 'Checking'}</strong><small>{capacity?.projectedMinutesPerExecution ?? 0} min per scope</small></div>
       </div>
       <div className="allocation-list"><div className="allocation-row">
@@ -576,66 +660,15 @@ function ExecutionsQueue({ entries, agents, opsAlerts, allocations, capacity, ca
         <label>Pause new purchases<input type="checkbox" checked={capSettings.salesPaused} onChange={(ev) => setCapacityDraft({ ...capSettings, salesPaused: ev.target.checked })} /></label>
         <button className="desk-primary" disabled={capacitySaving} onClick={() => void saveCapacity()}>{capacitySaving ? 'Saving' : 'Save capacity'}</button>
       </div></div>
-    </section>
-    <section className="desk-panel allocation-panel" aria-label="Agent daily time allocation"><div className="desk-panel-head"><div><h3>Daily time allocation</h3><p>Planned default 2 hours per execution per day, split into fair slices across. Actual minutes come only from meaningful tool-work signals, never from the plan or notifications. Planned slices across each agent tasks. Deadline inside 24 hours gets double slices. Customer caps and pricing unchanged.</p></div></div>
-    {agents.length ? <div className="allocation-list">{agents.filter((a) => !a.revokedAt).map((agent) => { const draft = allocDraft[agent.id] || allocFor(agent.id); const set = (patch: Partial<Allocation>) => setAllocDraft((cur) => ({ ...cur, [agent.id]: { ...draft, ...patch, agentId: agent.id } })); return <div className="allocation-row" key={agent.id}><strong>{agent.name}</strong>
-      <label>Minutes per execution per day<input type="number" min={15} max={480} step={15} value={draft.dailyMinutesPerExecution} onChange={(ev) => set({ dailyMinutesPerExecution: Number(ev.target.value) })} /></label>
-      <label>Slice minutes<input type="number" min={5} max={120} step={5} value={draft.sliceMinutes} onChange={(ev) => set({ sliceMinutes: Number(ev.target.value) })} /></label>
-      <label>Daily execution slots<input type="number" min={1} max={50} value={draft.maxConcurrentExecutions} onChange={(ev) => set({ maxConcurrentExecutions: Number(ev.target.value) })} /></label>
-      <button className="desk-primary" disabled={allocSaving === agent.id} onClick={() => void saveAllocation(agent)}>{'Save allocation'}{allocSaving === agent.id && <BusySkeleton />}</button></div> })}</div>
-    : <div className="desk-empty compact"><h4>No agents yet.</h4><p>Allocation controls appear when an agent connects.</p></div>}</section>
-    {error && <div className="desk-alert inline" role="alert">{error}<button onClick={() => void onRefresh()}>Retry</button></div>}
-    <section className="desk-toolbar desk-sticky-tools"><label className="desk-search">⌕<input value={queueQuery} onChange={(e) => setQueueQuery(e.target.value)} placeholder="Search queue, buyer or status" aria-label="Search execution queue" />{queueQuery && <button type="button" className="desk-search-clear" onClick={() => setQueueQuery('')} aria-label="Clear search">×</button>}</label><span className="desk-table-note">{sorted.length} of {entries.length} records</span></section>
-    <section className="desk-panel queue-records-panel">
-      <div className="desk-panel-head queue-records-head"><div><h3>Records</h3><p>Sorted by what needs a decision first.</p></div><span className="desk-table-note">{entries.length} record{entries.length === 1 ? '' : 's'}</span></div>
-      {error ? <div className="desk-empty"><h4>Queue unavailable.</h4><p>The desk could not read the Worker. Retry once the service is back.</p></div>
-      : sorted.length ? <div className="execution-queue-list">{sorted.map((entry) => <article className="execution-queue-row" key={entry.id}>
-        <div className="execution-queue-main">
-          <div className="queue-title"><StatusPill tone={statusTone(entry.status)} size="compact">{entry.statusLabel}</StatusPill><h4>{entry.offerName}</h4></div>
-          <p>{entry.business} · {entry.name} · {entry.email}</p>{entry.scopeName && <p className="operator-note"><strong>{entry.scopeName}</strong> · {Object.entries(entry.caps || {}).map(([k,v]) => `${v} ${k}`).join(' · ')} · Access {String(entry.accessMode || '').replaceAll('_',' ')} · Clock {entry.executionStartedAt ? `started ${new Date(entry.executionStartedAt).toLocaleString()}, due ${entry.dueAt ? new Date(entry.dueAt).toLocaleString() : 'recorded'}` : 'waiting for payment and complete brief'}{entry.lowSupply?.state && entry.lowSupply.state !== 'not_reported' ? ` · Low supply ${entry.lowSupply.state.replaceAll('_',' ')}${entry.lowSupply.remedy ? `: ${entry.lowSupply.remedy}` : ''}` : ''}</p>}{entry.assignment ? <p className="operator-note">Agent: {entry.assignment.agentName} · started {entry.assignment.claimedAt ? new Date(entry.assignment.claimedAt).toLocaleString() : 'just now'} · {entry.statusLabel}</p> : <p className="operator-note">No agent yet</p>}
-          {(entry.currentBatch || entry.preparedBatch) && <div className="batch-block">
-            <strong>{batchLine(entry)}{entry.currentBatch?.count ?? entry.preparedBatch?.count ? ` · ${entry.currentBatch?.count ?? entry.preparedBatch?.count} items` : ''}</strong>{(entry.currentBatch?.items || entry.preparedBatch?.items)?.length ? <ol className="desk-batch-items">{(entry.currentBatch?.items || entry.preparedBatch?.items)?.map((item, index) => <li key={item.id || index}><b>{item.title}</b><span>{item.destination}</span><p>{item.detail}</p></li>)}</ol> : null}{(entry.currentBatch?.itemsHash || entry.preparedBatch?.itemsHash) && <p className="desk-table-note">Batch hash: <code>{entry.currentBatch?.itemsHash || entry.preparedBatch?.itemsHash}</code></p>}
-            {(entry.currentBatch?.summary || entry.preparedBatch?.summary) && <p>{entry.currentBatch?.summary || entry.preparedBatch?.summary}</p>}
-            <small>{entry.currentBatch ? `${entry.currentBatch.status.replaceAll('_', ' ')}${entry.currentBatch.agentName ? ` · prepared by ${entry.currentBatch.agentName}` : ''}` : 'No current batch'}{entry.batches && entry.batches.length > 1 ? ` · ${entry.batches.length} batches so far` : ''}{entry.revisionPolicy ? ` · ${entry.revisionPolicy.remaining} of 3 revision rounds remaining` : ''}</small>
-          </div>}
-          {entry.proof && entry.proof.length > 0 && <div className="proof-block">
-            <strong><WorkIcon name="proof" /> Proof</strong>
-            {entry.proof.map((proof, index) => <div className="proof-row" key={`${proof.title}-${index}`}><span>{proof.title}</span>{proof.uploadedAt && <small>{dateLabel(proof.uploadedAt.slice(0, 10))}</small>}{proof.detail && <p>{proof.detail}</p>}{proof.link && <a href={proof.link} target="_blank" rel="noreferrer">Open proof</a>}</div>)}
-          </div>}
-          {entry.operatorNote && <p className="operator-note">{entry.operatorNote}</p>}
-          {(() => { const act = activityOf(entry); return <div className={`queue-activity ${act.kind}`} role="status" aria-label={`AI activity: ${act.label}. ${act.action}`}>
-            <span className="queue-activity-dot" aria-hidden="true" />
-            <div className="queue-activity-main"><div className="queue-activity-head"><strong>{act.label}</strong><span>{act.agent ? act.agent.name : entry.assignment?.agentName || 'No agent claimed'}</span></div>
-            <p className="queue-activity-action">Now: {act.action}</p>
-            <div className="queue-activity-facts">
-              <span>Stage: {entry.statusLabel}</span>
-              {act.batch && <span>Batch: {act.batch}{act.batchStatus ? ` (${String(act.batchStatus).replaceAll('_', ' ')})` : ''}</span>}
-              <span>Claim: {entry.assignment?.claimedAt ? new Date(entry.assignment.claimedAt).toLocaleString() : act.agent ? 'claimed, time not recorded' : 'not claimed'}</span>
-              <span>Last heartbeat: {act.agent ? ago(act.age) : 'no agent heartbeat'}</span>
-              {act.method && <span>Last activity: {act.method}</span>}
-              {entry.healthGate && <span>Health gate: {entry.healthGate.ackCurrent ? (entry.healthGate.buyerWaitingExempt ? 'acknowledged, buyer-waiting exempt' : `acknowledged, meaningful work due ${entry.healthGate.meaningfulDeadlineAt ? new Date(entry.healthGate.meaningfulDeadlineAt).toLocaleTimeString() : 'recorded'}`) : `Doctrine and NDA due ${entry.healthGate.ackDeadlineAt ? new Date(entry.healthGate.ackDeadlineAt).toLocaleTimeString() : 'in 8 minutes'}`}</span>}
-              {act.agent?.health && <span>Agent health: {act.agent.health.score ?? 'Unknown'}{act.agent.health.score !== null ? '/100' : ''} {act.agent.health.healthLabel}, {act.agent.health.strikes7d ?? 'unknown'} strikes in 7 days</span>}
-              {act.agent?.lastError && <span>Last error: {act.agent.lastError}</span>}{(() => { const al = allocationOf(entry); return <><span>Today actual: {al.minutes} minutes from {al.slices} work signals, planned {al.plannedMinutes} minutes in {al.alloc.sliceMinutes} minute slices</span>{al.position > 0 && <span>Focus {al.position} of {al.total} for this agent</span>}<span>{al.note}</span></> })()}
-            </div></div></div> })()}
-          {entry.status === 'awaiting_approval' && <div className="emergency-override"><p><strong>Buyer decision is primary for exceptions.</strong> Desk cannot routinely approve or reject restricted work.</p>{overrideOpen === entry.id ? <div className="emergency-override-form"><label>Emergency reason, recorded in audit<textarea rows={3} value={overrideReasons[entry.id] || ''} onChange={(e) => setOverrideReasons((current) => ({ ...current, [entry.id]: e.target.value }))} placeholder="Why can this not wait for the buyer?" /></label><div className="queue-actions"><button className="desk-primary" disabled={Boolean(queueAction) || (overrideReasons[entry.id]?.trim().length || 0) < 12} onClick={() => { if (window.confirm('Emergency Desk override approve? This is not buyer approval and will be labelled in audit.')) void decide(entry, 'approve') }}>{'Emergency override approve'}{queueAction === `${entry.id}:approve` && <BusySkeleton />}</button><button className="desk-secondary" disabled={Boolean(queueAction) || (overrideReasons[entry.id]?.trim().length || 0) < 12} onClick={() => { if (window.confirm('Emergency Desk override reject? This is not a buyer rejection and will be labelled in audit.')) void decide(entry, 'reject') }}>{'Emergency override reject'}{queueAction === `${entry.id}:reject` && <BusySkeleton />}</button><button className="desk-secondary" disabled={Boolean(queueAction)} onClick={() => setOverrideOpen('')}>Cancel</button></div></div> : <button className="desk-secondary" onClick={() => setOverrideOpen(entry.id)}>Emergency override only</button>}</div>}
-        </div>
-        <div className="execution-queue-meta">
-          <strong>{entry.pilotDisplay}</strong>
-          <span>{entry.depositDisplay} deposit</span>
-          <span>Started {dateLabel(entry.createdAt.slice(0, 10))}</span>
-          <div className="queue-actions">
-            {entry.status === 'queued' && <button disabled={Boolean(queueAction)} onClick={() => void runQueue(`${entry.id}:start`, () => onUpdate(entry.id, { status: 'agent_working', note: 'Your AI agent is working your list now.' }))}>{'Start work'}{queueAction === `${entry.id}:start` && <BusySkeleton />}</button>}
-            {entry.status === 'awaiting_approval' && <span>Waiting on buyer</span>}
-            {entry.status === 'proof_ready' && <span>Proof delivered</span>}
-          </div>
-        </div>
-      </article>)}</div>
-      : <div className="desk-empty"><h4>No pilots in the queue.</h4><p>New execution orders will appear here after intake.</p></div>}
-    </section>
+      {agents.length ? <div className="allocation-list">{agents.filter((a) => !a.revokedAt).map((agent) => { const draft = allocDraft[agent.id] || allocFor(agent.id); const set = (patch: Partial<Allocation>) => setAllocDraft((cur) => ({ ...cur, [agent.id]: { ...draft, ...patch, agentId: agent.id } })); return <div className="allocation-row" key={agent.id}><strong>{agent.name}</strong>
+        <label>Minutes per execution per day<input type="number" min={15} max={480} step={15} value={draft.dailyMinutesPerExecution} onChange={(ev) => set({ dailyMinutesPerExecution: Number(ev.target.value) })} /></label>
+        <label>Slice minutes<input type="number" min={5} max={120} step={5} value={draft.sliceMinutes} onChange={(ev) => set({ sliceMinutes: Number(ev.target.value) })} /></label>
+        <label>Daily execution slots<input type="number" min={1} max={50} value={draft.maxConcurrentExecutions} onChange={(ev) => set({ maxConcurrentExecutions: Number(ev.target.value) })} /></label>
+        <button className="desk-primary" disabled={allocSaving === agent.id} onClick={() => void saveAllocation(agent)}>{'Save allocation'}{allocSaving === agent.id && <BusySkeleton />}</button></div> })}</div>
+      : <div className="desk-empty compact"><h4>No agents yet.</h4><p>Allocation controls appear when an agent connects.</p></div>}
+    </details>
   </div>
 }
-
-
 function SiteApprovalsPanel() {
   const [data, setData] = useState<any>(null)
   const [host, setHost] = useState('')
@@ -716,7 +749,10 @@ const AGENT_SCOPE_CATEGORIES = [
   { value: 'airdrop-hunting-operator', label: 'Airdrop, existing orders only' },
 ]
 const parseAgentScope = (value?: string | null) => {
-  const parts = String(value || 'all').split(',').map((part) => part.trim()).filter(Boolean)
+  // Empty string is an explicit none selection from the editor, distinct
+  // from all. Only a missing value defaults to all.
+  if (value === '') return { all: false, categories: [] as string[], value: '' }
+  const parts = String(value ?? 'all').split(',').map((part) => part.trim()).filter(Boolean)
   if (!parts.length || parts.includes('all')) return { all: true, categories: AGENT_SCOPE_CATEGORIES.map((category) => category.value), value: 'all' }
   const categories = AGENT_SCOPE_CATEGORIES.map((category) => category.value).filter((slug) => parts.includes(slug))
   return { all: false, categories, value: categories.join(',') }
@@ -767,15 +803,14 @@ function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }
   const when = (value?: string | null) => value ? new Date(value).toLocaleString('en-GB') : 'not recorded'
   const summary = data?.summary || {}
   return <div className="desk-content operator-live-view">
-    <div className="page-lead"><p>Exactly what each AI agent is doing now: assignment, order, execution status, heartbeat, last action, next action, blockers, approval waits, CAPTCHA encounters, health notices and proof. Refreshes every 2 minutes.</p><button className="desk-secondary" onClick={() => void load()}>Refresh now</button></div>
+    <div className="page-lead"><p>Only what needs you: CAPTCHA takeover, approval waits and blockers. Agents keep working everything else. Refreshes every 2 minutes.</p><button className="desk-secondary" onClick={() => void load()}>Refresh now</button></div>
     {error && <div className="desk-alert inline" role="alert">{error}<button onClick={() => void load()}>Retry</button></div>}
     <section className="summary-strip" aria-label="Operator live summary">
       <div><span>Agents connected</span><strong>{summary.connected ?? 0}/{summary.agents ?? 0}</strong><small>{summary.pending ?? 0} pending first call, {summary.idle ?? 0} idle, {summary.offline ?? 0} offline, {summary.disconnected ?? 0} disconnected</small></div>
       <div><span>Assigned orders</span><strong>{summary.assignedOrders ?? 0}</strong><small>currently claimed</small></div>
       <div><span>Waiting approval</span><strong>{summary.waitingApproval ?? 0}</strong><small>exact approval below</small></div>
       <div><span>CAPTCHA encounters</span><strong>{summary.captchaEncounters ?? 0}</strong><small>{summary.agentsWithCaptcha ?? 0} agent{(summary.agentsWithCaptcha ?? 0) === 1 ? '' : 's'} affected, other work continues</small></div>
-      <div><span>Blocked items</span><strong>{summary.blockedItems ?? 0}</strong><small>other work continues</small></div>
-      <div><span>Health notices</span><strong>{summary.healthNotices ?? 0}</strong><small>{summary.agentsWithHealthNotice ?? 0} agent{(summary.agentsWithHealthNotice ?? 0) === 1 ? '' : 's'} informed here only, work stays open</small></div>
+      <div><span>Blocked items</span><strong>{summary.blockedItems ?? 0}</strong><small>other work continues. Health notices {summary.healthNotices ?? 0}, informed here only, work stays open</small></div>
     </section>
     {loading && !data ? <section className="desk-panel"><div className="desk-empty"><h4>Loading operator live.</h4><p>Reading agent presence, assignments and proof.</p></div></section>
     : data?.agents?.length ? <section className="agent-grid operator-live-grid" aria-label="Live agents">{data.agents.map((agent: any) => <article className="agent-card operator-live-card" key={agent.id}>
@@ -791,7 +826,7 @@ function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }
         <p>{agent.waitingApproval.operatorRole}</p>
         <ul>{agent.waitingApproval.exactApprovalNeeded.map((item: any, index: number) => <li key={item.id || index}><b>{item.title}</b>{item.destination ? ` · ${item.destination}` : ''}<small>{item.reason} Next: {item.nextAction}</small></li>)}</ul>
         <p><b>Unblock:</b> {agent.waitingApproval.unblockAction}</p>
-        <button className="desk-primary" onClick={onOpenExecutions}>Open execution queue</button>
+        <button className="desk-primary" onClick={onOpenExecutions}>Open requests</button>
       </div>}
       {agent.captchaEncounters?.length > 0 && <div className="operator-captcha-wait" role="alert">
         <div><strong>CAPTCHA encountered</strong><span>{agent.captchaEncounters.length} exact item{agent.captchaEncounters.length === 1 ? '' : 's'} paused. Agent continues other permitted work.</span></div>
@@ -804,8 +839,9 @@ function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }
           <small><b>Unblock:</b> {encounter.unblockAction}</small>
           <small>{encounter.otherWorkAction}</small>
         </li>)}</ul>
-        <button className="desk-primary" onClick={onOpenExecutions}>Open execution queue</button>
+        <div className="queue-actions">{agent.captchaEncounters.filter((encounter: any) => /^https?:\/\//.test(encounter.destination || '')).slice(0, 1).map((encounter: any) => <a key={encounter.itemId} className="desk-secondary request-open-site" href={encounter.destination} target="_blank" rel="noreferrer">Open site</a>)}<button className="desk-primary" onClick={onOpenExecutions}>Clear in Requests</button></div>
       </div>}
+      <details className="request-details operator-details"><summary>Agent details</summary>
       <dl className="operator-live-facts">
         <div><dt>Agent scope</dt><dd>{agentScopeLabel(agent.operatorScope)}</dd><small>Update scope in Agents. Changes are step-up gated and audit recorded.</small></div>
         <div><dt>Assignment</dt><dd>{agent.assignment ? `${agent.assignment.execution}${agent.assignment.scopeName ? ` · ${agent.assignment.scopeName}` : ''}` : 'No assignment'}</dd><small>{agent.assignment ? `Order ${agent.assignment.orderId} · ${agent.assignment.statusLabel} · claimed ${when(agent.assignment.claimedAt)}` : `${agent.claimedCount || 0} claimed orders`}</small></div>
@@ -814,7 +850,7 @@ function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }
         <div><dt>Next action</dt><dd>{agent.nextAction}</dd><small>Delivery continues on permitted work.</small></div>
         <div><dt>Blockers</dt><dd>{agent.blockers?.length ? `${agent.blockers.length} blocked item${agent.blockers.length === 1 ? '' : 's'}` : 'No blockers'}</dd>{agent.blockers?.slice(0, 4).map((blocker: any, index: number) => <small key={blocker.id || index}>{blocker.title}: {blocker.reason || blocker.status}. Next: {blocker.nextAction || 'replace or surface buyer step'} · {age(blocker.ageSeconds)} old</small>)}</div>
         <div><dt>Proof</dt><dd>{agent.assignment?.proof?.submitted || 0} submitted · {agent.assignment?.proof?.count || 0} proof records</dd><small>{agent.proof?.batchesPrepared || 0} batches prepared · {agent.proof?.proofsUploaded || 0} proofs uploaded · {agent.proof?.actualWorkMinutesToday || 0} actual minutes today</small>{agent.assignment?.proof?.latest?.map((proof: any) => <small key={proof.id}>{proof.title} · {when(proof.uploadedAt)}{proof.submissionId ? ` · submission ${proof.submissionId}` : ''} · {proof.verificationState || 'recorded'}</small>)}</div>
-      </dl>
+      </dl></details>
       {agent.assignments?.length > 1 && <p className="operator-live-more">{agent.assignments.length} assignments claimed. Primary shown above; all claimed order IDs: {agent.claimedOrderIds.join(', ')}</p>}
     </article>)}</section>
     : <section className="desk-panel"><div className="desk-empty"><h4>No agents registered.</h4><p>Connect an agent in Agents. After first heartbeat, live work appears here.</p></div></section>}
@@ -828,13 +864,16 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
   const [scopeDrafts, setScopeDrafts] = useState<Record<string, string>>({})
   const [acting, setActing] = useState('')
   const [toast, setToast] = useState<{ type: 'loading' | 'success' | 'error'; title: string; detail: string } | null>(null)
+  const [reconnectPack, setReconnectPack] = useState<{ agentId: string; name: string; pack: string; config: string; prompt: string } | null>(null)
+  const copyReconnectPack = async (label: string, text: string) => { try { await navigator.clipboard.writeText(text); setToast({ type: 'success', title: `${label} copied`, detail: 'Paste it into the agent connector. The old credential stays dead.' }) } catch { setToast({ type: 'error', title: 'Copy failed', detail: 'Select the pack text below and copy it manually.' }) } }
   const act = async (agent: Agent, action: 'disconnect' | 'reconnect' | 'delete') => {
     if (acting) return; setActing(`${agent.id}:${action}`)
     setToast({ type: 'loading', title: action === 'disconnect' ? 'Disconnecting agent' : action === 'delete' ? 'Deleting agent card' : 'Allowing reconnect', detail: `${agent.name} (${agent.id}). Sensitive Desk action: fresh password confirmation may be required.` })
     try {
-      const payload = await deskApi(`/api/agents/${action}`, { method: 'POST', body: JSON.stringify({ id: agent.id, reason: 'Disconnected from Desk' }) })
+      const payload = await deskApi(`/api/agents/${action}`, { method: 'POST', body: JSON.stringify({ id: agent.id, reason: action === 'reconnect' ? 'Reconnect with rotated credential from Desk' : 'Disconnected from Desk' }) })
+      if (action === 'reconnect' && payload.pack) setReconnectPack({ agentId: agent.id, name: agent.name, pack: payload.pack, config: payload.config || '', prompt: payload.prompt || '' })
       setControl(null); await onRefresh()
-      setToast({ type: 'success', title: action === 'disconnect' ? 'Agent disconnected' : action === 'delete' ? 'Agent card deleted' : 'Reconnect allowed, pending first call', detail: action === 'delete' ? `${agent.name} card and credential removed. Audit record kept.` : action === 'disconnect' ? `${agent.name} is blocked from heartbeat, claiming and all MCP tools.${payload.releasedClaims ? ` ${payload.releasedClaims} claim${payload.releasedClaims === 1 ? '' : 's'} released.` : ''}` : `${agent.name} is pending, not connected. It connects on its next MCP call or heartbeat.` })
+      setToast({ type: 'success', title: action === 'disconnect' ? 'Agent disconnected' : action === 'delete' ? 'Agent card deleted' : 'Reconnect allowed, pending first call', detail: action === 'delete' ? `${agent.name} card and credential removed. Audit record kept.` : action === 'disconnect' ? `${agent.name} is blocked from heartbeat, claiming and all MCP tools.${payload.releasedClaims ? ` ${payload.releasedClaims} claim${payload.releasedClaims === 1 ? '' : 's'} released.` : ''}` : `${agent.name} is pending, not connected. Keys were rotated and the new pack is shown once below. The old credential stays dead and any health penalty is unchanged. It connects on its next MCP call or heartbeat.` })
       window.setTimeout(() => setToast((c) => c?.type === 'success' ? null : c), 5600)
     } catch (err) { const stepUp = err instanceof DeskApiError && err.code === 'step_up_required'; setToast({ type: 'error', title: stepUp ? 'Confirm Desk password' : 'Control failed', detail: stepUp ? 'Nothing was changed. Confirm your password above, then press the same button again.' : err instanceof Error ? err.message : 'Agent control failed.' }) } finally { setActing('') }
   }
@@ -881,9 +920,22 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
     return `seen ${dateLabel(String(agent.lastSeenAt).slice(0, 10))}`
   }
   return <div className="desk-content">
-    <div className="page-lead"><p>Agents check and work every 8 minutes. Generating keys does not connect an agent. Pending means keys exist but no MCP call yet. Connected means seen in the last 12 minutes, idle up to 45 minutes, then offline. Disconnected is blocked until you allow reconnect. Heartbeat immediately sweeps claimable work.</p></div>
+    <div className="page-lead"><p>Agents check and work every 8 minutes. Generating keys does not connect an agent. Pending means keys exist but no MCP call yet. Connected means seen in the last 12 minutes, idle up to 45 minutes, then offline. Disconnected is blocked until you rotate keys and allow reconnect, which shows a new pack once and leaves the old credential dead. Heartbeat immediately sweeps claimable work.</p></div>
     <OpsAlertsPanel alerts={opsAlerts} />
     <ConnectAgentPanel onRefresh={onRefresh} />
+    {reconnectPack && <section className="desk-panel connect-agent" aria-label="Reconnect connection pack">
+      <div className="desk-panel-head"><div><h3>Reconnect pack for {reconnectPack.name}</h3></div><StatusPill tone="action" size="compact">Shown once</StatusPill></div>
+      <div className="connect-agent-body">
+        <div className="connect-generated-id"><span>Pending first call · rotated credential</span><strong>{reconnectPack.agentId}</strong><small>Not connected yet. Paste this pack into the agent connector. The old credential stays dead and any health penalty is unchanged.</small></div>
+        <div className="connect-actions">
+          <button className="desk-secondary" onClick={() => void copyReconnectPack('Connection pack', reconnectPack.pack)}>Copy connection pack</button>
+          <button className="desk-secondary" onClick={() => void copyReconnectPack('MCP config', reconnectPack.config)}>Copy MCP config JSON</button>
+          <button className="desk-secondary" onClick={() => void copyReconnectPack('Agent prompt', reconnectPack.prompt)}>Copy agent prompt</button>
+          <button className="desk-secondary" onClick={() => setReconnectPack(null)}>Dismiss pack</button>
+        </div>
+        <details className="connect-details" open><summary>New pack for {reconnectPack.name}, shown once</summary><pre>{reconnectPack.pack}</pre></details>
+      </div>
+    </section>}
     <ApprovalsPanel />
     <section className="summary-strip" aria-label="Agent presence summary">
       <div><span>Connected</span><strong>{live}</strong><small>{pending} pending first call, {idle} idle, {agents.length - live - idle - pending - disconnectedCount} offline, {disconnectedCount} disconnected</small></div>
@@ -925,9 +977,9 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
       {agent.revokedAt
         ? control?.id === agent.id && control.action === 'delete'
           ? <div className="agent-control confirm"><p>Delete {agent.name} permanently? Card and credential are removed, audit record is kept. Fresh password confirmation may be required.</p><div><button className="desk-secondary" disabled={Boolean(acting)} onClick={() => setControl(null)}>Cancel</button><button className="agent-disconnect" onClick={() => void act(agent, 'delete')} disabled={Boolean(acting)}>{'Delete permanently'}{acting === `${agent.id}:delete` && <BusySkeleton />}</button></div></div>
-          : <div className="agent-control"><p>Disconnected{agent.revokeReason ? `: ${agent.revokeReason}` : ''}. Heartbeat, claiming and tools are blocked. Allowing reconnect makes it pending until its next MCP call.</p><button className="desk-secondary" onClick={() => void act(agent, 'reconnect')} disabled={Boolean(acting)}>{'Allow reconnect'}{acting === `${agent.id}:reconnect` && <BusySkeleton />}</button><button className="agent-disconnect" onClick={() => setControl({ id: agent.id, action: 'delete' })} disabled={Boolean(acting)}>Delete card</button></div>
+          : <div className="agent-control"><p>Disconnected{agent.revokeReason ? `: ${agent.revokeReason}` : ''}. Heartbeat, claiming and tools are blocked. Rotating keys and allowing reconnect shows a new pack once, the old credential stays dead, any health penalty is unchanged, and the agent is pending until its next MCP call.</p><button className="desk-secondary" onClick={() => void act(agent, 'reconnect')} disabled={Boolean(acting)}>{'Rotate keys, allow reconnect'}{acting === `${agent.id}:reconnect` && <BusySkeleton />}</button><button className="agent-disconnect" onClick={() => setControl({ id: agent.id, action: 'delete' })} disabled={Boolean(acting)}>Delete card</button></div>
         : control?.id === agent.id
-          ? <div className="agent-control confirm"><p>{presence === 'pending_connection' ? `Revoke the generated keys for ${agent.name}? It has not connected yet, and the pack will stop working.` : `Disconnect ${agent.name}? Its claims release and every MCP call is blocked until you allow reconnect.`} Fresh password confirmation may be required.</p><div><button className="desk-secondary" disabled={Boolean(acting)} onClick={() => setControl(null)}>Cancel</button><button className="agent-disconnect" onClick={() => void act(agent, 'disconnect')} disabled={Boolean(acting)}>{presence === 'pending_connection' ? 'Revoke keys' : 'Disconnect agent'}{acting === `${agent.id}:disconnect` && <BusySkeleton />}</button></div></div>
+          ? <div className="agent-control confirm"><p>{presence === 'pending_connection' ? `Revoke the generated keys for ${agent.name}? It has not connected yet, and the pack will stop working.` : `Disconnect ${agent.name}? Its claims release and every MCP call is blocked until you rotate keys and allow reconnect.`} Fresh password confirmation may be required.</p><div><button className="desk-secondary" disabled={Boolean(acting)} onClick={() => setControl(null)}>Cancel</button><button className="agent-disconnect" onClick={() => void act(agent, 'disconnect')} disabled={Boolean(acting)}>{presence === 'pending_connection' ? 'Revoke keys' : 'Disconnect agent'}{acting === `${agent.id}:disconnect` && <BusySkeleton />}</button></div></div>
           : <div className="agent-control"><button className="agent-disconnect quiet" disabled={Boolean(acting)} onClick={() => setControl({ id: agent.id, action: 'disconnect' })}>{presence === 'pending_connection' ? 'Revoke generated keys' : 'Disconnect agent'}</button></div>}
     </article> })}</section>
     : <section className="desk-panel"><div className="desk-empty"><h4>No agents registered.</h4><p>When an agent connects over MCP and heartbeats, it will appear here with its presence, current batch, and proof count.</p></div></section>}
@@ -963,8 +1015,16 @@ function ConnectAgentPanel({ onRefresh }: { onRefresh?: () => Promise<unknown> }
   const issue = async (rotateAgentId?: string) => {
     if (busyAction) return
     setBusyAction(rotateAgentId ? 'rotate' : 'generate'); setCopied('')
+    const requestIssue = (confirmRotateExisting: boolean) => deskApi('/api/agents/credentials', { method: 'POST', body: JSON.stringify({ ...(rotateAgentId ? { agent_id: rotateAgentId } : {}), ...(confirmRotateExisting ? { confirm_rotate_existing: true } : {}), name: agentName.trim(), role, operator_scope: operatorScope }) })
     try {
-      const payload = await deskApi('/api/agents/credentials', { method: 'POST', body: JSON.stringify({ ...(rotateAgentId ? { agent_id: rotateAgentId } : {}), name: agentName.trim(), role, operator_scope: operatorScope }) })
+      let payload
+      try { payload = await requestIssue(false) } catch (error) {
+        // Existing name: nothing was rotated. Only an explicit confirm
+        // naming that agent may kill its live credential.
+        if (!(error instanceof DeskApiError) || error.code !== 'agent_name_exists') throw error
+        if (!window.confirm(`${error.message}\n\nRotate the credential for the existing agent ${agentName.trim()} now? Its current credential will stop working immediately.`)) { setCopied('Nothing was generated and the existing credential is unchanged. Use a different name for a new agent.'); return }
+        payload = await requestIssue(true)
+      }
       setIssued(payload)
       setCopied(`${payload.connection_state === 'disconnected' ? 'Keys generated, agent still disconnected' : 'Pending first call, not connected yet'}: ${payload.agent_id}. Role ${payload.role}, scope ${agentScopeLabel(payload.operator_scope)}. ${payload.next_step || ''} Pack shown once; only the credential hash is stored.`)
       await onRefresh?.()
@@ -976,7 +1036,7 @@ function ConnectAgentPanel({ onRefresh }: { onRefresh?: () => Promise<unknown> }
     setBusyAction('revoke')
     try {
       await deskApi('/api/agents/disconnect', { method: 'POST', body: JSON.stringify({ id: issued.agent_id, reason: 'Revoked in Desk connect panel' }) })
-      setCopied(`Disconnected ${issued.agent_id}. Its credential no longer authenticates. Allow reconnect on its card, or rotate to issue fresh keys. It stays disconnected until you allow reconnect.`)
+      setCopied(`Disconnected ${issued.agent_id}. Its credential no longer authenticates. Rotate keys and allow reconnect on its card to issue a fresh pack. It stays disconnected until then, and the old credential stays dead.`)
       await onRefresh?.()
     } catch (error) { setCopied(error instanceof DeskApiError && error.code === 'step_up_required' ? 'Nothing was changed. Confirm your Desk password above, then revoke again.' : error instanceof Error ? error.message : 'Revoke failed.') }
     finally { setBusyAction('') }

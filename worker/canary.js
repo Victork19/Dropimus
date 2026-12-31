@@ -62,7 +62,7 @@ export function databaseCheckoutGate(env) {
   if (!gates.enabled || !gates.allPassed) {
     return { ok: false, mode, state: 'waitlist', code: 'canary_not_enabled',
       gatesPassed: gates.passed, gatesTotal: gates.total,
-      error: 'Database checkout is waitlist only right now. No payment was taken and no place is guaranteed.' }
+      error: 'Database checkout is closed right now. Request execution instead. No payment was taken and no place is guaranteed.' }
   }
   return { ok: true, mode, state: 'canary_open', gatesPassed: gates.passed, gatesTotal: gates.total }
 }
@@ -71,7 +71,7 @@ export function otherPurchasingGate(env, what = 'This purchase') {
   const mode = canaryMode(env)
   if (!mode.active) return { ok: true, mode }
   return { ok: false, mode, code: 'canary_database_only', waitlist: true,
-    error: `${what} is waitlist only during the database canary. No payment was taken and no place is guaranteed.` }
+    error: `${what} is request execution only during the database canary. No payment was taken and no place is guaranteed.` }
 }
 
 export async function ensureCanaryTable(env) {

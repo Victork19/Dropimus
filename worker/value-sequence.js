@@ -31,14 +31,14 @@ export const VALUE_HOLDS = Object.freeze({
     label: 'Paid Airdrop is closed',
     error: 'Paid Airdrop is closed. No payment was taken. Existing paid orders keep their fulfilment and refund rights.' }),
   upgrade: Object.freeze({ state: 'not_purchasable', code: 'value_hold_upgrade_closed',
-    label: 'Upgrade is waitlist only',
-    error: 'The database upgrade is not purchasable right now. No payment was taken and no place is guaranteed. Join the waitlist.' }),
+    label: 'Upgrade is request execution only',
+    error: 'The database upgrade is not purchasable right now. No payment was taken and no place is guaranteed. Request execution instead.' }),
   bundle: Object.freeze({ state: 'frozen_scaling', code: 'value_hold_bundle_frozen',
     label: 'Preparation places are frozen',
-    error: 'Database + Preparation scaling is frozen while buyer proof is measured. No payment was taken and no place is guaranteed. Join the waitlist.' }),
+    error: 'Database + Preparation scaling is frozen while buyer proof is measured. No payment was taken and no place is guaranteed. Request execution instead.' }),
   sprint: Object.freeze({ state: 'waitlist_reposition', code: 'value_hold_sprint_waitlist',
-    label: 'Sprints are waitlist only',
-    error: 'Execution sprints are waitlist only while the offer is repositioned around proven submission supply. No payment was taken and no place is guaranteed.' }),
+    label: 'Sprints are request execution only',
+    error: 'Execution sprints are request execution only while the offer is repositioned around proven submission supply. No payment was taken and no place is guaranteed.' }),
 })
 
 export function valueHoldsActive(env) {

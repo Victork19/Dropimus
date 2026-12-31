@@ -28,19 +28,18 @@ test('simple offers, legal truth in disclosure, submitted floor 0', () => {
   assert.match(executions, /records database access ceiling, not researched for you/)
 })
 
-test('overview derives floor clock next action owner age and refund exposure client-side', () => {
-  for (const field of ['entry.scopeSnapshot', 'entry.workLedger?.funnel', 'entry.window', 'entry.payment?.amountMinor', 'entry.operatorState?.lastActivityAt']) {
+test('overview derives floor clock next action owner age, refund is server state only', () => {
+  for (const field of ['entry.scopeSnapshot', 'entry.workLedger?.funnel', 'entry.window', 'entry.refund', 'entry.operatorState?.lastActivityAt']) {
     assert.ok(overview.includes(field), field)
   }
   assert.match(overview, /Next action · \{next\.owner\} · \{ageLabel\(next\.since\)\}/)
   assert.match(overview, /owner: 'You'/)
   assert.match(overview, /owner: 'AI agent'/)
   assert.match(overview, /Clock not started/)
-  assert.match(overview, /Refund exposure now:/)
+  assert.match(overview, /Frozen floors are shown below\. Refund state appears here at window close\./)
+  assert.doesNotMatch(overview, /Refund exposure now:|queues it automatically|refundStageWeights/)
   assert.match(overview, /Submitted floor 0, cap/)
   assert.match(overview, /receipt recorded only/)
-  assert.match(overview, /refundStageWeights/)
-  assert.match(overview, /prepared: 0\.5/)
   assert.match(overview, /Refund queued:/); assert.doesNotMatch(overview, /requested by email/)
   assert.match(executions, /<OverviewValue entry=\{entry\} submittedCount=\{evidenceTruth\.byOrder\[entry\.id\]\?\.submittedCount \|\| 0\}/, 'submitted reads Evidence count')
   assert.doesNotMatch(executions, /cmd-overview-explain/, 'no duplicate explain block beside next action')

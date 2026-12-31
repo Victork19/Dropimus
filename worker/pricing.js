@@ -44,7 +44,7 @@ export function sprintAdmission(activeSprints, activeWorkloadWeight = null, requ
   const admitted = active < SPRINT_CAPACITY.maxActiveSprints && currentWeight + requestedWeight <= SPRINT_CAPACITY.maxWorkloadWeight + 1e-9;
   return admitted
     ? { admitted: true, activeSprints: active, activeWorkloadWeight: currentWeight, requestedWorkloadWeight: requestedWeight, maxActiveSprints: SPRINT_CAPACITY.maxActiveSprints, maxWorkloadWeight: SPRINT_CAPACITY.maxWorkloadWeight, waitlist: false, saleMode: SALE_MODE }
-    : { admitted: false, activeSprints: active, activeWorkloadWeight: currentWeight, requestedWorkloadWeight: requestedWeight, maxActiveSprints: SPRINT_CAPACITY.maxActiveSprints, maxWorkloadWeight: SPRINT_CAPACITY.maxWorkloadWeight, waitlist: true, saleMode: SALE_MODE, reason: "Controlled sprint capacity is full (max 2 active, workload weight 2). Join the waitlist; no payment is taken." };
+    : { admitted: false, activeSprints: active, activeWorkloadWeight: currentWeight, requestedWorkloadWeight: requestedWeight, maxActiveSprints: SPRINT_CAPACITY.maxActiveSprints, maxWorkloadWeight: SPRINT_CAPACITY.maxWorkloadWeight, waitlist: true, saleMode: SALE_MODE, reason: "Controlled sprint capacity is full (max 2 active, workload weight 2). Request execution instead; no payment is taken and no clock starts." };
 }
 // Refund allocation: each positive floor stage owns a frozen share of
 // price. Refund is the weighted sum of stage shortfalls. Submitted has

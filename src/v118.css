@@ -389,7 +389,7 @@
 .buyer-app .login-card{
   width:min(480px,100%);box-sizing:border-box;
   padding:clamp(30px,3.4vw,44px);
-  background:#FFFFFF;border:1px solid rgba(9,10,13,.1);border-top:6px solid #D7E64B;border-radius:28px;
+  background:#FFFFFF;border:1px solid rgba(9,10,13,.1);border-radius:28px;
   box-shadow:0 30px 70px rgba(9,10,13,.13),0 2px 8px rgba(9,10,13,.05);
   font-family:'Geist',system-ui,sans-serif;
 }
@@ -416,8 +416,8 @@
   font:700 14.5px 'Geist',system-ui,sans-serif!important;cursor:pointer;
   transition:background 160ms ease,color 160ms ease}
 .buyer-app .login-card .login-tabs button[aria-selected="true"]{
-  background:#090A0D!important;color:#FFFFFF!important;
-  box-shadow:inset 0 -3px 0 #D7E64B!important}
+  background:#090A0D!important;color:#D7E64B!important;
+  box-shadow:none!important}
 .buyer-app .login-card .login-tabs button:focus-visible{
   outline:3px solid #4055E8!important;outline-offset:2px}
 .buyer-app .login-card .buyer-auth{
@@ -614,3 +614,60 @@
 .desk-shell .connect-generated-id span{color:#4055E8}
 .desk-shell .connect-generated-id strong{color:#090A0D}
 .desk-shell .connect-generated-id small{color:rgba(9,10,13,.66)}
+
+/* Slice B: persistent Finish payment on unpaid orders, Overview par. */
+.buyer-app .cmd-finish-payment{display:inline-flex;align-items:center;gap:8px;margin-top:14px;padding:13px 18px;border:0;border-radius:999px;background:#090A0D;color:#D7E64B;font-weight:750;font-size:14px;cursor:pointer}
+.buyer-app .cmd-finish-payment:disabled{opacity:.55;cursor:wait}
+.buyer-app .cmd-payment-next .cmd-finish-payment{margin-top:6px}
+
+/* Simple Desk overseer, 31 Dec 2026: Requests first, Needs you for
+   CAPTCHA and waits, internal concepts collapsed. Design preserved. */
+.desk-shell .desk-nav-more{margin-top:10px}
+.desk-shell .desk-nav-more summary{
+  cursor:pointer;list-style:none;padding:10px 12px;border-radius:12px;
+  color:rgba(9,10,13,.66);font-weight:600;
+}
+.desk-shell .desk-nav-more summary::-webkit-details-marker{display:none}
+.desk-shell .desk-nav-more summary:hover{background:#F4F4F4;color:#090A0D}
+.desk-shell .request-simple-row{min-width:0}
+.desk-shell .request-next{color:rgba(9,10,13,.78);line-height:1.45;overflow-wrap:break-word}
+.desk-shell .request-next strong{color:#090A0D}
+.desk-shell .request-assign{
+  display:flex;align-items:center;gap:10px;margin-top:12px;min-width:0;
+  font-weight:700;color:#090A0D;
+}
+.desk-shell .request-assign select{
+  flex:1;min-width:0;max-width:420px;height:44px;border-radius:12px;
+  border:1px solid rgba(9,10,13,.18);background:#FFFFFF;color:#090A0D;
+  padding:0 12px;font:inherit;font-weight:600;
+}
+.desk-shell .request-captcha{
+  display:flex;justify-content:space-between;align-items:center;gap:14px;
+  margin-top:12px;padding:14px;border-radius:16px;background:#090A0D;color:#FFFFFF;
+  min-width:0;
+}
+.desk-shell .request-captcha strong{display:block;color:#D7E64B;overflow-wrap:break-word}
+.desk-shell .request-captcha span{display:block;color:rgba(255,255,255,.78);overflow-wrap:anywhere;margin-top:3px}
+.desk-shell .request-open-site{
+  display:inline-flex;align-items:center;justify-content:center;text-decoration:none;
+  min-height:40px;padding:0 16px;border-radius:999px;
+}
+.desk-shell .request-details{margin-top:14px;border-top:1px solid rgba(9,10,13,.1);padding-top:10px;min-width:0}
+.desk-shell .request-details summary{cursor:pointer;font-weight:700;color:#4055E8}
+.desk-shell .desk-internal-settings{margin-top:18px;padding:18px;min-width:0}
+.desk-shell .desk-internal-settings summary{cursor:pointer;font-weight:800;color:#090A0D}
+@media(max-width:760px){
+  .desk-shell .desk-nav-more{display:contents}
+  .desk-shell .desk-nav-more summary{white-space:nowrap}
+  .desk-shell .request-captcha{flex-direction:column;align-items:stretch}
+  .desk-shell .request-assign{align-items:stretch;flex-direction:column;gap:6px}
+  .desk-shell .request-assign select{max-width:none;width:100%}
+}
+
+/* Slice C: sprint choice spans the scholarship card, execution first. */
+.scholarship-choice--sprint{grid-column:1/-1}
+.scholarship-choice strong[aria-busy="true"]{color:rgba(9,10,13,.45)}
+.scholarship-choice--featured strong[aria-busy="true"]{color:rgba(255,255,255,.65)}
+/* Slice C: inline select validation error. */
+.custom-select-error{display:block;margin-top:8px;padding:8px 12px;border-radius:10px;background:#D7E64B;color:#090A0D;font-size:13.5px;font-weight:700;line-height:1.4}
+.custom-select-button[aria-invalid="true"]{border-color:#4055E8!important;outline:2px solid #4055E8;outline-offset:1px}

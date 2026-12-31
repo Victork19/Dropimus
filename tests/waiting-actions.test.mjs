@@ -50,10 +50,11 @@ test('customer_submitted records attested, idempotent, warnings clean, evidence 
   assert.match(worker, /Sign-in items are completed by you on that site/, 'old done flip refused for auth')
 })
 
-test('confirmation step is one minute and resumes agent', () => {
+test('confirmation step carries no time promise and resumes agent', () => {
   const card = waitingActionFor({ status: 'awaiting_customer_action', customer_action: 'Confirm travel 3 to 4 weeks a year.', destination: 'https://automattic.com/work-with-us' })
   assert.equal(card.kind, 'confirm')
-  assert.equal(card.estimate, 'About 1 minute')
+  assert.equal(card.estimate, 'One detail to confirm')
+  assert.doesNotMatch(card.after, /about \d+ minutes/)
 })
 
 test('genuine confirmation needs-info is allowed, derivable still blocked', () => {

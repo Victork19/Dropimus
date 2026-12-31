@@ -111,7 +111,7 @@ test("operator live is Desk only and shows exact approval wait, CAPTCHA encounte
 test("Desk operator live page preserves design language and approval unblock action", () => {
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../src/control-room.css", import.meta.url), "utf8");
-  assert.match(desk, /Operator live/);
+  assert.match(desk, /Needs you/);
   assert.match(desk, /Waiting approval/);
   assert.match(desk, /exactApprovalNeeded/);
   assert.match(desk, /CAPTCHA encounters/);
@@ -120,7 +120,7 @@ test("Desk operator live page preserves design language and approval unblock act
   assert.match(desk, /CAPTCHA encountered/);
   assert.match(desk, /captchaEncounters/);
   assert.match(desk, /otherWorkAction/);
-  assert.match(desk, /Open execution queue/);
+  assert.match(desk, /Open requests|Clear in Requests/);
   assert.match(css, /operator-approval-wait/);
   assert.match(css, /operator-captcha-wait/);
   assert.match(css, /var\(--acid\)/);

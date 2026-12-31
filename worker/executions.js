@@ -226,9 +226,9 @@ export function publicCapacity(capacity, admission = null, economicsPaused = fal
     purchasable, waitlist: !purchasable,
     placesOpen: purchasable ? sprintPlaces : 0,
     maxActiveSprints: admission?.maxActiveSprints ?? null,
-    label: economicsPaused ? "Sales paused while delivery economics are reviewed. Join the waitlist, no payment is taken."
-      : admission?.capacityUnknown ? "Capacity could not be verified right now. Join the waitlist; no payment is taken."
-      : admission && !admission.admitted ? "Sprint capacity full, waitlist open"
+    label: economicsPaused ? "Sales paused while delivery economics are reviewed. Request execution instead, no payment is taken and no clock starts."
+      : admission?.capacityUnknown ? "Capacity could not be verified right now. Request execution instead; no payment is taken and no clock starts."
+      : admission && !admission.admitted ? "Sprint capacity full, request execution"
       : cap.queueEtaLabel || "Available",
   };
 }
@@ -238,13 +238,13 @@ function executionAvailability(offer, capacity, admission = null, economicsPause
   const slugPurchasable = cap.purchasableBySlug?.[offer.slug];
   const poolPurchasable = slugPurchasable === undefined ? cap.purchasable !== false : Boolean(slugPurchasable);
   const purchasable = poolPurchasable && !economicsPaused && (admission ? Boolean(admission.admitted) : true);
-  const label = economicsPaused ? "Sales paused while delivery economics are reviewed. Join the waitlist, no payment is taken."
-    : admission?.capacityUnknown ? "Capacity could not be verified right now. Join the waitlist; no payment is taken."
-    : admission && !admission.admitted ? "Sprint capacity full, waitlist open"
+  const label = economicsPaused ? "Sales paused while delivery economics are reviewed. Request execution instead, no payment is taken and no clock starts."
+    : admission?.capacityUnknown ? "Capacity could not be verified right now. Request execution instead; no payment is taken and no clock starts."
+    : admission && !admission.admitted ? "Sprint capacity full, request execution"
     : cap.state === "busy" ? `Busy, ${String(cap.queueEtaLabel || "queue moving").toLowerCase()}`
     : cap.state === "paused" ? "Purchases paused"
     : cap.state === "no_connected_agents" || slugPurchasable === false && cap.state === "available" ? "Waiting for a connected agent"
-    : cap.state === "overloaded" ? `Queue full, ${String(cap.queueEtaLabel || "waitlist open").toLowerCase()}`
+    : cap.state === "overloaded" ? `Queue full, ${String(cap.queueEtaLabel || "request execution").toLowerCase()}`
     : "Available";
   return {
     state: purchasable ? (cap.state || "available") : economicsPaused ? "economics_paused" : admission && !admission.admitted ? "sprint_full" : "capacity_full",
@@ -331,12 +331,12 @@ async function checkoutGate(env, slug, selectedWindow, body = {}) {
   await recordGateDecision(env, { gate: "sale", category: slug, promisedSubmittedFloor,
     guaranteedSupply: saleGate.guaranteedSupply, conditionalSupply: saleGate.conditionalSupply,
     decision: saleGate.decision, reasons: saleGate.reasons });
-  if (economics.paused) return { ok: false, status: 409, admission: { ...admission, admitted: false, waitlist: true, reason: "Sales for this execution are paused while measured delivery economics are reviewed. Join the waitlist; no payment is taken." }, saleGate, supplySnapshot: snapshot, economicsGate: economics.gate?.bySlug?.[slug] || null, error: "Sales for this execution are paused while measured delivery economics are reviewed. Join the waitlist; no payment is taken." };
+  if (economics.paused) return { ok: false, status: 409, admission: { ...admission, admitted: false, waitlist: true, reason: "Sales for this execution are paused while measured delivery economics are reviewed. Request execution instead; no payment is taken and no clock starts." }, saleGate, supplySnapshot: snapshot, economicsGate: economics.gate?.bySlug?.[slug] || null, error: "Sales for this execution are paused while measured delivery economics are reviewed. Request execution instead; no payment is taken and no clock starts." };
   if (!admission.admitted) return { ok: false, status: 409, admission, saleGate, supplySnapshot: snapshot, error: admission.reason };
   if (capacity && capacity.purchasableBySlug?.[slug] === false)
-    return { ok: false, status: 409, admission: { ...admission, admitted: false, waitlist: true, reason: capacity.queueEtaLabel || "Capacity full. Join the waitlist; no payment is taken." }, saleGate, supplySnapshot: snapshot, capacity: publicCapacity(capacity, admission), error: `${capacity.queueEtaLabel || "Capacity full"}. Join the waitlist; no payment is taken.` };
+    return { ok: false, status: 409, admission: { ...admission, admitted: false, waitlist: true, reason: capacity.queueEtaLabel || "Capacity full. Request execution instead; no payment is taken and no clock starts." }, saleGate, supplySnapshot: snapshot, capacity: publicCapacity(capacity, admission), error: `${capacity.queueEtaLabel || "Capacity full"}. Request execution instead; no payment is taken and no clock starts.` };
   if (saleGate.decision !== "allow")
-    return { ok: false, status: 409, admission, saleGate, supplySnapshot: snapshot, error: "Submitted-volume promise exceeds permitted supply right now. No payment was taken. Join the waitlist." };
+    return { ok: false, status: 409, admission, saleGate, supplySnapshot: snapshot, error: "Submitted-volume promise exceeds permitted supply right now. No payment was taken. Request execution instead." };
   const bachs = resolveBachsConfig(env);
   const sandboxTest = bachs.environment === "sandbox" || isTestEmail(body.email);
   const codeRow = sandboxTest ? null : await admissionCodeRow(env, body.admissionCode, slug);
@@ -1188,13 +1188,13 @@ export async function authenticateOperatorDetailed(request, env, controlRoomAdmi
     if (row.revoked_at) return { error: { httpStatus: 403, code: "credential_revoked", agentId: row.agent_id,
       role: row.role || "worker", operatorScope: row.operator_scope || "all",
       credentialIssuedAt: row.issued_at || null, credentialRevokedAt: row.revoked_at,
-      message: `Forbidden: credential for ${row.agent_id} was revoked or disconnected in Desk. This stored credential epoch is dead. Allow reconnect on that exact agent card, rotate that exact agent once, replace the connector credential, then verify initialize returns ${row.agent_id} before queue_list.` } };
+      message: `Forbidden: credential for ${row.agent_id} was revoked or disconnected in Desk. This stored credential epoch is dead. Rotate keys and allow reconnect on that exact agent card, replace the connector credential with the new pack shown once, then verify initialize returns ${row.agent_id} before queue_list.` } };
     const agent = await env.DB.prepare("SELECT revoked_at, revoke_reason FROM mcp_agents WHERE id = ?")
       .bind(row.agent_id).first().catch(() => null);
     if (agent?.revoked_at) return { error: { httpStatus: 403, code: "agent_disconnected", agentId: row.agent_id,
       role: row.role || "worker", operatorScope: row.operator_scope || "all",
       credentialIssuedAt: row.issued_at || null, agentRevokedAt: agent.revoked_at,
-      message: `Forbidden: agent ${row.agent_id} was disconnected from Desk${agent.revoke_reason ? `: ${agent.revoke_reason}` : ""}. Allow reconnect on that exact agent card, rotate that exact agent once, replace the connector credential, then verify initialize returns ${row.agent_id} before queue_list.` } };
+      message: `Forbidden: agent ${row.agent_id} was disconnected from Desk${agent.revoke_reason ? `: ${agent.revoke_reason}` : ""}. Rotate keys and allow reconnect on that exact agent card, replace the connector credential with the new pack shown once, then verify initialize returns ${row.agent_id} before queue_list.` } };
     env.DB.prepare("UPDATE agent_credentials SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?")
       .bind(row.id).run().catch(() => {});
     return { auth: { kind: "agent", role: row.role === "top" ? "top" : "worker", agentId: row.agent_id, name: row.name, credentialId: row.id, operatorScope: row.operator_scope || "all" } };
@@ -6131,8 +6131,8 @@ export async function sendWaitlistNotifications(env, now = new Date()) {
       toEmail: row.email, toName: row.name, kind: "waitlist",
       dedupeKey: `waitlist:${row.id}`,
       subject: `A Dropimus place opened: ${row.scope_name}`,
-      text: [`Hello ${row.name || "there"},`, "", `Capacity opened for ${row.scope_name}. Places are first come and this email does not reserve or guarantee a place.`, "", url, "", "No payment was taken for the waitlist.", "", "Dropimus"].join("\n"),
-      html: `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="color:#090A0D">A place opened.</h1><p>Capacity opened for ${String(row.scope_name || "your execution").replace(/[<>&"]/g, "")}. Places are first come and this email does not reserve or guarantee a place.</p><p><a href="${url}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Check capacity</a></p><p>No payment was taken for the waitlist.</p></div></div>`,
+      text: [`Hello ${row.name || "there"},`, "", `Capacity opened for ${row.scope_name}. Places are first come and this email does not reserve or guarantee a place.`, "", url, "", "No payment was taken for your request, and no clock has started.", "", "Dropimus"].join("\n"),
+      html: `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="color:#090A0D">A place opened.</h1><p>Capacity opened for ${String(row.scope_name || "your execution").replace(/[<>&"]/g, "")}. Places are first come and this email does not reserve or guarantee a place.</p><p><a href="${url}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Check capacity</a></p><p>No payment was taken for your request, and no clock has started.</p></div></div>`,
       now,
     });
     if (result.sent || result.duplicate) {
@@ -6659,11 +6659,11 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         const canary = canaryMode(env).active;
         const hold = sprintPurchasingGate(env, o.slug);
         if (!hold.ok || canary || !admission?.admitted || admission?.capacityUnknown || capacity?.purchasable === false || paused)
-          offerAdmission = { ...offerAdmission, admitted: false, waitlist: true, placesOpen: 0, capacityUnknown: Boolean(admission?.capacityUnknown), reason: !hold.ok ? hold.error : canary ? "Sprints are waitlist only during the database canary. No payment is taken." : topCapacity.label };
+          offerAdmission = { ...offerAdmission, admitted: false, waitlist: true, placesOpen: 0, capacityUnknown: Boolean(admission?.capacityUnknown), reason: !hold.ok ? hold.error : canary ? "Sprints are request execution only during the database canary. No payment is taken and no clock starts." : topCapacity.label };
         const availability = !hold.ok
           ? { state: hold.state, label: hold.label, purchasable: false, waitlist: hold.waitlist, placesOpen: 0 }
           : canary
-          ? { state: "canary_waitlist", label: "Waitlist only during the database canary", purchasable: false, waitlist: true, placesOpen: 0 }
+          ? { state: "canary_waitlist", label: "Request execution during the database canary", purchasable: false, waitlist: true, placesOpen: 0 }
           : executionAvailability(o, capacity, offerAdmission, paused);
         const priced = p.offers[i];
         const scopes = (priced.scopes || []).map((scope) => ({ ...scope, catalogPurchasable: Boolean(scope.purchasable), purchasable: Boolean(scope.purchasable && availability.purchasable), currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
@@ -6781,11 +6781,11 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       return json({ ok: true, promoCode: code, percent, maxRedemptions, expiresAt, appliesSlug }, 200, cors);
     }
 
-    if (path === "/api/outcomes/waitlist" && request.method === "POST") {
-      if (!env.DB) return json({ ok: false, error: "Waitlist unavailable. Nothing was stored." }, 503, cors);
+    if ((path === "/api/outcomes/waitlist" || path === "/api/executions/waitlist") && request.method === "POST") {
+      if (!env.DB) return json({ ok: false, error: "Request could not be saved. Nothing was stored." }, 503, cors);
       if (!(await checkRateLimit(env, "execution-waitlist", clientIp(request), 10, 3600))) return rateLimited(cors);
       const parsedWaitlist = await readJsonBody(request, 8192);
-      if (parsedWaitlist.error) return json({ ok: false, error: "Waitlist details could not be read." }, 400, cors);
+      if (parsedWaitlist.error) return json({ ok: false, error: "Request details could not be read." }, 400, cors);
       const body = parsedWaitlist.body;
       const offers = await catalogOffers(env, true);
       const offer = offers.find((o) => o.slug === body.slug);
@@ -6793,7 +6793,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const name = String(body.name || "").trim().slice(0, 120);
       const email = String(body.email || "").trim().toLowerCase().slice(0, 200);
       if (!offer || !PUBLIC_MARKETED_SLUGS.includes(offer.slug) || !scope || (body.scopeId && scope.id !== body.scopeId)) return json({ ok: false, error: "Choose a valid execution scope first." }, 400, cors);
-      if (name.length < 2 || !emailOk(email)) return json({ ok: false, error: "Your name and a working email are needed for the waitlist." }, 400, cors);
+      if (name.length < 2 || !emailOk(email)) return json({ ok: false, error: "Your name and a working email are needed to request execution." }, 400, cors);
       await ensureMetricsSchema(env);
       const capacity = await capacityState(env, null, offer.slug).catch(() => null);
       const { admission } = await poolAdmission(env, offer.slug);
@@ -6880,7 +6880,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           if (["Successful", "Free"].includes(existing.payment_status))
             return json({ ok: true, stored: true, id: existing.id, idempotentReplay: true, checkout_url: null, accountLinked: Boolean(existing.account_id), returnTo: existing.account_id || buyerAccount ? "app" : "public", next: existing.account_id || buyerAccount ? "Order already confirmed in your signed-in dashboard." : "Order already confirmed. Check your email for the create-password link, then log in at app.dropimus.com." }, 200, cors);
           const replayReservation = await reserveCapacity(env, existing.id, existing.slug, 30, { poolLimit: PRICING_CAPACITY.maxActiveSprints });
-          if (!replayReservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${replayReservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken.`, capacityFull: true, capacity: publicCapacity(replayReservation.capacity) }, 409, cors);
+          if (!replayReservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${replayReservation.capacity?.queueEtaLabel || "Request execution instead"}. No payment was taken.`, capacityFull: true, capacity: publicCapacity(replayReservation.capacity) }, 409, cors);
           const replayToken = randomToken(32);
           const replayCheckout = await createCheckout(env, existing, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), replayToken, existing.account_id || buyerAccount ? "app" : "public");
           if (!replayCheckout.checkout_url) await releaseCapacity(env, existing.id);
@@ -6889,7 +6889,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         }
       }
       const gate = await checkoutGate(env, body.slug, selectedWindow, body);
-      if (!gate.ok) return json({ ok: false, error: gate.error, waitlist: true, capacityFull: gate.status === 409, admissionRequired: Boolean(gate.admissionRequired), saleMode: SALE_MODE, sprintAdmission: gate.admission, saleGate: gate.saleGate || null, supplySnapshot: gate.supplySnapshot || null, next: "Join the waitlist. No payment was taken and no place is guaranteed." }, gate.status, cors);
+      if (!gate.ok) return json({ ok: false, error: gate.error, waitlist: true, capacityFull: gate.status === 409, admissionRequired: Boolean(gate.admissionRequired), saleMode: SALE_MODE, sprintAdmission: gate.admission, saleGate: gate.saleGate || null, supplySnapshot: gate.supplySnapshot || null, next: "Request execution instead. No payment was taken and no place is guaranteed." }, gate.status, cors);
       const p = await pricing(request, env);
       const pricedOffer = p.offers[offers.indexOf(offer)]; const pricedWindow = pricedOffer.scopes?.find((scope) => scope.id === selectedWindow.id) || pricedOffer.windows?.find((window) => window.id === selectedWindow.id); const priced = { ...pricedOffer, pilotDisplay: pricedWindow?.chargeDisplay || pricedOffer.chargeDisplay, depositDisplay: pricedWindow?.chargeDisplay || pricedOffer.chargeDisplay, localDisplay: pricedWindow?.localDisplay || pricedOffer.localDisplay };
       const isNg = p.country === "NG";
@@ -6906,10 +6906,10 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const id = "drp_" + randomHex(12);
       const statusToken = randomToken(32);
       const capacityReservation = await reserveCapacity(env, id, body.slug, 30, { poolLimit: PRICING_CAPACITY.maxActiveSprints });
-      if (!capacityReservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${capacityReservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken and no place is guaranteed.`, capacityFull: true, capacity: publicCapacity(capacityReservation.capacity) }, 409, cors);
+      if (!capacityReservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${capacityReservation.capacity?.queueEtaLabel || "Request execution instead"}. No payment was taken and no place is guaranteed.`, capacityFull: true, capacity: publicCapacity(capacityReservation.capacity) }, 409, cors);
       if (!(await consumeAdmissionCode(env, gate.admissionCodeRow))) {
         await releaseCapacity(env, id);
-        return json({ ok: false, error: "That admission code was just used or expired. No payment was taken. Join the waitlist.", waitlist: true, admissionRequired: false, saleMode: SALE_MODE }, 403, cors);
+        return json({ ok: false, error: "That admission code was just used or expired. No payment was taken. Request execution instead.", waitlist: true, admissionRequired: false, saleMode: SALE_MODE }, 403, cors);
       }
       if (evaluated.code && !(await reservePromo(env, evaluated, id, email, checkoutCurrency))) {
         await releaseAdmissionCode(env, gate.admissionCodeRow);
@@ -7047,7 +7047,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const buyerAccount = await buyerFromRequest(request, env).catch(() => null);
       const returnTo = row.account_id || (buyerAccount && String(row.email || "").toLowerCase() === String(buyerAccount.email || "").toLowerCase()) ? "app" : "public";
       const reservation = await reserveCapacity(env, row.id, row.slug, 30, { poolLimit: PRICING_CAPACITY.maxActiveSprints });
-      if (!reservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${reservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken.`, capacityFull: true, capacity: publicCapacity(reservation.capacity) }, 409, cors);
+      if (!reservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${reservation.capacity?.queueEtaLabel || "Request execution instead"}. No payment was taken.`, capacityFull: true, capacity: publicCapacity(reservation.capacity) }, 409, cors);
       const checkout = await createCheckout(env, row, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), statusToken, returnTo);
       if (!checkout.checkout_url) { await releaseCapacity(env, row.id); return json({ ok: false, error: checkout.error, checkout_code: checkout.code || null }, checkout.status || 502, cors); }
       const sandboxCheckout = resolveBachsConfig(env).environment === "sandbox";
@@ -7789,7 +7789,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
             || (isTestEmail(parent.email) ? "sandbox_or_test" : null),
           buyerConfirmationCapacity: parsed.body.buyerConfirmationCapacity || 0,
         });
-        if (!renewalGate.ok) return json({ ok: false, error: renewalGate.error, waitlist: true, capacityFull: renewalGate.status === 409, sprintAdmission: renewalGate.admission, saleGate: renewalGate.saleGate || null, next: "Join the waitlist. Renewal is manual, nothing auto-renews, and no payment was taken." }, renewalGate.status, cors);
+        if (!renewalGate.ok) return json({ ok: false, error: renewalGate.error, waitlist: true, capacityFull: renewalGate.status === 409, sprintAdmission: renewalGate.admission, saleGate: renewalGate.saleGate || null, next: "Request execution instead. Renewal is manual, nothing auto-renews, and no payment was taken." }, renewalGate.status, cors);
         const statusToken = randomToken(32);
         let child = await env.DB.prepare(`SELECT * FROM outcome_orders
           WHERE parent_order_id = ? AND account_id = ? AND payment_status NOT IN ('Successful','Free','Refunded')
@@ -8358,9 +8358,18 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       let agentId = slugId(body.agent_id || body.id);
       let reusedExistingAgent = false;
       if (!agentId && body.force_new_agent !== true) {
-        const sameName = await env.DB.prepare(`SELECT agent_id FROM agent_credentials
+        const sameName = await env.DB.prepare(`SELECT agent_id, name FROM agent_credentials
           WHERE lower(name) = lower(?) ORDER BY issued_at DESC LIMIT 2`).bind(name).all().catch(() => ({ results: [] }));
         if ((sameName.results || []).length === 1) {
+          // Generating keys for an existing name must never silently
+          // rotate and kill that agent's live credential. Only an
+          // explicit rotate confirmation for that exact agent, an
+          // explicit agent_id, or force_new_agent may proceed.
+          if (body.confirm_rotate_existing !== true) {
+            const existing = sameName.results[0];
+            return json({ ok: false, code: "agent_name_exists", agent_id: existing.agent_id, name: existing.name,
+              error: `An agent named ${existing.name} already exists (${existing.agent_id}). Generating keys again would rotate and kill its live credential. Nothing was changed. Confirm rotate for that exact agent, use a different name, or force a new agent.` }, 409, cors);
+          }
           agentId = sameName.results[0].agent_id;
           reusedExistingAgent = true;
         }
@@ -8412,7 +8421,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         connection_state: wasDisconnected ? "disconnected" : "pending_connection", connected: false,
         reused_existing_agent: reusedExistingAgent, credential_issued_at: now,
         next_step: wasDisconnected
-          ? "This agent is disconnected. Allow reconnect in Desk, then paste the pack into its connector. It is not connected until its first MCP call."
+          ? "This agent is disconnected. Rotate keys and allow reconnect on its Desk card, then paste the new pack shown there into its connector. It is not connected until its first MCP call."
           : "Keys generated. Paste the pack into the agent connector. It becomes connected only after its first MCP call or heartbeat.",
         token, ...pack }, 200, cors);
     }
@@ -8464,6 +8473,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       }
       const disconnect = path.endsWith("/disconnect");
       let releasedClaims = 0;
+      let reconnectPack = null;
       if (disconnect) {
         await env.DB.prepare("UPDATE mcp_agents SET revoked_at = ?, revoke_reason = ?, status = 'disconnected', current_order_id = NULL, current_batch_title = NULL, current_batch_status = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
           .bind(new Date().toISOString(), String(body.reason || "Disconnected from Desk").slice(0, 300), agentId).run();
@@ -8479,16 +8489,32 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         await env.DB.prepare("UPDATE doctrine_claims SET state='revoked', released_at=?, release_reason=? WHERE agent_id=? AND state IN ('loaded','acknowledged')")
           .bind(new Date().toISOString(), String(body.reason || "Disconnected from Desk").slice(0, 300), agentId).run().catch(() => {});
       } else {
-        await clearAgentHealthPenalty(env, agentId, "Reconnect health penalty cleared in Desk").catch(() => null);
-        // Allowing reconnect is not connecting: back to pending until
-        // the next authenticated MCP call or heartbeat proves presence.
+        // Reconnect rotates the credential: the old epoch stays dead,
+        // the new pack is shown once, and the agent returns to pending
+        // until its first authenticated call. Health penalty is not
+        // cleared here; that stays its own explicit Desk action.
+        await ensureAgentCredentialSchema(env);
+        const priorCred = await env.DB.prepare("SELECT name, role, operator_scope FROM agent_credentials WHERE agent_id = ?").bind(agentId).first().catch(() => null);
+        const reconnectName = priorCred?.name || existing.name || agentId;
+        const reconnectRole = priorCred?.role === "top" ? "top" : "worker";
+        const reconnectScope = priorCred?.operator_scope || "all";
+        const reconnectToken = "drp_agent_" + randomToken(32);
+        const reconnectNow = new Date().toISOString();
         await env.DB.prepare("UPDATE mcp_agents SET revoked_at = NULL, revoke_reason = NULL, status = 'pending_connection', current_order_id = NULL, current_batch_title = NULL, current_batch_status = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(agentId).run();
-        try {
-          await env.DB.prepare("UPDATE agent_credentials SET revoked_at = NULL, issued_at = CURRENT_TIMESTAMP, last_used_at = NULL WHERE agent_id = ?").bind(agentId).run();
-        } catch { /* pre-0013 */ }
+        await env.DB.prepare(`INSERT INTO agent_credentials (id, agent_id, name, role, token_hash, operator_scope, issued_at, last_used_at, revoked_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)
+          ON CONFLICT(agent_id) DO UPDATE SET token_hash = excluded.token_hash,
+            issued_at = excluded.issued_at, last_used_at = NULL, revoked_at = NULL`)
+          .bind("cred_" + randomHex(10), agentId, reconnectName, reconnectRole,
+            await sha256Hex(reconnectToken), reconnectScope, reconnectNow).run();
+        reconnectPack = { token: reconnectToken, rotated: true, name: reconnectName,
+          role: reconnectRole, operator_scope: reconnectScope,
+          next_step: "Keys rotated. Paste the new pack into the agent connector. The old credential stays dead. It becomes connected only after its first MCP call or heartbeat.",
+          ...buildConnectionPack(url.origin, reconnectToken,
+            { agentId, name: reconnectName, role: reconnectRole, operatorScope: reconnectScope }) };
       }
       const credRow = await env.DB.prepare("SELECT role, operator_scope FROM agent_credentials WHERE agent_id = ?").bind(agentId).first().catch(() => null);
-      await auditCredential(env, agentId, disconnect ? "revoked" : "reconnected", credRow?.role, credRow?.operator_scope, body.reason || null);
+      await auditCredential(env, agentId, disconnect ? "revoked" : "reconnected", credRow?.role, credRow?.operator_scope, body.reason || (disconnect ? null : "Reconnect rotated the credential in Desk; health penalty left unchanged"));
       await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: disconnect ? "agent.revoked" : "agent.reconnected",
         metadata: { agentId, releasedClaims } }).catch(() => {});
       invalidateCachedReads(env);
@@ -8498,7 +8524,85 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         FROM mcp_agents m LEFT JOIN agent_credentials c ON c.agent_id = m.id WHERE m.id = ?`).bind(agentId).first()
         .catch(() => env.DB.prepare("SELECT * FROM mcp_agents WHERE id = ?").bind(agentId).first());
       const shaped = shapeAgent(row);
-      return json({ ok: true, disconnected: disconnect, connection_state: shaped.connectionState, releasedClaims, agent: shaped }, 200, cors);
+      return json({ ok: true, disconnected: disconnect, connection_state: shaped.connectionState, releasedClaims, agent: shaped, ...(reconnectPack || {}) }, 200, cors);
+    }
+
+    // Simple overseer controls. Victor sees queued requests, chooses the
+    // agent, and clears a CAPTCHA wait after taking over the site himself
+    // or after the buyer confirms. No new polling, no buyer copy, audit
+    // recorded. Assignment is Desk-session only and step-up gated in
+    // worker/index.js like every sensitive Desk mutation.
+    if (path === "/api/desk/assign-agent" && request.method === "POST") {
+      if (!controlRoomAdmin) return json({ ok: false, error: "Desk sign-in required to assign an agent." }, 403, cors);
+      const parsedAssign = await readJsonBody(request, 16384);
+      if (parsedAssign.error) return json({ ok: false, error: "Assignment could not be read." }, 400, cors);
+      const orderId = String(parsedAssign.body.orderId || parsedAssign.body.id || "");
+      const agentId = parsedAssign.body.agentId === null || parsedAssign.body.agentId === "" ? null : String(parsedAssign.body.agentId || "");
+      const row = await getOrder(env, orderId);
+      if (!row) return json({ ok: false, error: "Request not found." }, 404, cors);
+      if (!["Successful", "Free"].includes(row.payment_status))
+        return json({ ok: false, error: "Only paid requests can be assigned. Nothing was changed." }, 409, cors);
+      if (["refunded", "payment_failed"].includes(row.status))
+        return json({ ok: false, error: "This request is closed. Nothing was changed." }, 409, cors);
+      const previousAgentId = row.assigned_agent_id || null;
+      if (!agentId) {
+        await env.DB.prepare("UPDATE outcome_orders SET assigned_agent_id = NULL, assigned_agent_name = NULL, claimed_at = NULL, lease_expires_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(orderId).run();
+        if (previousAgentId) await releaseDoctrineClaim(env, orderId, previousAgentId, "desk_unassigned").catch(() => {});
+        await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: "desk.agent_unassigned", orderId, accountId: row.account_id || null, metadata: { previousAgentId } }).catch(() => {});
+        invalidateCachedReads(env, "agents-presence");
+        return json({ ok: true, assignment: null, previousAgentId }, 200, cors);
+      }
+      const credential = await env.DB.prepare("SELECT agent_id, name, role, COALESCE(operator_scope, 'all') AS operator_scope, revoked_at FROM agent_credentials WHERE agent_id = ?").bind(agentId).first().catch(() => null);
+      if (!credential) return json({ ok: false, error: "Agent not found. Connect the agent first. Nothing was changed." }, 404, cors);
+      if (credential.revoked_at) return json({ ok: false, error: "That agent is disconnected. Reconnect it before assigning work. Nothing was changed." }, 409, cors);
+      if (!operatorScopeAllows(credential.operator_scope, row.slug))
+        return json({ ok: false, error: `That agent scope does not include ${row.slug}. Update scope in Agents first. Nothing was changed.` }, 409, cors);
+      const now = new Date().toISOString();
+      await env.DB.prepare(`UPDATE outcome_orders SET assigned_agent_id = ?, assigned_agent_name = ?,
+          claimed_at = CASE WHEN assigned_agent_id = ? THEN claimed_at ELSE ? END,
+          lease_expires_at = ?, last_progress_at = COALESCE(last_progress_at, ?), updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?`).bind(agentId, credential.name || agentId, agentId, now, new Date(Date.now() + 20 * 60000).toISOString(), now, orderId).run();
+      if (previousAgentId && previousAgentId !== agentId)
+        await releaseDoctrineClaim(env, orderId, previousAgentId, "desk_reassigned").catch(() => {});
+      await markAssignedOperator(env, orderId, agentId, null).catch(() => {});
+      await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: "desk.agent_assigned", orderId, accountId: row.account_id || null, metadata: { agentId, previousAgentId, slug: row.slug } }).catch(() => {});
+      invalidateCachedReads(env, "agents-presence");
+      return json({ ok: true, assignment: { agentId, agentName: credential.name || agentId, claimedAt: previousAgentId === agentId ? row.claimed_at : now }, previousAgentId }, 200, cors);
+    }
+
+    if (path === "/api/desk/captcha-unblock" && request.method === "POST") {
+      if (!controlRoomAdmin) return json({ ok: false, error: "Desk sign-in required to clear a CAPTCHA wait." }, 403, cors);
+      const parsedCaptcha = await readJsonBody(request, 16384);
+      if (parsedCaptcha.error) return json({ ok: false, error: "CAPTCHA update could not be read." }, 400, cors);
+      const orderId = String(parsedCaptcha.body.orderId || "");
+      const batchId = String(parsedCaptcha.body.batchId || "");
+      const itemId = String(parsedCaptcha.body.itemId || "");
+      const row = await getOrder(env, orderId);
+      if (!row) return json({ ok: false, error: "Request not found." }, 404, cors);
+      const batch = await env.DB.prepare("SELECT id, order_id, status, items_json FROM outcome_batches WHERE id = ? AND order_id = ?").bind(batchId, orderId).first().catch(() => null);
+      if (!batch) return json({ ok: false, error: "Work batch not found. Nothing was changed." }, 404, cors);
+      let items = []; try { items = JSON.parse(batch.items_json || "[]"); } catch { items = []; }
+      const at = new Date().toISOString();
+      let found = false;
+      const nextItems = items.map((item) => {
+        if (item.id !== itemId) return item;
+        found = true;
+        const { captcha, ...rest } = item;
+        return { ...rest, captcha: false, risk: { ...(item.risk || {}), captcha: false, captcha_required: false }, agent_submit_allowed: true, item_status: "approved",
+          status_after_approval: "approved",
+          outcome_reason: "CAPTCHA cleared by overseer takeover. Agent continues this exact item.",
+          next_action: "Agent continues this exact item now and records the receipt in Dropimus.",
+          outcome_at: at, captcha_cleared_at: at, captcha_cleared_by: "victor-desk" };
+      });
+      if (!found) return json({ ok: false, error: "CAPTCHA item not found. Nothing was changed." }, 404, cors);
+      const updated = await env.DB.prepare("UPDATE outcome_batches SET items_json = ? WHERE id = ? AND items_json = ?")
+        .bind(JSON.stringify(nextItems), batchId, batch.items_json).run();
+      if (!updated?.meta?.changes) return json({ ok: false, error: "This item changed while you were clearing it. Refresh and check again. Nothing was overwritten." }, 409, cors);
+      await env.DB.prepare("UPDATE outcome_orders SET operator_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind("CAPTCHA cleared. Your agent continues this item and records proof in your dashboard.", orderId).run().catch(() => null);
+      await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: "desk.captcha_unblocked", orderId, accountId: row.account_id || null, metadata: { batchId, itemId } }).catch(() => {});
+      invalidateCachedReads(env, "agents-presence");
+      return json({ ok: true, unblocked: true, orderId, batchId, itemId, nextAction: "Agent continues this exact item now." }, 200, cors);
     }
 
     if (path === "/api/outcomes/operator/queue" && request.method === "GET") {

@@ -14,7 +14,7 @@ test('desk glass, grainient, Geist and palette', () => {
 })
 test('desk sticky glass search on queue agents invoices', () => {
   assert.ok(css.includes('.desk-sticky-tools{position:sticky'))
-  assert.ok(desk.includes('Search queue, buyer or status'))
+  assert.ok(desk.includes('Search requests'))
   assert.ok(desk.includes('Search agents or presence'))
   assert.ok((desk.match(/desk-sticky-tools/g) || []).length >= 3)
 })

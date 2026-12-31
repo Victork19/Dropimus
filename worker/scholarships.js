@@ -610,7 +610,7 @@ export function assessFeasibility(records, profile = {}, now = new Date()) {
     rejectionOptions: feasible ? [] : [
       'Widen destinations or allow adjacent fields, then rerun the free screen. No payment is taken for a failed screen.',
       'Buy Database only for the full labelled CSV and search it yourself; preparation is not included.',
-      'Join the waitlist or rerun later when documents, English evidence or deadlines change. A failed screen never charges you.',
+      'Request execution or rerun later when documents, English evidence or deadlines change. A failed screen never charges you.',
     ],
     widening: feasible ? [] : [
       ...(missingDecidingFacts.length ? [`Answer the deciding facts first: ${missingDecidingFacts.join(', ')}.`] : []),
@@ -1154,7 +1154,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
           AND reservation_expires_at > ? AND (account_id = ? OR lower(email) = ?) LIMIT 1`)
         .bind(new Date().toISOString(), account.id, String(account.email).toLowerCase()).first().catch(() => null)
       if (!ownPending && cap.remaining <= 0) return json({ ok: false, code: 'capacity_full', waitlist: true, capacity: cap,
-        error: 'Preparation capacity is full right now across all executions, so this is waitlist only. Database only is still open. No payment was taken and no place is guaranteed.' }, 409, cors)
+        error: 'Preparation capacity is full right now across all executions, so request execution instead. Database only is still open. No payment was taken and no place is guaranteed.' }, 409, cors)
     }
     const existing = await env.DB.prepare(`SELECT * FROM scholarship_orders
       WHERE COALESCE(product_id,'bundle') = ? AND (account_id = ? OR lower(email) = ?)
@@ -1243,7 +1243,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
         if (executionOrderId) await env.DB.prepare("UPDATE outcome_orders SET status='expired', payment_status='Expired', updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status='Unpaid'").bind(executionOrderId).run().catch(() => {})
         if (insertedOrder?.duplicatePending && !ownsEmail) return neutralCheckEmail()
         return json({ ok: false, code: insertedOrder?.duplicatePending ? 'checkout_already_open' : 'capacity_full', waitlist: !insertedOrder?.duplicatePending, capacity: await capacity(env, { forceFresh: true }),
-          error: insertedOrder?.duplicatePending ? 'A checkout for this email and product is already open. Finish that checkout or wait for it to expire. No new payment was taken.' : 'The 10-place preparation cohort is full. This is waitlist only. Database only is still open. No payment was taken and no place is guaranteed.' }, 409, cors)
+          error: insertedOrder?.duplicatePending ? 'A checkout for this email and product is already open. Finish that checkout or wait for it to expire. No new payment was taken.' : 'The 10-place preparation cohort is full. Request execution instead. Database only is still open. No payment was taken and no place is guaranteed.' }, 409, cors)
       }
     }
     // Creator token is the current generation. The success token is
@@ -1271,7 +1271,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
           if (linked) await env.DB.prepare("UPDATE outcome_orders SET status='expired', payment_status='Expired', updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status='Unpaid'").bind(linked).run().catch(() => {})
         }
         return json({ ok: false, code: 'capacity_full', waitlist: true, capacity: await capacity(env, { forceFresh: true }),
-          error: 'Preparation capacity is full right now across all executions, so this is waitlist only. Database only is still open. No payment was taken and no place is guaranteed.' }, 409, cors)
+          error: 'Preparation capacity is full right now across all executions, so request execution instead. Database only is still open. No payment was taken and no place is guaranteed.' }, 409, cors)
       }
     }
     if (canaryMode(env).active && product === 'database') {
@@ -1279,7 +1279,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       if (!claim.ok) {
         if (!reusableExisting) await env.DB.prepare("UPDATE scholarship_orders SET status='expired', checkout_url=NULL, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='awaiting_payment'").bind(orderId).run().catch(() => {})
         return json({ ok: false, code: claim.code, waitlist: true,
-          error: 'The one database canary place is taken. This is waitlist only. No payment was taken and no place is guaranteed.' }, 409, cors)
+          error: 'The one database canary place is taken. Request execution instead. No payment was taken and no place is guaranteed.' }, 409, cors)
       }
     }
     if (reusableExisting?.checkout_url) {
@@ -1325,7 +1325,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     await ensureScholarshipTables(env)
     const kind = body.test === true || body.kind === 'internal_test' ? 'internal_test' : 'partner'
     if (kind === 'partner' && canaryMode(env).active)
-      return json({ ok: false, code: 'canary_database_only', waitlist: true, error: 'Partners are waitlist only during the database canary. Real partner codes cannot be created. Nothing was stored.' }, 409, cors)
+      return json({ ok: false, code: 'canary_database_only', waitlist: true, error: 'Partners are request execution only during the database canary. Real partner codes cannot be created. Nothing was stored.' }, 409, cors)
     if (kind === 'partner' && String(env.PARTNER_PROGRAM_APPROVED || '') !== '1')
       return json({ ok: false, code: 'partner_program_unapproved', error: 'Partner programme terms are not approved yet. Real partner codes cannot be created; internal test codes only. Nothing was stored.' }, 409, cors)
     await env.DB.prepare(`INSERT INTO scholarship_partner_codes (code,partner_name,partner_email,rate_bps,active,kind)
@@ -1536,7 +1536,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     return json({ ok: true, downloadUrl: csvDownloadUrl(token), expiresAt: new Date(expiresAt).toISOString(), recordCount: records.length, format: 'csv', watermarked: true }, 200, cors)
   }
   if (path === '/api/scholarships/search' && request.method === 'GET' && (entitlement.product_id || 'bundle') === 'database') {
-    return json({ ok: false, error: 'Database only is a watermarked CSV download. Use the download link. Dashboard search and preparation are waitlist only right now.', code: 'csv_only', downloadLinkPath: '/api/scholarships/download-link' }, 403, cors)
+    return json({ ok: false, error: 'Database only is a watermarked CSV download. Use the download link. Dashboard search and preparation are request execution only right now.', code: 'csv_only', downloadLinkPath: '/api/scholarships/download-link' }, 403, cors)
   }
   if (path === '/api/scholarships/search' && request.method === 'GET') { await chargeReadBudget(env, 10).catch(() => {}) // static indexed dataset; D1 only session+entitlement+saved, indexed, ~10 rows. Paid buyer never blocked.
     const filters = Object.fromEntries(url.searchParams)

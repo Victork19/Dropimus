@@ -188,7 +188,9 @@ export function evidenceSummary(orders = [], { now = Date.now() } = {}) {
           destinationLabel: destinationLabel(item?.destination),
           status,
           submitted: itemIsSubmitted(item, proof),
-          completed: status === "replied" || (itemIsSubmitted(item, proof) && Boolean(proof)),
+          // Completed is a subset of submitted: a replied status without
+          // a bound receipt is unrecorded only, never completed.
+          completed: itemIsSubmitted(item, proof) && Boolean(proof),
           accessScenario: clean(item?.access_scenario || item?.accessScenario),
           submissionSource: itemSubmissionSource(item, proof),
           submissionActor: clean(item?.submission_actor || item?.submissionActor),
@@ -217,7 +219,10 @@ export function evidenceSummary(orders = [], { now = Date.now() } = {}) {
   const items = [...latestByItem.values()];
   // Simulated items are excluded from every buyer-facing list and
   // count: submitted, prepared, completed and capability alike.
-  const realItems = items.filter((item) => !item.simulated);
+  // Sandbox orders are test orders: excluded from every buyer total
+  // (submitted, prepared, completed, waiting, capability). byOrder
+  // still labels them sandbox so the exclusion is visible, not silent.
+  const realItems = items.filter((item) => !item.simulated && !item.sandboxOrder);
   for (const item of realItems) {
     const at = item.preparedAt ? Date.parse(String(item.preparedAt).includes("T") ? item.preparedAt : `${String(item.preparedAt).replace(" ", "T")}Z`) : NaN;
     item.ageMs = Number.isFinite(at) ? Math.max(0, now - at) : null;
