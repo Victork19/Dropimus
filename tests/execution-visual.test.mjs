@@ -26,13 +26,13 @@ test('v41 loads after v40', () => {
   assert.ok(main.indexOf("v41.css") > main.indexOf("v40.css"))
 })
 
-test('Airdrop mobile parachute has explicit top clearance and no transform crop', () => {
+test('closed Airdrop is absent from buyer catalog visuals', () => {
   assert.match(v42, /transform:none!important/)
   assert.match(v42, /op-supplied-airdrop-hunting-operator img/)
   assert.match(v42, /top:36px!important/)
   assert.match(v42, /width:calc\(100% - 72px\)!important/)
   assert.match(v42, /height:calc\(100% - 148px\)!important/)
-  assert.match(executions, /airdrop-wallet-v2\.svg/)
+  assert.doesNotMatch(executions.slice(executions.indexOf('const OPERATOR_FOCUS'), executions.indexOf('function CategoryImage')), /airdrop/)
   assert.doesNotMatch(executions, /op-supplied-visual img.*scale: 1\.16/s)
   assert.ok(existsSync(new URL('../public/img/airdrop-wallet-v2.svg', import.meta.url)))
   assert.ok(main.indexOf('v42.css') > main.indexOf('v41.css'))
@@ -43,7 +43,7 @@ test('catalog one action per outcome category, no supplied images, resource lang
   assert.equal((catalog.match(/catalog-hire/g) || []).length, 1)
   assert.doesNotMatch(catalog, /See details|op-supplied-visual|airdrop-wallet|career-application/)
   assert.doesNotMatch(catalog, /GridBackground/)
-  assert.match(catalog, /Choose one\. We do the work\./)
+  assert.match(catalog, /Start with the database\./)
   assert.doesNotMatch(catalog, /Flagship|floors first/)
   assert.doesNotMatch(executions, /masthead-cta|ledger-cta/)
   const v43 = readFileSync(new URL('../src/v48.css', import.meta.url), 'utf8')

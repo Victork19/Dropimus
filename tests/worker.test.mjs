@@ -1808,7 +1808,7 @@ test("renewal: exact price, pending child reused, webhook exactly once, existing
 });
 
 
-test("scope taxonomy: exact five, stable slugs, pilot prices, scholarship distinct, old orders preserved", async () => {
+test("scope taxonomy: four marketed plus closed airdrop preserved internally, stable slugs, pilot prices, scholarship distinct, old orders preserved", async () => {
   const { env, db } = makeEnv();
   const r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.deepEqual(r.json.offers.map((o) => [o.slug, o.name, o.pilotDisplay]), [
@@ -1850,7 +1850,7 @@ test("scope taxonomy: exact five, stable slugs, pilot prices, scholarship distin
   assert.match(executions, /slug: 'grant-hunter-operator'[^\n]*image: '\/img\/grant-proposal\.svg'/);
   assert.match(executions, /slug: 'scholarship-operator'[^\n]*image: '\/img\/scholarship-checklist\.svg'/);
   assert.match(executions, /slug: 'client-acquisition-operator'[^\n]*image: '\/img\/client-pipeline\.svg'/);
-  assert.match(executions, /slug: 'airdrop-hunting-operator'[^\n]*image: '\/img\/airdrop-wallet-v2\.svg'/);
+  assert.doesNotMatch(executions.slice(executions.indexOf("const OPERATOR_FOCUS"), executions.indexOf("function CategoryImage")), /airdrop/);
   assert.ok(!/slug: 'scholarship-operator'[^\n]*grant-proposal/.test(executions), "scholarship never uses grant image");
   assert.ok((executions.match(/landing-pursuit-media/g) || []).length >= 2 && executions.includes("CategoryImage"), "restored landing catalog detail cards carry supplied category images");
   assert.match(workerSource, /Never collapse Scholarship and Grant/);
@@ -1869,7 +1869,7 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
   assert.match(source, /grant-proposal/);
   assert.match(source, /scholarship-checklist/);
   assert.match(source, /client-pipeline/);
-  assert.match(source, /airdrop-wallet/);
+  assert.doesNotMatch(source.slice(source.indexOf("const OPERATOR_FOCUS"), source.indexOf("function CategoryImage")), /airdrop/);
   assert.match(source, /career-application/);
     assert.ok(!source.includes("hero-supplied-images"), "supplied images stay out of the hero");
   assert.ok((source.match(/landing-pursuit-media/g) || []).length >= 2 && source.includes("CategoryImage"), "restored cards carry supplied category images");

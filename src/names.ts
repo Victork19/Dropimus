@@ -7,5 +7,6 @@ export const EXECUTION_NAMES: Record<string, string> = {
   'client-acquisition-operator': 'Client Acquisition',
   'airdrop-hunting-operator': 'Airdrop Eligibility & Monitoring',
 }
-export const EXECUTION_NAME_LIST = Object.values(EXECUTION_NAMES)
+export const MARKETED_EXECUTION_NAME_LIST = ['Job Search & Applications','Scholarship Pursuit','Funding & Grant Pursuit','Client Acquisition']
+export const EXECUTION_NAME_LIST = MARKETED_EXECUTION_NAME_LIST
 export const executionName = (slug: string, fallback?: string) => EXECUTION_NAMES[slug] || fallback || slug

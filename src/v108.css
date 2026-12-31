@@ -67,3 +67,7 @@
 .landing-pursuit-record{position:absolute;left:16px;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:7px;z-index:1}
 .landing-pursuit-record span{background:#090A0D;color:#FFFFFF;padding:7px 11px;font-size:11px}
 @media(max-width:900px){.landing-pursuit-media{min-height:250px}}
+
+/* Four marketed cards: flagship full row, two middle, final full row, no orphan gap. */
+.landing-pursuit-card:last-child{grid-column:1/-1;grid-template-columns:34% 66%!important}
+@media(max-width:900px){.landing-pursuit-card:last-child{grid-column:auto;grid-template-columns:1fr!important}}

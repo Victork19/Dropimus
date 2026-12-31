@@ -12,12 +12,11 @@ const EXECUTION_META = {
   'scholarship-operator': ['Scholarship Pursuit', 'Open-capacity 3-Day Scholarship Sprint ₦5,000 in Nigeria, USD 4.00 outside: minimum 8 researched, 4 screened, 2 packs prepared; caps 30, 12, 4. Submitted cap 4, minimum 0, open while capacity lasts. Awards are not guaranteed.'],
   'grant-hunter-operator': ['Funding & Grant Pursuit', 'Open-capacity 3-Day Funding Sprint ₦5,000 in Nigeria, USD 4.00 outside: minimum 5 researched, 2 screened, 1 draft pack; caps 20, 8, 2. Submitted cap 2, minimum 0, open while capacity lasts. Awards are not guaranteed.'],
   'client-acquisition-operator': ['Client Acquisition', 'Open-capacity 3-Day Client Sprint ₦5,000 in Nigeria, USD 4.00 outside: minimum 15 researched, 8 qualified, 5 contact-ready; caps 60, 25, 20. Outreach sent cap 20, minimum 0, open while capacity lasts. Clients and revenue are not guaranteed.'],
-  'airdrop-hunting-operator': ['Airdrop Eligibility & Monitoring', 'Open-capacity 3-Day Airdrop Sprint ₦5,000, one public wallet: minimum 10 researched, 5 eligibility-checked, 1 prepared, 3 monitoring checks; claims cap 5, minimum 0, open while capacity lasts. No reward is guaranteed and points are worth zero until paid.'],
 }
 
 const ROUTE_META = {
   '/': ['Dropimus · Choose an execution', 'Choose one. We do the work. You buy execution, we show the work: submitted minimum 0, evidence in your dashboard, no outcome guaranteed.'],
-  '/executions': ['Executions · Dropimus', 'Five execution sprints: jobs, scholarships, funding, clients and airdrop eligibility. Agents work a paid window and proof lives in your dashboard. No outcome is guaranteed.'],
+  '/executions': ['Executions · Dropimus', 'Four execution categories: jobs, scholarships, funding and clients. Agents work a paid window and proof lives in your dashboard. No outcome is guaranteed.'],
   '/scholarships': ['Scholarship Pursuit · Dropimus', 'Labelled scholarship routes and preparation help inside Scholarship Pursuit. Submitted minimum 0, awards are not guaranteed, and deadlines are confirmed on the official programme page.'],
   '/contact': ['Contact · Dropimus', 'Contact Dropimus about an order, a correction or a question. Signed-in buyers can open a support case tied to their order.'],
   '/privacy': ['Privacy · Dropimus', 'Read the Dropimus privacy policy.'],

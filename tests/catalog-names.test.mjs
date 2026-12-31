@@ -14,5 +14,5 @@ test('names single source, no legacy product labels customer-facing', async () =
     assert.ok(s.includes("from './names'"), f);
     assert.doesNotMatch(s, /Career Applications AI Agent|Scholarship AI Agent|Grant Hunter AI Agent|Client Pipeline AI Agent|Airdrop Hunting AI Agent|5 AI agents/); }
   const ex = await readFile(new URL('../src/executions.tsx', import.meta.url), 'utf8');
-  assert.match(ex, /5 pursuits available/);
+  assert.match(ex, /4 pursuits available/);
 });

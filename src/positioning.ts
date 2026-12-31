@@ -1,5 +1,5 @@
 export const DROPIMUS_PROMISE = 'You buy execution. We show the work.'
-export const DROPIMUS_PROMISE_DETAIL = 'Open while capacity lasts. Conservative floors, high caps, submitted minimum 0.'
+export const DROPIMUS_PROMISE_DETAIL = 'Start with the scholarship database. Pay once. Your labelled CSV is emailed. Preparation and sprints are waitlist only.'
 export const DROPIMUS_PRINCIPLE = 'Stop searching. Start pursuing.'
 export const PUBLIC_VOLUME_VALUE = 'Public volume moves first. Restricted steps stage for one relief session. Submitted counts only with receipts.'
 export const DROPIMUS_RESPONSIBILITY = 'Floors we control, or a refund. Submitted counted only with a receipt.'
@@ -24,7 +24,6 @@ export const PROMISE_TABLE = [
   ['Application preparation, to a floor', 'Grant approval'],
   ['Permitted submissions, capped', 'Client conversions'],
   ['Prospect research and outreach', 'Revenue or closed deals'],
-  ['Airdrop monitoring, to a floor', 'Token allocations'],
   ['Execution visibility', 'Third-party decisions'],
 ] as const
 export type CategoryPositioning = {
