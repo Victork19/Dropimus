@@ -12,7 +12,7 @@ import {
 const NOW = new Date('2026-12-30T21:30:00Z')
 const completeProfile = {
   level: 'masters', field: 'engineering_technology', countries: [],
-  citizenship: 'Nigeria', englishTest: 'IELTS 6.5', documentsReady: true,
+  citizenship: 'Nigeria', currentQualification: 'BSc Engineering', englishTest: 'IELTS 6.5', documentsReady: true,
   constraints: 'none', currentQualification: 'BSc Engineering, Second Class Upper',
 }
 const record = (overrides = {}) => ({
@@ -101,7 +101,7 @@ test('offer API restates live metrics and buyer count; demo is masked prepayment
 })
 
 test('feasibility hard gates: deciding facts, empty level/field, deadline, citizenship, English, documents, constraints', () => {
-  assert.deepEqual(decidingFactsMissing({ level: 'masters' }), ['citizenship', 'englishTest', 'documentsReady', 'constraints'])
+  assert.deepEqual(decidingFactsMissing({ level: 'masters' }), ['currentQualification', 'citizenship', 'englishTest', 'documentsReady', 'constraints'])
   assert.equal(assessFeasibility(many(12), { level: 'masters' }, NOW).feasible, false)
   assert.equal(assessFeasibility(many(12), completeProfile, NOW).feasible, true)
   // Empty level or field never passes, even for any-field profiles.

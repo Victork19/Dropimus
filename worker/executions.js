@@ -529,9 +529,9 @@ export async function queueRefundDue(env, order, dueMinor, reason = "floor_short
   const refunded = Math.max(0, Number(order?.refunded_minor || 0));
   if (!order?.id) return { queued: false, dueMinor: due, outstandingMinor: 0 };
   const live = await env.DB.prepare(`SELECT id, status, amount_minor FROM refund_requests
-    WHERE order_id = ? AND status IN ('queued','initiating','processing')
+    WHERE order_id = ? AND status IN ('queued','initiating','processing','manual_required')
     ORDER BY created_at DESC LIMIT 1`).bind(order.id).first().catch(() => null);
-  if (live && ["initiating", "processing"].includes(live.status))
+  if (live && ["initiating", "processing", "manual_required"].includes(live.status))
     return { queued: false, locked: true, requestId: live.id, requestStatus: live.status,
       dueMinor: Math.max(0, Number(order.refund_due_minor || 0)),
       outstandingMinor: Math.max(0, Number(live.amount_minor || 0)) };
@@ -553,7 +553,7 @@ export async function queueRefundDue(env, order, dueMinor, reason = "floor_short
         partner_clawback_status = CASE WHEN partner_clawback_status = 'clawed_back' THEN 'clawed_back'
           WHEN ? > 0 THEN 'pending' ELSE 'none' END,
         updated_at = CURRENT_TIMESTAMP WHERE id = ?
-        AND refund_status NOT IN ('initiating','processing')`)
+        AND refund_status NOT IN ('initiating','processing','manual_required')`)
       .bind(due, refunded, clawback, clawback, order.id).run().catch(() => {});
     return { queued: false, cancelled: Boolean(live), dueMinor: due, outstandingMinor: 0, slaDueAt, clawbackMinor: clawback };
   }
@@ -564,7 +564,7 @@ export async function queueRefundDue(env, order, dueMinor, reason = "floor_short
       partner_clawback_minor = ?,
       partner_clawback_status = CASE WHEN partner_clawback_status = 'clawed_back' THEN 'clawed_back' WHEN ? > 0 THEN 'pending' ELSE 'none' END,
       updated_at = CURRENT_TIMESTAMP WHERE id = ?
-      AND refund_status NOT IN ('initiating','processing')`)
+      AND refund_status NOT IN ('initiating','processing','manual_required')`)
     .bind(due, now, slaDueAt, commission, clawback, clawback, order.id).run().catch(() => {});
   let requestId = live?.id || null;
   if (live) {
@@ -790,6 +790,9 @@ export async function initiateBachsRefund(env, orderId, { amountMinor = null, fe
   if (!order) return { ok: false, status: 404, error: "Order not found." };
   if (!["Successful", "Refunded"].includes(order.payment_status))
     return { ok: false, status: 409, error: "Only a paid order can be refunded. Nothing was sent to Bachs." };
+  const manualLock = await env.DB.prepare(`SELECT id FROM refund_requests WHERE order_id = ? AND status = 'manual_required' ORDER BY created_at DESC LIMIT 1`).bind(order.id).first().catch(() => null);
+  if (manualLock || order.refund_status === "manual_required")
+    return { ok: false, status: 409, code: "refund-manual-reconciliation-required", error: "Refund outcome needs manual reconciliation in Bachs before any new attempt. Nothing was sent to Bachs." };
   if (amountMinor == null && !(Number(order.refund_due_minor || 0) > Number(order.refunded_minor || 0))) {
     await assessRefundDue(env, order.id).catch(() => null);
     order = await getOrder(env, order.id) || order;
@@ -2893,6 +2896,20 @@ async function claimOrder(env, id, identity) {
 }
 
 
+export async function activatePaidExecution(env, orderId) {
+  let row = await getOrder(env, orderId).catch(() => null);
+  if (!row || !["Successful","Free"].includes(row.payment_status)) return { activated: false, reason: "not_paid" };
+  row = await healBriefStatus(env, row).catch(() => row);
+  const brief = briefCompleteness(row);
+  if (!brief.complete) {
+    await env.DB.prepare("UPDATE outcome_orders SET assignment_fallback_reason = ? WHERE id = ? AND (assigned_agent_id IS NULL OR assigned_agent_id = '')")
+      .bind(`brief_incomplete:${(brief.missing || []).join(",")}`.slice(0,200), row.id).run().catch(() => null);
+    return { activated: false, reason: "brief_incomplete", missing: brief.missing || [] };
+  }
+  row = await startExecutionClock(env, row).catch(() => row);
+  const assigned = row.assigned_agent_id ? row.assigned_agent_id : await autoAssign(env, row.id).catch(() => null);
+  return { activated: true, assignedAgentId: assigned || null, executionStartedAt: row.execution_started_at || null, dueAt: row.due_at || null };
+}
 // Auto-dispatch: a queued order is assigned immediately, no human click.
 // Connected agents first (seen in 30 minutes), fewest open claims wins;
 // otherwise the top agent owns it until a worker claims via claim_next.

@@ -41,7 +41,7 @@ test('search filters and feasibility gate', async () => {
   const generic = assessFeasibility(records, { level: 'masters' })
   assert.equal(generic.feasible, false, 'deciding facts are hard gates')
   assert.equal(generic.applicationReadyCount, 0)
-  assert.deepEqual(generic.missingDecidingFacts, ['citizenship', 'englishTest', 'documentsReady', 'constraints'])
+  assert.deepEqual(generic.missingDecidingFacts, ['currentQualification', 'citizenship', 'englishTest', 'documentsReady', 'constraints'])
   const profile = { level: 'masters', field: 'engineering_technology', countries: [], citizenship: 'Nigeria', englishTest: 'IELTS 6.5', documentsReady: true, constraints: 'none', currentQualification: 'BSc Engineering, Second Class Upper' }
   const feasible = assessFeasibility(records, profile)
   assert.equal(feasible.feasible, true)

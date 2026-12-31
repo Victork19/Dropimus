@@ -492,6 +492,7 @@ export function scholarshipDataMetrics(records, now = new Date()) {
 export function decidingFactsMissing(profile = {}) {
   const missing = []
   if (!String(profile.level || '').trim()) missing.push('level')
+  if (!String(profile.currentQualification || profile.current_qualification || '').trim()) missing.push('currentQualification')
   if (!String(profile.citizenship || '').trim()) missing.push('citizenship')
   if (!String(profile.englishTest || profile.english_test_status || '').trim()) missing.push('englishTest')
   if (typeof profile.documentsReady !== 'boolean' && !String(profile.documents_ready_status || '').trim()) missing.push('documentsReady')
@@ -1910,11 +1911,13 @@ export async function scholarshipPaymentEvent(env, body, event) {
       product_id=excluded.product_id, status='active', updated_at=CURRENT_TIMESTAMP`)
       .bind(crypto.randomUUID(), order.id, account?.id || null, order.email, now, accessExpiry(now), order.execution_order_id || null, order.product_id || 'bundle').run()
     if (order.execution_order_id) {
-      await env.DB.prepare(`UPDATE outcome_orders SET payment_status='Successful', status='queued',
+      await env.DB.prepare(`UPDATE outcome_orders SET payment_status='Successful',
+        status=CASE WHEN status IN ('awaiting_payment','payment_failed','expired') THEN 'queued' ELSE status END,
         paid_at=COALESCE(paid_at,?), account_id=COALESCE(account_id,?), updated_at=CURRENT_TIMESTAMP
         WHERE id=? AND payment_status NOT IN ('Refunded')`)
         .bind(now, account?.id || null, order.execution_order_id).run().catch(() => {})
       await releasePoolCapacity(env, order.execution_order_id).catch(() => {})
+      try { const { activatePaidExecution } = await import('./executions.js'); await activatePaidExecution(env, order.execution_order_id) } catch {}
     }
     if ((order.product_id || 'bundle') === 'database' && canaryMode(env).active) await consumeCanarySlot(env, order.id)
     const email = (order.product_id || 'bundle') === 'database'
