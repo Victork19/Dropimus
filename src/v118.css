@@ -3,3 +3,50 @@
 .support-reply strong{font-size:.82rem;letter-spacing:.02em}
 .support-reply p{margin:.25rem 0}
 .support-case .inline-form{margin-top:.75rem}
+
+/* Dashboard app-bar logo scale, Victor 31 Dec 2026.
+   The preserved Mark asset is 480x331 intrinsic. Dashboard brand had no
+   explicit .mark size, so it rendered huge and pushed wordmark/nav out.
+   Scope only buyer app and payment return brand; logo asset unchanged. */
+.buyer-app .cmd-bar{
+  min-height:64px!important;
+  align-items:center!important;
+}
+.buyer-app .cmd-brand,
+.payment-shell .cmd-brand{
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:9px!important;
+  min-height:44px!important;
+  flex:0 0 auto!important;
+  line-height:1!important;
+}
+.buyer-app .cmd-brand .mark,
+.payment-shell .cmd-brand .mark{
+  width:auto!important;
+  height:34px!important;
+  max-width:52px!important;
+  flex:0 0 auto!important;
+  object-fit:contain!important;
+  object-position:center!important;
+}
+.buyer-app .cmd-brand>span,
+.payment-shell .cmd-brand>span{
+  display:block!important;
+  line-height:1!important;
+  white-space:nowrap!important;
+}
+@media(max-width:760px){
+  .buyer-app .cmd-bar{
+    min-height:60px!important;
+    padding-inline:16px!important;
+    gap:12px!important;
+  }
+  .buyer-app .cmd-brand,
+  .payment-shell .cmd-brand{gap:8px!important;font-size:18px!important}
+  .buyer-app .cmd-brand .mark,
+  .payment-shell .cmd-brand .mark{
+    height:30px!important;
+    max-width:46px!important;
+  }
+}
