@@ -545,8 +545,8 @@ test('success confirmation first, CSV email link-only resend deduped', async () 
     assert.equal(brevoBodies.length, 1)
     // Legacy app-host email already sent must not block one corrected
     // direct-host resend (Victor landed on dashboard, 31 Dec 2026).
-    db.tables.emailLog.delete(`database-csv-download-page:${order.id}`)
-    db.tables.emailLog.set(`database-csv:${order.id}`, { status: 'sent', detail: 'legacy-msg', attempts: 2 })
+    db.tables.emailLog.delete(`database-csv-overview-page:${order.id}`)
+    db.tables.emailLog.set(`database-csv-download-page:${order.id}`, { status: 'sent', detail: 'legacy-msg', attempts: 2 })
     const corrected = await (await callScholarships(env, '/api/scholarships/resend-csv', { method: 'POST', body: { order: order.id } })).json()
     assert.equal(corrected.sent, true, 'one corrected downloads-host email after legacy send')
     assert.equal(brevoBodies.length, 2)

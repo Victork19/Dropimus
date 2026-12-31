@@ -197,7 +197,7 @@ export const isAccessActive = (entitlement, now = new Date()) => Boolean(entitle
 // provision new custom domains, verified live 31 Dec 2026),
 // serving the same signed endpoint as a direct attachment, no auth.
 export const csvDownloadUrl = (token) => `https://www.dropimus.com/api/scholarships/download.csv?token=${encodeURIComponent(token)}`
-export const databaseCsvDedupeKey = (orderId) => `database-csv-download-page:${orderId}`
+export const databaseCsvDedupeKey = (orderId) => `database-csv-overview-page:${orderId}`
 let recordsPromise
 export async function scholarshipRecords() {
   if (!recordsPromise) {
@@ -1065,7 +1065,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     let csvEmailMessageId = null
     let downloadUrl = null
     if (paid && (!currentBachsEnvironment(env) || order.environment === currentBachsEnvironment(env))) {
-      const log = await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(databaseCsvDedupeKey(order.id)).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv-downloads:${order.id}`).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv-direct:${order.id}`).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
+      const log = await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(databaseCsvDedupeKey(order.id)).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv-download-page:${order.id}`).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv-downloads:${order.id}`).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv-direct:${order.id}`).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
       csvEmailSent = log?.status === 'sent'
       if (product === 'database') { csvEmailStatus = log?.status || 'not_sent'; csvEmailReason = log?.status === 'sent' ? null : (log?.detail || null); csvEmailAttempts = log?.attempts ?? null; csvEmailMessageId = log?.status === 'sent' ? (log?.detail || null) : null }
       const expiresAt = Date.now() + 15 * 60000
