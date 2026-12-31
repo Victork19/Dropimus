@@ -79,7 +79,7 @@ test("checkout waitlists third sprint with no payment, sale gate recorded when a
   const offers = await call(env, "/api/outcomes/offers");
   assert.equal(offers.json.sprintAdmission.admitted, false);
   assert.ok(offers.json.offers.every((o) => o.availability.purchasable === false && o.availability.waitlist === true));
-  db.prepare("UPDATE outcome_orders SET status = 'proof_ready' WHERE id = 'seed_sprint_2'").run();
+  db.prepare("UPDATE outcome_orders SET status = 'proof_ready', window_completed_at = CURRENT_TIMESTAMP WHERE id = 'seed_sprint_2'").run();
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ checkout_url: "https://pay.example.test/sprint", checkout_id: "chk_sprint" });
   try {

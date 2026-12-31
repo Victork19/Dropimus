@@ -103,3 +103,56 @@ says first come, no place reserved or guaranteed, no payment taken.
 Resend outcomes are newly_sent, already_sent, cooldown, limit_reached
 or failed; duplicate suppression must never read as a new email sent.
 
+## Preparation instrument, Gate 1 support
+
+Added 31 December 2026. Preparation only: completing the steps
+below is the proof, writing them here passes nothing. Master gate
+file: docs/launch-gate-preparation-instruments.md, actions V1 to
+V5. Bachs is excluded from this pass; a support test never involves
+a payment, a card, or a refund execution.
+
+Mailbox proof test, exact steps:
+
+1. Victor confirms who holds access to contact@dropimus.com and
+   the monitoring cadence. Record name or role. (V1)
+2. From an outside address not on the dropimus.com domain, send one
+   test email to contact@dropimus.com with a unique subject line
+   containing the date. Record sent time. (V2)
+3. Confirm arrival in the mailbox, including checking spam or junk
+   once. Record received time and message id. Arrival in spam is
+   recorded as arrival in spam, not as a pass. (V2)
+4. Reply from contact@dropimus.com to the outside address. Record
+   reply time and message id. (V2)
+5. Confirm the reply arrives at the outside address. Record
+   received-back time. Check MX and SPF read-back the same day and
+   record the result and date. (V2)
+6. Victor approves or changes the proposed response targets,
+   business days, hours and timezone, and decides publish as SLA
+   or internal only. Record the approved text. (V3)
+7. Victor confirms the ownership proof standard for changing a
+   buyer email or moving access. Record the standard text. Until
+   confirmed, support does not move access. (V4)
+8. Send one escalation test through the confirmed paging channel
+   for a payment or access case. Record channel, message id, sent
+   time and acknowledgement time. (V5)
+
+Proof fields, all Open until filled with evidence:
+
+| Proof field | Evidence to record | Status |
+| --- | --- | --- |
+| Mailbox holder and responder role | Name or role, monitoring cadence | Open |
+| Inbound test | Subject, message id, sent and received times | Open |
+| Spam or junk check | Result stated plainly | Open |
+| Outbound reply test | Message id, reply and received-back times | Open |
+| MX and SPF read-back | Result and date checked | Open |
+| Response targets | Approved text, days, hours, timezone | Open |
+| SLA publish decision | Publish or internal only, Victor words, date | Open |
+| Ownership proof standard | Approved standard text | Open |
+| Escalation test | Channel, message id, sent and ack times | Open |
+
+Pass rule: every row filled, inbound and outbound both proven,
+named responder, approved targets. Fail rule: test mail lost, in
+spam without a fix, or no named responder keeps Gate 1 Open and
+blocks paid launch preparation. No response-time SLA is published
+before this table passes.
+

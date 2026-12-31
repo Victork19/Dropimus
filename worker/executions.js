@@ -44,7 +44,7 @@ import { recordDeliveryEvent, deliverySummary, evaluateFloorDelivery, economicsG
 import { deskMetrics, ensureMetricsSchema, isTestEmail, cleanAttributionRef, recordExecutionEvent } from "./metrics.js";
 import { compensationSnapshot, markAssignedOperator, markCompletedOperator, associatedAgentIds, operatorEligibility, operatorForAgent, operatorAssociationForAgent, operatorForRef, operatorStatement, upsertOperator, associateOperatorAgent, recordOperatorSettlement, syncExecutionLedger, ALLOCATION_BASIS } from "./operators.js";
 import { storageConfig, documentKey, validDocumentKey, presignR2, verifyStoredObject } from "./storage.js";
-import { ensureOrchestrationSchema, recordWorkItem, workLedgerFor, workLedgersFor, dedupeKeyFor, WORK_STAGES } from "./orchestration.js";
+import { ensureOrchestrationSchema, recordWorkItem, workItemWriteStatement, workLedgerFor, workLedgersFor, dedupeKeyFor, WORK_STAGES } from "./orchestration.js";
 import { ensureSecuritySchema, auditEvent, recordCheckoutConsents, activeConsent, validateUploadMeta, inspectFileBytes, classifyBatchItem, batchAccessSummary, canTransitionOrder, MCP_TOOL_POLICY, CONSENT_DEFINITIONS, RETENTION_POLICY, SECURITY_POLICY_VERSION } from "./security.js";
 import { verifiedSkillBodies, DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION, CONFIDENTIALITY_STATEMENT, DECISION_STACK, OPERATOR_PACKS, ensureDoctrine, claimGate, pauseState, registerClaim, releaseDoctrineClaim, activeClaim, recordDecision, recordInjection, scanInjection, doctrineRegistry, capacityState, reserveCapacity, releaseCapacity, capacitySettings, updateCapacitySettings, bundleHashFor, isCurrentAcknowledgement, doctrineBundle } from "./doctrine.js";
 import { needsInfoCategories, validateNeedsInfo, validateStructuredNeedsInfo, structuredNeedsInfoNote, assessNeedsInfoAsk } from "./needs-info-policy.js";
@@ -58,7 +58,7 @@ import { isSandboxOrder, isSimulatedItem, isSimulatedProof, isSimulatedText, SAN
 import { BUNDLE as SCHOLARSHIP_BUNDLE, SCHOLARSHIP_PRICES, deadlineAlerts as scholarshipDeadlineAlerts, publicRecord as scholarshipPublicRecord, scholarshipRecords, scholarshipDataMetrics } from "./scholarships.js";
 import { poolAdmission as sharedPoolAdmission, poolDemandRows } from "./capacity-pool.js";
 import { classifyCapacityRow, briefAsksFromMissing, preparedReplacementPlan, heartbeatRecovery, receiptRefundProof } from "./execution-cleanup.js";
-import { AGENT_HEALTH_POLICY, enforceAgentHealthGates, agentHealthSummary, orderCooldown, healthGateForOrder, healthGatesForOrders, recordStaleTakeover, clearAgentHealthPenalty } from "./agent-health.js";
+import { AGENT_HEALTH_POLICY, enforceAgentHealthGates, agentHealthSummary, orderCooldown, healthGateForOrder, healthGatesForOrders, recordStaleTakeover, clearAgentHealthPenalty, staleTakeoverDecision } from "./agent-health.js";
 import { cachedRead, invalidateCachedReads, shouldRunThrottled, ensureReadIndexes, placeholders, groupRowsBy, readBudget, chargeReadBudget, budgetLimit, isD1Emergency, d1EmergencyAlert } from "./d1-reads.js";
 
 /* Victor 28 Dec 2026: exactly five marketed executions. A live execution can
@@ -630,43 +630,104 @@ export async function assessRefundDue(env, orderId, { reason = "floor_shortfall_
     queued: queued.queued, cancelled: Boolean(queued.cancelled), locked: Boolean(queued.locked),
     requestId: queued.requestId || null };
 }
+// Window-completed marker (migration 0064): the only stamp that
+// clears a proof_ready order from the capacity pool. Tolerant of
+// the column being absent before the migration lands; capacity
+// then keeps counting proof_ready as consuming, never the reverse.
+export async function stampWindowCompleted(env, orderId, at = new Date().toISOString()) {
+  if (!env?.DB || !orderId) return false;
+  const updated = await env.DB.prepare(
+    "UPDATE outcome_orders SET window_completed_at = COALESCE(window_completed_at, ?) WHERE id = ?")
+    .bind(at, orderId).run().catch((error) => {
+      if (/no such column:.*window_completed_at/i.test(String(error?.message || error))) return null;
+      throw error;
+    });
+  return Boolean(updated?.meta?.changes);
+}
+export async function clearWindowCompleted(env, orderId) {
+  if (!env?.DB || !orderId) return false;
+  const updated = await env.DB.prepare(
+    "UPDATE outcome_orders SET window_completed_at = NULL WHERE id = ? AND window_completed_at IS NOT NULL")
+    .bind(orderId).run().catch((error) => {
+      if (/no such column:.*window_completed_at/i.test(String(error?.message || error))) return null;
+      throw error;
+    });
+  return Boolean(updated?.meta?.changes);
+}
+
 // Window-close sweep (value fix, 31 Dec 2026): every paid window that
 // has ended gets its floor refund assessed and queued automatically,
 // idempotently, on the 8-minute cron. No Desk click and no buyer email
 // is needed for the refund to exist. Initiating or processing amounts
 // are locked and skipped; everything else recomputes.
-export async function sweepWindowCloseRefunds(env, { now = Date.now(), limit = 100 } = {}) {
-  if (!env?.DB) return { checked: 0, queued: 0, cancelled: 0, locked: 0, results: [] };
+//
+// Pagination: keyset cursor over (window end, id) pages through the
+// whole ended set in one sweep, so floor-met rows that stay eligible
+// forever can never starve later rows behind a fixed first page.
+// A bounded total cap keeps one cron run finite; hasMore and
+// nextCursor report any remainder honestly instead of hiding it.
+export async function sweepWindowCloseRefunds(env, { now = Date.now(), limit = 100, maxTotal = 1000 } = {}) {
+  if (!env?.DB) return { checked: 0, queued: 0, cancelled: 0, locked: 0, errors: 0, pages: 0, hasMore: false, nextCursor: null, results: [] };
   await ensureRefundSchema(env);
   const nowIso = new Date(now).toISOString();
-  const rows = ((await env.DB.prepare(`SELECT * FROM outcome_orders
-      WHERE payment_status = 'Successful'
-        AND refund_status NOT IN ('initiating','processing')
-        AND scope_snapshot_json IS NOT NULL
-        AND ((due_at IS NOT NULL AND due_at <= ?)
-          OR (execution_started_at IS NOT NULL
-            AND datetime(execution_started_at, '+' || COALESCE(window_days, 3) || ' days') <= datetime(?)))
-      ORDER BY COALESCE(due_at, execution_started_at) ASC LIMIT ?`)
-    .bind(nowIso, nowIso, Math.max(1, Math.min(200, Math.floor(Number(limit) || 100))))
-    .all().catch(() => ({ results: [] }))).results || []);
+  const pageSize = Math.max(1, Math.min(200, Math.floor(Number(limit) || 100)));
+  const cap = Math.max(pageSize, Math.min(5000, Math.floor(Number(maxTotal) || 1000)));
+  const endsExpr = `datetime(COALESCE(due_at, datetime(execution_started_at, '+' || COALESCE(window_days, 3) || ' days')))`;
   const results = [];
-  for (const row of rows) {
-    const endsMs = row.due_at ? Date.parse(row.due_at) : windowEndMs(row);
-    if (!Number.isFinite(endsMs) || endsMs > now) continue;
-    const snapshot = orderScopeSnapshot(row) || {};
-    if (!Object.values(snapshot.floors || {}).some((floor) => Number(floor) > 0)) continue;
-    const assessed = await assessRefundDue(env, row.id, {
-      reason: "floor_shortfall_window_close_sweep",
-      slaDueAt: new Date(endsMs + REFUND_SLA.initiateWithinHours * 3600000).toISOString(),
-    }).catch(() => null);
-    if (assessed?.ok) results.push({ orderId: row.id, refundDueMinor: assessed.refundDueMinor,
-      outstandingMinor: assessed.outstandingMinor, queued: assessed.queued,
-      cancelled: assessed.cancelled, locked: assessed.locked, floorMet: assessed.floorMet });
+  let errors = 0;
+  let pages = 0;
+  let cursor = null;
+  let hasMore = false;
+  while (results.length + errors < cap) {
+    const cursorClause = cursor
+      ? `AND (${endsExpr} > ? OR (${endsExpr} = ? AND id > ?))` : "";
+    const binds = cursor
+      ? [nowIso, nowIso, cursor.endsAt, cursor.endsAt, cursor.id, pageSize]
+      : [nowIso, nowIso, pageSize];
+    const rows = ((await env.DB.prepare(`SELECT * FROM outcome_orders
+        WHERE payment_status = 'Successful'
+          AND refund_status NOT IN ('initiating','processing')
+          AND scope_snapshot_json IS NOT NULL
+          AND ((due_at IS NOT NULL AND due_at <= ?)
+            OR (execution_started_at IS NOT NULL
+              AND datetime(execution_started_at, '+' || COALESCE(window_days, 3) || ' days') <= datetime(?)))
+          ${cursorClause}
+        ORDER BY ${endsExpr} ASC, id ASC LIMIT ?`)
+      .bind(...binds).all().catch(() => ({ results: [] }))).results || []);
+    if (!rows.length) break;
+    pages += 1;
+    for (const row of rows) {
+      const endsMs = row.due_at ? Date.parse(row.due_at) : windowEndMs(row);
+      cursor = { endsAt: new Date(Number.isFinite(endsMs) ? endsMs : now)
+        .toISOString().replace("T", " ").replace(/\.\d{3}Z$/, ""), id: row.id };
+      if (!Number.isFinite(endsMs) || endsMs > now) continue;
+      // The window has ended and is being assessed: stamp the
+      // completion marker so proof_ready capacity can clear. Rows
+      // with no positive floors complete too; they owe no refund.
+      await stampWindowCompleted(env, row.id, new Date(endsMs).toISOString()).catch(() => false);
+      const snapshot = orderScopeSnapshot(row) || {};
+      if (!Object.values(snapshot.floors || {}).some((floor) => Number(floor) > 0)) {
+        results.push({ orderId: row.id, refundDueMinor: 0, outstandingMinor: 0,
+          queued: false, cancelled: false, locked: false, floorMet: true, noFloors: true });
+        continue;
+      }
+      const assessed = await assessRefundDue(env, row.id, {
+        reason: "floor_shortfall_window_close_sweep",
+        slaDueAt: new Date(endsMs + REFUND_SLA.initiateWithinHours * 3600000).toISOString(),
+      }).catch(() => null);
+      if (assessed?.ok) results.push({ orderId: row.id, refundDueMinor: assessed.refundDueMinor,
+        outstandingMinor: assessed.outstandingMinor, queued: assessed.queued,
+        cancelled: assessed.cancelled, locked: assessed.locked, floorMet: assessed.floorMet });
+      else errors += 1;
+    }
+    if (rows.length < pageSize) break;
+    if (results.length + errors >= cap) { hasMore = true; break; }
   }
   return { checked: results.length,
     queued: results.filter((r) => r.queued).length,
     cancelled: results.filter((r) => r.cancelled).length,
     locked: results.filter((r) => r.locked).length,
+    errors, pages, hasMore, nextCursor: hasMore ? cursor : null,
     results };
 }
 // Execution cleanup sweep: honest capacity clearing, brief asks inside
@@ -733,9 +794,14 @@ export async function sweepExecutionCleanup(env, { now = Date.now(), limit = 100
     heartbeat: agents.map((agent) => ({ agentId: agent.id, name: agent.name, ...heartbeatRecovery(agent, now) })),
     receiptRefund: rows.slice(0, 20).map((row) => ({ orderId: row.id, ...receiptRefundProof(row, [], null) })) };
 }
-export async function refundQueue(env, { limit = 50 } = {}) {
+export async function refundQueue(env, { limit = 50, offset = 0 } = {}) {
   await ensureRefundSchema(env);
   await ensureLoop1Schema(env).catch(() => false);
+  const pageLimit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 50)));
+  const pageOffset = Math.max(0, Math.floor(Number(offset) || 0));
+  const whereSql = `o.refund_due_minor > o.refunded_minor
+       OR COALESCE(o.collected_minor, o.deposit_minor) > o.deposit_minor + o.refunded_minor
+       OR o.refund_status IN ('queued','initiating','processing','manual_required','failed')`;
   const rows = ((await env.DB.prepare(`SELECT o.id, o.slug, o.offer_name, o.scope_id, o.status, o.payment_status,
       o.payment_environment, o.is_test, o.deposit_minor, COALESCE(o.collected_minor, o.deposit_minor) AS collected_minor, o.checkout_currency, o.refunded_minor,
       o.refund_due_minor, o.refund_status, o.refund_requested_at, o.refund_initiated_at,
@@ -746,11 +812,9 @@ export async function refundQueue(env, { limit = 50 } = {}) {
     FROM outcome_orders o
     LEFT JOIN refund_requests r ON r.id = (
       SELECT id FROM refund_requests WHERE order_id = o.id ORDER BY created_at DESC LIMIT 1)
-    WHERE o.refund_due_minor > o.refunded_minor
-       OR COALESCE(o.collected_minor, o.deposit_minor) > o.deposit_minor + o.refunded_minor
-       OR o.refund_status IN ('queued','initiating','processing','manual_required','failed')
-    ORDER BY COALESCE(o.refund_sla_due_at, o.updated_at) ASC LIMIT ?`)
-    .bind(Math.max(1, Math.min(100, Math.floor(Number(limit) || 50)))).all().catch(() => ({ results: [] }))).results || []);
+    WHERE ${whereSql}
+    ORDER BY COALESCE(o.refund_sla_due_at, o.updated_at) ASC, o.id ASC LIMIT ? OFFSET ?`)
+    .bind(pageLimit, pageOffset).all().catch(() => ({ results: [] }))).results || []);
   const queue = rows.map((row) => ({ orderId: row.id, slug: row.slug, offerName: row.offer_name,
     scopeId: row.scope_id || null, status: row.status, paymentStatus: row.payment_status,
     environment: row.payment_environment || null, isTest: Boolean(Number(row.is_test || 0)),
@@ -760,10 +824,53 @@ export async function refundQueue(env, { limit = 50 } = {}) {
     request: row.request_id ? { id: row.request_id, status: row.request_status,
       amountMinor: Number(row.request_amount_minor || 0), errorCode: row.request_error_code || null,
       providerRefundId: row.provider_refund_id || null } : null }));
-  return { queue, exposureMinorByCurrency: queue.reduce((acc, item) => {
-      const currency = item.currency || "NGN";
-      acc[currency] = (acc[currency] || 0) + item.refund.outstandingMinor; return acc;
-    }, {}), slaBreached: queue.filter((item) => item.refund.sla.breached).length };
+  // Aggregate exposure over the whole queue, not just this page:
+  // page-only totals understated what Dropimus owes whenever the
+  // queue outgrew one page. The SQL mirrors buyerRefund exactly:
+  // due is the greater of stored due and overpayment exposure,
+  // outstanding is due minus already refunded.
+  const aggregateRows = ((await env.DB.prepare(`SELECT
+      COALESCE(o.checkout_currency, 'NGN') AS currency,
+      COUNT(*) AS total,
+      COALESCE(SUM(MAX(0,
+        MAX(COALESCE(o.refund_due_minor, 0),
+          CASE WHEN MAX(o.deposit_minor, COALESCE(o.collected_minor, o.deposit_minor)) > o.deposit_minor
+            THEN MIN(MAX(o.deposit_minor, COALESCE(o.collected_minor, o.deposit_minor)),
+              o.refunded_minor + MAX(0,
+                MAX(o.deposit_minor, COALESCE(o.collected_minor, o.deposit_minor)) - o.deposit_minor - o.refunded_minor))
+            ELSE 0 END)
+        - o.refunded_minor)), 0) AS outstanding_minor,
+      COALESCE(SUM(CASE WHEN o.refund_sla_due_at IS NOT NULL
+        AND datetime(o.refund_sla_due_at) < datetime('now')
+        AND (CASE WHEN COALESCE(o.refund_status, 'none') != 'none' THEN o.refund_status
+          WHEN o.refunded_minor > 0 AND MAX(COALESCE(o.refund_due_minor, 0),
+            CASE WHEN MAX(o.deposit_minor, COALESCE(o.collected_minor, o.deposit_minor)) > o.deposit_minor
+              THEN MIN(MAX(o.deposit_minor, COALESCE(o.collected_minor, o.deposit_minor)),
+                o.refunded_minor + MAX(0,
+                  MAX(o.deposit_minor, COALESCE(o.collected_minor, o.deposit_minor)) - o.deposit_minor - o.refunded_minor))
+              ELSE 0 END) > o.refunded_minor THEN 'partially_paid'
+          WHEN o.refunded_minor > 0 THEN 'paid'
+          WHEN MAX(COALESCE(o.refund_due_minor, 0),
+            CASE WHEN MAX(o.deposit_minor, COALESCE(o.collected_minor, o.deposit_minor)) > o.deposit_minor
+              THEN MIN(MAX(o.deposit_minor, COALESCE(o.collected_minor, o.deposit_minor)),
+                o.refunded_minor + MAX(0,
+                  MAX(o.deposit_minor, COALESCE(o.collected_minor, o.deposit_minor)) - o.deposit_minor - o.refunded_minor))
+              ELSE 0 END) > 0 THEN 'queued'
+          ELSE 'none' END) IN ('queued','manual_required','failed')
+        THEN 1 ELSE 0 END), 0) AS sla_breached
+    FROM outcome_orders o WHERE ${whereSql}
+    GROUP BY COALESCE(o.checkout_currency, 'NGN')`).all().catch(() => ({ results: [] }))).results || []);
+  const exposureMinorByCurrency = {};
+  let totalCount = 0;
+  let slaBreached = 0;
+  for (const row of aggregateRows) {
+    exposureMinorByCurrency[row.currency] = Number(row.outstanding_minor || 0);
+    totalCount += Number(row.total || 0);
+    slaBreached += Number(row.sla_breached || 0);
+  }
+  return { queue, exposureMinorByCurrency, slaBreached, totalCount,
+    limit: pageLimit, offset: pageOffset,
+    hasMore: pageOffset + queue.length < totalCount };
 }
 async function resolveBachsChargeId(env, order, bachs, fetchImpl) {
   if (order.bachs_charge_id) return order.bachs_charge_id;
@@ -1335,9 +1442,9 @@ async function ensureAgentWorkEvents(env) {
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS agent_work_events (
     id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, order_id TEXT NOT NULL,
     action TEXT NOT NULL, signal_type TEXT NOT NULL,
-    credited_minutes REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`).run().catch(() => {});
+    credited_minutes REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_agent_work_events_agent_order_time
-    ON agent_work_events(agent_id, order_id, created_at)`).run().catch(() => {});
+    ON agent_work_events(agent_id, order_id, created_at)`).run();
   })();
   agentWorkEventsReady.set(env.DB, ready);
   return ready;
@@ -1356,7 +1463,7 @@ async function recordActualWorkSignal(env, identity, method, current, nowIso) {
   await ensureAgentWorkEvents(env);
   const previous = await env.DB.prepare(`SELECT created_at, signal_type FROM agent_work_events
     WHERE agent_id = ? AND order_id = ? ORDER BY created_at DESC LIMIT 1`)
-    .bind(identity.id, current.orderId).first().catch(() => null);
+    .bind(identity.id, current.orderId).first();
   const nowMs = Date.parse(nowIso);
   const previousMs = previous ? Date.parse(previous.created_at) : NaN;
   const gapMinutes = Number.isFinite(previousMs) ? (nowMs - previousMs) / 60000 : 0;
@@ -1373,7 +1480,7 @@ async function recordActualWorkSignal(env, identity, method, current, nowIso) {
   await env.DB.prepare(`INSERT INTO agent_work_events
     (id, agent_id, order_id, action, signal_type, credited_minutes, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?)`)
-    .bind(crypto.randomUUID(), identity.id, current.orderId, String(method || ""), signalType, credited, nowIso).run().catch(() => {});
+    .bind(crypto.randomUUID(), identity.id, current.orderId, String(method || ""), signalType, credited, nowIso).run();
   return { creditedMinutes: credited, signalType };
 }
 const roundMinutes = (value) => Math.round(Number(value || 0) * 10) / 10;
@@ -1424,11 +1531,16 @@ function attachActualWork(entry, bucket, assignedAgentId = null) {
   entry.actualWorkByAgentToday = safe.byAgent;
   return entry;
 }
-async function heartbeat(env, identity, method, current = {}) {
+// Heartbeat persistence is truth, not decoration: presence, lease
+// renewal, work signal and token writes either land or the caller
+// learns they failed. Explicit agent_heartbeat fails on any
+// persistence error; internal presence updates after completed work
+// read the same result without undoing that work.
+export async function heartbeat(env, identity, method, current = {}) {
   try {
-    if (!env.DB || !identity) return;
+    if (!env.DB || !identity) return { ok: false, error: "heartbeat unavailable: no database or identity" };
     await ensureAgentRegistry(env);
-    await ensureAgentActivityColumns(env).catch(() => {});
+    await ensureAgentActivityColumns(env);
     const now = new Date().toISOString();
     const connectionOnly = CONNECTION_ONLY_METHODS.has(String(method || ""));
     const meaningfulWork = isMeaningfulWorkMethod(method, current);
@@ -1444,7 +1556,7 @@ async function heartbeat(env, identity, method, current = {}) {
           user_agent = COALESCE(excluded.user_agent, mcp_agents.user_agent),
           last_seen_at = excluded.last_seen_at, updated_at = excluded.updated_at`)
         .bind(identity.id, identity.name, identity.version || null, action, identity.userAgent, now, now, now).run();
-      return;
+      return { ok: true, at: now };
     }
     await env.DB.prepare(`INSERT INTO mcp_agents
       (id, name, version, status, current_action, user_agent, client_info, last_method,
@@ -1473,20 +1585,22 @@ async function heartbeat(env, identity, method, current = {}) {
         current.clearOrder ? 1 : 0, current.clearOrder ? 1 : 0, current.clearOrder ? 1 : 0).run();
     try {
       await env.DB.prepare("UPDATE mcp_agents SET role = ? WHERE id = ?").bind(identity.role || "worker", identity.id).run();
-    } catch { /* role column arrives with migration 0013 */ }
-    await recordActualWorkSignal(env, identity, method, current, now).catch(() => null);
+    } catch (error) {
+      if (!/no such column:.*role/i.test(String(error?.message || error))) throw error;
+    }
+    await recordActualWorkSignal(env, identity, method, current, now);
     if (meaningfulWork && current.orderId) {
       await env.DB.prepare("UPDATE mcp_agents SET last_work_action = ?, last_work_order_id = ?, last_work_at = ? WHERE id = ?")
-        .bind(String(method || ""), current.orderId, now, identity.id).run().catch(() => {});
-      await ensureOrchestrationSchema(env).catch(() => {});
+        .bind(String(method || ""), current.orderId, now, identity.id).run();
+      await ensureOrchestrationSchema(env);
       await env.DB.prepare("UPDATE outcome_orders SET lease_expires_at = ?, last_progress_at = ? WHERE id = ? AND assigned_agent_id = ?")
-        .bind(new Date(Date.now() + 20 * 60000).toISOString(), now, current.orderId, identity.id).run().catch(() => {});
+        .bind(new Date(Date.now() + 20 * 60000).toISOString(), now, current.orderId, identity.id).run();
     } else if (String(method || "") === "tools/call:agent_heartbeat" && current.orderId) {
       // Explicit heartbeat on a named claimed order renews its lease,
       // but never counts as Working now without meaningful work.
-      await ensureOrchestrationSchema(env).catch(() => {});
+      await ensureOrchestrationSchema(env);
       await env.DB.prepare("UPDATE outcome_orders SET lease_expires_at = ? WHERE id = ? AND assigned_agent_id = ?")
-        .bind(new Date(Date.now() + 20 * 60000).toISOString(), current.orderId, identity.id).run().catch(() => {});
+        .bind(new Date(Date.now() + 20 * 60000).toISOString(), current.orderId, identity.id).run();
     }
     if (agentHasUsageColumns && (identity.tokensSpent || identity.inputTokens || identity.outputTokens)) {
       await env.DB.prepare(`UPDATE mcp_agents SET
@@ -1495,7 +1609,10 @@ async function heartbeat(env, identity, method, current = {}) {
         WHERE id = ? AND revoked_at IS NULL`)
         .bind(identity.tokensSpent || 0, identity.inputTokens || 0, identity.outputTokens || 0, now, identity.id).run();
     }
-  } catch { /* presence must never break the work itself */ }
+    return { ok: true, at: now };
+  } catch (error) {
+    return { ok: false, error: `heartbeat persistence failed: ${String(error?.message || error).slice(0, 300)}` };
+  }
 }
 
 // ---- Multi-agent work claiming (migration 0009) ----
@@ -1594,7 +1711,8 @@ function shapeAgent(row, now = Date.now()) {
     tokensKnown: Boolean(row.tokens_reported_at),
     revokedAt: row.revoked_at || null,
     revokeReason: row.revoke_reason || null,
-    health: { score: 100, healthLabel: "Healthy", strikes7d: 0, strikes30d: 0, priorityPenalty: 0, recentEvents: [] },
+    // Unknown until the per-agent summary lands; never fake Healthy.
+    health: { score: null, healthLabel: "Unknown", healthUnknown: true, strikes7d: null, strikes30d: null, priorityPenalty: 0, recentEvents: [] },
     // Filled in by agentsPresence from outcome_orders assignment (0009).
     claimedOrderIds: [], claimedCount: 0,
   };
@@ -1863,6 +1981,91 @@ const shapeProofRow = (row) => ({
     itemIds: (() => { try { return JSON.parse(row.item_ids_json || "[]"); } catch { return []; } })(),
     uploadedAt: row.created_at, hasStoredFile: Boolean(row.storage_key), storageProvider: row.storage_provider || null,
   });
+
+// Global submission-id registry (migration 0064): one receipt id
+// binds exactly one item on exactly one order, across all orders.
+// Runtime ensure mirrors the migration for push-only deploys and
+// completes the per-item backfill from runtime-ensure proof
+// columns; first binding wins on historical duplicates.
+const submissionRegistryReady = new WeakMap();
+export async function ensureSubmissionRegistry(env) {
+  if (!env?.DB) return false;
+  if (submissionRegistryReady.has(env.DB)) return submissionRegistryReady.get(env.DB);
+  const ready = (async () => {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS submission_id_registry (
+      submission_id TEXT PRIMARY KEY, order_id TEXT NOT NULL, item_id TEXT NOT NULL,
+      proof_id TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+    await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_submission_registry_order
+      ON submission_id_registry(order_id, item_id)`).run();
+    await ensureOrchestrationSchema(env).catch(() => {});
+    const cols = new Set(((await env.DB.prepare("PRAGMA table_info(outcome_proof)").all()
+      .catch(() => ({ results: [] }))).results || []).map((c) => c.name));
+    if (cols.has("submission_id")) {
+      await env.DB.prepare(`INSERT OR IGNORE INTO submission_id_registry
+          (submission_id, order_id, item_id, proof_id)
+        SELECT submission_id, order_id, COALESCE(json_extract(item_ids_json, '$[0]'), ''), id
+        FROM outcome_proof WHERE submission_id IS NOT NULL AND submission_id != ''
+          ${cols.has("proof_kind") ? "AND COALESCE(proof_kind, 'submission') != 'evidence'" : ""}`).run();
+    }
+    if (cols.has("submission_ids_json")) {
+      await env.DB.prepare(`INSERT OR IGNORE INTO submission_id_registry
+          (submission_id, order_id, item_id, proof_id)
+        SELECT je.value, p.order_id, je.key, p.id
+        FROM outcome_proof p, json_each(COALESCE(p.submission_ids_json, '{}')) je
+        WHERE je.value IS NOT NULL AND je.value != ''
+          ${cols.has("proof_kind") ? "AND COALESCE(p.proof_kind, 'submission') != 'evidence'" : ""}`).run();
+    }
+    return true;
+  })().catch((error) => { submissionRegistryReady.delete(env.DB); throw error; });
+  submissionRegistryReady.set(env.DB, ready);
+  return ready;
+}
+
+// Returns the conflicting binding for any id already bound to a
+// different order or item, checking the registry, all proof rows
+// and the work ledger globally. Same order + same item is the one
+// legitimate re-proof and returns no conflict for that id.
+export async function submissionIdConflict(env, orderId, submissionIds) {
+  const entries = Object.entries(submissionIds || {}).filter(([, v]) => v);
+  if (!entries.length) return null;
+  await ensureSubmissionRegistry(env);
+  const values = entries.map(([, v]) => v);
+  const marks = values.map(() => "?").join(", ");
+  const bound = new Map();
+  const registry = await env.DB.prepare(
+    `SELECT submission_id, order_id, item_id FROM submission_id_registry WHERE submission_id IN (${marks})`)
+    .bind(...values).all();
+  for (const row of registry.results || [])
+    bound.set(row.submission_id, { orderId: row.order_id, itemId: row.item_id, source: "registry" });
+  const proofRows = await env.DB.prepare(
+    `SELECT order_id, submission_id, submission_ids_json, item_ids_json FROM outcome_proof
+     WHERE submission_id IN (${marks})
+        OR EXISTS (SELECT 1 FROM json_each(COALESCE(submission_ids_json, '{}')) WHERE value IN (${marks}))`)
+    .bind(...values, ...values).all().catch(() => ({ results: [] }));
+  for (const row of proofRows.results || []) {
+    if (row.submission_id && values.includes(row.submission_id) && !bound.has(row.submission_id)) {
+      let items = []; try { items = JSON.parse(row.item_ids_json || "[]"); } catch {}
+      bound.set(row.submission_id, { orderId: row.order_id, itemId: String(items[0] || ""), source: "proof" });
+    }
+    let map = {}; try { map = JSON.parse(row.submission_ids_json || "{}") || {}; } catch {}
+    for (const [itemId, value] of Object.entries(map))
+      if (values.includes(value) && !bound.has(value))
+        bound.set(value, { orderId: row.order_id, itemId, source: "proof" });
+  }
+  const ledgerRows = await env.DB.prepare(
+    `SELECT order_id, item_key, submission_id FROM work_items WHERE submission_id IN (${marks})`)
+    .bind(...values).all().catch(() => ({ results: [] }));
+  for (const row of ledgerRows.results || [])
+    if (!bound.has(row.submission_id))
+      bound.set(row.submission_id, { orderId: row.order_id, itemId: row.item_key || "", source: "ledger" });
+  for (const [itemId, value] of entries) {
+    const existing = bound.get(value);
+    if (existing && !(existing.orderId === orderId && existing.itemId === itemId))
+      return { itemId, submissionId: value, boundOrderId: existing.orderId,
+        boundItemId: existing.itemId, source: existing.source };
+  }
+  return null;
+}
 async function proofFor(env, orderId) {
   const rows = await env.DB.prepare("SELECT * FROM outcome_proof WHERE order_id = ? ORDER BY created_at ASC").bind(orderId).all();
   return (rows.results || []).map(shapeProofRow);
@@ -2728,46 +2931,64 @@ async function shapedEntriesBulk(env, rows, identity = null) {
   return entriesById;
 }
 const CLAIM_LEASE_MS = 45 * 60 * 1000;
-async function staleClaimHolder(env, row) {
-  if (!row?.assigned_agent_id) return false;
+// Shared stale-takeover decision (agent-health.js predicate) fed
+// with holder truth: revocation, last meaningful work on this and
+// other orders, focus rank among the holder's actionable orders,
+// acknowledgement state and latest batch decision. claim_order,
+// claim_next and the heartbeat sweep all read this one decision, so
+// busy or focus-protected holders are never struck by a divergent
+// SQL or lease-only rule.
+export async function staleClaimDecisionFor(env, row, nowMs = Date.now()) {
+  if (!row?.assigned_agent_id)
+    return { stale: false, reason: "unclaimed", strike: false, busyElsewhere: false, focusProtected: false };
   await ensureAgentRegistry(env).catch(() => {});
   await ensureAgentActivityColumns(env).catch(() => {});
+  await ensureAgentWorkEvents(env).catch(() => {});
   const agent = await env.DB.prepare("SELECT last_seen_at, revoked_at, last_work_order_id, last_work_at FROM mcp_agents WHERE id = ?")
     .bind(row.assigned_agent_id).first().catch(() => null);
-  if (agent?.revoked_at) return true;
   const credential = await env.DB.prepare("SELECT revoked_at FROM agent_credentials WHERE agent_id = ?")
     .bind(row.assigned_agent_id).first().catch(() => null);
-  if (credential?.revoked_at) return true;
-  const now = Date.now();
-  const leaseExpires = parseSeenAt(row.lease_expires_at);
-  const lastProgress = parseSeenAt(row.last_progress_at);
-  const lastWork = agent?.last_work_order_id === row.id ? parseSeenAt(agent.last_work_at) : null;
-  const meaningfulAt = Math.max(lastProgress || 0, lastWork || 0) || null;
-  // Notification-only presence never blocks takeover. An expired lease
-  // plus 20 minutes without meaningful progress is stale even when the
-  // holder platform keeps reconnecting and heartbeating notifications.
-  if (leaseExpires && leaseExpires < now && (!meaningfulAt || now - meaningfulAt >= 20 * 60000)) return true;
-  // Heartbeat renews the lease but is never meaningful work. A holder
-  // with no meaningful progress for 45 minutes is stale even while its
-  // platform keeps heartbeating, otherwise one idle claim blocks the
-  // order and its stats forever.
-  if (meaningfulAt && now - meaningfulAt >= 45 * 60000) return true;
-  // Approved delivery blocked on Doctrine acknowledgement is stale
-  // after 20 minutes even if the holder platform keeps re-claiming and
-  // renewing its lease without acknowledging or doing meaningful work.
-  if (["approved", "in_delivery"].includes(row.status)) {
-    const ackCurrent = await doctrineAckCurrent(env, row.id, row.assigned_agent_id).catch(() => false);
-    if (!ackCurrent) {
-      const latest = await env.DB.prepare(`SELECT decided_at, prepared_at FROM outcome_batches
-        WHERE order_id = ? ORDER BY seq DESC, prepared_at DESC LIMIT 1`).bind(row.id).first().catch(() => null);
-      const decidedAt = parseSeenAt(latest?.decided_at || latest?.prepared_at);
-      if (decidedAt && now - decidedAt >= 20 * 60000 && (!lastWork || lastWork <= decidedAt)) return true;
-    }
-  }
-  const claimedAt = parseSeenAt(row.claimed_at);
-  if (!claimedAt || now - claimedAt < CLAIM_LEASE_MS) return false;
-  const lastSeen = parseSeenAt(agent?.last_seen_at);
-  return !lastSeen || now - lastSeen >= CLAIM_LEASE_MS;
+  const lastWork = agent?.last_work_order_id === row.id ? agent.last_work_at : null;
+  const meaningfulMs = Math.max(parseSeenAt(row.last_progress_at) || 0,
+    parseSeenAt(lastWork) || 0) || null;
+  const other = await env.DB.prepare(`SELECT MAX(created_at) AS at FROM agent_work_events
+    WHERE agent_id = ? AND order_id != ? AND signal_type = 'meaningful_tool'`)
+    .bind(row.assigned_agent_id, row.id).first().catch(() => null);
+  const lastOtherMeaningfulAt = other?.at
+    || (agent?.last_work_order_id && agent.last_work_order_id !== row.id ? agent.last_work_at : null);
+  // Focus rank: same ordering the health gates use.
+  const held = ((await env.DB.prepare(`SELECT id, status, claimed_at FROM outcome_orders
+      WHERE assigned_agent_id = ? AND payment_status IN ('Successful','Free')
+        AND status IN ('queued','agent_working','approved','in_delivery','rejected_by_user')`)
+    .bind(row.assigned_agent_id).all().catch(() => ({ results: [] }))).results || []);
+  const priority = { approved: 0, in_delivery: 1, rejected_by_user: 2, agent_working: 3, queued: 4 };
+  const ranked = [...held].sort((a, b) => (priority[a.status] ?? 9) - (priority[b.status] ?? 9)
+    || String(a.claimed_at || "").localeCompare(String(b.claimed_at || ""))
+    || a.id.localeCompare(b.id));
+  const focusRank = Math.max(0, ranked.findIndex((heldRow) => heldRow.id === row.id));
+  const ackCurrent = ["approved", "in_delivery"].includes(row.status)
+    ? await doctrineAckCurrent(env, row.id, row.assigned_agent_id).catch(() => false) : true;
+  const latest = ["approved", "in_delivery", "rejected_by_user"].includes(row.status)
+    ? await env.DB.prepare(`SELECT decided_at, prepared_at FROM outcome_batches
+        WHERE order_id = ? ORDER BY seq DESC, prepared_at DESC LIMIT 1`).bind(row.id).first().catch(() => null)
+    : null;
+  return staleTakeoverDecision({
+    status: row.status,
+    claimedAt: row.claimed_at,
+    leaseExpiresAt: row.lease_expires_at,
+    lastMeaningfulAt: meaningfulMs ? new Date(meaningfulMs).toISOString() : null,
+    lastWorkAt: lastWork,
+    lastOtherMeaningfulAt,
+    lastSeenAt: agent?.last_seen_at || null,
+    holderRevoked: Boolean(agent?.revoked_at || credential?.revoked_at),
+    ackCurrent,
+    latestBatchDecidedAt: latest?.decided_at || latest?.prepared_at || null,
+    focusRank,
+    nowMs,
+  });
+}
+async function staleClaimHolder(env, row) {
+  return (await staleClaimDecisionFor(env, row)).stale;
 }
 
 // Claim one order. The conditional UPDATE is the authority: it only
@@ -2793,7 +3014,8 @@ async function claimOrder(env, id, identity) {
   // Cheap holder check before expensive eligibility and Doctrine
   // gates: a fresh claim by another agent is an immediate 409.
   const heldByOther = freshRow.assigned_agent_id && freshRow.assigned_agent_id !== identity.id;
-  const staleTakeover = heldByOther ? await staleClaimHolder(env, freshRow) : false;
+  const staleDecision = heldByOther ? await staleClaimDecisionFor(env, freshRow) : null;
+  const staleTakeover = Boolean(staleDecision?.stale);
   if (heldByOther && !staleTakeover) {
     const holder = assignmentOf(freshRow);
     return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: `Order is already claimed by ${holder.agentName} (${holder.agentId}). Claim another order or wait for release.`, assignment: holder } };
@@ -2884,7 +3106,9 @@ async function claimOrder(env, id, identity) {
   }
   await markAssignedOperator(env, id, identity.id, assignmentFallbackReason).catch(() => {});
   if (staleTakeover && previousHolder) {
-    await recordStaleTakeover(env, { orderId: id, slug: fresh.slug, previousAgentId: previousHolder, newAgentId: identity.id }).catch(() => null);
+    await recordStaleTakeover(env, { orderId: id, slug: fresh.slug, previousAgentId: previousHolder, newAgentId: identity.id,
+      strike: staleDecision?.strike !== false, reason: staleDecision?.reason || null,
+      cooldownMinutes: staleDecision?.cooldownMinutes ?? null }).catch(() => null);
     await releaseDoctrineClaim(env, id, previousHolder, "stale_claim_takeover").catch(() => {});
     await recordDecision(env, { orderId: id, slug: fresh.slug, agentId: identity.id, gate: "authority", result: "stale_claim_takeover", reason: `Previous holder ${previousHolder} lease expired without meaningful progress, or holder was revoked or unseen for at least 45 minutes.` }).catch(() => {});
   }
@@ -3013,7 +3237,10 @@ async function claimNext(env, args, identity) {
     const scopeClause = identity.operatorScope && identity.operatorScope !== "all" ? " AND o.slug = ?" : "";
     const scopeBind = scopeClause ? [identity.operatorScope] : [];
     const attemptedClause = attempted.length ? ` AND o.id NOT IN (${attempted.map(() => "?").join(", ")})` : "";
-    const candidate = await env.DB.prepare(`SELECT o.id,
+    // Broad candidate page; the shared stale-takeover decision
+    // (busy/focus aware) is the authority for held-by-other rows,
+    // so SQL can over-select but never strike or steal on its own.
+    const candidateRows = ((await env.DB.prepare(`SELECT o.id, o.assigned_agent_id,
           CASE WHEN o.assigned_agent_id = ? THEN 0
                WHEN o.status IN ('approved','in_delivery') THEN 1 ELSE 2 END AS resume_priority
         FROM outcome_orders o
@@ -3062,28 +3289,44 @@ async function claimNext(env, args, identity) {
               OR (o.claimed_at IS NOT NULL
                 AND datetime(replace(o.claimed_at, 'T', ' ')) < datetime('now', '-45 minutes')
                 AND (holder.id IS NULL OR holder.last_seen_at IS NULL
-                  OR datetime(replace(holder.last_seen_at, 'T', ' ')) < datetime('now', '-45 minutes'))))))
-        ORDER BY resume_priority ASC, o.created_at ASC, o.id ASC LIMIT 1`)
+                  OR datetime(replace(holder.last_seen_at, 'T', ' ')) < datetime('now', '-45 minutes')))
+              OR (o.claimed_at IS NOT NULL
+                AND datetime(replace(o.claimed_at, 'T', ' ')) < datetime('now', '-20 minutes')
+                AND (o.last_progress_at IS NULL
+                  OR datetime(replace(o.last_progress_at, 'T', ' ')) < datetime('now', '-20 minutes'))))))
+        ORDER BY resume_priority ASC, o.created_at ASC, o.id ASC LIMIT 25`)
       .bind(identity.id, identity.id, DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION, SCAR_LAYER_VERSION,
         DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION, SCAR_LAYER_VERSION,
-        ...MARKETED_SLUGS, ...statuses, ...scopeBind, ...attempted, identity.id, identity.id, identity.id).first();
-    if (!candidate) {
+        ...MARKETED_SLUGS, ...statuses, ...scopeBind, ...attempted, identity.id, identity.id, identity.id).all()).results || []);
+    if (!candidateRows.length) {
       return { httpStatus: 200, payload: { ok: true, claimed: false, assignment: null, entry: null, message: "No claimable orders are waiting." } };
     }
-    attempted.push(candidate.id);
-    const candidateRow = await getOrder(env, candidate.id).catch(() => null);
-    if (candidateRow && ["approved", "in_delivery"].includes(candidateRow.status)) {
-      const candidateBatches = await batchesFor(env, candidate.id).catch(() => []);
-      const latest = candidateBatches[candidateBatches.length - 1];
-      let declaration = null;
-      try { declaration = JSON.parse(candidateRow.prepared_batch_json || "{}")?.publicLane || null; } catch {}
-      const waiting = buyerWaitingState(latest?.items || [], declaration);
-      if (waiting.buyerWaiting) continue; // buyer-waiting is never reclaimable agent work
+    let progressed = false;
+    for (const candidate of candidateRows) {
+      if (attempted.includes(candidate.id)) continue;
+      attempted.push(candidate.id);
+      progressed = true;
+      const candidateRow = await getOrder(env, candidate.id).catch(() => null);
+      if (!candidateRow) continue;
+      if (candidateRow.assigned_agent_id && candidateRow.assigned_agent_id !== identity.id) {
+        const decision = await staleClaimDecisionFor(env, candidateRow).catch(() => null);
+        if (!decision?.stale) continue; // focus-protected or buyer-waiting holder keeps it
+      }
+      if (["approved", "in_delivery"].includes(candidateRow.status)) {
+        const candidateBatches = await batchesFor(env, candidate.id).catch(() => []);
+        const latest = candidateBatches[candidateBatches.length - 1];
+        let declaration = null;
+        try { declaration = JSON.parse(candidateRow.prepared_batch_json || "{}")?.publicLane || null; } catch {}
+        const waiting = buyerWaitingState(latest?.items || [], declaration);
+        if (waiting.buyerWaiting) continue; // buyer-waiting is never reclaimable agent work
+      }
+      const result = await claimOrder(env, candidate.id, identity);
+      if (result.httpStatus !== 409) return result;
+      // A 409 here can mean race loss, incomplete input pack, capacity
+      // or Doctrine gate. Never reselect the same candidate this run.
+      if (attempted.length >= 25) break;
     }
-    const result = await claimOrder(env, candidate.id, identity);
-    if (result.httpStatus !== 409) return result;
-    // A 409 here can mean race loss, incomplete input pack, capacity or
-    // Doctrine gate. Never reselect the same candidate in this run.
+    if (!progressed) break;
   }
   return { httpStatus: 200, payload: { ok: true, claimed: false, assignment: null, entry: null, contention: true, message: "No claimable orders are waiting right now." } };
 }
@@ -4047,14 +4290,12 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
       const distinct = new Set(Object.values(submissionIds));
       if (distinct.size !== proofItemIds.length)
         return { httpStatus: 400, payload: { ok: false, error: "Batch guard: every submitted item needs its own distinct submission_id. A shared receipt id cannot cover multiple items. Nothing was recorded submitted." } };
-      const priorProof = await proofFor(env, id).catch(() => []);
-      const reused = Object.entries(submissionIds).find(([itemId, value]) =>
-        priorProof.some((entry) => proofKindOf(entry) !== "evidence"
-          && ((entry.submissionId === value && !(entry.itemIds || []).map(String).includes(itemId))
-            || Object.entries(entry.submissionIds || {}).some(([otherItem, otherValue]) =>
-              otherValue === value && otherItem !== itemId))));
-      if (reused)
-        return { httpStatus: 409, payload: { ok: false, error: `Submission id ${reused[1]} is already bound to a different item on this order. One receipt, one item. Nothing was recorded submitted.` } };
+      // Global reuse: a submission_id bound to any other order or
+      // item, anywhere, can never count again. Same order and item
+      // re-proof is the only legitimate repeat.
+      const conflict = await submissionIdConflict(env, id, submissionIds);
+      if (conflict)
+        return { httpStatus: 409, payload: { ok: false, error: `Submission id ${conflict.submissionId} is already bound to a different item or order. One receipt, one item, globally. Nothing was recorded submitted.` } };
     }
     const proofItems = (proofBatch.items || []).filter((i) => proofItemIds.includes(i.id));
     const customerFinal = proofItems.filter((i) => i.access_scenario && i.access_scenario !== "public_no_login");
@@ -4100,25 +4341,9 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
       submissionIds: proofKind === "evidence" ? null : submissionIds,
       proofKind, submissionSource, verificationState, ...validated };
     await ensureAgentRegistry(env);
-    await env.DB.prepare(`INSERT INTO outcome_proof
-      (id, order_id, title, detail, link, file_name, mime_type, file_size_bytes,
-       thumbnail_url, source_label, source_captured_at, content_sha256, storage_key, storage_provider, batch_id, verified_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(proofRecord.id, id, validated.title, validated.detail, validated.link, validated.meta.fileName, validated.meta.mimeType,
-        validated.meta.fileSizeBytes, validated.meta.thumbnailUrl, validated.meta.sourceLabel,
-        validated.meta.sourceCapturedAt, validated.meta.contentSha256, validated.meta.storageKey,
-        validated.meta.storageKey ? "cloudflare-r2" : null, proofBatch.id, validated.verifiedAt).run();
-    await ensureOrchestrationSchema(env).catch(() => {});
-    await env.DB.prepare(`UPDATE outcome_proof SET verification_state = ?, submission_id = ?,
-        item_ids_json = ?, proof_kind = ?, submission_source = ?, submission_ids_json = ? WHERE id = ?`)
-      .bind(proofRecord.verificationState, proofRecord.submissionId, JSON.stringify(proofRecord.itemIds),
-        proofRecord.proofKind, proofRecord.submissionSource,
-        proofRecord.submissionIds ? JSON.stringify(proofRecord.submissionIds) : null,
-        proofRecord.id).run().catch(() => {});
-    await ensureSecuritySchema(env).catch(() => {});
-    await env.DB.prepare("UPDATE outcome_proof SET scan_status = ?, scan_detail = ?, detected_mime_type = ?, classification = 'evidence', retention_until = ? WHERE id = ?")
-      .bind(validated.scan?.scanStatus || "not_scanned", validated.scan?.detail || null, validated.scan?.detectedMime || null,
-        new Date(Date.now() + RETENTION_POLICY.evidenceAfterCompletionDays * 86400000).toISOString(), proofRecord.id).run().catch(() => {});
+    await ensureOrchestrationSchema(env);
+    await ensureSecuritySchema(env);
+    if (proofKind !== "evidence") await ensureSubmissionRegistry(env);
     const provedItems = (proofBatch.items || []).map((item) => proofRecord.itemIds.includes(item.id)
       ? proofKind === "evidence"
         ? { ...item, item_status: item.item_status || "evidence_recorded" }
@@ -4126,29 +4351,78 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
             submission_id: submissionIds[item.id] || null, submission_actor: submissionActor,
             submission_source: submissionSource }
       : item);
-    await env.DB.prepare("UPDATE outcome_batches SET items_json = ? WHERE id = ?")
-      .bind(JSON.stringify(provedItems), proofBatch.id).run().catch(() => {});
-    for (const item of provedItems.filter((i) => proofRecord.itemIds.includes(i.id))) {
-      await recordWorkItem(env, { orderId: id, batchId: proofBatch.id, item, stage: item.item_status,
-        actorAgentId: identity?.id || null, proofId: proofRecord.id,
-        submissionId: proofKind === "evidence" ? null : (submissionIds[item.id] || null) }).catch(() => {});
+    // Atomic proof binding: registry claim, proof row with every
+    // binding column, batch item stamps, work-ledger stamps and
+    // supply-ledger events land in one DB.batch or not at all. A
+    // proof row can never exist unbound beside submitted items, and
+    // a concurrent global submission-id claim rolls the batch back.
+    const statements = [];
+    if (proofKind !== "evidence") {
+      // Plain INSERT claims: an id already bound to this exact item
+      // is skipped (legitimate re-proof); any concurrent claim for a
+      // different binding hits the primary key and rolls back the
+      // whole atomic batch, proof row included.
+      const values = Object.values(submissionIds);
+      const alreadyBound = new Set(((await env.DB.prepare(
+        `SELECT submission_id FROM submission_id_registry
+         WHERE submission_id IN (${values.map(() => "?").join(", ")})
+           AND order_id = ?`).bind(...values, id).all()).results || [])
+        .map((r) => r.submission_id));
+      for (const [itemId, value] of Object.entries(submissionIds)) {
+        if (alreadyBound.has(value)) continue;
+        statements.push(env.DB.prepare(`INSERT INTO submission_id_registry
+            (submission_id, order_id, item_id, proof_id) VALUES (?, ?, ?, ?)`)
+          .bind(value, id, itemId, proofRecord.id));
+      }
     }
-
+    statements.push(env.DB.prepare(`INSERT INTO outcome_proof
+      (id, order_id, title, detail, link, file_name, mime_type, file_size_bytes,
+       thumbnail_url, source_label, source_captured_at, content_sha256, storage_key, storage_provider,
+       batch_id, verified_at, verification_state, submission_id, item_ids_json, proof_kind,
+       submission_source, submission_ids_json, scan_status, scan_detail, detected_mime_type,
+       classification, retention_until)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'evidence', ?)`)
+      .bind(proofRecord.id, id, validated.title, validated.detail, validated.link, validated.meta.fileName, validated.meta.mimeType,
+        validated.meta.fileSizeBytes, validated.meta.thumbnailUrl, validated.meta.sourceLabel,
+        validated.meta.sourceCapturedAt, validated.meta.contentSha256, validated.meta.storageKey,
+        validated.meta.storageKey ? "cloudflare-r2" : null, proofBatch.id, validated.verifiedAt,
+        proofRecord.verificationState, proofRecord.submissionId, JSON.stringify(proofRecord.itemIds),
+        proofRecord.proofKind, proofRecord.submissionSource,
+        proofRecord.submissionIds ? JSON.stringify(proofRecord.submissionIds) : null,
+        validated.scan?.scanStatus || "not_scanned", validated.scan?.detail || null,
+        validated.scan?.detectedMime || null,
+        new Date(Date.now() + RETENTION_POLICY.evidenceAfterCompletionDays * 86400000).toISOString()));
+    statements.push(env.DB.prepare("UPDATE outcome_batches SET items_json = ? WHERE id = ?")
+      .bind(JSON.stringify(provedItems), proofBatch.id));
+    for (const item of provedItems.filter((i) => proofRecord.itemIds.includes(i.id))) {
+      const write = await workItemWriteStatement(env, { orderId: id, batchId: proofBatch.id, item,
+        stage: item.item_status, actorAgentId: identity?.id || null, proofId: proofRecord.id,
+        submissionId: proofKind === "evidence" ? null : (submissionIds[item.id] || null) });
+      statements.push(write.statement);
+    }
     for (const { item, route, gate } of routeGates) {
       if (!route) continue;
       const receiptRef = proofKind === "evidence" ? null : (submissionIds[item.id] || null);
+      // An asserted link is the agent's claim, not a verified
+      // receipt: only stored-and-verified proof earns
+      // receipt_verified. Asserted proof records submitted and
+      // does not count as verified supply.
       const eventType = proofKind !== "evidence" && gate.mayRecordSubmitted
-        ? (receiptRef ? "receipt_verified" : "submitted")
+        ? (receiptRef && verificationState === "verified_stored" ? "receipt_verified" : "submitted")
         : gate.decision === "stage_only" ? "buyer_confirmation_requested" : "staged";
-      const ledgerId = crypto.randomUUID();
-      await env.DB.prepare(`INSERT OR IGNORE INTO supply_ledger
+      statements.push(env.DB.prepare(`INSERT OR IGNORE INTO supply_ledger
         (id, route_id, order_id, buyer_account_id, event_type, counted_as_submitted, receipt_ref, idempotency_key, metadata_json, occurred_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .bind(ledgerId, route.id, id, row.account_id || null, eventType,
+        .bind(crypto.randomUUID(), route.id, id, row.account_id || null, eventType,
           ledgerCountsAsSubmitted({ event_type: eventType, receipt_ref: receiptRef }) ? 1 : 0,
           receiptRef, `proof:${proofRecord.id}:${item.id}:${eventType}`,
-          JSON.stringify({ itemId: item.id, batchId: proofBatch.id, submissionActor, gateDecision: gate.decision }),
-          new Date().toISOString()).run().catch(() => {});
+          JSON.stringify({ itemId: item.id, batchId: proofBatch.id, submissionActor, gateDecision: gate.decision, verificationState }),
+          new Date().toISOString()));
+    }
+    try {
+      await env.DB.batch(statements);
+    } catch (error) {
+      return { httpStatus: 500, payload: { ok: false, error: `Proof could not be recorded atomically; nothing was recorded submitted. Retry the exact proof slice. (${String(error?.message || error).slice(0, 200)})` } };
     }
     await auditEvent(env, { actorType: "agent", actorId: identity?.id || "agent", action: "proof.recorded",
       orderId: id, accountId: row.account_id || null,
@@ -4185,6 +4459,8 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
   if (!moved?.meta?.changes) {
     return { httpStatus: 409, payload: { ok: false, error: "Order state changed first. Refresh before updating it." } };
   }
+  if (row.status === "proof_ready" && next && next !== "proof_ready")
+    await clearWindowCompleted(env, id).catch(() => false);
   if (proving && identity?.id) await markCompletedOperator(env, id, identity.id).catch(() => {});
   const fresh = await getOrder(env, id);
   const expectedNote = update.note ? String(update.note).slice(0, 1000) : row.operator_note;
@@ -4195,6 +4471,9 @@ async function applyOperatorUpdate(env, id, update, identity = null) {
   if (proving && proofRecord) {
     await deliveryEventForOrder(env, fresh, "proof_recorded", { idempotencyKey: `${id}:proof_recorded:${proofRecord.id}`, metadata: { proofId: proofRecord.id, batchId: proofRecord.batchId, itemCount: proofRecord.itemIds.length, verificationState: proofRecord.verificationState } });
     if (next === "proof_ready") {
+      // Window completion marker: only now may proof_ready clear
+      // its capacity-pool place.
+      await stampWindowCompleted(env, id).catch(() => false);
       const ledger = await workLedgerFor(env, id).catch(() => ({ funnel: {} }));
       const delivered = deliveredFromLedger(ledger);
       const floor = evaluateFloorDelivery({ snapshot: orderScopeSnapshot(fresh) || {}, delivered, priceMinor: Number(fresh.deposit_minor || 0) });
@@ -4771,7 +5050,9 @@ async function mcpCallTool(env, name, args, identity) {
         }
       }
     }
-    await heartbeat(env, identity, "tools/call:agent_heartbeat", { orderId: args.current_order_id || null, batchTitle: args.current_batch_title || null, batchStatus: args.current_batch_status || null });
+    const beat = await heartbeat(env, identity, "tools/call:agent_heartbeat", { orderId: args.current_order_id || null, batchTitle: args.current_batch_title || null, batchStatus: args.current_batch_status || null });
+    if (!beat.ok)
+      return mcpResult({ ok: false, error: `Heartbeat was not recorded. ${beat.error}. Presence, lease and token state are unverified; retry the heartbeat before claiming connected.` }, true);
     const sweep = await sweepWork(env, identity).catch(() => ({ claimedCount: 0, claims: [], error: "Sweep unavailable." }));
     const presence = await agentsPresence(env);
     const self = presence.agents.find((a) => a.id === identity.id);
@@ -5000,6 +5281,7 @@ acknowledged_at=excluded.acknowledged_at
         proofForItem(boundProof, batch, i).some((entry) => itemIsSubmitted(i, entry))).length;
       if (!otherOpen) await env.DB.prepare("UPDATE outcome_orders SET status = 'agent_working', operator_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('approved','in_delivery','proof_ready')")
         .bind(`Batch closed item by item: ${boundSubmittedCount} submitted, ${approvedItems.filter((i)=>i.item_status==="blocked").length} blocked, ${approvedItems.filter((i)=>i.item_status==="replaced").length} replaced, ${approvedItems.filter((i)=>String(i.item_status).startsWith("awaiting_customer")).length} awaiting you. Replacement batch is next.`, row.id).run();
+      if (!otherOpen && row.status === "proof_ready") await clearWindowCompleted(env, row.id).catch(() => false);
       batchClosed = true;
     } else {
       const note = `${items.filter((i) => i.item_status === "approved").length} ready to submit · ${items.filter((i) => i.item_status === "replaced").length} replaced. Public no-login work inside your brief proceeds automatically through the browser.`;
@@ -7049,6 +7331,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         if (action === "customer_submitted") {
           await ensureAgentRegistry(env).catch(() => {});
           await ensureOrchestrationSchema(env).catch(() => {});
+          await ensureSubmissionRegistry(env).catch(() => false);
           const priorProof = await env.DB.prepare("SELECT id FROM outcome_proof WHERE order_id = ? AND submission_id = ? LIMIT 1")
             .bind(row.id, submissionId).first().catch(() => null);
           proofId = priorProof?.id || crypto.randomUUID();
@@ -7060,11 +7343,15 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
             .bind(proofId, row.id, `Customer submitted: ${item.title}`, detail,
               /^https?:\/\//.test(String(item.destination || "")) ? item.destination : "",
               at, batch.id, submissionId, JSON.stringify([item.id])));
+          statements.push(env.DB.prepare(`INSERT OR IGNORE INTO submission_id_registry
+              (submission_id, order_id, item_id, proof_id) VALUES (?, ?, ?, ?)`)
+            .bind(submissionId, row.id, item.id, proofId));
           statements.push(env.DB.prepare("UPDATE outcome_batches SET items_json = ? WHERE id = ?").bind(JSON.stringify(items), batch.id));
           statements.push(env.DB.prepare(`UPDATE outcome_orders SET status = CASE WHEN status IN ('needs_info','approved','in_delivery','proof_ready','agent_working') THEN 'queued' ELSE status END,
             operator_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
             .bind(`Customer submitted ${item.title} themselves, attested in Dropimus. Do not resubmit it. Agent moves to the next item.`, row.id));
           await env.DB.batch(statements);
+          if (row.status === "proof_ready") await clearWindowCompleted(env, row.id).catch(() => false);
         } else {
           await env.DB.prepare("UPDATE outcome_batches SET items_json = ? WHERE id = ?").bind(JSON.stringify(items), batch.id).run();
           await env.DB.prepare(`UPDATE outcome_orders SET status = CASE WHEN status IN ('needs_info','approved','in_delivery','proof_ready','agent_working') THEN 'queued' ELSE status END,
@@ -7520,7 +7807,9 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
     if (path === "/api/desk/refunds" && request.method === "GET") {
       if (!controlRoomAdmin) return json({ ok: false, error: "Refund queue is Desk only." }, 403, cors);
       if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
-      return json({ ok: true, ...(await refundQueue(env)) }, 200, cors);
+      return json({ ok: true, ...(await refundQueue(env, {
+        limit: Number(url.searchParams.get("limit")) || 50,
+        offset: Number(url.searchParams.get("offset")) || 0 })) }, 200, cors);
     }
     if (path === "/api/desk/refunds/assess" && request.method === "POST") {
       if (!controlRoomAdmin) return json({ ok: false, error: "Refund assessment is Desk only." }, 403, cors);

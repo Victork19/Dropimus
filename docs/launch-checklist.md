@@ -195,3 +195,41 @@ docs/canary-gate-register.md, 0/10 passed, canary not enabled.
 - [ ] Enable the canary: 10/10 evidence rows in the register, Victor
   enable decision, Bachs live proof, support mailbox proof, legal
   approval and Victor phone eye. External gates, not Jacky-alone.
+
+## Preparation instruments, Bachs excluded, keys later
+
+Added 31 December 2026, docs only, no code change and no push in
+this pass. Instruments: docs/launch-gate-preparation-instruments.md
+(master gate checklist, exact Victor actions V1 to V28, proof
+fields per gate) and docs/phone-eye-preparation.md (18-route phone
+script, defect log, sign-off fields). Gate 1 instrument appended to
+docs/support-runbook.md, Gate 2 worksheet appended to
+docs/legal-identity.md.
+
+Bachs is excluded from this preparation pass. No live key, webhook
+secret, rotation, controlled live transaction or live refund test
+is done or recorded in these instruments. Bachs proof stays open
+above and in docs/canary-gate-register.md rows 3 and 4, for a
+separate keys session Victor schedules with an exact amount cap.
+Never paste a key or secret into any proof field.
+
+Gate state at instrument creation, every gate Open, nothing ticked
+by creating the instruments:
+
+| Gate | Victor actions | Proof home | Status |
+| --- | --- | --- | --- |
+| Support | V1 to V5 | docs/support-runbook.md instrument table | Open |
+| Legal | V6 to V9 | docs/legal-identity.md worksheet Q1 to Q11 | Open |
+| Phone eye | V10 to V11 | docs/phone-eye-preparation.md route table and sign-off | Open |
+| Capacity | V12 to V14 | Master instruments Gate 4 table | Open |
+| Scholarship brief | V15 to V17 | Master instruments Gate 5 table | Open |
+| Idle | V18 to V19 | Master instruments Gate 6 table | Open |
+| Receipts | V20 to V21 | Master instruments Gate 7 table | Open |
+| Refund | V22 to V25 | Master instruments Gate 8 table | Open |
+| Agent health | V26 to V28 | Master instruments Gate 9 table | Open |
+| Bachs keys and live payment | Excluded, keys later | Canary register rows 3 and 4 | Open |
+
+Verdict unchanged: NO-GO for public paid go-live. Even with all
+nine preparation gates passed, go-live and the canary stay NO-GO
+until the Bachs gates pass in the keys session. A gate moves only
+when its proof fields are filled with evidence Victor can check.

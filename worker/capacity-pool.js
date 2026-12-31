@@ -11,12 +11,27 @@ export const POOL_ACTIVE_STATUSES = ["queued", "agent_working", "awaiting_approv
 const ACTIVE_WINDOW_SQL = `((scope_snapshot_json IS NOT NULL AND execution_started_at IS NULL)
   OR COALESCE(execution_started_at, paid_at) IS NULL
   OR datetime(replace(COALESCE(execution_started_at, paid_at),'T',' '), '+' || CASE WHEN window_days IN (3,7,14,30) THEN window_days ELSE 7 END || ' days') > datetime('now'))`;
+// proof_ready is not terminal capacity truth: a proof_ready order
+// keeps consuming its pool place until window_completed_at is
+// stamped (proof closed the window, or the window-close sweep
+// assessed the ended window). Status alone, and window expiry
+// alone, never free the place. Before migration 0064 lands the
+// marker column is absent; the fallback predicate counts every
+// proof_ready order as consuming, the safe direction.
+export function poolActiveSql({ windowCompletedColumn = true } = {}) {
+  const proofReady = windowCompletedColumn
+    ? `(status = 'proof_ready' AND window_completed_at IS NULL)`
+    : `status = 'proof_ready'`;
+  return `COALESCE(is_test,0)=0 AND COALESCE(payment_environment,'live') != 'sandbox'
+  AND payment_status IN ('Successful','Free')
+  AND ((status IN (${POOL_ACTIVE_STATUSES.map((s) => `'${s}'`).join(",")}) AND ${ACTIVE_WINDOW_SQL})
+    OR ${proofReady})`;
+}
 // Paid/free active work, every scope including legacy and bundle.
 // Test and sandbox orders never consume a real buyer's place.
-export const POOL_ACTIVE_SQL = `COALESCE(is_test,0)=0 AND COALESCE(payment_environment,'live') != 'sandbox'
-  AND payment_status IN ('Successful','Free')
-  AND status IN (${POOL_ACTIVE_STATUSES.map((s) => `'${s}'`).join(",")})
-  AND ${ACTIVE_WINDOW_SQL}`;
+export const POOL_ACTIVE_SQL = poolActiveSql();
+export const isMissingWindowCompletedColumn = (error) =>
+  /no such column:.*window_completed_at/i.test(String(error?.message || error));
 const POOL_PENDING_SESSION_SQL = `COALESCE(o.is_test,0)=0 AND COALESCE(o.payment_environment,'live') != 'sandbox'
   AND o.payment_status = 'Unpaid' AND o.status = 'awaiting_payment'
   AND EXISTS (SELECT 1 FROM outcome_checkout_sessions s WHERE s.order_id = o.id
@@ -26,9 +41,9 @@ const POOL_PENDING_SESSION_SQL = `COALESCE(o.is_test,0)=0 AND COALESCE(o.payment
 // checkout sessions, pending scholarship bundle reservations and
 // capacity reservations. Used inside conditional INSERTs so parallel
 // checkouts cannot race past the pool after passing an admission read.
-export function poolDemandUnionSql({ includeScholarship = true } = {}) {
+export function poolDemandUnionSql({ includeScholarship = true, windowCompletedColumn = true } = {}) {
   const parts = [
-    `SELECT id, slug FROM outcome_orders WHERE ${POOL_ACTIVE_SQL}`,
+    `SELECT id, slug FROM outcome_orders WHERE ${poolActiveSql({ windowCompletedColumn })}`,
     `SELECT o.id, o.slug FROM outcome_orders o WHERE ${POOL_PENDING_SESSION_SQL}`,
     `SELECT r.order_id AS id, r.slug FROM capacity_reservations r
        LEFT JOIN outcome_orders o ON o.id = r.order_id
@@ -61,11 +76,19 @@ async function poolDemandRowsFresh(env) {
   const add = (rows, kind) => {
     for (const row of rows || []) {
       if (!row?.id || byId.has(row.id)) continue;
-      byId.set(row.id, { id: row.id, slug: row.slug, scope_id: row.scope_id || null, kind });
+      byId.set(row.id, { id: row.id, slug: row.slug, scope_id: row.scope_id || null,
+        status: row.status || null, kind });
     }
   };
-  const active = await env.DB.prepare(
-    `SELECT id, slug, scope_id FROM outcome_orders WHERE ${POOL_ACTIVE_SQL}`).all();
+  let active;
+  try {
+    active = await env.DB.prepare(
+      `SELECT id, slug, scope_id, status FROM outcome_orders WHERE ${POOL_ACTIVE_SQL}`).all();
+  } catch (error) {
+    if (!isMissingWindowCompletedColumn(error)) throw error;
+    active = await env.DB.prepare(
+      `SELECT id, slug, scope_id, status FROM outcome_orders WHERE ${poolActiveSql({ windowCompletedColumn: false })}`).all();
+  }
   add(active.results, "active");
   const pending = await env.DB.prepare(
     `SELECT o.id, o.slug, o.scope_id FROM outcome_orders o WHERE ${POOL_PENDING_SESSION_SQL}`).all();
@@ -140,8 +163,8 @@ export async function reservePoolCapacity(env, orderId, slug, minutes = 30) {
   await ensureCapacityReservations(env);
   const expires = new Date(Date.now() + minutes * 60000).toISOString();
   const requestedWeight = WORKLOAD_WEIGHTS[slug] || 1;
-  const attempt = async (includeScholarship) => {
-    const union = poolDemandUnionSql({ includeScholarship });
+  const attempt = async (options) => {
+    const union = poolDemandUnionSql(options);
     return env.DB.prepare(`INSERT INTO capacity_reservations (order_id, slug, expires_at)
       SELECT ?, ?, ?
       WHERE (SELECT COUNT(*) FROM (${union}) WHERE id != ?) < ?
@@ -151,13 +174,24 @@ export async function reservePoolCapacity(env, orderId, slug, minutes = 30) {
       .bind(orderId, slug, expires, orderId, SPRINT_CAPACITY.maxActiveSprints,
         orderId, requestedWeight, SPRINT_CAPACITY.maxWorkloadWeight).run();
   };
-  let inserted = await attempt(true).catch((error) => {
-    // Only a genuinely absent scholarship table may fall back to the
-    // pool without bundle demand. Any other error fails closed.
-    if (/no such table: scholarship_orders/i.test(String(error?.message || error))) return null;
-    throw error;
-  });
-  if (!inserted) inserted = await attempt(false).catch(() => null);
+  // Only genuinely absent schema may fall back: no scholarship table
+  // drops bundle demand, no window_completed_at column (pre-0064)
+  // counts every proof_ready order as consuming. Any other error
+  // fails closed.
+  let inserted = null;
+  for (const options of [
+    { includeScholarship: true, windowCompletedColumn: true },
+    { includeScholarship: false, windowCompletedColumn: true },
+    { includeScholarship: true, windowCompletedColumn: false },
+    { includeScholarship: false, windowCompletedColumn: false },
+  ]) {
+    try { inserted = await attempt(options); break; } catch (error) {
+      const absent = /no such table: scholarship_orders/i.test(String(error?.message || error))
+        || isMissingWindowCompletedColumn(error);
+      if (!absent) throw error;
+      inserted = null;
+    }
+  }
   if (Number(inserted?.meta?.changes || 0) === 1) return { ok: true, expiresAt: expires };
   const existing = await env.DB.prepare(
     "SELECT order_id, slug, expires_at FROM capacity_reservations WHERE order_id = ?")

@@ -144,7 +144,8 @@ test("buyer UI never labels evidence_recorded as completed submission", () => {
   assert.ok(!worker.includes('count(["submitted", "evidence_recorded", "replied"])'));
   assert.ok(!worker.includes('c("submitted") + c("evidence_recorded")'));
   assert.ok(worker.includes("evidence_recorded alone is never a submission"));
-  assert.ok(worker.includes("now - meaningfulAt >= 45 * 60000"),
+  const health = readFileSync(new URL("../worker/agent-health.js", import.meta.url), "utf8");
+  assert.ok(worker.includes("staleTakeoverDecision(") && health.includes("meaningfulDeadlineMinutes"),
     "heartbeat lease renewal cannot block an order with no meaningful progress forever");
   assert.ok(worker.includes("!isSimulatedItem(i)"),
     "internal itemTruth excludes simulated items");

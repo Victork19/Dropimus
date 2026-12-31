@@ -25,6 +25,14 @@ as stated in the file. No draft here is buyer-facing proof.
   and pilot operations, scope access model as in fulfilment-runbook.md.
 - retention-and-launch-checklist.md: retention schedule, launch items
   superseded by launch-checklist.md where they overlap.
+- launch-gate-preparation-instruments.md: preparation instruments
+  only, nine gates (support, legal, phone eye, capacity, scholarship
+  brief, idle, receipts, refund, agent health), exact Victor actions
+  V1 to V28, blank proof fields, all gates Open at creation. Bachs
+  excluded, keys later, canary register rows 3 and 4 stay open.
+- phone-eye-preparation.md: 18-route Victor phone script, defect
+  log and sign-off fields, Gate 3 instrument, no surface passed yet.
+  Checkout stops before payment in this pass.
 
 
 ## Canonical source map, loop 1
@@ -45,6 +53,8 @@ not Victor approval or legal approval.
 | Fulfilment | fulfilment-runbook.md | Doctrine and execution state | Victor |
 | Launch blockers | launch-checklist.md | live endpoints and proof links | Owners named there |
 | Legal identity | legal-identity.md | placeholders only | Victor facts and legal review |
+| Launch gate preparation and proof fields | launch-gate-preparation-instruments.md | instruments only, no code | Victor actions V1 to V28, Bachs excluded keys later |
+| Phone eye | phone-eye-preparation.md | live site on Victor phone | Victor verdict per surface |
 
 Counts rule: shipped routes, verified shipped, buyer routes after past
 exact deadlines, strict shipped and strict buyer are separate labels.
@@ -64,3 +74,4 @@ Where proof lives, one home per kind. Email only notifies.
 | Deployed parity | live offer API versus generated counts | scripts/check-live.mjs after push |
 | Bundle size | dist assets | scripts/check-bundle.mjs in CI |
 | Launch blockers | docs/launch-checklist.md | proof beside every tick |
+| Gate preparation proof | docs/launch-gate-preparation-instruments.md proof tables | blank field means gate Open |

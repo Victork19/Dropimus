@@ -14,8 +14,10 @@ export function classifyCapacityRow(row = {}, now = Date.now()) {
   const ends = due || (started ? started + days * 86400000 : null);
   if (row.is_test || row.isTest || row.payment_environment === "sandbox" || row.paymentEnvironment === "sandbox")
     return { consuming: false, reason: "test_or_sandbox", clearableBy: "not_in_pool", owner: "system", nextAction: "No capacity action. Test work never consumes a buyer place." };
+  if (status === "proof_ready" && !(row.window_completed_at || row.windowCompletedAt))
+    return { consuming: true, reason: "proof_ready_window_open", clearableBy: "window_completed_marker", owner: "AI agent", nextAction: "Proof is recorded but the window is not completed. Capacity clears only when window_completed_at is stamped by window completion or the window-close sweep." };
   if (["proof_ready", "closed", "completed"].includes(status))
-    return { consuming: false, reason: "terminal_proof", clearableBy: "proof_recorded", owner: "system", nextAction: "Capacity already clear. Keep proof and refund state visible." };
+    return { consuming: false, reason: "terminal_proof", clearableBy: "window_completed_marker", owner: "system", nextAction: "Window completed marker recorded. Capacity clear. Keep proof and refund state visible." };
   if (["initiating", "processing", "paid"].includes(String(row.refund_status || row.refundStatus || "")))
     return { consuming: false, reason: "refund_in_progress", clearableBy: "refund_state", owner: "Dropimus", nextAction: "Finish refund reconciliation. Do not reopen the window." };
   if (status === "awaiting_payment") {

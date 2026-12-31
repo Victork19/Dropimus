@@ -160,6 +160,82 @@ function statusPriority(status) {
   return { approved: 0, in_delivery: 1, rejected_by_user: 2, agent_working: 3, queued: 4 }[status] ?? 9;
 }
 
+// One meaningful-work deadline for health gates and stale takeover:
+// urgent approved delivery gets 20 minutes, general actionable work
+// gets 45 plus a focus-slice extension per lower-priority order the
+// same agent holds. Takeover must never strike an agent for an order
+// its focus rank had not reached yet.
+export function meaningfulDeadlineMinutes(status, focusRank = 0) {
+  const urgent = ["approved", "in_delivery"].includes(status);
+  return urgent
+    ? AGENT_HEALTH_POLICY.approvedMeaningfulDeadlineMinutes
+    : AGENT_HEALTH_POLICY.generalMeaningfulDeadlineMinutes
+      + Math.max(0, focusRank) * AGENT_HEALTH_POLICY.focusSliceExtensionMinutes;
+}
+
+// Shared stale-takeover predicate (claim_order, claim_next candidate
+// selection, heartbeat sweep counting). Busy-elsewhere and
+// focus-protected holders are never struck: a busy holder may be
+// capacity-released with the short busy cooldown, a focus-protected
+// holder is not stale at all until its extended deadline passes,
+// and buyer-waiting or revoked holders never take a strike.
+export function staleTakeoverDecision({
+  status, claimedAt = null, leaseExpiresAt = null, lastMeaningfulAt = null,
+  lastWorkAt = null,
+  lastOtherMeaningfulAt = null, lastSeenAt = null, holderRevoked = false,
+  ackCurrent = true, latestBatchDecidedAt = null, focusRank = 0, nowMs = Date.now(),
+} = {}) {
+  const claimedMs = parseMs(claimedAt);
+  const leaseMs = parseMs(leaseExpiresAt);
+  const meaningfulMs = parseMs(lastMeaningfulAt);
+  const otherMs = parseMs(lastOtherMeaningfulAt);
+  const seenMs = parseMs(lastSeenAt);
+  const decidedMs = parseMs(latestBatchDecidedAt);
+  const buyerWaiting = BUYER_WAITING.has(status);
+  const baselineMs = Math.max(claimedMs || 0, meaningfulMs || 0,
+    ["approved", "in_delivery", "rejected_by_user"].includes(status) ? (decidedMs || 0) : 0) || null;
+  const deadlineMs = baselineMs && ACTIONABLE.has(status)
+    ? baselineMs + meaningfulDeadlineMinutes(status, focusRank) * 60000 : null;
+  const focusProtected = Boolean(deadlineMs && focusRank > 0 && nowMs < deadlineMs
+    && baselineMs && nowMs >= baselineMs
+      + AGENT_HEALTH_POLICY.generalMeaningfulDeadlineMinutes * 60000);
+  const busyElsewhere = Boolean(otherMs && baselineMs && otherMs > baselineMs);
+  const base = { stale: false, reason: null, strike: false, busyElsewhere,
+    focusProtected, focusRank, meaningfulDeadlineAt: deadlineMs ? iso(deadlineMs) : null,
+    cooldownMinutes: AGENT_HEALTH_POLICY.cooldownMinutes };
+  if (holderRevoked)
+    return { ...base, stale: true, reason: "holder_revoked", strike: false };
+  // Approved delivery blocked on Doctrine acknowledgement: stale
+  // after 20 minutes with no work after the decision, even while
+  // the holder platform keeps renewing its lease.
+  const workMs = parseMs(lastWorkAt);
+  if (["approved", "in_delivery"].includes(status) && !ackCurrent && decidedMs
+    && nowMs - decidedMs >= 20 * 60000 && (!workMs || workMs <= decidedMs))
+    return { ...base, stale: true, reason: "ack_blocked_delivery", strike: !busyElsewhere,
+      cooldownMinutes: busyElsewhere ? AGENT_HEALTH_POLICY.busyCooldownMinutes : base.cooldownMinutes };
+  if (focusProtected) return { ...base, reason: "focus_protected" };
+  const leaseExpiredIdle = Boolean(leaseMs && leaseMs < nowMs
+    && (!meaningfulMs || nowMs - meaningfulMs >= 20 * 60000));
+  const deadlineMissed = Boolean(deadlineMs && nowMs >= deadlineMs);
+  const unseenStale = Boolean(claimedMs && nowMs - claimedMs >= 45 * 60000
+    && (!seenMs || nowMs - seenMs >= 45 * 60000));
+  if (buyerWaiting) {
+    // Buyer-waiting work is exempt from meaningful deadlines; only a
+    // vanished holder frees it, and never with a strike.
+    return unseenStale
+      ? { ...base, stale: true, reason: "holder_unseen_buyer_waiting", strike: false }
+      : { ...base, reason: "buyer_waiting" };
+  }
+  if (deadlineMissed || (leaseExpiredIdle && deadlineMs === null) || unseenStale) {
+    const reason = busyElsewhere ? "capacity_release"
+      : deadlineMissed ? "meaningful_work_deadline_missed"
+      : unseenStale ? "holder_unseen" : "lease_expired_idle";
+    return { ...base, stale: true, reason, strike: !busyElsewhere,
+      cooldownMinutes: busyElsewhere ? AGENT_HEALTH_POLICY.busyCooldownMinutes : base.cooldownMinutes };
+  }
+  return base;
+}
+
 async function claimedRows(env, orderIds = null) {
   await ensureAgentHealthSchema(env);
   const ids = orderIds ? [...new Set(orderIds.filter(Boolean))].slice(0, 200) : null;
@@ -218,11 +294,8 @@ function evaluateRow(row, nowMs, policyStartMs, focusRank = 0) {
   const agentWorkMs = row.last_work_order_id === row.id ? parseMs(row.last_work_at) : null;
   const lastMeaningfulMs = Math.max(meaningfulEventMs || 0, agentWorkMs || 0) || null;
   const meaningfulBaseline = Math.max(ackMs || 0, decidedMs || 0, lastMeaningfulMs || 0, policyStartMs, claimedMs || 0);
-  const urgent = ["approved", "in_delivery"].includes(row.status);
-  const baseMinutes = urgent
-    ? AGENT_HEALTH_POLICY.approvedMeaningfulDeadlineMinutes
-    : AGENT_HEALTH_POLICY.generalMeaningfulDeadlineMinutes;
-  const extension = urgent ? 0 : focusRank * AGENT_HEALTH_POLICY.focusSliceExtensionMinutes;
+  const baseMinutes = meaningfulDeadlineMinutes(row.status, focusRank);
+  const extension = 0;
   let batchItems = []; try { batchItems = JSON.parse(row.batch_items_json || "[]"); } catch {}
   const allAwaitingCustomer = batchItems.length > 0 && batchItems.every((i) => ["awaiting_customer_auth", "awaiting_customer_action"].includes(i.item_status || i.status_after_approval));
   const meaningfulDeadlineMs = ACTIONABLE.has(row.status) && ackCurrent && !allAwaitingCustomer
@@ -321,17 +394,53 @@ async function agentHealthSummaryFresh(env, agentIds = null, now = new Date()) {
   await ensureAgentHealthSchema(env);
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
   const ids = agentIds ? [...new Set(agentIds.filter(Boolean))].slice(0, 200) : null;
-  const clause = ids?.length ? ` WHERE agent_id IN (${ids.map(() => "?").join(", ")})` : "";
-  const events = await env.DB.prepare(`SELECT id, agent_id, kind, points, order_id, detail, created_at, clears_event_id
-    FROM agent_health_events${clause} ORDER BY created_at DESC LIMIT 1000`)
-    .bind(...(ids || [])).all().catch(() => ({ results: [] }));
-  const states = await env.DB.prepare(`SELECT * FROM agent_health_state${clause}`)
-    .bind(...(ids || [])).all().catch(() => ({ results: [] }));
-  const batchClause = ids?.length ? ` WHERE agent_id IN (${ids.map(() => "?").join(", ")})` : "";
+  const clause = ids?.length ? ` WHERE e.agent_id IN (${ids.map(() => "?").join(", ")})` : "";
+  const stateClause = ids?.length ? ` WHERE agent_id IN (${ids.map(() => "?").join(", ")})` : "";
+  const cutoff7 = iso(nowMs - 7 * 86400000);
+  const cutoff30 = iso(nowMs - 30 * 86400000);
+  const strikeList = STRIKE_KINDS.map((k) => `'${k}'`).join(",");
+  // Per-agent bounded, exact aggregates. The old global LIMIT 1000
+  // read made any agent whose events fell outside the newest 1000
+  // rows read as a fake 100 Healthy. Aggregates return one row per
+  // agent however much history exists; recent events are bounded
+  // per agent with a window function. Errors propagate: unknown
+  // health must never render as Healthy.
+  const aggregates = await env.DB.prepare(`SELECT e.agent_id,
+      COALESCE(SUM(CASE WHEN e.kind = 'platform_defect_strike_cleared' THEN 1 ELSE 0 END), 0) AS cleared,
+      COALESCE(SUM(CASE WHEN datetime(e.created_at) >= datetime(?)
+        AND NOT EXISTS (SELECT 1 FROM agent_health_events c WHERE c.clears_event_id = e.id)
+        THEN e.points ELSE 0 END), 0) AS points30,
+      COALESCE(SUM(CASE WHEN e.kind IN (${strikeList}) AND datetime(e.created_at) >= datetime(?)
+        AND NOT EXISTS (SELECT 1 FROM agent_health_events c WHERE c.clears_event_id = e.id)
+        THEN 1 ELSE 0 END), 0) AS strikes7,
+      COALESCE(SUM(CASE WHEN e.kind IN (${strikeList}) AND datetime(e.created_at) >= datetime(?)
+        AND NOT EXISTS (SELECT 1 FROM agent_health_events c WHERE c.clears_event_id = e.id)
+        THEN 1 ELSE 0 END), 0) AS strikes30,
+      COALESCE(SUM(CASE WHEN e.kind = 'ack_deadline_missed'
+        AND NOT EXISTS (SELECT 1 FROM agent_health_events c WHERE c.clears_event_id = e.id)
+        THEN 1 ELSE 0 END), 0) AS ack_misses,
+      COALESCE(SUM(CASE WHEN e.kind = 'meaningful_work_deadline_missed'
+        AND NOT EXISTS (SELECT 1 FROM agent_health_events c WHERE c.clears_event_id = e.id)
+        THEN 1 ELSE 0 END), 0) AS meaningful_misses,
+      COALESCE(SUM(CASE WHEN e.kind = 'stale_claim_takeover'
+        AND NOT EXISTS (SELECT 1 FROM agent_health_events c WHERE c.clears_event_id = e.id)
+        THEN 1 ELSE 0 END), 0) AS stale_takeovers
+    FROM agent_health_events e${clause} GROUP BY e.agent_id`)
+    .bind(cutoff30, cutoff7, cutoff30, ...(ids || [])).all();
+  const recent = await env.DB.prepare(`SELECT agent_id, kind, points, order_id, detail, created_at
+    FROM (SELECT e.*, ROW_NUMBER() OVER (
+        PARTITION BY e.agent_id ORDER BY e.created_at DESC, e.id DESC) AS rn
+      FROM agent_health_events e${clause}
+        ${clause ? "AND" : "WHERE"} NOT EXISTS (
+          SELECT 1 FROM agent_health_events c WHERE c.clears_event_id = e.id))
+    WHERE rn <= 5 ORDER BY agent_id ASC, created_at DESC, id DESC`)
+    .bind(...(ids || [])).all();
+  const states = await env.DB.prepare(`SELECT * FROM agent_health_state${stateClause}`)
+    .bind(...(ids || [])).all();
   const batches = await env.DB.prepare(`SELECT agent_id,
       SUM(CASE WHEN status IN ('approved','in_delivery','proof_ready') THEN 1 ELSE 0 END) AS good
-    FROM outcome_batches${batchClause} GROUP BY agent_id`)
-    .bind(...(ids || [])).all().catch(() => ({ results: [] }));
+    FROM outcome_batches${stateClause} GROUP BY agent_id`)
+    .bind(...(ids || [])).all();
   const goodByAgent = new Map((batches.results || []).map((row) => [row.agent_id, Number(row.good || 0)]));
   const stateByAgent = new Map((states.results || []).map((row) => [row.agent_id, row]));
   const byAgent = new Map();
@@ -348,20 +457,19 @@ async function agentHealthSummaryFresh(env, agentIds = null, now = new Date()) {
   };
   for (const agentId of ids || []) ensure(agentId);
   for (const state of states.results || []) ensure(state.agent_id);
-  const clearedIds = new Set((events.results || []).map((e) => e.clears_event_id).filter(Boolean));
-  for (const event of events.results || []) {
+  for (const row of aggregates.results || []) {
+    const summary = ensure(row.agent_id);
+    summary.score = 100 + Number(row.points30 || 0);
+    summary.strikes7d = Number(row.strikes7 || 0);
+    summary.strikes30d = Number(row.strikes30 || 0);
+    summary.ackMisses = Number(row.ack_misses || 0);
+    summary.meaningfulMisses = Number(row.meaningful_misses || 0);
+    summary.staleTakeovers = Number(row.stale_takeovers || 0);
+    if (Number(row.cleared || 0) > 0)
+      summary.clearedPlatformDefectStrikes = Number(row.cleared);
+  }
+  for (const event of recent.results || []) {
     const summary = ensure(event.agent_id);
-    if (event.kind === "platform_defect_strike_cleared") summary.clearedPlatformDefectStrikes = (summary.clearedPlatformDefectStrikes || 0) + 1;
-    if (clearedIds.has(event.id)) continue;
-    const at = parseMs(event.created_at);
-    if (at && nowMs - at <= 30 * 86400000) summary.score += Number(event.points || 0);
-    if (STRIKE_KINDS.includes(event.kind) && at) {
-      if (nowMs - at <= 7 * 86400000) summary.strikes7d += 1;
-      if (nowMs - at <= 30 * 86400000) summary.strikes30d += 1;
-      if (event.kind === "ack_deadline_missed") summary.ackMisses += 1;
-      if (event.kind === "meaningful_work_deadline_missed") summary.meaningfulMisses += 1;
-      if (event.kind === "stale_claim_takeover") summary.staleTakeovers += 1;
-    }
     if (summary.recentEvents.length < 5) summary.recentEvents.push({
       kind: event.kind, points: Number(event.points || 0), orderId: event.order_id,
       detail: event.detail, createdAt: event.created_at,
@@ -375,23 +483,33 @@ async function agentHealthSummaryFresh(env, agentIds = null, now = new Date()) {
   return byAgent;
 }
 
-export async function recordStaleTakeover(env, { orderId, slug, previousAgentId, newAgentId, now = new Date() }) {
+export async function recordStaleTakeover(env, { orderId, slug, previousAgentId, newAgentId, now = new Date(), strike = true, reason = null, cooldownMinutes = null }) {
   if (!env?.DB || !previousAgentId) return null;
   await ensureAgentHealthSchema(env);
   const nowMs = now instanceof Date ? now.getTime() : Number(now);
-  const detail = `Stale claim on ${slug || "execution"} ${orderId} taken over by ${newAgentId}. Previous holder ${previousAgentId} lost the claim without meaningful progress.`;
+  const kind = strike ? "stale_claim_takeover" : "capacity_release";
+  const cooldown = cooldownMinutes ?? (strike
+    ? AGENT_HEALTH_POLICY.cooldownMinutes : AGENT_HEALTH_POLICY.busyCooldownMinutes);
+  const detail = strike
+    ? `Stale claim on ${slug || "execution"} ${orderId} taken over by ${newAgentId}. Previous holder ${previousAgentId} lost the claim without meaningful progress (${reason || "stale"}).`
+    : `Claim on ${slug || "execution"} ${orderId} capacity-released to ${newAgentId} without a strike (${reason || "capacity_release"}): previous holder ${previousAgentId} was busy elsewhere, buyer-waiting, or revoked.`;
   const recorded = await recordHealthEvent(env, {
-    agentId: previousAgentId, orderId, kind: "stale_claim_takeover",
-    points: AGENT_HEALTH_POLICY.points.stale_claim_takeover, detail,
-    dedupeKey: `stale_takeover:${orderId}:${previousAgentId}:${Math.floor(nowMs / 60000)}`,
+    agentId: previousAgentId, orderId, kind,
+    points: strike ? AGENT_HEALTH_POLICY.points.stale_claim_takeover : 0, detail,
+    dedupeKey: `${kind}:${orderId}:${previousAgentId}:${Math.floor(nowMs / 60000)}`,
     createdAt: iso(nowMs),
   });
+  if (strike) {
+    await env.DB.prepare(`INSERT INTO agent_health_state (agent_id, last_strike_at, updated_at)
+      VALUES (?, ?, ?) ON CONFLICT(agent_id) DO UPDATE SET last_strike_at=excluded.last_strike_at, updated_at=excluded.updated_at`)
+      .bind(previousAgentId, iso(nowMs), iso(nowMs)).run().catch(() => {});
+  }
   await env.DB.prepare(`INSERT INTO agent_order_cooldowns (agent_id, order_id, until_at, reason, created_at)
-    VALUES (?, ?, ?, 'stale_claim_takeover', ?)
+    VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(agent_id, order_id) DO UPDATE SET until_at=excluded.until_at, reason=excluded.reason, created_at=excluded.created_at`)
-    .bind(previousAgentId, orderId, iso(nowMs + AGENT_HEALTH_POLICY.cooldownMinutes * 60000), iso(nowMs)).run().catch(() => {});
-  await raiseOpsAlert(env, "stale_claim_takeover", orderId, detail, `takeover:${orderId}:${nowMs}`);
-  return { recorded };
+    .bind(previousAgentId, orderId, iso(nowMs + cooldown * 60000), kind, iso(nowMs)).run().catch(() => {});
+  await raiseOpsAlert(env, kind, orderId, detail, `takeover:${orderId}:${nowMs}`);
+  return { recorded, strike, kind, cooldownMinutes: cooldown };
 }
 
 export async function enforceAgentHealthGates(env, { now = new Date(), source = "watchdog" } = {}) {

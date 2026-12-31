@@ -213,6 +213,9 @@ test("economics gate pauses sales for the measured category only in public offer
   for (let i = 1; i <= 3; i += 1) {
     const id = `drp_econpause00${i}`;
     await seedOrder(db, id, "job-application-operator", { status: "proof_ready" });
+    // Completed window: marker stamped, so capacity is clear and
+    // only the economics gate pauses this category.
+    db.prepare("UPDATE outcome_orders SET window_completed_at = CURRENT_TIMESTAMP WHERE id = ?").run(id);
     db.prepare(`INSERT INTO delivery_measurements (order_id, environment, is_test, completed_at, fulfilment_minutes, hard_error_count, start_delay_hours)
       VALUES (?, 'live', 0, CURRENT_TIMESTAMP, 300, 0, 2)`).run(id);
   }

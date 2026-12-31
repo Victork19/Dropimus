@@ -7,7 +7,10 @@ import { genuineNeedsInfo } from "../src/needs-info.js";
 
 const now = Date.parse("2026-12-31T14:00:00Z");
 test("capacity clears only terminal, refund, expiry or window close", () => {
-  assert.equal(classifyCapacityRow({ status: "proof_ready", payment_status: "Successful" }, now).consuming, false);
+  // proof_ready alone never clears: only the window_completed_at marker does.
+  assert.equal(classifyCapacityRow({ status: "proof_ready", payment_status: "Successful" }, now).consuming, true);
+  assert.equal(classifyCapacityRow({ status: "proof_ready", payment_status: "Successful" }, now).reason, "proof_ready_window_open");
+  assert.equal(classifyCapacityRow({ status: "proof_ready", payment_status: "Successful", window_completed_at: "2026-12-31T13:00:00Z" }, now).consuming, false);
   assert.equal(classifyCapacityRow({ status: "in_delivery", payment_status: "Successful", refund_status: "initiating" }, now).consuming, false);
   assert.equal(classifyCapacityRow({ status: "awaiting_payment", expires_at: "2026-12-31T13:00:00Z" }, now).reason, "pending_checkout_expired");
   const brief = classifyCapacityRow({ status: "queued", payment_status: "Successful", scope_snapshot_json: "{}" }, now);

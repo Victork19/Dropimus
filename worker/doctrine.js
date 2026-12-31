@@ -7,7 +7,7 @@ import { groqReviewerStatus } from "./groq-scar-reviewer.js";
 import { SKILL_BODIES } from "./skill-bodies.js";
 import { PUBLIC_FIRST_POLICY } from "./public-first.js";
 import { cachedRead, invalidateCachedReads } from "./d1-reads.js";
-import { poolDemandRows, poolDemandUnionSql } from "./capacity-pool.js";
+import { poolDemandRows, poolDemandUnionSql, isMissingWindowCompletedColumn } from "./capacity-pool.js";
 import { SPRINT_CAPACITY, WORKLOAD_WEIGHTS } from "./pricing.js";
 export { PUBLIC_FIRST_POLICY };
 export { SCAR_LAYER_VERSION };
@@ -509,8 +509,8 @@ export async function reserveCapacity(env, orderId, slug, minutes = 30, { poolLi
   // by places and by workload weight. No per-slug supply to oversell.
   const weightCase = `CASE slug ${Object.entries(WORKLOAD_WEIGHTS).map(([k, w]) => `WHEN '${k}' THEN ${w}`).join(" ")} ELSE 1 END`;
   const requestedWeight = WORKLOAD_WEIGHTS[slug] || 1;
-  const insertSql = (includeScholarship) => {
-    const union = poolDemandUnionSql({ includeScholarship });
+  const insertSql = (options) => {
+    const union = poolDemandUnionSql(options);
     return `INSERT INTO capacity_reservations (order_id, slug, expires_at)
       SELECT ?, ?, ?
       WHERE (SELECT COUNT(*) FROM (${union}) WHERE id != ?) < ?
@@ -520,10 +520,29 @@ export async function reserveCapacity(env, orderId, slug, minutes = 30, { poolLi
   };
   let inserted;
   try {
-    inserted = await env.DB.prepare(insertSql(true))
-      .bind(orderId, slug, expires, orderId, effectivePoolLimit, orderId, requestedWeight).run()
-      .catch(() => env.DB.prepare(insertSql(false))
-        .bind(orderId, slug, expires, orderId, effectivePoolLimit, orderId, requestedWeight).run());
+    // Fall back only on genuinely absent schema: scholarship table,
+    // or window_completed_at before migration 0064 (then every
+    // proof_ready order counts as consuming).
+    let lastError = null;
+    for (const options of [
+      { includeScholarship: true, windowCompletedColumn: true },
+      { includeScholarship: false, windowCompletedColumn: true },
+      { includeScholarship: true, windowCompletedColumn: false },
+      { includeScholarship: false, windowCompletedColumn: false },
+    ]) {
+      try {
+        inserted = await env.DB.prepare(insertSql(options))
+          .bind(orderId, slug, expires, orderId, effectivePoolLimit, orderId, requestedWeight).run();
+        lastError = null;
+        break;
+      } catch (error) {
+        lastError = error;
+        const absent = /no such table: scholarship_orders/i.test(String(error?.message || error))
+          || isMissingWindowCompletedColumn(error);
+        if (!absent) throw error;
+      }
+    }
+    if (lastError) throw lastError;
   } catch (error) {
     if (!String(error?.message || error).includes("UNIQUE")) throw error;
     const readback = await env.DB.prepare("SELECT order_id, slug, expires_at FROM capacity_reservations WHERE order_id = ?").bind(orderId).first().catch(() => null);

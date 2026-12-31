@@ -77,7 +77,10 @@ export function dedupeKeyFor(item) {
 // Upsert one ledger item. Stage only moves forward unless parked or
 // failed with a reason, so researched -> screened -> prepared ->
 // approved -> submitted -> replied stays traceable per opportunity.
-export async function recordWorkItem(env, { orderId, batchId = null, item, stage, actorAgentId = null, proofId = null, submissionId = null, reason = null }) {
+// Build (but do not run) the ledger write for one item, so proof
+// recording can bind proof row, batch items, submission registry
+// and ledger stamps in one atomic DB.batch. Reads only.
+export async function workItemWriteStatement(env, { orderId, batchId = null, item, stage, actorAgentId = null, proofId = null, submissionId = null, reason = null }) {
   await ensureOrchestrationSchema(env);
   const now = new Date().toISOString();
   // A monitoring check is an event, not an item state: each check needs
@@ -94,7 +97,7 @@ export async function recordWorkItem(env, { orderId, batchId = null, item, stage
   const stampColumn = { researched: "researched_at", screened: "screened_at", qualified: "qualified_at", eligibility_checked: "eligibility_checked_at", monitoring: "monitoring_at", prepared: "prepared_at", approved: "approved_at", submitted: "submitted_at", replied: "replied_at" }[stage];
   if (!existing) {
     const id = "wi_" + crypto.randomUUID().replaceAll("-", "").slice(0, 20);
-    await env.DB.prepare(`INSERT INTO work_items
+    const statement = env.DB.prepare(`INSERT INTO work_items
       (id, order_id, batch_id, item_key, dedupe_key, stage, title, destination, recipient, source_url,
        deadline_at, eligibility_basis, risk_json, attachments_json, submission_id, proof_id, actor_agent_id, reason,
        researched_at, screened_at, qualified_at, eligibility_checked_at, monitoring_at, prepared_at, approved_at, submitted_at, replied_at, updated_at)
@@ -114,20 +117,27 @@ export async function recordWorkItem(env, { orderId, batchId = null, item, stage
         item.risk ? JSON.stringify(item.risk) : null,
         item.attachments ? JSON.stringify(item.attachments) : null,
         submissionId || item.submission_id || null, proofId, actorAgentId, reason,
-        stage, now, stage, now, stage, now, stage, now, stage, now, stage, now, stage, now, stage, now, stage, now, now).run();
-    return { id, dedupeKey: dedupe, stage, created: true };
+        stage, now, stage, now, stage, now, stage, now, stage, now, stage, now, stage, now, stage, now, stage, now, now);
+    return { statement, id, dedupeKey: dedupe, stage, created: true };
   }
   const forward = (STAGE_RANK[stage] ?? 0) >= (STAGE_RANK[existing.stage] ?? 0) || ["parked", "failed", "blocked", "replaced"].includes(stage);
   const nextStage = forward ? stage : existing.stage;
-  await env.DB.prepare(`UPDATE work_items SET stage = ?, batch_id = COALESCE(?, batch_id),
+  const statement = env.DB.prepare(`UPDATE work_items SET stage = ?, batch_id = COALESCE(?, batch_id),
       item_key = COALESCE(?, item_key), submission_id = COALESCE(?, submission_id),
       proof_id = COALESCE(?, proof_id), actor_agent_id = COALESCE(?, actor_agent_id),
       reason = COALESCE(?, reason),
       ${stampColumn ? `${stampColumn} = COALESCE(${stampColumn}, ?),` : ""} updated_at = ?
     WHERE id = ?`)
     .bind(nextStage, batchId, item.id || null, submissionId || item.submission_id || null, proofId,
-      actorAgentId, reason, ...(stampColumn ? [now] : []), now, existing.id).run();
-  return { id: existing.id, dedupeKey: dedupe, stage: nextStage, created: false, duplicate: !forward };
+      actorAgentId, reason, ...(stampColumn ? [now] : []), now, existing.id);
+  return { statement, id: existing.id, dedupeKey: dedupe, stage: nextStage, created: false, duplicate: !forward };
+}
+
+export async function recordWorkItem(env, args) {
+  const write = await workItemWriteStatement(env, args);
+  await write.statement.run();
+  const { statement, ...result } = write;
+  return result;
 }
 
 function workLedgerFromRows(rawRows) {
