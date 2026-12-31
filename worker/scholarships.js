@@ -188,6 +188,12 @@ export async function verifyDownloadToken(env, token, now = Date.now()) {
 export const accessExpiry = (activatedAt) => new Date(new Date(activatedAt).getTime() + BUNDLE.accessDays * 86400000).toISOString()
 export const isAccessActive = (entitlement, now = new Date()) => Boolean(entitlement && entitlement.status === 'active' && new Date(entitlement.expires_at).getTime() > now.getTime())
 
+// Email download must bypass app.dropimus.com: Android can capture
+// that host into the installed dashboard PWA, so Victor landed on the
+// dashboard instead of downloading (31 Dec 2026). The public host
+// serves the same signed endpoint as a direct attachment, no auth.
+export const csvDownloadUrl = (token) => `https://dropimus.com/api/scholarships/download.csv?token=${encodeURIComponent(token)}`
+export const databaseCsvDedupeKey = (orderId) => `database-csv-direct:${orderId}`
 let recordsPromise
 export async function scholarshipRecords() {
   if (!recordsPromise) {
@@ -751,7 +757,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if (env.DB) { await ensureScholarshipTables(env); order = await env.DB.prepare(`SELECT o.id, o.email, o.product_id FROM scholarship_orders o JOIN scholarship_entitlements e ON e.order_id = o.id WHERE o.id = ? AND o.status = 'paid' AND e.status = 'active' AND e.expires_at > ? ${environment ? 'AND o.environment = ?' : ''}`).bind(tokenData.orderId, new Date().toISOString(), ...(environment ? [environment] : [])).first().catch(() => null) }
     if (!order || String(order.email).toLowerCase() !== String(tokenData.email).toLowerCase()) return json({ ok: false, error: 'Paid access could not be verified for this download.' }, 403, cors)
     const csv = scholarshipCsv(records, { email: tokenData.email, orderId: tokenData.orderId })
-    return new Response(csv, { status: 200, headers: { ...cors, 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="dropimus-scholarships-${records.length}.csv"`, 'cache-control': 'private, no-store', 'x-dropimus-record-count': String(records.length) } })
+    return new Response(csv, { status: 200, headers: { ...cors, 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="dropimus-scholarships-${records.length}.csv"; filename*=UTF-8''dropimus-scholarships-${records.length}.csv`, 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store', 'x-dropimus-record-count': String(records.length) } })
   }
   if (path === '/api/scholarships/offer' && request.method === 'GET') { if (!isD1Emergency(env)) await chargeReadBudget(env, 5).catch(() => {}) // static dataset, capacity count cached, ~5 D1 rows
     const dataMetrics = cachedScholarshipMetrics(records)
@@ -1055,12 +1061,12 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     let csvEmailMessageId = null
     let downloadUrl = null
     if (paid && (!currentBachsEnvironment(env) || order.environment === currentBachsEnvironment(env))) {
-      const log = await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
+      const log = await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(databaseCsvDedupeKey(order.id)).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
       csvEmailSent = log?.status === 'sent'
       if (product === 'database') { csvEmailStatus = log?.status || 'not_sent'; csvEmailReason = log?.status === 'sent' ? null : (log?.detail || null); csvEmailAttempts = log?.attempts ?? null; csvEmailMessageId = log?.status === 'sent' ? (log?.detail || null) : null }
       const expiresAt = Date.now() + 15 * 60000
       const token = await signedDownloadToken(env, { accountId: null, email: order.email, orderId: order.id, productId: product, expiresAt }).catch(() => null)
-      if (token) downloadUrl = `/api/scholarships/download.csv?token=${encodeURIComponent(token)}`
+      if (token) downloadUrl = csvDownloadUrl(token)
     }
     return json({ ok: true, orderRef: order.id, product, status: paid ? 'confirmed' : failed ? 'failed' : 'pending',
       orderStatus: order.status, maskedEmail, amountMinor: order.amount_minor, currency: order.currency,
@@ -1113,7 +1119,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     const expiresAt = Date.now() + 15 * 60000
     const token = await signedDownloadToken(env, { accountId: account.id, email: account.email, orderId: entitlement.order_id, productId: entitlement.product_id || 'bundle', expiresAt })
     if (!token) return json({ ok: false, error: 'Download signing is not configured.' }, 503, cors)
-    return json({ ok: true, downloadUrl: `/api/scholarships/download.csv?token=${encodeURIComponent(token)}`, expiresAt: new Date(expiresAt).toISOString(), recordCount: records.length, format: 'csv', watermarked: true }, 200, cors)
+    return json({ ok: true, downloadUrl: csvDownloadUrl(token), expiresAt: new Date(expiresAt).toISOString(), recordCount: records.length, format: 'csv', watermarked: true }, 200, cors)
   }
   if (path === '/api/scholarships/search' && request.method === 'GET' && (entitlement.product_id || 'bundle') === 'database') {
     return json({ ok: false, error: 'Database only is a watermarked CSV download. Use the download link, or upgrade for dashboard search and preparation.', code: 'csv_only', downloadLinkPath: '/api/scholarships/download-link' }, 403, cors)
@@ -1181,7 +1187,7 @@ function base64Bytes(bytes) {
 }
 
 export async function resendDatabaseCsv(env, order) {
-  const log = await env.DB.prepare("SELECT status, detail, attempts, updated_at, created_at FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
+  const log = await env.DB.prepare("SELECT status, detail, attempts, updated_at, created_at FROM email_send_log WHERE dedupe_key = ?").bind(databaseCsvDedupeKey(order.id)).first().catch(() => null)
   if (log?.status === 'sent') return { sent: true, duplicate: true, csvEmailStatus: 'sent', csvEmailReason: null, attempts: log.attempts ?? null, messageId: log.detail || null }
   if (Number(log?.attempts || 0) >= 6) return { sent: false, csvEmailStatus: 'failed', csvEmailReason: log?.detail || 'resend_limit', attempts: log.attempts, code: 'resend_limit', httpStatus: 429, error: 'Email resend limit reached for this order. Use the download button or contact support with your order reference.' }
   const last = Date.parse(log?.updated_at || log?.created_at || '')
@@ -1189,7 +1195,7 @@ export async function resendDatabaseCsv(env, order) {
     return { sent: false, csvEmailStatus: 'failed', csvEmailReason: log.detail || 'resend_cooldown', attempts: log.attempts ?? null, code: 'resend_cooldown', httpStatus: 429, error: 'Please wait a few seconds before resending.' }
   }
   const email = await databaseCsvEmail(env, order).catch((error) => ({ sent: false, reason: error?.name || 'database-email-failed' }))
-  const after = await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
+  const after = await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(databaseCsvDedupeKey(order.id)).first().catch(() => null)
   return { sent: Boolean(email.sent), duplicate: Boolean(email.duplicate), csvEmailStatus: email.sent ? 'sent' : 'failed',
     csvEmailReason: email.sent ? null : (after?.detail || email.reason || 'failed'), attempts: after?.attempts ?? null,
     messageId: email.messageId || (after?.status === 'sent' ? after.detail : null) || null }
@@ -1198,7 +1204,7 @@ export async function resendDatabaseCsv(env, order) {
 export async function databaseCsvEmail(env, order) {
   try { return await databaseCsvEmailInner(env, order) } catch (error) {
     const reason = `csv-build-${error?.name || 'failed'}:${String(error?.message || '').slice(0,160)}`
-    await env.DB?.prepare(`INSERT INTO email_send_log (dedupe_key,email,kind,status,detail,attempts,updated_at) VALUES (?,?, 'payment','failed',?,1,CURRENT_TIMESTAMP) ON CONFLICT(dedupe_key) DO UPDATE SET status=CASE WHEN email_send_log.status='sent' THEN 'sent' ELSE 'failed' END, detail=CASE WHEN email_send_log.status='sent' THEN email_send_log.detail ELSE excluded.detail END, attempts=COALESCE(email_send_log.attempts,0)+1, updated_at=CURRENT_TIMESTAMP`).bind(`database-csv:${order.id}`, String(order.email||'').toLowerCase(), reason).run().catch(() => {})
+    await env.DB?.prepare(`INSERT INTO email_send_log (dedupe_key,email,kind,status,detail,attempts,updated_at) VALUES (?,?, 'payment','failed',?,1,CURRENT_TIMESTAMP) ON CONFLICT(dedupe_key) DO UPDATE SET status=CASE WHEN email_send_log.status='sent' THEN 'sent' ELSE 'failed' END, detail=CASE WHEN email_send_log.status='sent' THEN email_send_log.detail ELSE excluded.detail END, attempts=COALESCE(email_send_log.attempts,0)+1, updated_at=CURRENT_TIMESTAMP`).bind(databaseCsvDedupeKey(order.id), String(order.email||'').toLowerCase(), reason).run().catch(() => {})
     return { sent: false, reason }
   }
 }
@@ -1207,7 +1213,7 @@ async function databaseCsvEmailInner(env, order) {
   const csv = scholarshipCsv(records, { email: order.email, orderId: order.id })
   const expiresAt = Date.now() + DATABASE_ACCESS.accessDays * 86400000
   const token = await signedDownloadToken(env, { accountId: order.account_id || null, email: order.email, orderId: order.id, productId: 'database', expiresAt })
-  const downloadUrl = token ? `https://app.dropimus.com/api/scholarships/download.csv?token=${encodeURIComponent(token)}` : null
+  const downloadUrl = token ? csvDownloadUrl(token) : null
   // Brevo rejects the .csv.gz attachment (proven live 31 Dec 2026:
   // attachment attempt failed, link-only fallback delivered). Send
   // link-only first time, one quota call per buyer, signed 90 days.
@@ -1217,18 +1223,18 @@ async function databaseCsvEmailInner(env, order) {
   const text = [
     `Your Dropimus scholarship database is ready.`, '',
     `${count} labelled scholarship routes, personal watermarked CSV.`,
-    attachment ? `Attached: dropimus-scholarships-${records.length}.csv.gz. Unzip it to open the CSV.` : 'The CSV was too large to attach safely, use the signed download link below.',
-    downloadUrl ? `Direct CSV download, signed for 90 days: ${downloadUrl}` : 'Open Dropimus scholarships and request a fresh download link if the attachment does not open.',
+    attachment ? `Attached: dropimus-scholarships-${records.length}.csv.gz. Unzip it to open the CSV.` : 'Tap Download CSV and the file downloads directly. No dashboard sign-in.',
+    downloadUrl ? `Direct CSV download, no dashboard sign-in, signed for 90 days: ${downloadUrl}` : 'Open Dropimus scholarships and request a fresh download link if the attachment does not open.',
     '', `Order: ${order.id}`,
     'Personal use only. Every row is watermarked to this email and order. No resale or republication.',
     'Confirm eligibility and deadlines on the official page. No award is guaranteed.', '', 'Dropimus',
   ].join('\n')
   const esc = (v) => String(v || '').replace(/[<>&"]/g, '')
-  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;padding-top:24px"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Your scholarship database is ready</h1><p>${count} labelled scholarship routes, personal watermarked CSV.</p><p>${attachment ? `Attached as <b>dropimus-scholarships-${records.length}.csv.gz</b>. Unzip it to open the CSV.` : 'Use the signed download link below.'}</p>${downloadUrl ? `<p><a href="${esc(downloadUrl)}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Download CSV</a></p><p style="color:rgba(9,10,13,.67)">Signed link valid for 90 days while access is active.</p>` : ''}<p><b>Order:</b> ${esc(order.id)}</p><p style="color:rgba(9,10,13,.67)">Personal use only. Every row is watermarked to this email and order. Confirm eligibility and deadlines on the official page.</p></div></div>`
+  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;padding-top:24px"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Your scholarship database is ready</h1><p>${count} labelled scholarship routes, personal watermarked CSV.</p><p>${attachment ? `Attached as <b>dropimus-scholarships-${records.length}.csv.gz</b>. Unzip it to open the CSV.` : 'Tap Download CSV and the file downloads directly. No dashboard sign-in.'}</p>${downloadUrl ? `<p><a href="${esc(downloadUrl)}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Download CSV</a></p><p style="color:rgba(9,10,13,.67)">Signed link valid for 90 days while access is active.</p>` : ''}<p><b>Order:</b> ${esc(order.id)}</p><p style="color:rgba(9,10,13,.67)">Personal use only. Every row is watermarked to this email and order. Confirm eligibility and deadlines on the official page.</p></div></div>`
   let result = await sendTransactionalEmail(env, {
     toEmail: order.email, toName: order.name,
     subject: `Dropimus: your ${count} scholarship routes CSV`,
-    text, html, kind: 'payment', dedupeKey: `database-csv:${order.id}`, attachment,
+    text, html, kind: 'payment', dedupeKey: databaseCsvDedupeKey(order.id), attachment,
   })
   let usedAttachment = Boolean(attachment)
   if (!result.sent && attachment && /^brevo-4/.test(result.reason || '')) {
@@ -1239,7 +1245,7 @@ async function databaseCsvEmailInner(env, order) {
     result = await sendTransactionalEmail(env, {
       toEmail: order.email, toName: order.name,
       subject: `Dropimus: your ${count} scholarship routes CSV`,
-      text: linkText, html: linkHtml, kind: 'payment', dedupeKey: `database-csv:${order.id}`, attachment: null,
+      text: linkText, html: linkHtml, kind: 'payment', dedupeKey: databaseCsvDedupeKey(order.id), attachment: null,
     })
     usedAttachment = false
   }
