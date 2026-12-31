@@ -1186,11 +1186,15 @@ export async function authenticateOperatorDetailed(request, env, controlRoomAdmi
     if (!row) return { error: { httpStatus: 401, code: "credential_unknown",
       message: "Unauthorized: this credential is not recognised. It was rotated, replaced or copied incompletely. Issue a fresh credential in Desk and paste only that credential into the connector." } };
     if (row.revoked_at) return { error: { httpStatus: 403, code: "credential_revoked", agentId: row.agent_id,
-      message: `Forbidden: credential for ${row.agent_id} was revoked or disconnected in Desk. Allow reconnect in Desk, then issue a fresh credential and reconnect.` } };
+      role: row.role || "worker", operatorScope: row.operator_scope || "all",
+      credentialIssuedAt: row.issued_at || null, credentialRevokedAt: row.revoked_at,
+      message: `Forbidden: credential for ${row.agent_id} was revoked or disconnected in Desk. This stored credential epoch is dead. Allow reconnect on that exact agent card, rotate that exact agent once, replace the connector credential, then verify initialize returns ${row.agent_id} before queue_list.` } };
     const agent = await env.DB.prepare("SELECT revoked_at, revoke_reason FROM mcp_agents WHERE id = ?")
       .bind(row.agent_id).first().catch(() => null);
     if (agent?.revoked_at) return { error: { httpStatus: 403, code: "agent_disconnected", agentId: row.agent_id,
-      message: `Forbidden: agent ${row.agent_id} was disconnected from Desk${agent.revoke_reason ? `: ${agent.revoke_reason}` : ""}. Allow reconnect in Desk, then reconnect with a fresh credential.` } };
+      role: row.role || "worker", operatorScope: row.operator_scope || "all",
+      credentialIssuedAt: row.issued_at || null, agentRevokedAt: agent.revoked_at,
+      message: `Forbidden: agent ${row.agent_id} was disconnected from Desk${agent.revoke_reason ? `: ${agent.revoke_reason}` : ""}. Allow reconnect on that exact agent card, rotate that exact agent once, replace the connector credential, then verify initialize returns ${row.agent_id} before queue_list.` } };
     env.DB.prepare("UPDATE agent_credentials SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?")
       .bind(row.id).run().catch(() => {});
     return { auth: { kind: "agent", role: row.role === "top" ? "top" : "worker", agentId: row.agent_id, name: row.name, credentialId: row.id, operatorScope: row.operator_scope || "all" } };
@@ -5219,6 +5223,9 @@ export function buildConnectionPack(origin, token, agent) {
     `6. API key field: paste ONLY this credential, with no Bearer prefix and nothing else: ${token}`,
     "7. If the platform instead asks for a full header value, use: Authorization: Bearer <that same credential>.",
     "Do not paste the whole pack, prompt, config JSON or agent ID into the API key field. The agent ID is not the key. The credential belongs only in the connector API key field, never in chat.",
+    `REPLACING AN OLD CREDENTIAL: delete or overwrite the old stored Dropimus credential in this connector first. Generating keys for a new agent ID does not update this connector. This pack is bound only to ${agent.agentId}.`,
+    `VERIFY BEFORE SCHEDULING: call initialize first and confirm it returns agent ${agent.agentId}, role ${agent.role}, scope ${agent.operatorScope || "all"}. Then call queue_list. Only after queue_list succeeds set the 8 minute schedule.`,
+    "IF REFUSED: report the exact HTTP status and error.data.code (credential_unknown, credential_revoked, agent_disconnected or agent_id_mismatch). Do not generate another agent or rotate again until Desk identifies the exact agent card.",
   ];
   const prompt = [
     `You are ${agent.name} (${agent.agentId}), role ${agent.role}, AI agent scope ${agent.operatorScope || "all"}, connecting to the Dropimus Executions MCP server.`,
@@ -5747,7 +5754,11 @@ async function handleMcp(request, env, cors) {
   const { auth, error: authError } = await authenticateOperatorDetailed(request, env);
   if (!auth) return json({ ...rpcError(null, authError.httpStatus === 403 ? -32003 : -32001, authError.message),
     error: { code: authError.httpStatus === 403 ? -32003 : -32001, message: authError.message,
-      data: { code: authError.code, httpStatus: authError.httpStatus, agentId: authError.agentId || null } } },
+      data: { code: authError.code, httpStatus: authError.httpStatus, agentId: authError.agentId || null,
+        role: authError.role || null, operatorScope: authError.operatorScope || null,
+        credentialIssuedAt: authError.credentialIssuedAt || null,
+        credentialRevokedAt: authError.credentialRevokedAt || null,
+        agentRevokedAt: authError.agentRevokedAt || null } } },
     authError.httpStatus, cors);
   const parsed = await readJsonBody(request, 262144);
   if (parsed.error) return json(rpcError(null, -32700, parsed.error), 400, cors);
@@ -5766,7 +5777,10 @@ async function handleMcp(request, env, cors) {
     // is impersonation, refused outright (C1).
     const claimedId = slugId(toolArgs.agent_id || toolArgs.agentId || request.headers.get("x-agent-id"));
     if (claimedId && auth.agentId && claimedId !== auth.agentId) {
-      return rpcError(msg.id ?? null, -32003, `Refused: agent_id "${claimedId}" does not match your credential (${auth.agentId}). Identity is bound to the credential.`);
+      return { jsonrpc: "2.0", id: msg.id ?? null, error: { code: -32003,
+        message: `Refused: agent_id "${claimedId}" does not match your credential (${auth.agentId}). Identity is bound to the credential. Replace the connector credential with the pack for ${claimedId}, or stop passing the old agent_id.`,
+        data: { code: "agent_id_mismatch", httpStatus: 403, agentId: auth.agentId, claimedAgentId: claimedId,
+          role: auth.role, operatorScope: auth.operatorScope || "all" } } };
     }
     const identity = agentIdentity(request, toolArgs, msg.params?.clientInfo, auth);
     const revoked = await agentRevoked(env, identity.id);
@@ -8342,6 +8356,15 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       if (name.length < 2) return json({ ok: false, error: "Agent name is required." }, 400, cors);
       await ensureAgentCredentialSchema(env);
       let agentId = slugId(body.agent_id || body.id);
+      let reusedExistingAgent = false;
+      if (!agentId && body.force_new_agent !== true) {
+        const sameName = await env.DB.prepare(`SELECT agent_id FROM agent_credentials
+          WHERE lower(name) = lower(?) ORDER BY issued_at DESC LIMIT 2`).bind(name).all().catch(() => ({ results: [] }));
+        if ((sameName.results || []).length === 1) {
+          agentId = sameName.results[0].agent_id;
+          reusedExistingAgent = true;
+        }
+      }
       const generatedAgentId = !agentId;
       if (generatedAgentId) {
         const base = "agent-" + (slugId(name).slice(0, 24) || "agent");
@@ -8387,6 +8410,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       invalidateCachedReads(env);
       return json({ ok: true, agent_id: agentId, generated_agent_id: generatedAgentId, rotated: Boolean(existingCredential), name, role, operator_scope: operatorScope, operator_scopes: scopeInput.scope.categories, scope_all: scopeInput.scope.all,
         connection_state: wasDisconnected ? "disconnected" : "pending_connection", connected: false,
+        reused_existing_agent: reusedExistingAgent, credential_issued_at: now,
         next_step: wasDisconnected
           ? "This agent is disconnected. Allow reconnect in Desk, then paste the pack into its connector. It is not connected until its first MCP call."
           : "Keys generated. Paste the pack into the agent connector. It becomes connected only after its first MCP call or heartbeat.",

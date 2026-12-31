@@ -56,3 +56,13 @@ test('MCP handler surfaces auth code and scope', () => {
   for (const token of ['credential_unknown', 'credential_revoked', 'agent_disconnected', 'operatorScopes: parseOperatorScope'])
     assert.ok(worker.includes(token), token)
 })
+
+test('pack and issuance prevent duplicate agent credential mismatch', () => {
+  const worker = read('worker/executions.js')
+  const index = read('worker/index.js')
+  for (const token of ['REPLACING AN OLD CREDENTIAL', 'VERIFY BEFORE SCHEDULING', 'agent_id_mismatch',
+    'reused_existing_agent', 'force_new_agent', 'credentialIssuedAt'])
+    assert.ok(worker.includes(token), token)
+  assert.ok(index.includes('x-api-key'))
+  assert.ok(index.includes('mcp-protocol-version'))
+})

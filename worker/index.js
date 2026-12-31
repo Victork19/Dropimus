@@ -33,7 +33,7 @@ function corsFor(request, env) {
   const origin = request.headers.get('Origin') || ''
   const headers = {
     'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-dropimus-desk, x-vantor-desk, x-dropimus-buyer',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-api-key, x-agent-id, mcp-protocol-version, mcp-session-id, x-dropimus-desk, x-vantor-desk, x-dropimus-buyer',
     Vary: 'Origin',
   }
   if (origin && allowed.has(origin)) {

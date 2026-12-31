@@ -694,7 +694,10 @@ test("connect agent auto-generates ID and credential, scope, rotate, revoke, aud
   assert.match(first.json.token, /^drp_agent_/);
   assert.equal(first.json.operator_scope, "scholarship-operator");
   assert.ok(first.json.config.includes(first.json.token));
-  const second = await issue({ name: "Jacky", role: "worker" });
+  const reused = await issue({ name: "Jacky", role: "worker", operator_scope: "scholarship-operator" });
+  assert.equal(reused.json.agent_id, first.json.agent_id);
+  assert.equal(reused.json.reused_existing_agent, true);
+  const second = await issue({ name: "Jacky", role: "worker", force_new_agent: true });
   assert.notEqual(second.json.agent_id, first.json.agent_id);
   const stored = db.prepare("SELECT token_hash, operator_scope FROM agent_credentials WHERE agent_id = ?").get(first.json.agent_id);
   assert.equal(stored.operator_scope, "scholarship-operator");
@@ -710,7 +713,7 @@ test("connect agent auto-generates ID and credential, scope, rotate, revoke, aud
   const revokedBeat = await call(env, "/mcp", { method: "POST", headers: { Authorization: `Bearer ${rotated.json.token}` }, body: { jsonrpc: "2.0", id: 2, method: "ping" } });
   assert.equal(revokedBeat.status, 403);
   const audit = db.prepare("SELECT action FROM agent_credential_audit WHERE agent_id = ? ORDER BY rowid").all(first.json.agent_id).map((r) => r.action);
-  assert.deepEqual(audit, ["issued", "rotated", "revoked"]);
+  assert.deepEqual(audit, ["issued", "rotated", "rotated", "revoked"]);
 });
 
 test("Desk updates agent scope all or categories, audit and out-of-scope claim release", async () => {
