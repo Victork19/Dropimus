@@ -416,7 +416,7 @@ test('USD database checkout, partner commission and USD 8 upgrade difference', a
 })
 
 
-test('database email-only checkout, no code, CSV emailed once with attachment and signed link', async () => {
+test('database email-only checkout, no code, CSV emailed once with signed link', async () => {
   const page = await readFile(new URL('../src/scholarships.tsx', import.meta.url), 'utf8')
   assert.match(page, /Continue to checkout/)
   assert.match(page, /Email for your CSV/)
@@ -448,14 +448,12 @@ test('database email-only checkout, no code, CSV emailed once with attachment an
       { status: 'SUCCEEDED', amount: '4900.00', currency: 'NGN', reference: order.payment_reference, metadata: { scholarship_order_id: order.id } })
     assert.equal(paid.applied, true)
     assert.equal(paid.email.sent, true)
-    assert.equal(paid.email.attachment, true)
+    assert.equal(paid.email.attachment, false, 'Brevo rejects csv.gz, link-only first time')
     assert.equal(paid.email.downloadLink, true)
     const brevo = calls.filter((c) => c.url.includes('brevo.com'))
     assert.equal(brevo.length, 1, 'one transactional email')
     assert.equal(brevo[0].body.to[0].email, 'buyer@example.com')
-    assert.match(brevo[0].body.attachment[0].name, /\.csv\.gz$/)
-    assert.ok(brevo[0].body.attachment[0].content.length > 1000000)
-    assert.ok(brevo[0].body.attachment[0].content.length < 3000000, 'gzip attachment stays email-safe')
+    assert.equal(brevo[0].body.attachment, undefined, 'no rejected attachment attempt burning quota')
     assert.match(brevo[0].body.textContent, /download\.csv\?token=/)
     const duplicate = await scholarshipPaymentEvent(env, { type: 'collection.succeeded' },
       { status: 'SUCCEEDED', amount: '4900.00', currency: 'NGN', reference: order.payment_reference, metadata: { scholarship_order_id: order.id } })
@@ -479,7 +477,7 @@ test('database email-only checkout, no code, CSV emailed once with attachment an
 })
 
 
-test('success confirmation first, CSV email resend after attachment rejection', async () => {
+test('success confirmation first, CSV email link-only resend deduped', async () => {
   const page = await readFile(new URL('../src/scholarships.tsx', import.meta.url), 'utf8')
   assert.ok(page.indexOf('checkout-confirmation') < page.indexOf('sch-product-head'), 'confirmation before product image')
   assert.match(page, /scrollTo\(\{ top: 0/)
@@ -492,9 +490,7 @@ test('success confirmation first, CSV email resend after attachment rejection', 
   globalThis.fetch = async (url, init) => {
     if (String(url).includes('brevo.com')) {
       brevoCalls += 1; brevoBodies.push(JSON.parse(init.body))
-      // First attempt (attachment) rejected, link-only fallback succeeds.
-      if (brevoCalls === 1) return Response.json({ message: 'attachment rejected' }, { status: 400 })
-      return Response.json({ messageId: 'msg_fallback' })
+      return Response.json({ messageId: 'msg_link_only' })
     }
     return Response.json({ data: { checkout_id: 'chk_resend', checkout_url: 'https://sandbox.bachs.io/checkout/chk_resend' } })
   }
@@ -503,16 +499,15 @@ test('success confirmation first, CSV email resend after attachment rejection', 
     const order = db.tables.orders[0]
     const paid = await scholarshipPaymentEvent(env, { type: 'collection.succeeded' },
       { status: 'SUCCEEDED', amount: '4900.00', currency: 'NGN', reference: order.payment_reference, metadata: { scholarship_order_id: order.id } })
-    assert.equal(paid.email.sent, true, 'link fallback delivers after attachment rejection')
+    assert.equal(paid.email.sent, true, 'link-only delivers first time')
     assert.equal(paid.email.attachment, false)
-    assert.equal(brevoBodies.length, 2)
-    assert.ok(brevoBodies[0].attachment)
-    assert.equal(brevoBodies[1].attachment, undefined)
+    assert.equal(brevoBodies.length, 1, 'one Brevo call per buyer')
+    assert.equal(brevoBodies[0].attachment, undefined)
     const status = await (await callScholarships(env, `/api/scholarships/order-status?order=${order.id}`)).json()
     assert.equal(status.csvEmailSent, true)
     assert.equal(status.csvEmailStatus, 'sent')
     const resend = await (await callScholarships(env, '/api/scholarships/resend-csv', { method: 'POST', body: { order: order.id } })).json()
     assert.equal(resend.duplicate, true, 'sent email never duplicated by resend')
-    assert.equal(brevoBodies.length, 2)
+    assert.equal(brevoBodies.length, 1)
   } finally { globalThis.fetch = realFetch }
 })

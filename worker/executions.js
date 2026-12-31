@@ -4991,12 +4991,15 @@ export async function sendTransactionalEmail(env, { toEmail, toName, subject, te
     const key = String(dedupeKey).slice(0, 240);
     const claim = await env.DB.prepare("INSERT OR IGNORE INTO email_send_log (dedupe_key, email, kind, attempts, updated_at) VALUES (?, ?, ?, 1, CURRENT_TIMESTAMP)")
       .bind(key, recipientEmail, kind).run().catch(() => null);
-    if (!claim?.meta?.changes) {
+    if (claim && !claim.meta?.changes) {
       // A sent email is never duplicated. A failed or stale claimed
       // attempt may be reclaimed so paid delivery can be resent.
+      // If the claim write itself failed (claim null, e.g. D1 read
+      // limit), never suppress as duplicate: that silently ate a paid
+      // CSV email on 31 Dec 2026. Send without dedupe instead.
       const reclaim = await env.DB.prepare("UPDATE email_send_log SET status='claimed', detail=NULL, attempts=COALESCE(attempts,0)+1, updated_at=CURRENT_TIMESTAMP WHERE dedupe_key=? AND (status='failed' OR (status='claimed' AND datetime(COALESCE(updated_at,created_at)) < datetime('now','-2 minutes')))")
         .bind(key).run().catch(() => null);
-      if (!reclaim?.meta?.changes) return { sent: false, duplicate: true, reason: "email-duplicate-suppressed" };
+      if (reclaim && !reclaim.meta?.changes) return { sent: false, duplicate: true, reason: "email-duplicate-suppressed" };
     }
   }
   const releaseClaim = async (reason = "failed") => {

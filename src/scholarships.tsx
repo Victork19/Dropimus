@@ -351,7 +351,7 @@ export function ScholarshipsPage() {
               <><p className="scholarships-kicker">Payment confirmed</p>
               <h2 id="checkout-confirmation-heading" tabIndex={-1}>{orderStatus.product === 'database' ? 'Your scholarship CSV is on its way.' : 'Your preparation is confirmed.'}</h2>
               {orderStatus.product === 'database'
-                ? <p>{orderStatus.csvEmailSent ? 'CSV sent' : 'CSV email has not arrived yet. We are resending it, or use the download button below'} to <strong>{orderStatus.maskedEmail}</strong>. Check your inbox and spam folder. The email carries the watermarked CSV attachment and a signed download link.</p>
+                ? <p>{orderStatus.csvEmailSent ? 'CSV sent' : 'CSV email has not arrived yet. We are resending it, or use the download button below'} to <strong>{orderStatus.maskedEmail}</strong>. Check your inbox and spam folder. The email carries your signed CSV download link.</p>
                 : <p>Confirmation for <strong>{orderStatus.maskedEmail}</strong>. Your top 10 preparation workflows are in your Dropimus dashboard. Check your inbox and spam folder for account email.</p>}
               <p>Order reference: <strong>{orderStatus.orderRef}</strong> · {orderStatus.recordCount?.toLocaleString()} routes</p>
               {orderStatus.product === 'database' && !orderStatus.csvEmailSent && (

@@ -99,7 +99,7 @@ export function databaseTerms(metrics = null, country = 'NG') {
   return {
     headline: `Database only: watermarked CSV of ${buyerCount.toLocaleString('en-NG')} scholarship routes, labelled by funding tier and verification`,
     price: `${price.chargeDisplay} Christmas price until 5 January 2027.${price.indicative ? ` Shown as ${price.display} indicative; checkout charges ${price.chargeDisplay} USD.` : ''}`,
-    access: 'Enter your email, pay at checkout, and one email sends your personal watermarked CSV as a compressed attachment plus a signed direct-download link for 90 days. No account code before checkout. Labels separate verified, strict core, broader, partial, conditional and unverified routes. Database only does not include dashboard search.',
+    access: 'Enter your email, pay at checkout, and one email sends your personal watermarked CSV signed direct-download link for 90 days. No account code before checkout. Labels separate verified, strict core, broader, partial, conditional and unverified routes. Database only does not include dashboard search.',
     preparation: `No preparation workflows, application drafting or submission are included. Upgrade to Full Access + Preparation Workflows for ${upgrade.chargeDisplay} more during the Christmas window, after a feasible screen.`,
     refund: 'Full refund if paid access cannot be activated, or if a material access error is not corrected within 48 hours of notice. Change-of-mind refunds are not offered after database access has been used. Partner commission is clawed back on refund.',
     licence: 'Personal use only. No resale, public posting, login sharing or republishing as a competing list. Every CSV row carries a personal watermark tied to your buyer email and order.',
@@ -1208,13 +1208,11 @@ async function databaseCsvEmailInner(env, order) {
   const expiresAt = Date.now() + DATABASE_ACCESS.accessDays * 86400000
   const token = await signedDownloadToken(env, { accountId: order.account_id || null, email: order.email, orderId: order.id, productId: 'database', expiresAt })
   const downloadUrl = token ? `https://app.dropimus.com/api/scholarships/download.csv?token=${encodeURIComponent(token)}` : null
-  let attachment = null
-  try {
-    const gz = new Uint8Array(await new Response(new Blob([csv]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
-    if (gz.byteLength <= DATABASE_CSV_ATTACHMENT_MAX_BYTES) {
-      attachment = { name: `dropimus-scholarships-${records.length}.csv.gz`, content: base64Bytes(gz) }
-    }
-  } catch { attachment = null }
+  // Brevo rejects the .csv.gz attachment (proven live 31 Dec 2026:
+  // attachment attempt failed, link-only fallback delivered). Send
+  // link-only first time, one quota call per buyer, signed 90 days.
+  const attachment = null
+  void csv
   const count = records.length.toLocaleString('en-NG')
   const text = [
     `Your Dropimus scholarship database is ready.`, '',
