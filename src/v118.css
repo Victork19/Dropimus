@@ -317,3 +317,36 @@
 }
 
 .buyer-app .cmd-overview-controls .cmd-overview-filters>button.cmd-overview-search-toggle{flex:0 0 40px!important;width:40px!important;min-width:40px!important;max-width:40px!important}
+
+/* Desk metrics containment, 31 Dec 2026: long segment detail wraps inside
+   its own column, never across outline cards or neighbouring metrics. */
+.desk-overview .metrics-panel,
+.desk-overview .metrics-grid,
+.desk-overview .metrics-revenue{min-width:0!important;max-width:100%!important;box-sizing:border-box!important}
+.desk-overview .metrics-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+.desk-overview .metrics-grid>*,
+.desk-overview .metrics-revenue>*{
+  min-width:0!important;max-width:100%!important;box-sizing:border-box!important;
+  overflow:hidden!important;overflow-wrap:break-word!important}
+.desk-overview .metrics-grid span,
+.desk-overview .metrics-grid strong,
+.desk-overview .metrics-grid small,
+.desk-overview .metrics-revenue span,
+.desk-overview .metrics-revenue strong,
+.desk-overview .metrics-revenue small,
+.desk-overview .metrics-source{
+  display:block!important;min-width:0!important;max-width:100%!important;
+  white-space:normal!important;overflow-wrap:break-word!important;word-break:normal!important}
+.desk-overview .metrics-grid strong,
+.desk-overview .metrics-revenue strong{overflow-wrap:anywhere!important}
+.desk-overview .metrics-revenue{
+  grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))!important}
+@media(max-width:1020px){
+  .desk-overview .metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:430px){
+  .desk-overview .metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .desk-overview .metrics-grid>*{padding-inline:12px!important}
+  .desk-overview .metrics-grid>*:nth-child(odd){padding-left:0!important}
+  .desk-overview .metrics-grid small{font-size:11px!important;line-height:1.4!important}
+}

@@ -131,3 +131,11 @@ test("legal contact and desk metrics source use current pricing system", () => {
   assert.match(desk, /Total users, orders taken and revenue/);
   assert.match(desk, /Revenue is verified live payments only/);
 });
+
+test("desk metrics text is contained inside its own grid column", () => {
+  const css = readFileSync(new URL("../src/v118.css", import.meta.url), "utf8");
+  assert.match(css, /\.desk-overview \.metrics-grid\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)!important\}/);
+  assert.match(css, /\.desk-overview \.metrics-grid>\*,\s*\.desk-overview \.metrics-revenue>\*\{[^}]*min-width:0!important[^}]*max-width:100%!important[^}]*overflow:hidden!important/s);
+  assert.match(css, /\.desk-overview \.metrics-grid small,[\s\S]*?white-space:normal!important;overflow-wrap:break-word!important/);
+  assert.match(css, /grid-template-columns:repeat\(auto-fit,minmax\(min\(220px,100%\),1fr\)\)!important/);
+});
