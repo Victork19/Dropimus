@@ -589,3 +589,28 @@
 }
 .desk-shell .connect-agent-body .agent-scope-all,
 .desk-shell .connect-agent-body .agent-scope-all strong{color:#FFFFFF!important}
+
+/* Desk toast slab fix, 31 Dec 2026: desk.css is imported by desk.tsx
+   after the v-layers, so its .desk-toast{top:22px} beat the mobile
+   inset top:auto while bottom:20px survived. Fixed with both offsets
+   and height auto stretched the toast to the 320px max-height: the
+   empty black rectangle Victor saw above the Jarvis pack, its text
+   hidden behind the sticky header. One offset only, height auto. */
+.desk-shell .desk-toast{
+  top:86px;bottom:auto;height:auto;min-height:0;
+  max-height:min(40dvh,320px);
+}
+@media(max-width:760px){
+  .desk-shell .desk-toast{
+    top:auto;bottom:20px;left:16px;right:16px;height:auto;
+  }
+}
+/* Generated agent ID card: was a black block with ultramarine and grey
+   text on black. White card, citron edge, readable black text. */
+.desk-shell .connect-generated-id{
+  background:#FFFFFF;color:#090A0D;border:1px solid rgba(9,10,13,.12);
+  border-top:4px solid #D7E64B;border-radius:16px;padding:16px;
+}
+.desk-shell .connect-generated-id span{color:#4055E8}
+.desk-shell .connect-generated-id strong{color:#090A0D}
+.desk-shell .connect-generated-id small{color:rgba(9,10,13,.66)}

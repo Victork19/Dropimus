@@ -120,6 +120,7 @@ function DeskApp() {
   const [view, setView] = useState<DeskView>('overview')
   const [showCreate, setShowCreate] = useState(false)
   const [notice, setNotice] = useState('')
+  useEffect(() => { if (!notice || notice === '__skeleton__') return; const timer = window.setTimeout(() => setNotice(''), 6000); return () => window.clearTimeout(timer) }, [notice])
   const [loadError, setLoadError] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<'All' | InvoiceStatus>('All')
