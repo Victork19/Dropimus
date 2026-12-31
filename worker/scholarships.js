@@ -191,10 +191,12 @@ export const isAccessActive = (entitlement, now = new Date()) => Boolean(entitle
 // Email download must bypass every PWA host: Android captured
 // app.dropimus.com into the dashboard PWA, then dropimus.com into
 // the installed landing PWA, which rendered the SPA 404 instead of
-// downloading (Victor, 31 Dec 2026). downloads.dropimus.com is a
-// dedicated Worker custom domain outside every installed PWA scope,
+// downloading (Victor, 31 Dec 2026). www.dropimus.com is an existing
+// Worker custom domain outside every installed PWA scope (the
+// downloads subdomain is declared in wrangler but git deploys do not
+// provision new custom domains, verified live 31 Dec 2026),
 // serving the same signed endpoint as a direct attachment, no auth.
-export const csvDownloadUrl = (token) => `https://downloads.dropimus.com/api/scholarships/download.csv?token=${encodeURIComponent(token)}`
+export const csvDownloadUrl = (token) => `https://www.dropimus.com/api/scholarships/download.csv?token=${encodeURIComponent(token)}`
 export const databaseCsvDedupeKey = (orderId) => `database-csv-downloads:${orderId}`
 let recordsPromise
 export async function scholarshipRecords() {

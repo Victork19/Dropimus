@@ -47,7 +47,7 @@ function CsvDownloadRecovery() {
   const download = async () => {
     setState('working')
     try {
-      const response = await fetch(`https://downloads.dropimus.com/api/scholarships/download.csv${window.location.search}`)
+      const response = await fetch(`https://www.dropimus.com/api/scholarships/download.csv${window.location.search}`)
       if (!response.ok) throw new Error('download failed')
       const blob = await response.blob()
       const url = URL.createObjectURL(blob)
