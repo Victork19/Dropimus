@@ -1498,8 +1498,8 @@ function OverviewValue({ entry, submittedCount, waitingCount }: { entry: any; su
       const minor = Number(apiRefund.refundMinor ?? apiRefund.amountMinor ?? Number(apiRefund.refundNgn || 0) * 100)
       return { label: `${moneyMinorLabel(minor, apiRefund.currency || entry.payment?.currency)}${win.state === 'ended' ? ' refund due on the current floor count' : ' exposure if the window ended now'}`, missed: [] as string[] }
     }
-    if (!positiveFloors.length) return { label: 'No positive floor in the frozen snapshot, so no floor refund can be calculated here.', missed: [] as string[] }
-    if (!paid) return { label: 'No refund exposure yet. Payment is not verified.', missed: [] as string[] }
+    if (!positiveFloors.length) return { label: 'Refund exposure: none on this scope.', missed: [] as string[] }
+    if (!paid) return { label: 'Refund exposure: none yet.', missed: [] as string[] }
     const rawWeight = positiveFloors.reduce((sum, [stage]) => sum + Math.max(0, Number(weights[stage]) || 0), 0) || positiveFloors.length
     let fraction = 0; const missed: string[] = []
     for (const [stage, floorRaw] of positiveFloors) {
@@ -1513,26 +1513,40 @@ function OverviewValue({ entry, submittedCount, waitingCount }: { entry: any; su
     return { label: fraction === 0 ? `${moneyMinorLabel(0, entry.payment?.currency || entry.currency)} exposure. Positive floors are met on the current count.` : `${amount}${win.state === 'ended' ? ' refund due on the current floor count' : ' exposure if the window ended now'}`, missed }
   })()
   const floorRows = [...positiveFloors.map(([stage, floor]) => ({ stage, floor: Number(floor) })), ...(caps.submitted !== undefined || floors.submitted !== undefined ? [{ stage: 'submitted', floor: 0 }] : [])]
-  return <section className="cmd-overview-value" aria-label={`${entry.offerName} floor progress, clock, next action and refund exposure`}>
-    <div className="cmd-overview-value-head">
-      <div><span>Clock</span><strong>{clock}</strong></div>
-      <div><span>Next action · {next.owner} · {ageLabel(next.since)}</span><strong>{next.action}</strong></div>
-      <div><span>Refund exposure</span><strong>{refund.label}</strong>{refund.missed.length > 0 && <small>Short now: {refund.missed.join(' · ')}</small>}</div>
+  const day = Number(win.day || 0); const days = Number(win.days || snapshot.days || entry.windowDays || 0)
+  const dayPct = day > 0 && days > 0 ? Math.min(100, Math.round((day / days) * 100)) : 0
+  const nextShort = waitingCount > 0 ? `${waitingCount} sign-in ${waitingCount === 1 ? 'step needs' : 'steps need'} you.` : next.action
+  const nextHref = waitingCount > 0 || isCurrentApproval(entry) || genuineNeedsInfo(entry).genuine ? '#/dashboard/approvals' : '#/dashboard/pursuit'
+  const nextButton = waitingCount > 0 ? 'Complete sign-ins' : isCurrentApproval(entry) || genuineNeedsInfo(entry).genuine ? 'Open Decisions' : !briefDone ? 'Answer brief' : 'Open pursuit'
+  return <section className="cmd-overview-value" aria-label={`${entry.offerName} progress, next action and refund`}>
+    <div className="cmd-day-row"><strong>{day > 0 && days > 0 ? `Day ${day} of ${days}` : clock}</strong>{win.endsAt && <span>Ends {fmtDate(win.endsAt)}</span>}</div>
+    <div className="cmd-day-bar" role="progressbar" aria-label="Window progress" aria-valuemin={0} aria-valuemax={days || 1} aria-valuenow={Math.min(day, days || 1)}><i style={{ width: `${dayPct}%` }} /></div>
+    <dl className="cmd-count-tiles">
+      <div><dd>{Number(submittedCount || 0).toLocaleString()}</dd><dt>Submitted</dt></div>
+      <div><dd>{Number(delivered.prepared || 0).toLocaleString()}</dd><dt>Prepared</dt></div>
+      <div className={waitingCount > 0 ? 'needs-you' : ''}><dd>{Number(waitingCount || 0).toLocaleString()}</dd><dt>Waiting on you</dt></div>
+    </dl>
+    <div className="cmd-next-action">
+      <div><span>Next action · {next.owner} · {ageLabel(next.since)}</span><strong>{nextShort}</strong></div>
+      <a href={nextHref}>{nextButton}</a>
     </div>
-    {floorRows.length ? <ol className="cmd-floor-rows">
-      {floorRows.map(({ stage, floor }) => {
-        const got = Number(delivered[stage] || 0)
-        const cap = caps[stage]
-        const pct = floor > 0 ? Math.min(100, Math.round((got / floor) * 100)) : 100
-        return <li key={stage} className={floor > 0 && got >= floor ? 'is-met' : ''}>
-          <span>{CAP_LABELS[stage] || stage}</span>
-          <strong>{got.toLocaleString()} of {floor.toLocaleString()} floor</strong>
-          <span className="cmd-floor-bar" role="progressbar" aria-label={`${CAP_LABELS[stage] || stage} floor progress`} aria-valuemin={0} aria-valuemax={floor} aria-valuenow={Math.min(got, floor)}><i style={{ width: `${pct}%` }} /></span>
-          <small>{stage === 'submitted' ? `Submitted floor 0, cap ${cap ?? 0} ceiling, receipt recorded only` : cap !== undefined ? `Cap ${Number(cap).toLocaleString()} ceiling` : 'No cap recorded'}{floor > 0 && got >= floor ? ' · floor met' : ''}</small>
-        </li>
-      })}
-    </ol> : <p className="cmd-meta">Frozen floors are not in this record. Caps are ceilings only: {capLine(caps) || 'not recorded'}.</p>}
-    <p className="cmd-overview-value-note">Floors are the refundable minimums frozen at purchase. Caps are ceilings agents work toward, not quotas. Submitted minimum is 0 with no refund allocation.{Number(floors.prepared || 0) === 0 && Number(caps.prepared || 0) > 0 ? ' Prepared floor is 0 in this frozen scope, so exposure above does not price prepared workflows.' : ''} Refund payout is requested by email to contact@dropimus.com until in-dashboard refund lands.</p>
+    <p className="cmd-refund-line">{refund.label}</p>
+    <details className="cmd-terms">
+      <summary>Floor and refund terms</summary>
+      {floorRows.length ? <ol className="cmd-floor-rows">
+        {floorRows.map(({ stage, floor }) => {
+          const got = Number(delivered[stage] || 0); const cap = caps[stage]
+          const pct = floor > 0 ? Math.min(100, Math.round((got / floor) * 100)) : 100
+          return <li key={stage} className={floor > 0 && got >= floor ? 'is-met' : ''}>
+            <span>{CAP_LABELS[stage] || stage}</span><strong>{got.toLocaleString()} of {floor.toLocaleString()} floor</strong>
+            <span className="cmd-floor-bar" role="progressbar" aria-label={`${CAP_LABELS[stage] || stage} floor progress`} aria-valuemin={0} aria-valuemax={floor} aria-valuenow={Math.min(got, floor)}><i style={{ width: `${pct}%` }} /></span>
+            <small>{stage === 'submitted' ? `Submitted floor 0, cap ${cap ?? 0} ceiling, receipt recorded only` : cap !== undefined ? `Cap ${Number(cap).toLocaleString()} ceiling` : 'No cap recorded'}{floor > 0 && got >= floor ? ' · floor met' : ''}</small>
+          </li>
+        })}
+      </ol> : <p className="cmd-meta">Frozen floors are not in this record. Caps are ceilings only: {capLine(caps) || 'not recorded'}.</p>}
+      {refund.missed.length > 0 && <p>Short now: {refund.missed.join(' · ')}</p>}
+      <p>Floors are refundable minimums frozen at purchase. Caps are ceilings, not quotas. Submitted minimum is 0. Refund payout is requested by email to contact@dropimus.com until in-dashboard refund lands.</p>
+    </details>
   </section>
 }
 
@@ -1905,13 +1919,10 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       <div className="cmd-stream">
         {page === 'overview' && <section className="cmd-overview-pursuit" aria-label={`${entry.offerName} pursuit`}>
           <div className="cmd-overview-pursuit-head"><div><p>{entry.id === selectedPursuitId ? 'Selected pursuit' : 'Pursuit'}</p><h3>{entry.offerName}</h3><span>Started {fmtDate(entry.createdAt)} · {windowLabel(entry)} · {String(entry.id).slice(-6)}</span></div></div>
-          {entry.scopeName && <p className="cmd-scope-line"><strong>{entry.scopeName}</strong> · Minimums: {floorLine(entry.scopeSnapshot?.floors)}{entry.accessMode ? ` · Access: ${String(entry.accessMode).replaceAll('_', ' ')}` : ''}</p>}
           {entry.lowSupply?.state && entry.lowSupply.state !== 'not_reported' && <p className="cmd-scope-line">Low supply: {entry.lowSupply.state.replaceAll('_', ' ')}{entry.lowSupply.remedy ? ` · ${entry.lowSupply.remedy}` : ''}</p>}
-          {pursuitStates(entry)}
           <OverviewValue entry={entry} submittedCount={evidenceTruth.byOrder[entry.id]?.submittedCount || 0} waitingCount={waitingCards.filter((card) => card.orderId === entry.id).length} />
           <ScholarshipBundleCard entry={entry} />
           {!briefComplete(entry) && missingBrief(entry)}
-          <a className="cmd-approve" onClick={() => !briefComplete(entry) ? jumpToBriefField(entry, missingFields(entry)[0] || '') : setSelectedPursuitId(entry.id)} href={!briefComplete(entry) ? '#/dashboard/pursuit' : isCurrentApproval(entry) || genuineNeedsInfo(entry).genuine ? '#/dashboard/approvals' : isEvidenceReady(entry) ? '#/dashboard/evidence' : '#/dashboard/pursuit'}>{!briefComplete(entry) ? `Open ${entry.offerName}, answer ${fieldLabel(missingFields(entry)[0] || 'brief')}` : isCurrentApproval(entry) ? `Review ${entry.offerName} decision` : isEvidenceReady(entry) ? `Open ${entry.offerName} evidence` : `Open ${entry.offerName} pursuit`}</a>
         </section>}
         {page === 'approvals' && !isCurrentApproval(entry) && !genuineNeedsInfo(entry).genuine ? null : page === 'approvals' && (isCurrentApproval(entry) ? <section className="cmd-decision t-panel-slide" role="alert" aria-label="Decision needed">
           <div className="cmd-decision-top"><p className="cmd-decision-label">Decision needed</p><span className="cmd-decision-agent">{entry.offerName}</span>{entry.preparedBatch?.count != null && <span className="cmd-decision-count">{entry.preparedBatch.count} items</span>}</div>

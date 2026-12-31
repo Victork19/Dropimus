@@ -1880,7 +1880,7 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
   assert.match(source, /Sample structure only/);
   assert.match(source, /id: 'pursuit', label: 'Pursuit'/);
   assert.match(source, /cmd-overview-pursuit/);
-  assert.match(source, /Open \$\{entry\.offerName\} pursuit/);
+  assert.match(source, /Open pursuit/);
   assert.match(source, /cmd-pursuit-states/);
   const v40 = readFileSync(new URL("../src/v40.css", import.meta.url), "utf8");
   assert.match(v40, /cmd-links a \.cmd-icon\{width:22px/);
