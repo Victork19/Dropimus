@@ -377,6 +377,102 @@
 }
 
 
+/* Login panel redesign, 31 Dec 2026: orb identity preserved left.
+   Right side is one soft white card on a light citron field, black ink,
+   ultramarine focus, citron on black primary action. No washed grey. */
+.buyer-app .login-panel{
+  align-self:stretch!important;width:auto!important;max-width:none!important;
+  display:grid!important;place-items:center!important;
+  padding:clamp(36px,5vw,72px)!important;
+  background:#EDEDED!important;
+}
+.buyer-app .login-card{
+  width:min(480px,100%);box-sizing:border-box;
+  padding:clamp(30px,3.4vw,44px);
+  background:#FFFFFF;border:1px solid rgba(9,10,13,.1);border-top:6px solid #D7E64B;border-radius:28px;
+  box-shadow:0 30px 70px rgba(9,10,13,.13),0 2px 8px rgba(9,10,13,.05);
+  font-family:'Geist',system-ui,sans-serif;
+}
+.buyer-app .login-card .login-panel-head,
+.buyer-app .login-card .login-tabs,
+.buyer-app .login-card .buyer-auth{width:100%!important;max-width:none!important;margin-inline:0!important}
+.buyer-app .login-card .login-panel-head p{
+  display:inline-block;margin:0 0 16px!important;padding:6px 11px;border-radius:999px;
+  background:#090A0D;color:#D7E64B!important;font-size:11px!important;font-weight:800;
+  letter-spacing:.14em;text-transform:uppercase}
+.buyer-app .login-card .login-panel-head h2{
+  margin:0!important;color:#090A0D!important;font-size:clamp(34px,3.2vw,44px)!important;
+  line-height:1.02!important;letter-spacing:-.045em!important;font-weight:650!important}
+.buyer-app .login-card .login-panel-head span{
+  display:block;margin-top:12px!important;color:rgba(9,10,13,.68)!important;
+  font-size:15.5px!important;line-height:1.5!important}
+.buyer-app .login-card .login-tabs{
+  display:grid!important;grid-template-columns:1fr 1fr;gap:5px!important;
+  margin-top:28px!important;padding:5px!important;border:1px solid rgba(9,10,13,.12)!important;
+  border-radius:16px!important;background:#E8E8E8!important;box-shadow:none!important}
+.buyer-app .login-card .login-tabs button{
+  min-height:48px!important;padding:12px!important;border:0!important;border-radius:12px!important;
+  background:transparent!important;color:rgba(9,10,13,.62)!important;
+  font:700 14.5px 'Geist',system-ui,sans-serif!important;cursor:pointer;
+  transition:background 160ms ease,color 160ms ease}
+.buyer-app .login-card .login-tabs button[aria-selected="true"]{
+  background:#090A0D!important;color:#FFFFFF!important;
+  box-shadow:inset 0 -3px 0 #D7E64B!important}
+.buyer-app .login-card .login-tabs button:focus-visible{
+  outline:3px solid #4055E8!important;outline-offset:2px}
+.buyer-app .login-card .buyer-auth{
+  display:grid!important;gap:18px!important;padding:26px 0 0!important;
+  background:transparent!important;border:0!important;box-shadow:none!important}
+.buyer-app .login-card .buyer-auth label{
+  display:grid!important;gap:8px!important;color:#090A0D!important;
+  font-size:13.5px!important;font-weight:700!important;letter-spacing:.01em}
+.buyer-app .login-card .buyer-auth input{
+  width:100%!important;min-height:56px!important;box-sizing:border-box!important;
+  padding:15px 16px!important;border:1.5px solid #BDBDBD!important;border-radius:14px!important;
+  background:#FFFFFF!important;color:#090A0D!important;
+  font:500 16px 'Geist',system-ui,sans-serif!important;box-shadow:none!important}
+.buyer-app .login-card .buyer-auth input::placeholder{color:rgba(9,10,13,.38)}
+.buyer-app .login-card .buyer-auth input:focus{
+  border-color:#4055E8!important;background:#FFFFFF!important;
+  outline:3px solid #4055E8!important;outline-offset:0}
+.buyer-app .login-card .login-form-note{
+  margin:2px 0 0!important;padding:15px 17px!important;border-radius:14px!important;
+  border:1px solid rgba(9,10,13,.1)!important;background:#D7E64B!important;
+  color:#090A0D!important;font-size:14.5px!important;font-weight:600!important;line-height:1.45!important}
+.buyer-app .login-card .buyer-auth .button-dark{
+  width:100%!important;min-height:58px!important;padding:16px 20px!important;
+  border:0!important;border-radius:16px!important;background:#090A0D!important;
+  color:#D7E64B!important;font:750 16px 'Geist',system-ui,sans-serif!important;
+  letter-spacing:.01em;cursor:pointer;box-shadow:0 14px 30px rgba(9,10,13,.22)!important;
+  transition:background 160ms ease,color 160ms ease,transform 100ms ease}
+.buyer-app .login-card .buyer-auth .button-dark:hover:not(:disabled){
+  background:#4055E8!important;color:#FFFFFF!important}
+.buyer-app .login-card .buyer-auth .button-dark:active:not(:disabled){transform:scale(.99)}
+.buyer-app .login-card .buyer-auth .button-dark:disabled{opacity:.55;cursor:not-allowed}
+.buyer-app .login-card .buyer-auth .button-quiet{
+  width:100%!important;min-height:54px!important;border-radius:16px!important;
+  border:1.5px solid #090A0D!important;background:#FFFFFF!important;color:#090A0D!important;
+  font:700 15px 'Geist',system-ui,sans-serif!important;cursor:pointer}
+.buyer-app .login-card .buyer-auth>p{
+  margin:0!important;color:rgba(9,10,13,.66)!important;
+  font-size:13.5px!important;line-height:1.55!important}
+.buyer-app .login-card .buyer-auth .buyer-error{
+  padding:13px 15px;border-radius:12px;background:#090A0D;color:#FFFFFF!important;font-weight:650}
+@media(max-width:1080px){
+  .buyer-app .login-panel{padding:34px 22px 58px!important}
+  .buyer-app .login-card{width:min(520px,100%)}
+}
+@media(max-width:560px){
+  .buyer-app .login-panel{padding:24px 16px 48px!important}
+  .buyer-app .login-card{padding:28px 22px;border-radius:24px}
+  .buyer-app .login-card .login-panel-head h2{font-size:34px!important}
+  .buyer-app .login-card .buyer-auth{gap:16px!important;padding-top:22px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  .buyer-app .login-card .login-tabs button,
+  .buyer-app .login-card .buyer-auth .button-dark{transition:none}
+}
+
 /* Desk agent scope editor, 31 Dec 2026: existing soft-card language,
    black ink, ultramarine selection, citron only on black. */
 .agent-scope-panel{margin-top:16px;padding:16px;border:1px solid rgba(9,10,13,.1);border-radius:18px;background:#F7F7F7;box-sizing:border-box;min-width:0}
@@ -410,3 +506,86 @@
   .agent-scope-head button{width:100%}
   .agent-scope-actions button{flex:1 1 140px}
 }
+
+/* Desk step-up sheet, 31 Dec 2026: connecting an agent can require a
+   fresh password. It is a contained modal sheet above the Desk, never
+   an inline panel or a full-page black slab. */
+.desk-stepup-backdrop{
+  position:fixed;inset:0;z-index:1200;display:grid;place-items:center;
+  padding:20px;box-sizing:border-box;background:rgba(9,10,13,.58);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  overscroll-behavior:contain;
+}
+.desk-stepup-sheet{
+  width:min(460px,100%);max-height:calc(100dvh - 40px);overflow-y:auto;
+  box-sizing:border-box;padding:24px;border:1px solid rgba(9,10,13,.12);
+  border-radius:24px;background:#FFFFFF;color:#090A0D;
+  box-shadow:0 30px 80px rgba(9,10,13,.34);
+  font-family:'Geist',system-ui,sans-serif;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+}
+.desk-stepup-sheet header{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:16px;
+  margin:0 0 20px;
+}
+.desk-stepup-sheet header>div{min-width:0}
+.desk-stepup-sheet h3{margin:0;font-size:24px;line-height:1.1;letter-spacing:-.03em}
+.desk-stepup-sheet header p{margin:7px 0 0;color:rgba(9,10,13,.64);font-size:14px;line-height:1.5}
+.desk-stepup-close{
+  flex:0 0 auto;width:44px;height:44px;border:0;border-radius:50%;
+  background:#F2F2F2;color:#090A0D;font-size:24px;line-height:1;cursor:pointer;
+}
+.desk-stepup-close:focus-visible{outline:3px solid #4055E8;outline-offset:2px}
+.desk-stepup-sheet>label{
+  display:grid;gap:8px;color:rgba(9,10,13,.72);
+  font-size:13px;font-weight:650;
+}
+.desk-stepup-sheet>label input{
+  width:100%;max-width:100%;min-height:52px;max-height:52px;
+  box-sizing:border-box;padding:13px 14px;
+  border:1px solid rgba(9,10,13,.22)!important;border-radius:14px;
+  background:#FFFFFF!important;color:#090A0D!important;
+  font:400 16px 'Geist',system-ui,sans-serif;outline:0;
+}
+.desk-stepup-sheet>label input:focus{
+  border-color:#4055E8!important;outline:2px solid #4055E8;outline-offset:1px;
+}
+.desk-stepup-error{
+  margin:14px 0 0;padding:12px 14px;border-radius:12px;
+  background:#F2F2F2;color:#090A0D;font-size:13px;line-height:1.45;
+}
+.desk-stepup-actions{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:20px}
+.desk-stepup-actions button{
+  width:100%;min-height:52px;border-radius:999px;
+  font:650 14px 'Geist',system-ui,sans-serif;cursor:pointer;
+}
+@media(max-width:640px){
+  .desk-stepup-backdrop{place-items:end center;padding:12px}
+  .desk-stepup-sheet{
+    width:100%;max-height:calc(100dvh - 24px);
+    padding:22px 20px calc(20px + env(safe-area-inset-bottom));
+    border-radius:24px;
+  }
+  .desk-stepup-actions{grid-template-columns:1fr}
+  .desk-stepup-actions .desk-primary{order:-1}
+}
+
+/* Desk feedback and connect controls stay contained on mobile: a toast
+   can never grow into a page-covering slab, and global form rules can
+   never stretch the scope checkbox or MCP endpoint. */
+.desk-shell .dropimus-toast,.desk-shell .desk-toast{
+  max-height:min(40dvh,320px);overflow-y:auto;box-sizing:border-box;
+  overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+}
+.desk-shell .connect-agent-body label.agent-scope-option{display:flex!important}
+.desk-shell .connect-agent-body .agent-scope-option input[type="checkbox"]{
+  width:17px!important;min-width:17px;max-width:17px;
+  height:17px!important;min-height:17px;max-height:17px;
+  padding:0!important;
+}
+.desk-shell .connect-agent-body label.connect-url{height:auto;max-height:none}
+.desk-shell .connect-agent-body label.connect-url input{
+  height:52px;min-height:52px;max-height:52px;box-sizing:border-box;
+}
+.desk-shell .connect-agent-body .agent-scope-all,
+.desk-shell .connect-agent-body .agent-scope-all strong{color:#FFFFFF!important}

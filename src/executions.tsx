@@ -1793,7 +1793,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
         <li><CmdIcon name="activity" /><span><b>Activity</b><small>Every recorded step, in order</small></span></li>
       </ul>
     </section>
-    <section className="login-panel" aria-label="Log in">
+    <section className="login-panel" aria-label="Log in"><div className="login-card">
       <div className="login-panel-head">
         <p>{page === 'approvals' ? 'Sign-in required' : 'Welcome back'}</p>
         <h2>{page === 'approvals' ? 'Sign in to decide' : 'Log in to your dashboard'}</h2>
@@ -1805,7 +1805,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     <p className="login-form-note">Your agent does the work. Your dashboard shows the proof.</p><button className="button button-dark" disabled={Boolean(authAction)}>{'Login to dashboard'}{authAction === 'password' && <BusySkeleton />}</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
         : <form className="buyer-auth" onSubmit={verifyCode}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><button type="button" className="button button-quiet" disabled={!email || Boolean(authAction) || loginCodeCooldown > 0} aria-live="polite" onClick={requestCode}>{loginCodeCooldown > 0 ? `Send another code in ${loginCodeCooldown}s` : 'Email me a login code'}{authAction === 'code-request' && <BusySkeleton />}</button><p>Up to 3 login code requests per day, with a 60 second wait between requests. The response is the same whether or not the email has an account.</p>{codeSent && <p role="status">{codeSent}</p>}<label>6 digit code<input value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" required /></label>{error && <p role="alert" className="buyer-error">{error}</p>}
     <button className="button button-dark" disabled={code.length !== 6 || Boolean(authAction)}>{'Login with code'}{authAction === 'code-verify' && <BusySkeleton />}</button><p>Code expires in 10 minutes and works once.</p></form>}
-    </section>
+    </div></section>
   </main>
   const briefComplete = (entry: any) => entry.states?.brief?.complete ?? entry.inputPackStatus === 'complete'
   const orderRank = (entry: any) => isCurrentApproval(entry) ? 0 : genuineNeedsInfo(entry).genuine ? 1 : ['Successful', 'Free'].includes(entry.paymentStatus) && !briefComplete(entry) ? 2 : ['Successful', 'Free'].includes(entry.paymentStatus) ? 3 : entry.paymentStatus === 'Pending' ? 4 : 5
