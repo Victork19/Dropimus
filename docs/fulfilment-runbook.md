@@ -89,3 +89,16 @@ raise capacity or promise submitted volume from this runbook.
   and restated in docs/data-methodology.md in the same change.
 - Never blend shipped CSV counts with total inventory or honest-live
   counts. See docs/data-methodology.md.
+
+## Loop 1 prepared unit, intake expiry and floor-first rule
+
+Prepared unit by category: job application pack, scholarship
+application pack, funding draft pack, client contact-ready outreach
+pack, airdrop claim and monitoring pack. Prepared means drafted and
+checked, not submitted. Floors lead copy; caps are ceilings. Submitted
+minimum is 0 unless a personalised floor was locked before payment.
+Scholarship feasibility expires after 7 days. Execution clock starts
+after payment, complete intake, required documents, authorisation and
+accepted brief. Buyer delay pauses or delays the clock under disclosed
+policy. Renewal is manual; unused time and caps do not roll over.
+

@@ -139,3 +139,19 @@ Checkout stores input_pack_status complete only when
 validateInputPack passes; otherwise it names the exact missing facts
 (for example current_qualification when feasibility did not collect it)
 instead of reopening answered questions.
+
+## Loop 1 minutes, pause, tranche and QA
+
+Minutes are measured by stage where the fulfilment record supports it:
+intake, matching, recheck, application, essay, submission, revision and
+support for scholarship preparation. Sprint economics use measured
+completed windows only; unknown minutes stay unknown, never estimated.
+Pause rules: buyer document, account sign-in, CAPTCHA, signing,
+spending, legal and own-words steps pause that item, not public work
+that can proceed. Customer delay pauses or delays the clock under the
+disclosed policy. Tranche rule: floors are the contract for the whole
+window, work is shown in batches as it lands, and a missed floor is
+assessed at window end against frozen refund weights. QA: one material
+hard error is corrected or replaced; submitted counts only with a
+recorded receipt; prepared is not submitted.
+

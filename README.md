@@ -73,3 +73,5 @@ pending Victor approval and legal review and say so in the file.
 Run: npm install, npm test, npm run build.
 Deploy: push only. Cloudflare auto-deploys on push. Do not deploy
 directly on Cloudflare. Verify live after push. Pushed is not live.
+
+Scholarship count source: worker/scholarship-data.js and scholarshipDataMetrics, mirrored in src/scholarship-counts.ts for frontend fallbacks. See docs/index.md.

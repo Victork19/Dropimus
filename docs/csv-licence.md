@@ -78,3 +78,12 @@ subject to any non-excludable consumer rights. [LEGAL TO CONFIRM.]
   personalised floor was locked before payment for that buyer.
 - No outcome is guaranteed: no job, admission, award, grant, client,
   revenue or allocation.
+
+## Loop 1 bundle alignment, draft
+
+Bundle includes the same personal watermarked CSV download as Database
+only, plus dashboard search. Resale, public posting, login sharing,
+scraping beyond the provided CSV and republishing as a competing list
+remain prohibited. Full-refund retained-CSV handling is in
+refund-policy.md. Victor and legal approval still required.
+

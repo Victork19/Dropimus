@@ -185,7 +185,9 @@ export function CustomSelect({ label, value, onChange, options, name, required, 
         id={`${listId}-${index}`}
         type="button"
         role="option"
+        tabIndex={-1}
         aria-selected={option.value === value}
+        aria-disabled={option.disabled || undefined}
         disabled={option.disabled}
         className={`custom-select-option ${option.value === value ? 'is-selected' : ''} ${index === active ? 'is-active' : ''}`}
         onMouseEnter={() => { keyboardNavRef.current = false; setActive(index) }}
@@ -209,6 +211,9 @@ export function CustomSelect({ label, value, onChange, options, name, required, 
       aria-expanded={open}
       aria-controls={listId}
       aria-labelledby={label ? labelId : undefined}
+      aria-label={label ? undefined : placeholder}
+      aria-required={required || undefined}
+      aria-invalid={required && !value ? true : undefined}
       aria-activedescendant={open ? `${listId}-${active}` : undefined}
       disabled={disabled}
       onClick={() => open ? setOpen(false) : openMenu()}

@@ -95,7 +95,7 @@ test('scholarship claim restates exact API metrics with honest dated fallback', 
   assert.match(scholarships, /totalRoutes/)
   assert.match(scholarships, /metrics\.deadline\?\.futureExact/)
   assert.match(scholarships, /metrics\.dependency\?\.accountOrPortal/)
-  assert.match(scholarships, /15,204 from 16,498 inventory, 1,294 closed-flagged excluded/)
+  assert.match(scholarships, /shippedRoutesLabel[^`]*from \$\{inventoryTotalLabel\} inventory, \$\{closedExcludedLabel\} closed-flagged excluded/)
   assert.match(scholarships, /We do not call every record live, strict-classified or verified today/)
   assert.match(scholarships, /10 applications prepared\. Submitted minimum 0/)
   assert.doesNotMatch(scholarships, /Demo records|12 masked demo/)

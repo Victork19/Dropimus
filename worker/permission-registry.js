@@ -585,7 +585,11 @@ export async function handlePermissionRegistry(request, env, url, cors, isAdmin)
   }
   if (request.method === "POST" && ["/api/desk/permission-registry/gate/sale", "/api/desk/permission-registry/gate/submission", "/api/desk/permission-registry/ledger"].includes(url.pathname)) {
     let body = {};
-    try { body = await request.json(); } catch { return jsonResponse({ ok: false, error: "JSON body required" }, 400, cors); }
+    try {
+      const text = await request.text();
+      if (text.length > 65536) return jsonResponse({ ok: false, error: "Request body too large" }, 413, cors);
+      body = JSON.parse(text || "{}");
+    } catch { return jsonResponse({ ok: false, error: "JSON body required" }, 400, cors); }
     if (url.pathname.endsWith("/gate/sale")) {
       const gate = evaluateSaleGate({
         routes,

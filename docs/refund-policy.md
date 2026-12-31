@@ -63,3 +63,14 @@ Every refund records order id, product, reason category, amount,
 currency, Bachs reference, partner clawback if any, and read-back order
 state in the same work slice. A refund request is not a refund until
 provider state confirms it.
+
+## Loop 1 retained CSV rule, draft
+
+Partial bundle refund keeps database, CSV and preparation access until
+cumulative refunds reach the full amount. Full bundle refund revokes
+dashboard access, saved routes, future CSV download links and
+preparation entitlement. An already downloaded CSV cannot be recalled;
+it remains watermarked and personal-use only and must not be
+redistributed. Refunding only an upgrade does not revoke the separately
+paid database entitlement. Victor and legal approval still required.
+

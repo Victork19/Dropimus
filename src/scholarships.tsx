@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Check, FileText, ShieldCheck, Target } from 'lucide-react'
 import { Mark } from './logo'
 import { CustomSelect } from './custom-select'
+import { SCHOLARSHIP_COUNTS, shippedRoutesLabel, verifiedShippedLabel, inventoryTotalLabel, closedExcludedLabel } from './scholarship-counts'
 import { GrainientBackground } from './grainient-background'
 import './scholarships.css'
 
@@ -53,6 +54,8 @@ export function ScholarshipsPage() {
   const [orderStatus, setOrderStatus] = useState<any>(null)
   const [resending, setResending] = useState(false)
   const [resendNote, setResendNote] = useState('')
+  const [correctionIssue, setCorrectionIssue] = useState('')
+  const [correctionOpen, setCorrectionOpen] = useState(false)
   const entitled = Boolean(me?.entitlement)
   const productId = me?.entitlement?.productId || (entitled ? 'bundle' : null)
   const upgradeAvailable = Boolean(me?.entitlement?.upgradeAvailable)
@@ -127,11 +130,14 @@ export function ScholarshipsPage() {
         body: JSON.stringify({ order: returnOrder, token: returnToken || undefined }),
       })
       const data = await response.json().catch(() => ({}))
-      if (data.sent) {
+      if (data.outcome === 'already_sent' || data.duplicate) {
         setOrderStatus((current: any) => current ? { ...current, csvEmailSent: true, csvEmailStatus: 'sent' } : current)
-        setResendNote('CSV email sent. Check your inbox and spam folder.')
+        if (!auto) setResendNote(data.message || 'CSV email was already sent for this order. No new email was sent; check spam or use the download button.')
+      } else if (data.sent) {
+        setOrderStatus((current: any) => current ? { ...current, csvEmailSent: true, csvEmailStatus: 'sent' } : current)
+        setResendNote(data.message || 'CSV email sent. Check your inbox and spam folder.')
       } else if (!auto) {
-        setResendNote(data.error || 'CSV email could not be sent yet. Use the download button below, or tap resend again shortly.')
+        setResendNote(data.message || data.error || 'CSV email could not be sent yet. Use the download button below, or tap resend again shortly.')
       }
     } catch { if (!auto) setResendNote('CSV email could not be sent yet. Use the download button below, or tap resend again shortly.') }
     finally { setResending(false) }
@@ -273,16 +279,17 @@ export function ScholarshipsPage() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Code invalid or expired.') }
     finally { setAuthBusy(false) }
   }
-  const reportCorrection = async () => {
+  const reportCorrection = async (event?: FormEvent) => {
+    event?.preventDefault()
     if (!selected) return
-    const issue = window.prompt('What is wrong in this record? Deadline, eligibility, funding or link.')
-    if (!issue) return
+    const issue = correctionIssue.trim()
+    if (!issue) { setError('Describe what is wrong in this record before sending the correction.'); return }
     const response = await fetch(api('/api/scholarships/corrections'), {
       method: 'POST', credentials: 'include',
       headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' },
       body: JSON.stringify({ scholarshipId: selected.id, issue }),
     })
-    setError(response.ok ? 'Correction recorded. Support will recheck this record.' : 'Correction could not be recorded.')
+    setError(response.ok ? 'Correction recorded. Support will recheck this record.' : 'Correction could not be recorded.'); if (response.ok) { setCorrectionIssue(''); setCorrectionOpen(false) }
   }
 
   const terms = offer?.terms || {}
@@ -299,24 +306,24 @@ export function ScholarshipsPage() {
      fallback is the 30 Dec 2026 audit count of the shipped snapshot,
      labelled as such, never presented as a live recount. */
   const metrics = offer?.dataMetrics || offer?.metrics || offer?.bundle?.dataMetrics || null
-  const buyerCount = Number(metrics?.totalRoutes || 15204)
-  const verifiedCount = Number(metrics?.shippedVerifiedCount || metrics?.verifiedCount || 6004)
+  const buyerCount = Number(metrics?.totalRoutes || SCHOLARSHIP_COUNTS.shippedRoutes)
+  const verifiedCount = Number(metrics?.shippedVerifiedCount || metrics?.verifiedCount || SCHOLARSHIP_COUNTS.verifiedShipped)
   // Strict core: one display source, the live offer API value.
   // No hardcoded fallback figure that can disagree with it.
   const strictCoreRaw = Number(metrics?.strictCoreCount)
   const strictCoreCount = Number.isFinite(strictCoreRaw) && strictCoreRaw > 0 ? strictCoreRaw : null
   const strictCoreLabel = strictCoreCount ? strictCoreCount.toLocaleString() : 'Live'
-  const shippedCount = Number(metrics?.shippedRecords || 15204)
+  const shippedCount = Number(metrics?.shippedRecords || SCHOLARSHIP_COUNTS.shippedRoutes)
   const claimRows: [string, string][] = metrics ? [
-    ['Non-closed routes', `${buyerCount.toLocaleString()} from 16,498 inventory, 1,294 closed-flagged excluded`],
+    ['Non-closed routes', `${buyerCount.toLocaleString()} from ${inventoryTotalLabel} inventory, ${closedExcludedLabel} closed-flagged excluded`],
     ['Verified and strict core', `${verifiedCount.toLocaleString()} verified · ${strictCoreLabel} strict core`],
     ['Strict core deadline', `${Number(metrics.deadline?.futureExact || 0).toLocaleString()} future exact · ${Number(metrics.deadline?.noExactDate || 0).toLocaleString()} with no exact date`],
     ['Nigerian eligibility', `${Number(metrics.nigerianCounts?.explicit_nigerian || 0).toLocaleString()} explicit Nigerian · ${Number(metrics.nigerianCounts?.open_international || 0).toLocaleString()} open international · ${Number(metrics.nigerianCounts?.unknown_check_official || 0).toLocaleString()} check official page`],
     ['Strict core sign-in', `${Number(metrics.dependency?.accountOrPortal || 0).toLocaleString()} account-or-portal dependent · ${Number(metrics.dependency?.noAccountStated || 0).toLocaleString()} stating no account`],
     ['Classified and ready', `${Number(metrics.qualifyingClassifiedReady || 0).toLocaleString()} classified routes passing the ready screen before your deciding facts`],
   ] : [
-    ['Non-closed routes', '15,204 from 16,498 inventory, 1,294 closed-flagged excluded. Live recount not in this response.'],
-    ['Verified and strict core', '6,004 verified · strict core count shown live in the offer, no second figure here'],
+    ['Non-closed routes', `${shippedRoutesLabel} from ${inventoryTotalLabel} inventory, ${closedExcludedLabel} closed-flagged excluded. Live recount not in this response.`],
+    ['Verified and strict core', `${verifiedShippedLabel} verified · strict core count shown live in the offer, no second figure here`],
     ['Strict core deadline', 'Exact-date breakdown shown live in the offer; most strict routes carry no exact date'],
     ['Nigerian eligibility', '7,871 explicit Nigerian · 2,120 open international · 5,196 check official page'],
     ['Labels', '1,315 conditional unverified · 537 partial unverified · 186 strict-signalled unverified'],
@@ -392,7 +399,7 @@ export function ScholarshipsPage() {
             <span>{buyerCount.toLocaleString()} routes</span>
             <span>{verifiedCount.toLocaleString()} verified</span>
             <span>{strictCoreLabel} strict core</span>
-            <span>Christmas price until 5 Jan 2027</span>
+            <span>{offer?.christmasWindow?.open === false ? 'Christmas window closed. New checkout waits for the next approved price; paid access is unaffected.' : 'Christmas price until 5 Jan 2027. After that, new checkout closes until the next approved price is published; no payment is taken at the old price.'}</span>
           </div>
           {indicativeNote && <p className="sch-product-note">{indicativeNote}</p>}
           {entitled && <p className="scholarships-access">Access active until {new Date(me.entitlement.expiresAt).toLocaleDateString('en-NG', { dateStyle: 'long' })}.</p>}
@@ -419,7 +426,7 @@ export function ScholarshipsPage() {
           <article className="sch-choice sch-choice-featured">
             <p className="scholarships-kicker">Database + Preparation</p>
             <h2>{bundlePrice}</h2>
-            <ul><li>Same database</li><li>Feasibility first, top 10 prepared</li><li>Checklist, receipts, replacement</li><li>Refund terms in disclosure</li></ul>
+            <ul><li>Same personal watermarked CSV as Database only, plus dashboard search</li><li>Minimums first: 10 researched, 10 screened, 10 prepared. Submitted minimum 0</li><li>Feasibility first. A failed screen never charges</li><li>Checklist, receipts, replacement. Refund terms in disclosure</li></ul>
             {productId === 'bundle' || productId === 'upgrade'
               ? <p className="sch-choice-state">Active.</p>
               : <button type="button" className="sch-cta" onClick={choosePreparation}>{upgradeAvailable ? `Upgrade for ${upgradePrice}` : 'Check my routes'}</button>}
@@ -451,7 +458,7 @@ export function ScholarshipsPage() {
         {entitled && productId !== 'database' && (
         <section className="scholarships-panel" aria-label="Scholarship search">
           <div className="scholarships-panel-head">
-            <div><h2>Scholarship Pursuit database</h2><p>{total.toLocaleString()} matching records</p></div>
+            <div><h2>Scholarship Pursuit database</h2><p>{total.toLocaleString()} matching records{records.some((r) => r.masked) ? '. Masked sample rows only; filter counts are the filtered strict-core buyer set.' : ''}</p></div>
             <button type="button" className={savedOnly ? 'sch-chip active' : 'sch-chip'} onClick={() => { const next = !savedOnly; setSavedOnly(next); void loadRecords(filters, next, true) }}><FileText /> Saved</button>
           </div>
           <details className="scholarships-filter-details"><summary>Search and filters</summary><form className="scholarships-filters" onSubmit={search}>
@@ -520,7 +527,7 @@ export function ScholarshipsPage() {
               <div className="scholarships-result">
                 <h3>{feasibility.feasible ? `${feasibility.applicationReadyCount} qualifying routes after hard gates` : 'Not enough qualifying routes yet'}</h3>
                 <p>{feasibility.feasible ? '10 applications prepared. Submitted minimum 0. Matches unlock after payment.' : feasibility.widening?.join(' ')}</p>
-                {feasibility.missingDecidingFacts?.length > 0 && <p>Missing deciding facts: {feasibility.missingDecidingFacts.join(', ')}.</p>}
+                {feasibility.missingDecidingFacts?.length > 0 && <p>Missing deciding facts: {feasibility.missingDecidingFacts.join(', ')}.</p>}{!feasibility.feasible && feasibility.rejectionOptions?.length > 0 && <ul>{feasibility.rejectionOptions.map((option: string) => <li key={option}>{option}</li>)}</ul>}
                 {feasibility.topMatches?.slice(0, 3).map((record: any) => <p key={record.id}><strong>{record.title}</strong> · {record.institution}{record.fitScore !== undefined ? ` · fit ${record.fitScore}` : ''}</p>)}
                 {feasibility.feasible && !me?.account && (
                   <div className="scholarships-guest">
@@ -576,8 +583,9 @@ export function ScholarshipsPage() {
             <div className="scholarship-detail-actions">
               {selected.officialUrl ? <a className="sch-primary" href={selected.officialUrl} target="_blank" rel="noopener noreferrer">Official page</a> : <span className="sch-primary" aria-disabled="true">Official page after payment</span>}
               {entitled && <button type="button" onClick={() => void toggleSaved(selected)}><FileText /> {selected.saved ? 'Saved' : 'Save route'}</button>}
-              {entitled && <button type="button" onClick={() => void reportCorrection()}>Report correction</button>}
+              {entitled && <button type="button" aria-expanded={correctionOpen} onClick={() => setCorrectionOpen((v) => !v)}>Report correction</button>}
             </div>
+            {correctionOpen && <form className="inline-form" onSubmit={(event) => void reportCorrection(event)}><label>What is wrong in this record?<textarea value={correctionIssue} onChange={(e) => setCorrectionIssue(e.target.value)} required minLength={3} placeholder="Deadline, eligibility, funding or link" autoFocus /></label><button type="submit" className="sch-primary">Send correction</button><button type="button" onClick={() => setCorrectionOpen(false)}>Cancel</button></form>}
           </article>
         </div>
       )}

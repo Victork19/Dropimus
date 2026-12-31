@@ -153,7 +153,11 @@ export async function handleSiteApprovals(request, env, url, cors, isAdmin) {
   }
   if (request.method === "POST" && url.pathname === "/api/desk/site-approvals") {
     let body = {};
-    try { body = await request.json(); } catch { return jsonResponse({ ok: false, error: "JSON body required" }, 400, cors); }
+    try {
+      const text = await request.text();
+      if (text.length > 16384) return jsonResponse({ ok: false, error: "Request body too large" }, 413, cors);
+      body = JSON.parse(text || "{}");
+    } catch { return jsonResponse({ ok: false, error: "JSON body required" }, 400, cors); }
     if (!SITE_APPROVAL_STATUSES.includes(body.status)) return jsonResponse({ ok: false, error: `status must be one of: ${SITE_APPROVAL_STATUSES.join(", ")}` }, 400, cors);
     const result = await recordSiteApproval(env, { host: body.host, status: body.status, action: body.action || "desk_grant",
       note: body.note || null, expiresAt: body.expiresAt || null });

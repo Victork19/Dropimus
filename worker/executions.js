@@ -215,12 +215,14 @@ export function publicCapacity(capacity, admission = null, economicsPaused = fal
     && (admission ? Boolean(admission.admitted) : true);
   return {
     state: economicsPaused ? "economics_paused"
+      : admission?.capacityUnknown ? "capacity_unknown"
       : admission && !admission.admitted ? "sprint_full"
       : cap.state || "available",
     purchasable, waitlist: !purchasable,
     placesOpen: purchasable ? sprintPlaces : 0,
     maxActiveSprints: admission?.maxActiveSprints ?? null,
     label: economicsPaused ? "Sales paused while delivery economics are reviewed. Join the waitlist, no payment is taken."
+      : admission?.capacityUnknown ? "Capacity could not be verified right now. Join the waitlist; no payment is taken."
       : admission && !admission.admitted ? "Sprint capacity full, waitlist open"
       : cap.queueEtaLabel || "Available",
   };
@@ -232,6 +234,7 @@ function executionAvailability(offer, capacity, admission = null, economicsPause
   const poolPurchasable = slugPurchasable === undefined ? cap.purchasable !== false : Boolean(slugPurchasable);
   const purchasable = poolPurchasable && !economicsPaused && (admission ? Boolean(admission.admitted) : true);
   const label = economicsPaused ? "Sales paused while delivery economics are reviewed. Join the waitlist, no payment is taken."
+    : admission?.capacityUnknown ? "Capacity could not be verified right now. Join the waitlist; no payment is taken."
     : admission && !admission.admitted ? "Sprint capacity full, waitlist open"
     : cap.state === "busy" ? `Busy, ${String(cap.queueEtaLabel || "queue moving").toLowerCase()}`
     : cap.state === "paused" ? "Purchases paused"
@@ -357,6 +360,62 @@ async function deliveryEventForOrder(env, row, type, options = {}) {
 // reference and idempotency key per attempt, and no blind retry after
 // an unknown provider outcome.
 export const REFUND_SLA = { initiateWithinHours: 48, providerWindowLabel: "Card refunds usually appear 5 to 7 working days after Bachs sends the money back. Your bank controls that final step." };
+// Loop 1 hardening schema: status-token rotation/expiry, collected
+// (actual paid) amount for overpayment truth, support cases and
+// waitlist notification state. PRAGMA-guarded, cached per binding.
+const loop1SchemaReady = new WeakMap();
+export async function ensureLoop1Schema(env) {
+  if (!env?.DB) return false;
+  if (loop1SchemaReady.has(env.DB)) return loop1SchemaReady.get(env.DB);
+  const ready = (async () => {
+    const add = async (table, name, definition) => {
+      const cols = new Set(((await env.DB.prepare(`PRAGMA table_info(${table})`).all().catch(() => ({ results: [] }))).results || []).map((r) => r.name));
+      if (cols.size && !cols.has(name)) await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`).run().catch(() => {});
+    };
+    await add("outcome_orders", "pending_token_hash", "TEXT");
+    await add("outcome_orders", "token_expires_at", "TEXT");
+    await add("outcome_orders", "collected_minor", "INTEGER NOT NULL DEFAULT 0");
+    await add("scholarship_orders", "collected_minor", "INTEGER NOT NULL DEFAULT 0");
+    await add("payment_events", "status", "TEXT NOT NULL DEFAULT 'processed'");
+    await add("payment_events", "claimed_at", "TEXT");
+    await add("payment_events", "processed_at", "TEXT");
+    await add("execution_waitlist", "notified_at", "TEXT");
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS support_cases (
+      id TEXT PRIMARY KEY, account_id TEXT, order_id TEXT, email TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'general', message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, resolved_at TEXT)`).run().catch(() => {});
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_support_cases_status ON support_cases(status, created_at)").run().catch(() => {});
+    // A refunded renewal child must not block a fresh renewal forever.
+    await env.DB.prepare("DROP INDEX IF EXISTS idx_outcome_orders_pending_renewal").run().catch(() => {});
+    await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_outcome_orders_pending_renewal_v2 ON outcome_orders(parent_order_id, account_id) WHERE parent_order_id IS NOT NULL AND account_id IS NOT NULL AND payment_status NOT IN ('Successful', 'Free', 'Refunded')").run().catch(() => {});
+    return true;
+  })().catch(() => false);
+  loop1SchemaReady.set(env.DB, ready);
+  return ready;
+}
+export const STATUS_TOKEN_TTL_MS = 7 * 86400000;
+export const statusTokenExpiry = (ms = STATUS_TOKEN_TTL_MS) => new Date(Date.now() + ms).toISOString();
+// A status token is a bearer credential for one order. It expires:
+// creator tokens in 7 days, promoted payer tokens 45 days after
+// payment. Legacy rows without an expiry die 30 days after creation
+// instead of living forever.
+export function statusTokenExpired(row, now = Date.now()) {
+  if (!row) return true;
+  if (row.token_expires_at) return Date.parse(row.token_expires_at) <= now;
+  const created = Date.parse(String(row.created_at || "").replace(" ", "T") + (String(row.created_at || "").includes("T") ? "" : "Z"));
+  return Number.isFinite(created) ? created + 30 * 86400000 <= now : false;
+}
+export async function statusTokenValid(row, token) {
+  return Boolean(row?.token_hash && token && !statusTokenExpired(row)
+    && timingSafeEqual(await sha256Hex(String(token)), row.token_hash));
+}
+export function orderFullyRefunded(row) {
+  if (!row) return false;
+  const collected = Math.max(Number(row.deposit_minor || 0), Number(row.collected_minor || 0));
+  return row.payment_status === "Refunded" || row.refund_status === "paid"
+    || (collected > 0 && Number(row.refunded_minor || 0) >= collected);
+}
 const refundSchemaReady = new WeakMap();
 export async function ensureRefundSchema(env) {
   if (!env?.DB) return false;
@@ -394,8 +453,13 @@ export async function ensureRefundSchema(env) {
   return refundSchemaReady.get(env.DB);
 }
 export function buyerRefund(row) {
-  const dueMinor = Math.max(0, Number(row?.refund_due_minor || 0));
+  const collectedMinor = Math.max(Number(row?.deposit_minor || 0), Number(row?.collected_minor || 0));
+  const overpaidMinor = Math.max(0, collectedMinor - Number(row?.deposit_minor || 0));
   const refundedMinor = Math.max(0, Number(row?.refunded_minor || 0));
+  // Overpayment is refund exposure from the moment it is collected,
+  // even before a floor-shortfall assessment queues a refund.
+  const dueMinor = Math.max(0, Number(row?.refund_due_minor || 0),
+    overpaidMinor > 0 ? Math.min(collectedMinor, refundedMinor + Math.max(0, overpaidMinor - refundedMinor)) : 0);
   const stored = String(row?.refund_status || "none");
   const status = stored !== "none" ? stored
     : refundedMinor > 0 && dueMinor > refundedMinor ? "partially_paid"
@@ -403,7 +467,7 @@ export function buyerRefund(row) {
     : dueMinor > 0 ? "queued" : "none";
   const slaDueAt = row?.refund_sla_due_at || null;
   return {
-    status, dueMinor, refundedMinor,
+    status, dueMinor, refundedMinor, collectedMinor, overpaidMinor,
     outstandingMinor: Math.max(0, dueMinor - refundedMinor),
     currency: row?.checkout_currency || row?.currency || null,
     requestedAt: row?.refund_requested_at || null,
@@ -445,7 +509,7 @@ export async function queueRefundDue(env, order, dueMinor, reason = "floor_short
       refund_requested_at = COALESCE(refund_requested_at, ?), refund_sla_due_at = COALESCE(refund_sla_due_at, ?),
       partner_commission_minor = MAX(partner_commission_minor, ?),
       partner_clawback_minor = MAX(partner_clawback_minor, ?),
-      partner_clawback_status = CASE WHEN ? > 0 THEN 'pending' ELSE partner_clawback_status END,
+      partner_clawback_status = CASE WHEN partner_clawback_status = 'clawed_back' THEN 'clawed_back' WHEN ? > 0 THEN 'pending' ELSE partner_clawback_status END,
       updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
     .bind(due, now, slaDueAt, commission, clawback, clawback, order.id).run().catch(() => {});
   const requestId = "rfr_" + crypto.randomUUID().replaceAll("-", "").slice(0, 20);
@@ -485,8 +549,9 @@ export async function assessRefundDue(env, orderId) {
 }
 export async function refundQueue(env, { limit = 50 } = {}) {
   await ensureRefundSchema(env);
+  await ensureLoop1Schema(env).catch(() => false);
   const rows = ((await env.DB.prepare(`SELECT o.id, o.slug, o.offer_name, o.scope_id, o.status, o.payment_status,
-      o.payment_environment, o.is_test, o.deposit_minor, o.checkout_currency, o.refunded_minor,
+      o.payment_environment, o.is_test, o.deposit_minor, COALESCE(o.collected_minor, o.deposit_minor) AS collected_minor, o.checkout_currency, o.refunded_minor,
       o.refund_due_minor, o.refund_status, o.refund_requested_at, o.refund_initiated_at,
       o.refund_sla_due_at, o.refund_reference, o.bachs_charge_id,
       o.partner_commission_minor, o.partner_clawback_minor, o.partner_clawback_status,
@@ -496,13 +561,14 @@ export async function refundQueue(env, { limit = 50 } = {}) {
     LEFT JOIN refund_requests r ON r.id = (
       SELECT id FROM refund_requests WHERE order_id = o.id ORDER BY created_at DESC LIMIT 1)
     WHERE o.refund_due_minor > o.refunded_minor
+       OR COALESCE(o.collected_minor, o.deposit_minor) > o.deposit_minor + o.refunded_minor
        OR o.refund_status IN ('queued','initiating','processing','manual_required','failed')
     ORDER BY COALESCE(o.refund_sla_due_at, o.updated_at) ASC LIMIT ?`)
     .bind(Math.max(1, Math.min(100, Math.floor(Number(limit) || 50)))).all().catch(() => ({ results: [] }))).results || []);
   const queue = rows.map((row) => ({ orderId: row.id, slug: row.slug, offerName: row.offer_name,
     scopeId: row.scope_id || null, status: row.status, paymentStatus: row.payment_status,
     environment: row.payment_environment || null, isTest: Boolean(Number(row.is_test || 0)),
-    priceMinor: Number(row.deposit_minor || 0), currency: row.checkout_currency || null,
+    priceMinor: Number(row.deposit_minor || 0), collectedMinor: Math.max(Number(row.deposit_minor || 0), Number(row.collected_minor || 0)), currency: row.checkout_currency || null,
     chargeIdPresent: Boolean(row.bachs_charge_id),
     refund: buyerRefund(row),
     request: row.request_id ? { id: row.request_id, status: row.request_status,
@@ -542,7 +608,7 @@ export async function initiateBachsRefund(env, orderId, { amountMinor = null, fe
     await assessRefundDue(env, order.id).catch(() => null);
     order = await getOrder(env, order.id) || order;
   }
-  const priceMinor = Number(order.deposit_minor || 0);
+  const priceMinor = Math.max(Number(order.deposit_minor || 0), Number(order.collected_minor || 0));
   const alreadyRefunded = Number(order.refunded_minor || 0);
   const outstandingDue = Math.max(0, Number(order.refund_due_minor || 0) - alreadyRefunded);
   const amount = amountMinor == null ? outstandingDue : Math.round(Number(amountMinor) || 0);
@@ -625,7 +691,7 @@ export async function initiateBachsRefund(env, orderId, { amountMinor = null, fe
       refund_provider_id = ?, refund_reference = ?, bachs_charge_id = COALESCE(bachs_charge_id, ?),
       partner_commission_minor = MAX(partner_commission_minor, ?),
       partner_clawback_minor = MAX(partner_clawback_minor, ?),
-      partner_clawback_status = CASE WHEN ? > 0 THEN 'pending' ELSE partner_clawback_status END,
+      partner_clawback_status = CASE WHEN partner_clawback_status = 'clawed_back' THEN 'clawed_back' WHEN ? > 0 THEN 'pending' ELSE partner_clawback_status END,
       updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
     .bind(alreadyRefunded + amount, now, providerRefundId, reference, chargeId, commission, clawback, clawback, order.id).run().catch(() => {});
   if (clawback > 0) await env.DB.prepare(`UPDATE scholarship_orders SET commission_status = 'clawback_pending', updated_at = CURRENT_TIMESTAMP
@@ -2958,7 +3024,15 @@ async function createCheckout(env, order, origin, statusToken, returnTo = "publi
   }
   const failSession = async () => { await env.DB.prepare("UPDATE outcome_checkout_sessions SET status = 'Failed', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Pending'").bind(sessionId).run().catch(() => {}); };
   const amount = (order.deposit_minor / 100).toFixed(2);
-  const success = `${returnOrigin}/outcomes/status?id=${encodeURIComponent(order.id)}&token=${encodeURIComponent(statusToken)}&checkout_id={CHECKOUT_ID}`;
+  // Pre-seed guard: whoever created this checkout holds statusToken.
+  // The payer success token is different, exists only in the Bachs
+  // success redirect, and payment promotes its hash while killing the
+  // creator token. Cancel keeps the creator token for unpaid resume.
+  await ensureLoop1Schema(env).catch(() => false);
+  const successToken = randomToken(32);
+  await env.DB.prepare("UPDATE outcome_orders SET pending_token_hash = ?, token_expires_at = COALESCE(token_expires_at, ?), updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+    .bind(await sha256Hex(successToken), statusTokenExpiry(), order.id).run().catch(() => {});
+  const success = `${returnOrigin}/outcomes/status?id=${encodeURIComponent(order.id)}&token=${encodeURIComponent(successToken)}&checkout_id={CHECKOUT_ID}`;
   let response;
   try {
     response = await fetch(bachs.checkoutSessionsUrl, {
@@ -3025,8 +3099,16 @@ async function markOrderPaid(env, order, { session = null, amountMinor = null, c
   }
   // Refunded is terminal: a success replay after refund never
   // resurrects the order or re-queues refunded work.
-  const paid = await env.DB.prepare("UPDATE outcome_orders SET payment_status = 'Successful', status = 'queued', paid_at = COALESCE(paid_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status NOT IN ('Successful','Free','Refunded')")
-    .bind(order.id).run();
+  await ensureLoop1Schema(env).catch(() => false);
+  const collectedMinor = Math.max(Number(order.deposit_minor || 0), Math.round(Number(amountMinor) || 0));
+  const paid = await env.DB.prepare(`UPDATE outcome_orders SET payment_status = 'Successful', status = 'queued',
+      paid_at = COALESCE(paid_at, CURRENT_TIMESTAMP),
+      token_hash = COALESCE(pending_token_hash, token_hash), pending_token_hash = NULL,
+      token_expires_at = ?, collected_minor = MAX(COALESCE(collected_minor, 0), ?),
+      updated_at = CURRENT_TIMESTAMP
+    WHERE id = ? AND payment_status NOT IN ('Successful','Free','Refunded')`)
+    .bind(statusTokenExpiry(45 * 86400000), collectedMinor, order.id).run().catch(async () =>
+      env.DB.prepare("UPDATE outcome_orders SET payment_status = 'Successful', status = 'queued', paid_at = COALESCE(paid_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status NOT IN ('Successful','Free','Refunded')").bind(order.id).run());
   if (!paid?.meta?.changes) {
     const current = await getOrder(env, order.id).catch(() => null);
     return { applied: false, alreadyPaid: ["Successful", "Free"].includes(current?.payment_status || order.payment_status),
@@ -3079,7 +3161,8 @@ function paymentMatches(event, expectedMinor, expectedCurrency) {
 export async function executionsPaymentEvent(env, body, event) {
   if (!env.DB || !event) return { matched: false, applied: false, reason: "no_event" };
   if (body?.id) {
-    const seen = await env.DB.prepare("SELECT id FROM payment_events WHERE provider_event_id = ?")
+    await ensureLoop1Schema(env).catch(() => false);
+    const seen = await env.DB.prepare("SELECT id FROM payment_events WHERE provider_event_id = ? AND COALESCE(status, 'processed') = 'processed'")
       .bind(body.id).first().catch(() => null);
     if (seen) return { matched: true, applied: true, duplicate: true, reason: "event_already_recorded" };
   }
@@ -3127,7 +3210,10 @@ export async function executionsPaymentEvent(env, body, event) {
       await env.DB.prepare("UPDATE outcome_orders SET bachs_charge_id = COALESCE(bachs_charge_id, ?) WHERE id = ?")
         .bind(String(chargeId).slice(0, 200), order.id).run().catch(() => {});
     }
-    const result = await markOrderPaid(env, order, { session, amountMinor: expectedMinor, currency: expectedCurrency });
+    const actualMinor = Math.max(expectedMinor,
+      event.currency === expectedCurrency ? (minorOf(event.amount) || 0) : 0,
+      event.settlement_currency === expectedCurrency ? (minorOf(event.settlement_amount) || 0) : 0);
+    const result = await markOrderPaid(env, order, { session, amountMinor: actualMinor, currency: expectedCurrency });
     if (result.refunded) return { matched: true, applied: false, reason: "refunded_terminal" };
     return { matched: true, applied: result.applied || result.alreadyPaid, reason: result.applied ? "paid" : "already_paid" };
   }
@@ -3146,14 +3232,14 @@ export async function executionsPaymentEvent(env, body, event) {
   if (["collection.refunded", "refund.succeeded", "collection.refund_succeeded", "refund.paid"].includes(body.type) || event.status === "REFUNDED") {
     await ensureMetricsSchema(env);
     if (body.id) {
-      const seen = await env.DB.prepare("SELECT id FROM payment_events WHERE provider_event_id = ?").bind(body.id).first().catch(() => null);
+      const seen = await env.DB.prepare("SELECT id FROM payment_events WHERE provider_event_id = ? AND COALESCE(status, 'processed') = 'processed'").bind(body.id).first().catch(() => null);
       if (seen) return { matched: true, applied: true, reason: "refund_already_recorded" };
     }
     if (!["Successful", "Refunded"].includes(order.payment_status)) return { matched: true, applied: false, reason: "refund_order_not_paid" };
     const refundCurrency = String(event.currency || expectedCurrency || "").toUpperCase();
     if (refundCurrency && expectedCurrency && refundCurrency !== String(expectedCurrency).toUpperCase())
       return { matched: true, applied: false, reason: "refund_currency_mismatch" };
-    const collected = Number(order.deposit_minor || 0);
+    const collected = Math.max(Number(order.deposit_minor || 0), Number(order.collected_minor || 0));
     let thisRefund = minorOf(event.amount);
     if (!thisRefund) {
       await ensureRefundSchema(env);
@@ -3186,7 +3272,8 @@ export async function executionsPaymentEvent(env, body, event) {
         refund_due_minor = MAX(refund_due_minor, ?),
         partner_commission_minor = MAX(partner_commission_minor, ?),
         partner_clawback_minor = MAX(partner_clawback_minor, ?),
-        partner_clawback_status = CASE WHEN ? > 0 AND ? >= MAX(refund_due_minor, ?) THEN 'clawed_back'
+        partner_clawback_status = CASE WHEN partner_clawback_status = 'clawed_back' THEN 'clawed_back'
+          WHEN ? > 0 AND ? >= MAX(refund_due_minor, ?) THEN 'clawed_back'
           WHEN ? > 0 THEN 'pending' ELSE partner_clawback_status END,
         updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
       .bind(full || totalRefunded >= Math.max(0, Number(order.refund_due_minor || 0)) ? "paid" : "partially_paid",
@@ -3195,7 +3282,7 @@ export async function executionsPaymentEvent(env, body, event) {
     // partials accumulate in refunded_minor, cumulative full revokes.
     await env.DB.prepare(`UPDATE scholarship_orders SET
         refunded_minor = MAX(COALESCE(refunded_minor, 0), ?),
-        commission_status = CASE WHEN ? THEN 'clawed_back' WHEN ? > 0 THEN 'clawback_pending' ELSE commission_status END,
+        commission_status = CASE WHEN commission_status = 'clawed_back' THEN 'clawed_back' WHEN ? THEN 'clawed_back' WHEN ? > 0 THEN 'clawback_pending' ELSE commission_status END,
         status = CASE WHEN ? THEN 'refunded' ELSE status END,
         refunded_at = COALESCE(refunded_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP
       WHERE execution_order_id = ?`).bind(totalRefunded, full ? 1 : 0, clawback, full ? 1 : 0, order.id).run().catch(() => {});
@@ -3209,7 +3296,7 @@ export async function executionsPaymentEvent(env, body, event) {
     await ensureMetricsSchema(env);
     await releaseCapacity(env, order.id).catch(() => {});
     await env.DB.prepare(`UPDATE outcome_orders SET status = 'needs_info', payment_status = 'Refunded',
-      refunded_minor = deposit_minor, refunded_at = CURRENT_TIMESTAMP,
+      refunded_minor = MAX(deposit_minor, COALESCE(collected_minor, 0)), refunded_at = CURRENT_TIMESTAMP,
       operator_note = 'Chargeback or dispute received. Work paused and operator settlement held until resolved.',
       updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(order.id).run();
     return { matched: true, applied: true, reason: "chargeback_held" };
@@ -3275,7 +3362,7 @@ export async function reconcileOrderPayment(env, row) {
     const metadataOrderId = payload.metadata?.execution_order_id || payload.metadata?.outcome_order_id || ""; const metadataOk = !metadataOrderId || metadataOrderId === row.id;
     if (!referenceOk || !metadataOk) continue;
     if (amountMinor === null || amountMinor < expectedMinor || (payload.currency && payload.currency !== expectedCurrency)) continue;
-    await markOrderPaid(env, row, { session: session.id ? session : null, amountMinor: expectedMinor, currency: expectedCurrency, environment: bachs.environment });
+    await markOrderPaid(env, row, { session: session.id ? session : null, amountMinor: Math.max(expectedMinor, amountMinor || 0), currency: expectedCurrency, environment: bachs.environment });
     return getOrder(env, row.id);
   }
   return row;
@@ -4898,6 +4985,7 @@ async function ensureBuyerTables(env) {
 }
 export const AUTH_CODE_MAX_TRIALS = 3;
 export const AUTH_CODE_COOLDOWN_SECONDS = 60;
+export const AUTH_CODE_WINDOW_SECONDS = 86400;
 const authCodeMs = (value) => { const text=String(value||""); const ms=Date.parse(text.includes("T")?text:`${text.replace(" ","T")}Z`); return Number.isNaN(ms)?0:ms; };
 const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
 const unb64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
@@ -5130,6 +5218,39 @@ export async function sendDashboardNotification(env, order, kind, { dedupeKey = 
 // One digest per user per day at 20:00 Lagos: waiting approvals plus
 // queued evidence, proof and prepared updates, combined. This is the
 // only non-immediate email Dropimus sends.
+// Waitlist sender: only when the shared pool truly has places, oldest
+// waiting buyers first, at most the number of places open. A notified
+// row is marked contacted only after the email provider accepts the
+// send; no place is reserved or guaranteed by the email.
+export async function sendWaitlistNotifications(env, now = new Date()) {
+  if (!env?.DB || !emailConfigured(env)) return { sent: 0, skipped: "email-or-db-not-configured" };
+  await ensureLoop1Schema(env).catch(() => false);
+  const { admission } = await poolAdmission(env, null, { forceFresh: true });
+  const places = admission && !admission.capacityUnknown && admission.admitted
+    ? Math.max(0, Math.floor(Number(admission.placesOpen || 0))) : 0;
+  if (!places) return { sent: 0, placesOpen: 0 };
+  const rows = ((await env.DB.prepare(`SELECT * FROM execution_waitlist
+    WHERE status = 'waiting' AND reason != 'custom_quote' AND notified_at IS NULL
+    ORDER BY created_at ASC LIMIT ?`).bind(places).all().catch(() => ({ results: [] }))).results || []);
+  let sent = 0;
+  for (const row of rows) {
+    const url = `${String(env.PUBLIC_ORIGIN || "https://dropimus.com").replace(/\/$/, "")}/executions/${row.slug}`;
+    const result = await sendTransactionalEmail(env, {
+      toEmail: row.email, toName: row.name, kind: "waitlist",
+      dedupeKey: `waitlist:${row.id}`,
+      subject: `A Dropimus place opened: ${row.scope_name}`,
+      text: [`Hello ${row.name || "there"},`, "", `Capacity opened for ${row.scope_name}. Places are first come and this email does not reserve or guarantee a place.`, "", url, "", "No payment was taken for the waitlist.", "", "Dropimus"].join("\n"),
+      html: `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="color:#090A0D">A place opened.</h1><p>Capacity opened for ${String(row.scope_name || "your execution").replace(/[<>&"]/g, "")}. Places are first come and this email does not reserve or guarantee a place.</p><p><a href="${url}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Check capacity</a></p><p>No payment was taken for the waitlist.</p></div></div>`,
+      now,
+    });
+    if (result.sent || result.duplicate) {
+      await env.DB.prepare("UPDATE execution_waitlist SET status = 'contacted', notified_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'waiting'")
+        .bind(now.toISOString(), row.id).run().catch(() => {});
+      if (result.sent) sent += 1;
+    }
+  }
+  return { sent, placesOpen: places, considered: rows.length };
+}
 export async function sendDailyEmailDigests(env, now = new Date()) {
   const lagos = lagosParts(now);
   if (lagos.hour !== EMAIL_POLICY.digestHourLagos || lagos.minute >= 16) return { sent: 0, skipped: "outside-end-of-day-window" };
@@ -5298,8 +5419,12 @@ async function operatorStateFor(env, row, shapedBatch = null, shapedOrder = null
 }
 function renewalPrice(offer, currency, days = 7, scopeId = null) {
   if (!offer) return null;
-  const options = (pricingFor(offer.slug)?.windows || []).filter((scope) => scope.renewable);
-  const selected = (scopeId ? options.find((scope) => scope.id === scopeId) : options.find((scope) => scope.days === Number(days))) || options[0] || null;
+  // Renewal can never sell a hypothesis/upsell scope: only a currently
+  // purchasable renewable scope, and an explicit scope id must match
+  // exactly instead of falling back to some other renewable scope.
+  const options = (pricingFor(offer.slug)?.windows || []).filter((scope) => scope.renewable && scope.purchasable);
+  const selected = scopeId ? options.find((scope) => scope.id === scopeId) || null
+    : options.find((scope) => scope.days === Number(days)) || options[0] || null;
   if (!selected) return null;
   const amountMinor = currency === "NGN" ? Number(selected.ngn || 0) * 100 : Math.round(Number(selected.usd || 0) * 100);
   const displayFor = (scope) => (scope.priceType === "from" ? "From " : "") + (currency === "NGN" ? ngnFormat(scope.ngn) : "$" + scope.usd.toFixed(2));
@@ -5434,7 +5559,7 @@ async function accountOrders(env, account) {
     const offer = offers.find((o) => o.slug === row.slug);
     const renewable = Boolean(orderScopeSnapshot(row)?.renewable || (!row.scope_id && row.slug === "airdrop-hunting-operator"));
     const renewal = renewable && offer ? renewalPrice(offer, row.checkout_currency === "NGN" ? "NGN" : "USD", row.window_days, row.scope_id) : null;
-    shaped.renewal = ["Successful", "Free"].includes(row.payment_status) && renewal
+    shaped.renewal = ["Successful", "Free"].includes(row.payment_status) && !orderFullyRefunded(row) && renewal
       ? { eligible: true, ...renewal }
       : { eligible: false, days: row.window_days || 7, reason: "Discovery and preparation are repeat purchases or upsells, not renewals." };
     if (row.slug === SCHOLARSHIP_BUNDLE.executionSlug && row.scope_id === SCHOLARSHIP_BUNDLE.scopeId && scholarshipData) {
@@ -5577,8 +5702,12 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         time: new Date().toISOString(),
       }, database === "connected" ? 200 : 503, cors);
     }
-    if (path === "/api/outcomes/locale" && request.method === "GET") return json(await pricing(request, env), 200, cors);
+    if (path === "/api/outcomes/locale" && request.method === "GET") {
+      if (!(await checkRateLimit(env, "public-locale", clientIp(request), 600, 3600))) return rateLimited(cors);
+      return json(await pricing(request, env), 200, { ...cors, "Cache-Control": "private, max-age=15", Vary: "Origin, CF-IPCountry" });
+    }
     if (path === "/api/outcomes/offers" && request.method === "GET") {
+      if (!(await checkRateLimit(env, "public-offers", clientIp(request), 600, 3600))) return rateLimited(cors);
       const offers = await catalogOffers(env);
       const p = await pricing(request, env);
       const emergency = isD1Emergency(env); if (emergency) d1EmergencyAlert(env);
@@ -5588,7 +5717,20 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const settings = emergency ? null : await capacitySettings(env).catch(() => null);
       const economics = emergency ? null : await economicsGateState(env, { clearedAt: settings?.economicsGateClearedAt || null }).catch(() => null);
       if (!emergency) await chargeReadBudget(env, 120).catch(() => {});
-      return json({ ok: true, currency: p.currency, note: p.note, capacity: publicCapacity(capacity, admission, Boolean(economics?.salesPaused)), saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, sprintAdmission: admission, offers: offers.map((o, i) => { const offerAdmission = sprintAdmission(activeRows.length, activeWeight, o.slug); return { ...o, ...p.offers[i], sprintAdmission: offerAdmission, availability: executionAvailability(o, capacity, offerAdmission, Boolean(economics?.pausedSlugs?.includes(o.slug))) }; }) }, 200, cors);
+      const topCapacity = publicCapacity(capacity, admission, Boolean(economics?.pausedSlugs?.length && economics.pausedSlugs.length >= offers.length));
+      return json({ ok: true, currency: p.currency, country: p.country, detectedCountry: p.detectedCountry, chargeCurrency: p.chargeCurrency, displayCurrency: p.displayCurrency, indicative: p.indicative, note: p.note, capacity: topCapacity, saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, sprintAdmission: admission, offers: offers.map((o, i) => {
+        const paused = Boolean(economics?.pausedSlugs?.includes(o.slug));
+        let offerAdmission = sprintAdmission(activeRows.length, activeWeight, o.slug);
+        // Nested truth invariant: a closed top-level pool closes every
+        // nested sprint admission, availability and scope with it.
+        if (!admission?.admitted || admission?.capacityUnknown || capacity?.purchasable === false || paused)
+          offerAdmission = { ...offerAdmission, admitted: false, waitlist: true, placesOpen: 0, capacityUnknown: Boolean(admission?.capacityUnknown), reason: topCapacity.label };
+        const availability = executionAvailability(o, capacity, offerAdmission, paused);
+        const priced = p.offers[i];
+        const scopes = (priced.scopes || []).map((scope) => ({ ...scope, currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
+        const windows = (priced.windows || []).map((scope) => ({ ...scope, currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
+        return { ...o, ...priced, scopes, windows, sprintAdmission: offerAdmission, availability };
+      }) }, 200, { ...cors, "Cache-Control": "private, max-age=15", Vary: "Origin, CF-IPCountry" });
     }
     if ((path === "/api/outcomes/event" || path === "/api/outcomes/executions/event") && request.method === "POST") {
       if (!env.DB) return json({ ok: false, error: "Analytics unavailable." }, 503, cors);
@@ -5605,6 +5747,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         ref ? { ...cors, "Set-Cookie": attributionCookie(ref) } : cors);
     }
     if (path.startsWith("/api/outcomes/executions/") && request.method === "GET") {
+      if (!(await checkRateLimit(env, "public-execution", clientIp(request), 600, 3600))) return rateLimited(cors);
       const slug = decodeURIComponent(path.split("/").pop() || "");
       const offers = await catalogOffers(env, true);
       const offer = offers.find((o) => o.slug === slug);
@@ -5616,8 +5759,11 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const { admission } = emergency ? { admission: { admitted: false, activeSprints: 2, maxActiveSprints: 2, waitlist: true } } : await poolAdmission(env, slug);
       const economics = emergency ? { paused: false } : await economicsPausedFor(env, slug);
       const browsingRef = cleanAttributionRef(url.searchParams.get("ref"));
-      return json({ ok: true, currency: p.currency, note: p.note, capacity: publicCapacity(capacity, admission, economics.paused), sprintAdmission: admission, offer: { ...offer, ...priced, sprintAdmission: admission, availability: executionAvailability(offer, capacity, admission, economics.paused) } }, 200,
-        browsingRef ? { ...cors, "Set-Cookie": attributionCookie(browsingRef) } : cors);
+      const availability = executionAvailability(offer, capacity, admission, economics.paused);
+      const scopes = (priced.scopes || []).map((scope) => ({ ...scope, currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
+      const windows = (priced.windows || []).map((scope) => ({ ...scope, currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
+      return json({ ok: true, currency: p.currency, country: p.country, chargeCurrency: p.chargeCurrency, displayCurrency: p.displayCurrency, indicative: p.indicative, note: p.note, capacity: publicCapacity(capacity, admission, economics.paused), sprintAdmission: admission, offer: { ...offer, ...priced, scopes, windows, sprintAdmission: admission, availability } }, 200,
+        { ...(browsingRef ? { ...cors, "Set-Cookie": attributionCookie(browsingRef) } : cors), "Cache-Control": "private, max-age=15", Vary: "Origin, CF-IPCountry" });
     }
 
 
@@ -5671,7 +5817,9 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           FROM promo_codes c ORDER BY c.created_at DESC`).bind(new Date().toISOString()).all();
         return json({ ok: true, promos: rows.results || [] }, 200, cors);
       }
-      const body = await request.json().catch(() => ({}));
+      const parsedPromoAdmin = await readJsonBody(request, 16384);
+      if (parsedPromoAdmin.error) return json({ ok: false, error: "Promo payload could not be read." }, 400, cors);
+      const body = parsedPromoAdmin.body;
       const code = normalizePromo(body.code);
       const percent = Math.floor(Number(body.percentOffDeposit));
       if (!/^[A-Z0-9][A-Z0-9-]{2,31}$/.test(code)) return json({ ok: false, error: "Code must be 3 to 32 characters: letters, numbers, hyphens." }, 400, cors);
@@ -5782,6 +5930,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           if (existing.slug !== body.slug || String(existing.email || "").toLowerCase() !== email || (existing.scope_id && existing.scope_id !== selectedWindow.id) || Number(existing.window_days || 7) !== selectedWindow.days
             || (existing.checkout_payload_hash && existing.checkout_payload_hash !== checkoutPayloadHash))
             return json({ ok: false, error: "This checkout session was already used for a different order. Refresh before buying again. Nothing new was stored." }, 409, cors);
+          if (orderFullyRefunded(existing))
+            return json({ ok: false, code: "order_refunded", error: "This order was refunded and cannot be reopened or repaid. Start a new order if you still want the execution. No payment was taken." }, 409, cors);
           if (["Successful", "Free"].includes(existing.payment_status))
             return json({ ok: true, stored: true, id: existing.id, idempotentReplay: true, checkout_url: null, accountLinked: Boolean(existing.account_id), returnTo: existing.account_id || buyerAccount ? "app" : "public", next: existing.account_id || buyerAccount ? "Order already confirmed in your signed-in dashboard." : "Order already confirmed. Check your email for the create-password link, then log in at app.dropimus.com." }, 200, cors);
           const replayReservation = await reserveCapacity(env, existing.id, existing.slug, 30, { poolLimit: PRICING_CAPACITY.maxActiveSprints });
@@ -5789,7 +5939,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           const replayToken = randomToken(32);
           const replayCheckout = await createCheckout(env, existing, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), replayToken, existing.account_id || buyerAccount ? "app" : "public");
           if (!replayCheckout.checkout_url) await releaseCapacity(env, existing.id);
-          else if (!replayCheckout.reusedPendingSession) await env.DB.prepare("UPDATE outcome_orders SET token_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(await sha256Hex(replayToken), existing.id).run();
+          else if (!replayCheckout.reusedPendingSession) { await ensureLoop1Schema(env).catch(() => false); await env.DB.prepare("UPDATE outcome_orders SET token_hash = ?, token_expires_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(await sha256Hex(replayToken), statusTokenExpiry(), existing.id).run().catch(async () => env.DB.prepare("UPDATE outcome_orders SET token_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(await sha256Hex(replayToken), existing.id).run()); }
           return json({ ok: true, stored: true, id: existing.id, statusToken: replayCheckout.reusedPendingSession ? null : replayToken, reusedPendingSession: Boolean(replayCheckout.reusedPendingSession), attributionRef: existing.attribution_ref || null, idempotentReplay: true, checkout_url: replayCheckout.checkout_url || null, checkout_error: replayCheckout.error || null, checkout_code: replayCheckout.code || null, accountLinked: Boolean(existing.account_id || buyerAccount), returnTo: existing.account_id || buyerAccount ? "app" : "public", next: "Your saved order was reopened. No duplicate order was created." }, replayCheckout.checkout_url ? 200 : 202, cors);
         }
       }
@@ -5850,6 +6000,9 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         charge: { currency: checkoutCurrency, amountMinor: depositMinor, display: depositDisplay } };
       await env.DB.prepare(`UPDATE outcome_orders SET offer_name = ?, scope_id = ?, scope_name = ?, scope_snapshot_json = ?, access_mode = ? WHERE id = ?`)
         .bind(chosen.name, selectedWindow.id, selectedWindow.name, JSON.stringify(snapshot), inputPack.clean.access_mode || selectedWindow.accessMode, id).run();
+      await ensureLoop1Schema(env).catch(() => false);
+      await env.DB.prepare("UPDATE outcome_orders SET token_expires_at = ?, collected_minor = CASE WHEN payment_status = 'Free' THEN 0 ELSE COALESCE(collected_minor, 0) END WHERE id = ?")
+        .bind(statusTokenExpiry(isFree ? 45 * 86400000 : STATUS_TOKEN_TTL_MS), id).run().catch(() => {});
       } catch (error) {
         await releaseCapacity(env, id);
         await releaseAdmissionCode(env, gate.admissionCodeRow);
@@ -5876,7 +6029,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         pilotDisplay: priced.pilotDisplay, depositDisplay, localDisplay: priced.localDisplay, chargeDisplay: depositDisplay, chargeCurrency: checkoutCurrency, displayCurrency: p.currency, country: p.country, scopeId: selectedWindow.id, scopeName: selectedWindow.name, windowDays: selectedWindow.days, caps: selectedWindow.caps, accessMode: inputPack.clean.access_mode || selectedWindow.accessMode, clockPolicy: CLOCK_POLICY, lowSupplyPolicy: LOW_SUPPLY_POLICY, inputPackStatus: "complete",
         promoCode: evaluated.code, promoDiscountMinor: evaluated.discountMinor, attributionRef, saleMode: SALE_MODE, contractVersion: CONTRACT_VERSION, contractStages: CONTRACT_STAGES, zeroSubmittedAcknowledgement: ZERO_SUBMITTED_ACKNOWLEDGEMENT, supplySnapshot: gate.supplySnapshot, sprintAdmission: gate.admission, saleGate: { decision: gate.saleGate.decision, promisedSubmittedFloor: gate.saleGate.promisedSubmittedFloor, guaranteedSupply: gate.saleGate.guaranteedSupply, conditionalSupply: gate.saleGate.conditionalSupply, ordinaryCheckoutSupply: gate.saleGate.ordinaryCheckoutSupply, restrictedExcludedFromOrdinaryCheckout: gate.saleGate.restrictedExcludedFromOrdinaryCheckout },
         checkout_url: checkout.checkout_url || null,
-        environment: resolveBachsConfig(env).environment || "live",
+        environment: resolveBachsConfig(env).environment || "unavailable",
         sandbox: resolveBachsConfig(env).environment === "sandbox",
         ...(resolveBachsConfig(env).environment === "sandbox" ? { sandboxLabel: SANDBOX_LABEL,
           sandboxNote: "Sandbox checkout tests payment and brief flow only. Evidence shows real submissions only." } : {}),
@@ -5909,7 +6062,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const body = parsedResume.body;
       const row = await getOrder(env, body.id);
       let statusToken = String(body.token || "");
-      const tokenOk = Boolean(row && timingSafeEqual(await sha256Hex(statusToken), row.token_hash));
+      const tokenOk = await statusTokenValid(row, statusToken);
       if (!tokenOk) {
         // Signed-in owner can resume from dashboard without the original
         // payment-link token. CSRF header is required because this path
@@ -5922,10 +6075,13 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         }
         Object.assign(row, fresh);
         statusToken = randomToken(32);
-        await env.DB.prepare("UPDATE outcome_orders SET token_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
-          .bind(await sha256Hex(statusToken), row.id).run();
+        await ensureLoop1Schema(env).catch(() => false);
+        await env.DB.prepare("UPDATE outcome_orders SET token_hash = ?, token_expires_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+          .bind(await sha256Hex(statusToken), statusTokenExpiry(), row.id).run().catch(async () =>
+            env.DB.prepare("UPDATE outcome_orders SET token_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(await sha256Hex(statusToken), row.id).run());
       }
       Object.assign(row, await reconcileOrderPayment(env, row).catch(() => row));
+      if (orderFullyRefunded(row)) return json({ ok: false, code: "order_refunded", error: "This order was refunded and cannot be resumed or repaid. Start a new order if you still want the execution. No payment was taken.", states: orderStates(row) }, 409, cors);
       if (["Successful", "Free"].includes(row.payment_status)) return json({ ok: false, error: briefCompleteness(row).complete ? "Payment already verified. Your AI agent is in the queue." : "Payment already verified. Complete your brief in the dashboard so work can start.", states: orderStates(row) }, 409, cors);
       // A released or expired promo reservation must not keep honouring
       // the discounted amount on resume. Restore the full price.
@@ -5947,7 +6103,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       if (!checkout.checkout_url) { await releaseCapacity(env, row.id); return json({ ok: false, error: checkout.error, checkout_code: checkout.code || null }, checkout.status || 502, cors); }
       const sandboxCheckout = resolveBachsConfig(env).environment === "sandbox";
       return json({ ok: true, checkout_url: checkout.checkout_url, returnTo,
-        environment: sandboxCheckout ? "sandbox" : "live", sandbox: sandboxCheckout,
+        environment: resolveBachsConfig(env).environment || "unavailable", sandbox: sandboxCheckout,
         ...(sandboxCheckout ? { sandboxLabel: SANDBOX_LABEL,
           sandboxNote: "Sandbox checkout tests payment and brief flow only. Evidence shows real submissions only." } : {}) }, 200, cors);
     }
@@ -5956,10 +6112,21 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       if (!(await checkRateLimit(env, "buyer-status", clientIp(request), 120, 3600))) return rateLimited(cors);
       let row = await getOrder(env, url.searchParams.get("id"));
       const token = url.searchParams.get("token") || "";
-      if (!row || !timingSafeEqual(await sha256Hex(token), row.token_hash)) {
+      const tokenHash = await sha256Hex(token);
+      const creatorTokenOk = await statusTokenValid(row, token);
+      const pendingSuccessOk = Boolean(row?.pending_token_hash && timingSafeEqual(tokenHash, row.pending_token_hash));
+      if (!row || (!creatorTokenOk && !pendingSuccessOk)) {
         return json({ ok: false, error: "Order not found. Check your payment link." }, 404, cors);
       }
       row = await reconcileOrderPayment(env, row).catch(() => row);
+      // Once payment is verified, only the promoted payer token (or a
+      // signed-in dashboard session) may read status. The creator token
+      // that pre-seeded the checkout dies here even if reconciliation,
+      // not the webhook, discovered the payment.
+      if (["Successful", "Free"].includes(row.payment_status) && !pendingSuccessOk
+          && !(await statusTokenValid(row, token))) {
+        return json({ ok: false, error: "Order not found. Check your payment link." }, 404, cors);
+      }
       await ensureBuyerTables(env).catch(() => {});
       const account = env.DB ? await env.DB.prepare("SELECT id FROM buyer_accounts WHERE email = ?").bind(String(row.email || "").toLowerCase()).first().catch(() => null) : null;
       const setup = env.DB ? await env.DB.prepare("SELECT email_sent_at, email_reason, expires_at FROM buyer_setup_tokens WHERE order_id = ? ORDER BY created_at DESC LIMIT 1").bind(row.id).first().catch(() => null) : null;
@@ -6034,7 +6201,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         const body = parsed.body;
         if (!passwordOk(body.password)) return json({ ok: false, error: "Password must be at least 10 characters." }, 400, cors);
         const row = await getOrder(env, body.id);
-        if (!row || !timingSafeEqual(await sha256Hex(String(body.token || "")), row.token_hash)) return json({ ok: false, error: "Order not found. Check your payment link." }, 404, cors);
+        if (!(await statusTokenValid(row, String(body.token || "")))) return json({ ok: false, error: "Order not found. Check your payment link." }, 404, cors);
         if (!["Successful", "Free"].includes(row.payment_status)) return json({ ok: false, error: "Create your password after payment is confirmed." }, 409, cors);
         // Account takeover guard (deep audit 28 Dec 2026): a status
         // token proves payment for one order, not ownership of the
@@ -6062,23 +6229,20 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: true, message: "If that email has a paid order, a code is on its way." }, 200, cors);
         const email = String(parsed.body.email || "").trim().toLowerCase();
         if (!(await checkRateLimit(env, "buyer-code-global", "all", 200, 3600))) return rateLimited(cors);
-        const priorCodes = emailOk(email) ? await env.DB.prepare("SELECT created_at, used_at, attempts FROM buyer_login_codes WHERE email = ? ORDER BY created_at DESC LIMIT 20").bind(email).all().catch(() => ({ results: [] })) : { results: [] };
-        const codeRows = priorCodes.results || [];
-        const latestCodeMs = codeRows.length ? authCodeMs(codeRows[0].created_at) : 0;
-        const retryAfterSeconds = latestCodeMs ? Math.max(0, AUTH_CODE_COOLDOWN_SECONDS - Math.floor((Date.now() - latestCodeMs) / 1000)) : 0;
-        // Three code-request trials total in the current unauthenticated
-        // cycle: requests since the last successfully used code. Each
-        // new trial waits the full 60 second window.
-        const lastUsedIndex = codeRows.findIndex((r) => r.used_at && Number(r.attempts || 0) > 0);
-        const trialsUsed = lastUsedIndex === -1 ? codeRows.length : lastUsedIndex;
-        if (retryAfterSeconds > 0) return json({ ok: false, error: `Wait ${retryAfterSeconds} seconds before requesting another login code.`, retryAfterSeconds, trialsUsed, trialsRemaining: Math.max(0, AUTH_CODE_MAX_TRIALS - trialsUsed), maxTrials: AUTH_CODE_MAX_TRIALS }, 429, { ...cors, "Retry-After": String(retryAfterSeconds) });
-        if (trialsUsed >= AUTH_CODE_MAX_TRIALS) return json({ ok: false, error: "Login code limit reached: 3 trials total. Use your password, or wait for support reset.", retryAfterSeconds: 0, trialsUsed, trialsRemaining: 0, maxTrials: AUTH_CODE_MAX_TRIALS }, 429, cors);
+        // Neutral anti-enumeration limits: cooldown and the 3-request
+        // daily window count every submitted email the same way,
+        // eligible or not, and the response shape never reveals
+        // trials remaining or whether a code row exists. The window
+        // resets after 24 hours and on successful code use, so nobody
+        // is permanently locked out.
+        const codeIdentity = emailOk(email) ? email : "invalid";
+        if (!(await checkRateLimit(env, "buyer-code-cooldown", codeIdentity, 1, AUTH_CODE_COOLDOWN_SECONDS, 1, { failClosed: true })))
+          return json({ ok: false, error: "Wait 60 seconds before requesting another login code.", retryAfterSeconds: AUTH_CODE_COOLDOWN_SECONDS }, 429, { ...cors, "Retry-After": String(AUTH_CODE_COOLDOWN_SECONDS) });
+        if (!(await checkRateLimit(env, "buyer-code-daily", codeIdentity, AUTH_CODE_MAX_TRIALS, AUTH_CODE_WINDOW_SECONDS, 1, { failClosed: true })))
+          return json({ ok: false, error: "Login code limit reached for today. Use your password, or request a code again tomorrow.", retryAfterSeconds: AUTH_CODE_WINDOW_SECONDS }, 429, { ...cors, "Retry-After": String(AUTH_CODE_WINDOW_SECONDS) });
         if (!env.SESSION_SECRET && !env.BACHS_WEBHOOK_SECRET) return json({ ok: false, error: "Login codes are temporarily unavailable." }, 503, cors);
         const account = emailOk(email) ? await env.DB.prepare("SELECT id FROM buyer_accounts WHERE email = ?").bind(email).first() : null;
         const paid = emailOk(email) ? await env.DB.prepare("SELECT id FROM outcome_orders WHERE lower(email) = ? AND payment_status IN ('Successful','Free') LIMIT 1").bind(email).first() : null;
-        // Scholarship bundle guests: a feasible, unexpired feasibility
-        // screen is enough to create the account by email code before
-        // checkout. No password is collected or needed.
         const scholarshipGuest = emailOk(email) ? await env.DB.prepare("SELECT id FROM scholarship_feasibility WHERE lower(email) = ? AND feasible = 1 AND expires_at > ? LIMIT 1").bind(email, new Date().toISOString()).first().catch(() => null) : null;
         const scholarshipPaid = emailOk(email) ? await env.DB.prepare("SELECT id FROM scholarship_orders WHERE lower(email) = ? AND status = 'paid' LIMIT 1").bind(email).first().catch(() => null) : null;
         const configured = emailConfigured(env);
@@ -6089,7 +6253,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
             .bind("code_" + randomHex(12), email, await codeHash(env, email, code), new Date(Date.now() + 10 * 60 * 1000).toISOString()).run();
           await sendLoginCodeEmail(env, email, code);
         }
-        return json({ ok: true, emailConfigured: configured, retryAfterSeconds: AUTH_CODE_COOLDOWN_SECONDS, trialsUsed: trialsUsed + 1, trialsRemaining: Math.max(0, AUTH_CODE_MAX_TRIALS - trialsUsed - 1), maxTrials: AUTH_CODE_MAX_TRIALS, message: "If that email can access Dropimus, a code is on its way. It expires in 10 minutes." }, 200, cors);
+        return json({ ok: true, emailConfigured: configured, retryAfterSeconds: AUTH_CODE_COOLDOWN_SECONDS, message: "If that email can access Dropimus, a code is on its way. It expires in 10 minutes." }, 200, cors);
       }
       if (path === "/api/outcomes/account/code/verify" && request.method === "POST") {
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
@@ -6108,6 +6272,10 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           return json({ ok: false, error: "Code invalid or expired. Request a new code." }, 401, cors);
         }
         await env.DB.prepare("UPDATE buyer_login_codes SET used_at = CURRENT_TIMESTAMP WHERE id = ?").bind(row.id).run();
+        for (const bucket of ["buyer-code-cooldown", "buyer-code-daily"]) {
+          await env.DB.prepare("DELETE FROM rate_limits WHERE key_hash = ?")
+            .bind(await sha256Hex(`${bucket}|${email}`)).run().catch(() => {});
+        }
         let account = await env.DB.prepare("SELECT * FROM buyer_accounts WHERE email = ?").bind(email).first();
         const attributedOrder = await env.DB.prepare("SELECT name, attribution_ref FROM outcome_orders WHERE lower(email) = ? AND attribution_ref IS NOT NULL ORDER BY created_at DESC LIMIT 1").bind(email).first().catch(() => null);
         if (!account) {
@@ -6122,6 +6290,47 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           attributedOrder?.attribution_ref ? "order" : "browsing");
         const session = await createBuyerSession(env, account.id);
         return json({ ok: true, account: { email: account.email, name: account.name }, orders: await accountOrders(env, account) }, 200, { ...cors, "Set-Cookie": buyerCookie(session.token, session.expires) });
+      }
+      if (path === "/api/outcomes/account/support-cases" && request.method === "GET") {
+        const account = await buyerFromRequest(request, env);
+        if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
+        await ensureLoop1Schema(env).catch(() => false);
+        const rows = ((await env.DB.prepare(`SELECT id, order_id, category, message, status, created_at, updated_at, resolved_at
+          FROM support_cases WHERE account_id = ? ORDER BY created_at DESC LIMIT 50`).bind(account.id).all().catch(() => ({ results: [] }))).results || []);
+        return json({ ok: true, cases: rows.map((row) => ({ id: row.id, orderId: row.order_id || null, category: row.category,
+          message: row.message, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at, resolvedAt: row.resolved_at || null })) }, 200, cors);
+      }
+      if (path === "/api/outcomes/account/support-cases" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        if (!(await checkRateLimit(env, "support-case", clientIp(request), 10, 3600, 1, { failClosed: true }))) return rateLimited(cors);
+        const account = await buyerFromRequest(request, env);
+        if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
+        const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: false, error: "Support case could not be read." }, 400, cors);
+        const message = String(parsed.body.message || "").trim().slice(0, 4000);
+        const category = ["payment", "csv", "execution", "account", "refund", "general"].includes(parsed.body.category) ? parsed.body.category : "general";
+        if (message.length < 10) return json({ ok: false, error: "Tell us what happened in at least 10 characters." }, 400, cors);
+        if (containsSecretMaterial(message)) return json({ ok: false, error: "Never put a seed phrase, private key, password or OTP in a support case." }, 400, cors);
+        let orderId = String(parsed.body.orderId || "").trim().slice(0, 80) || null;
+        if (orderId) {
+          const owned = await env.DB.prepare("SELECT id FROM outcome_orders WHERE id = ? AND account_id = ?").bind(orderId, account.id).first().catch(() => null);
+          if (!owned) orderId = null;
+        }
+        await ensureLoop1Schema(env).catch(() => false);
+        const caseId = "case_" + randomHex(10);
+        await env.DB.prepare(`INSERT INTO support_cases (id, account_id, order_id, email, category, message, status)
+          VALUES (?, ?, ?, ?, ?, ?, 'open')`).bind(caseId, account.id, orderId, account.email, category, message).run();
+        return json({ ok: true, case: { id: caseId, orderId, category, message, status: "open" },
+          next: "Support case saved in Dropimus. Keep the case id. This does not promise a response time." }, 201, cors);
+      }
+      if (path === "/api/outcomes/account/sessions/revoke-all" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        const account = await buyerFromRequest(request, env);
+        if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
+        const match = (request.headers.get("cookie") || "").match(/(?:^|;\s*)dropimus_buyer=([^;]+)/);
+        const currentHash = match ? await sha256Hex(decodeURIComponent(match[1])) : "";
+        const moved = await env.DB.prepare("UPDATE buyer_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE account_id = ? AND revoked_at IS NULL AND token_hash != ?")
+          .bind(account.id, currentHash).run();
+        return json({ ok: true, revoked: Number(moved?.meta?.changes || 0), next: "Other signed-in sessions were revoked. This session stays signed in." }, 200, cors);
       }
       if (path === "/api/outcomes/account/logout" && request.method === "POST") {
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
@@ -6536,6 +6745,15 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         if (!parent || parent.account_id !== account.id) return json({ ok: false, error: "Order not found." }, 404, cors);
         if (!["Successful", "Free"].includes(parent.payment_status))
           return json({ ok: false, error: "Renewal opens after the current window payment is verified." }, 409, cors);
+        if (orderFullyRefunded(parent) || /chargeback|dispute/i.test(String(parent.operator_note || "")))
+          return json({ ok: false, code: "order_refunded", error: "This window was refunded or is under a payment dispute, so it cannot be renewed. Start a new order if you still want the execution. No payment was taken." }, 409, cors);
+        const parentScope = parent.scope_id ? scopeFor(parent.slug, parent.scope_id) : null;
+        const parentRenewable = Boolean(parentScope?.renewable && parentScope?.purchasable
+          || (!parent.scope_id && (orderScopeSnapshot(parent)?.renewable || parent.slug === "airdrop-hunting-operator")));
+        if (!parentRenewable)
+          return json({ ok: false, code: "scope_not_renewable", error: "This scope is not renewable. Buy the next scope or upsell from Buy more. No payment was taken." }, 409, cors);
+        if (parsed.body.scopeId && parent.scope_id && parsed.body.scopeId !== parent.scope_id)
+          return json({ ok: false, code: "renewal_scope_mismatch", error: "Renewal keeps the same scope. A different scope is a new purchase from Buy more, not a renewal. No payment was taken." }, 409, cors);
         const offers = await catalogOffers(env);
         const offer = offers.find((o) => o.slug === parent.slug);
         if (!offer) return json({ ok: false, error: "This AI agent is not available for renewal right now." }, 409, cors);
@@ -6550,9 +6768,18 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           : await compensationSnapshot(env, renewalRef).catch(() => ({ attributionOperatorId: null, executingRateBps: 7000, referralRateBps: 1500 }));
         const renewalDays = Number(parsed.body.windowDays || parent.window_days || 7); const price = renewalPrice(offer, currency, renewalDays, parsed.body.scopeId || parent.scope_id || null); await ensureMetricsSchema(env); if (!price) return json({ ok: false, error: "This scope is not renewable. Buy the next scope or upsell from Buy more." }, 409, cors);
         if (!price || price.amountMinor < 0) return json({ ok: false, error: "Renewal price is unavailable." }, 409, cors);
+        const renewalScope = scopeFor(parent.slug, price.scopeId);
+        const renewalGate = await checkoutGate(env, parent.slug, renewalScope, {
+          email: parent.email,
+          contractAcknowledgement: parsed.body.contractAcknowledgement
+            || orderScopeSnapshot(parent)?.contractAcknowledgement
+            || (isTestEmail(parent.email) ? "sandbox_or_test" : null),
+          buyerConfirmationCapacity: parsed.body.buyerConfirmationCapacity || 0,
+        });
+        if (!renewalGate.ok) return json({ ok: false, error: renewalGate.error, waitlist: true, capacityFull: renewalGate.status === 409, sprintAdmission: renewalGate.admission, saleGate: renewalGate.saleGate || null, next: "Join the waitlist. Renewal is manual, nothing auto-renews, and no payment was taken." }, renewalGate.status, cors);
         const statusToken = randomToken(32);
         let child = await env.DB.prepare(`SELECT * FROM outcome_orders
-          WHERE parent_order_id = ? AND account_id = ? AND payment_status NOT IN ('Successful','Free')
+          WHERE parent_order_id = ? AND account_id = ? AND payment_status NOT IN ('Successful','Free','Refunded')
           ORDER BY created_at DESC LIMIT 1`).bind(parent.id, account.id).first().catch(() => null);
         const childId = child?.id || ("drp_" + randomHex(12));
         const renewalReservation = await reserveCapacity(env, childId, parent.slug, 30, { poolLimit: PRICING_CAPACITY.maxActiveSprints });
@@ -6582,13 +6809,13 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
               await sha256Hex(statusToken), account.id, parent.id, price.days, parent.input_pack_json || null, briefCompleteness(parent).complete ? "complete" : "missing", isTestEmail(parent.email) ? 1 : 0,
               renewalRef, renewalRef ? "renewal" : null, renewalCompensation.attributionOperatorId, renewalCompensation.acquiredByOperatorId || renewalCompensation.attributionOperatorId, renewalCompensation.allocationBasis || ALLOCATION_BASIS, renewalCompensation.executingRateBps, renewalCompensation.referralRateBps, isFree ? 1 : 0).run()
             .catch(async (error) => {
-              const pending = await env.DB.prepare(`SELECT * FROM outcome_orders WHERE parent_order_id = ? AND account_id = ? AND payment_status NOT IN ('Successful','Free') ORDER BY created_at DESC LIMIT 1`).bind(parent.id, account.id).first().catch(() => null);
+              const pending = await env.DB.prepare(`SELECT * FROM outcome_orders WHERE parent_order_id = ? AND account_id = ? AND payment_status NOT IN ('Successful','Free','Refunded') ORDER BY created_at DESC LIMIT 1`).bind(parent.id, account.id).first().catch(() => null);
               if (!pending) throw error;
               await env.DB.prepare(`UPDATE outcome_orders SET token_hash = ?, deposit_minor = ?, deposit_display = ?, pilot_display = ?, checkout_currency = ?, status = 'awaiting_payment', payment_status = 'Unpaid', window_days = ?, input_pack_json = ?, input_pack_status = ?, is_test = ?, attribution_ref = ?, attribution_source = ?, attribution_operator_id = ?, acquired_by_operator_id = ?, allocation_basis = ?, executing_rate_bps = ?, referral_rate_bps = ?, compensation_snapshot_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
                 .bind(await sha256Hex(statusToken), price.amountMinor, price.display, price.display, currency, price.days, parent.input_pack_json || null, briefCompleteness(parent).complete ? "complete" : "missing", isTestEmail(parent.email) ? 1 : 0, renewalRef, renewalRef ? "renewal" : null, renewalCompensation.attributionOperatorId, renewalCompensation.acquiredByOperatorId || renewalCompensation.attributionOperatorId, renewalCompensation.allocationBasis || ALLOCATION_BASIS, renewalCompensation.executingRateBps, renewalCompensation.referralRateBps, pending.id).run();
               return { meta: { changes: 1 }, reusedPendingId: pending.id };
             });
-          child = await getOrder(env, id) || await env.DB.prepare(`SELECT * FROM outcome_orders WHERE parent_order_id = ? AND account_id = ? AND payment_status NOT IN ('Successful','Free') ORDER BY created_at DESC LIMIT 1`).bind(parent.id, account.id).first();
+          child = await getOrder(env, id) || await env.DB.prepare(`SELECT * FROM outcome_orders WHERE parent_order_id = ? AND account_id = ? AND payment_status NOT IN ('Successful','Free','Refunded') ORDER BY created_at DESC LIMIT 1`).bind(parent.id, account.id).first();
         }
         if (child.id !== childId) {
           await releaseCapacity(env, childId);
@@ -6598,6 +6825,9 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         await env.DB.prepare(`UPDATE outcome_orders SET offer_name = ?, scope_id = ?, scope_name = ?, scope_snapshot_json = ?, access_mode = ?, brief_complete_at = NULL, execution_started_at = NULL, due_at = NULL WHERE id = ?`)
           .bind(offer.name, price.scopeId, price.scopeName, JSON.stringify(scopeSnapshot(parent.slug, price.scopeId)), scopeFor(parent.slug, price.scopeId)?.accessMode || null, child.id).run().catch(() => null);
         child = await getOrder(env, child.id) || child;
+        await ensureLoop1Schema(env).catch(() => false);
+        await env.DB.prepare("UPDATE outcome_orders SET token_expires_at = ? WHERE id = ?")
+          .bind(statusTokenExpiry(price.amountMinor === 0 ? 45 * 86400000 : STATUS_TOKEN_TTL_MS), child.id).run().catch(() => {});
         await recordCheckoutConsents(env, { accountId: account.id, orderId: child.id, email: account.email,
           marketing: parsed.body.marketingConsent === true, source: "renewal" }).catch(() => {});
         await recordExecutionEvent(env, { type: "checkout_start", slug: parent.slug, ref: renewalRef, orderId: child.id, currency, amountMinor: price.amountMinor, isTest: isTestEmail(parent.email), metadata: { source: "renewal", scopeId: price.scopeId } }).catch(() => {});
@@ -6619,7 +6849,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         if (!checkout.checkout_url) { await releaseCapacity(env, child.id); return json({ ok: false, id: child.id, parentOrderId: parent.id, renewal: price,
           checkout_error: checkout.error || null, checkout_code: checkout.code || null,
           error: checkout.error || "Checkout could not start. Your renewal is saved and nothing was charged." }, checkout.status || 502, cors); }
-        if (!checkout.reusedPendingSession) await env.DB.prepare("UPDATE outcome_orders SET token_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(await sha256Hex(statusToken), child.id).run();
+        if (!checkout.reusedPendingSession) await env.DB.prepare("UPDATE outcome_orders SET token_hash = ?, token_expires_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(await sha256Hex(statusToken), statusTokenExpiry(), child.id).run().catch(async () => env.DB.prepare("UPDATE outcome_orders SET token_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(await sha256Hex(statusToken), child.id).run());
         return json({ ok: true, id: child.id, parentOrderId: parent.id, renewal: price,
           checkout_url: checkout.checkout_url, returnTo: "app",
           next: `Pay ${price.display} for ${price.scopeName}. The clock starts after payment and complete accepted brief. Renewal is manual and unused time or cap does not roll over.` }, 200, cors);
@@ -6639,14 +6869,29 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       await ensureCatalog(env);
       if (request.method === "GET") {
         await ensureMetricsSchema(env).catch(() => {});
-        const waitlist = ((await env.DB.prepare(`SELECT id, slug, scope_id, scope_name, name, email, reason, attribution_ref, status, created_at
+        await ensureLoop1Schema(env).catch(() => false);
+        const waitlist = ((await env.DB.prepare(`SELECT id, slug, scope_id, scope_name, name, email, reason, attribution_ref, status, created_at, notified_at
           FROM execution_waitlist WHERE status != 'closed' ORDER BY created_at ASC LIMIT 200`).all().catch(() => ({ results: [] }))).results || [])
-          .map((row) => ({ id: row.id, slug: row.slug, scopeId: row.scope_id, scopeName: row.scope_name, name: row.name, email: row.email, reason: row.reason, attributionRef: row.attribution_ref, status: row.status, createdAt: row.created_at }));
-        return json({ ok: true, offers: await catalogOffersForDesk(env), waitlist }, 200, cors);
+          .map((row) => ({ id: row.id, slug: row.slug, scopeId: row.scope_id, scopeName: row.scope_name, name: row.name, email: row.email, reason: row.reason, attributionRef: row.attribution_ref, status: row.status, createdAt: row.created_at, notifiedAt: row.notified_at || null }));
+        const supportCases = ((await env.DB.prepare(`SELECT id, account_id, order_id, email, category, message, status, created_at, updated_at, resolved_at
+          FROM support_cases ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, created_at ASC LIMIT 200`).all().catch(() => ({ results: [] }))).results || [])
+          .map((row) => ({ id: row.id, accountId: row.account_id || null, orderId: row.order_id || null, email: row.email, category: row.category, message: row.message, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at, resolvedAt: row.resolved_at || null }));
+        return json({ ok: true, offers: await catalogOffersForDesk(env), waitlist, supportCases }, 200, cors);
       }
       const parsedCatalog = await readJsonBody(request, 65536);
       if (parsedCatalog.error) return json({ ok: false, error: "Catalog payload could not be read." }, 400, cors);
       const body = parsedCatalog.body;
+      if (body.action === "support_case_status") {
+        const status = String(body.status || "");
+        if (!["open", "in_progress", "resolved", "closed"].includes(status) || !body.id)
+          return json({ ok: false, error: "Support case status must be open, in_progress, resolved or closed." }, 400, cors);
+        await ensureLoop1Schema(env).catch(() => false);
+        const updated = await env.DB.prepare(`UPDATE support_cases SET status = ?,
+          resolved_at = CASE WHEN ? IN ('resolved','closed') THEN CURRENT_TIMESTAMP ELSE NULL END,
+          updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(status, status, String(body.id)).run();
+        if (!Number(updated?.meta?.changes || 0)) return json({ ok: false, error: "Support case not found." }, 404, cors);
+        return json({ ok: true, id: body.id, status }, 200, cors);
+      }
       if (body.action === "waitlist_status") {
         const status = String(body.status || "");
         if (!["waiting", "contacted", "converted", "closed"].includes(status) || !body.id)

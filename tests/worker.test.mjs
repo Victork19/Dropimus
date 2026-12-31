@@ -67,7 +67,7 @@ async function call(env, path, { method = "GET", body, headers = {} } = {}) {
   }
   const response = await worker.fetch(new Request(`https://worker.test${path}`, {
     method,
-    headers: { "Content-Type": "application/json", Origin: "https://example.test", "x-dropimus-desk": "1", ...headers },
+    headers: { "Content-Type": "application/json", Origin: env.FRONTEND_ORIGIN || "https://example.test", "x-dropimus-desk": "1", ...headers },
     body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
   }), env);
   const text = await response.text();

@@ -90,3 +90,16 @@ SLA were open blockers.
 Every support case ends with: order id, issue category, action taken,
 read-back state, refund amount if any, and next owner if unresolved.
 Unresolved payment or access cases are reviewed daily until closed.
+
+## Loop 1 support cases and waitlist
+
+Signed-in buyers create support cases in Account. Cases are stored in
+support_cases, listed back to the buyer, and worked in Desk Catalog
+with open, in_progress, resolved and closed states. No response-time
+SLA is published until mailbox proof, named responder and target exist.
+Waitlist email is sent only when shared pool admission is verified and
+places are open, oldest waiting first, at most places open. The email
+says first come, no place reserved or guaranteed, no payment taken.
+Resend outcomes are newly_sent, already_sent, cooldown, limit_reached
+or failed; duplicate suppression must never read as a new email sent.
+

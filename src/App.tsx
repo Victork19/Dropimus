@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Download, RotateCcw, ShieldCheck } from 'lucide-react'
 import { GrainientBackground } from './grainient-background'
-import { DeskRouter } from './desk'
 import { ExecutionsPage } from './executions'
-import { ScholarshipsPage } from './scholarships'
+import { SCHOLARSHIP_COUNTS, shippedRoutesLabel, verifiedShippedLabel, inventoryTotalLabel, closedExcludedLabel } from './scholarship-counts'
+const DeskRouter = lazy(() => import('./desk').then((m) => ({ default: m.DeskRouter })))
+const ScholarshipsPage = lazy(() => import('./scholarships').then((m) => ({ default: m.ScholarshipsPage })))
+function RouteLoading() { return <main className="route-loading" aria-busy="true" aria-label="Loading Dropimus"><div className="route-loading-card" aria-hidden="true"><span /><span /><span /></div></main> }
 import { Mark } from './logo'
 import { CustomSelect } from './custom-select'
 import { EXECUTION_NAME_LIST } from './names'
@@ -17,8 +19,8 @@ function App() {
   // 404. If this shell ever renders for the download path, fetch the
   // CSV and save it instead of showing a dead page.
   if (path === '/api/scholarships/download.csv') return <CsvDownloadRecovery />
-  if (path === '/scholarships' || path.startsWith('/scholarships/')) { document.title = 'Scholarship Pursuit · Dropimus'; return <ScholarshipsPage /> }
-  if (host === 'desk.dropimus.com') { document.title = 'Dropimus Desk'; return <DeskRouter /> }
+  if (path === '/scholarships' || path.startsWith('/scholarships/')) { document.title = 'Scholarship Pursuit · Dropimus'; return <Suspense fallback={<RouteLoading />}><ScholarshipsPage /></Suspense> }
+  if (host === 'desk.dropimus.com') { document.title = 'Dropimus Desk'; return <Suspense fallback={<RouteLoading />}><DeskRouter /></Suspense> }
   if (host === 'app.dropimus.com') {
     document.title = 'Dropimus Dashboard'
     if (path === '/outcomes/status') window.history.replaceState(null, '', `/#/dashboard/marketplace/status${window.location.search}`)
@@ -26,7 +28,7 @@ function App() {
     else if (path === '/setup') window.history.replaceState(null, '', `/#/setup${window.location.search}`)
     return <ExecutionsPage mode="dashboard" />
   }
-  if (path === '/desk' || path.startsWith('/invoice/')) return <DeskRouter />
+  if (path === '/desk' || path.startsWith('/invoice/')) return <Suspense fallback={<RouteLoading />}><DeskRouter /></Suspense>
   if (path === '/privacy' || path === '/terms') return <LegalPage type={path.slice(1) as 'privacy' | 'terms'} />
   if (path === '/refunds' || path === '/refund-policy') return <LegalPage type="refunds" />
   if (path === '/csv-licence' || path === '/csv-license') return <LegalPage type="csv-licence" />
@@ -55,7 +57,7 @@ function CsvDownloadRecovery() {
   // timeout or a failure.
   const [state, setState] = useState<'starting' | 'downloading' | 'complete' | 'ready-retry' | 'failed'>('starting')
   const [progress, setProgress] = useState(0)
-  const [filename, setFilename] = useState('dropimus-scholarships-15204.csv')
+  const [filename, setFilename] = useState(`dropimus-scholarships-${SCHOLARSHIP_COUNTS.shippedRoutes}.csv`)
   const [strictCore, setStrictCore] = useState<number | null>(null)
   const inFlight = useRef(false)
   const autoStarted = useRef(false)
@@ -75,7 +77,7 @@ function CsvDownloadRecovery() {
       setState('downloading')
       const disposition = response.headers.get('content-disposition') || ''
       const named = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)?.[1]
-      const name = named ? decodeURIComponent(named) : 'dropimus-scholarships-15204.csv'
+      const name = named ? decodeURIComponent(named) : `dropimus-scholarships-${SCHOLARSHIP_COUNTS.shippedRoutes}.csv`
       setFilename(name)
       const total = Number(response.headers.get('content-length') || 0)
       let blob: Blob
@@ -178,8 +180,8 @@ function CsvDownloadRecovery() {
               <i style={{ width: `${state === 'failed' ? 0 : Math.max(progress, state === 'starting' || state === 'downloading' ? 4 : 100)}%` }} />
             </div>
             <dl className="cmd-count-tiles csv-download-tiles">
-              <div><dd>15,204</dd><dt>Routes</dt></div>
-              <div><dd>6,004</dd><dt>Verified</dt></div>
+              <div><dd>{shippedRoutesLabel}</dd><dt>Routes</dt></div>
+              <div><dd>{verifiedShippedLabel}</dd><dt>Verified</dt></div>
               <div className="needs-you"><dd>{strictCore ? strictCore.toLocaleString() : 'Live'}</dd><dt>Strict core</dt></div>
             </dl>
             <div className="cmd-next-action csv-download-next">
@@ -290,7 +292,7 @@ function ContactPage() {
             <p><strong>Scopes:</strong> clear caps, shown before checkout.</p>
             <p>{PUBLIC_VOLUME_VALUE}</p>
             <p><strong>Never send:</strong> seed phrases, private keys, passwords, one-time codes or card details.</p>
-            <p><strong>Order help:</strong> email <a href="mailto:contact@dropimus.com">contact@dropimus.com</a> from the email you paid with, with your order reference and what went wrong. Refund requests need the order reference: see the <a href="/refunds">refund policy</a>.</p>
+            <p><strong>Signed-in buyer:</strong> open Account in your dashboard and create a support case there, so the case stays tied to your account and order. No response-time promise is published.</p><p><strong>Order help:</strong> email <a href="mailto:contact@dropimus.com">contact@dropimus.com</a> from the email you paid with, with your order reference and what went wrong. Refund requests need the order reference: see the <a href="/refunds">refund policy</a>.</p>
             <p><strong>CSV not arrived:</strong> check spam first, then use the resend button on your checkout confirmation page. That is faster than email.</p>
             <p><strong>Response time:</strong> Dropimus does not publish a response-time SLA yet, so do not rely on email for a same-day deadline. Proof and next actions stay in your dashboard while you wait.</p>
           </aside>
@@ -312,7 +314,7 @@ function ContactPage() {
 
 const TERMS_SECTIONS: [string, string[]][] = [
   ['What Dropimus sells', [
-    'Dropimus sells execution by AI agents, not software access and not a guaranteed result. The five execution categories are Job Search & Applications, Scholarship Pursuit, Funding & Grant Pursuit, Client Acquisition and Airdrop Eligibility & Monitoring. Open while live capacity lasts: each category has one 3-day sprint scope for ₦5,000, no admission code required, with at most 2 active sprints and workload weight 2 across all categories. Scholarship Pursuit also offers Database only for ₦4,900 in Nigeria or USD 4.00 outside Nigeria (local figures elsewhere are indicative conversions, checkout charges USD): email only, checkout, then a personal watermarked CSV emailed once for 15,204 non-closed labelled scholarship routes (6,004 verified; the strict core count is shown once, from the live offer API on the scholarships page, and defined at dropimus.com/data-methodology), signed download link for 90 days, no dashboard search or preparation. Full Access + Preparation Workflows for ₦14,900 in Nigeria or USD 12.00 outside Nigeria inside the same execution: the same database in the dashboard plus a guaranteed minimum of 10 preparation workflows (submitted minimum 0), feasibility with hard gates checked before payment, a 10-place cohort drawing on the one shared execution pool across all categories. Database buyers may upgrade for ₦10,000 or USD 8.00 more, in the currency they bought the database in, during the Christmas window after a feasible screen. Other scopes are hypotheses and are not sold until sprint validation passes.',
+    `Dropimus sells execution by AI agents, not software access and not a guaranteed result. The five execution categories are Job Search & Applications, Scholarship Pursuit, Funding & Grant Pursuit, Client Acquisition and Airdrop Eligibility & Monitoring. Open while live capacity lasts: each category has one 3-day sprint scope for ₦5,000, no admission code required, with at most 2 active sprints and workload weight 2 across all categories. Scholarship Pursuit also offers Database only for ₦4,900 in Nigeria or USD 4.00 outside Nigeria (local figures elsewhere are indicative conversions, checkout charges USD): email only, checkout, then a personal watermarked CSV emailed once for ${shippedRoutesLabel} non-closed labelled scholarship routes (${verifiedShippedLabel} verified; the strict core count is shown once, from the live offer API on the scholarships page, and defined at dropimus.com/data-methodology), signed download link for 90 days, no dashboard search or preparation. Full Access + Preparation Workflows for ₦14,900 in Nigeria or USD 12.00 outside Nigeria inside the same execution: the same database in the dashboard plus a guaranteed minimum of 10 preparation workflows (submitted minimum 0), feasibility with hard gates checked before payment, a 10-place cohort drawing on the one shared execution pool across all categories. Database buyers may upgrade for ₦10,000 or USD 8.00 more, in the currency they bought the database in, during the Christmas window after a feasible screen. Other scopes are hypotheses and are not sold until sprint validation passes.`,
     'Scholarship Pursuit is personal education funding. Funding & Grant Pursuit is project, business or nonprofit funding, not personal study funding. Prepared work is not submitted work. Every application item is classified public no-login, account-based or restricted identity. Public no-login items inside the paid brief are permitted by default and are agent-submitted through the browser by any Dropimus AI agent under standing authorization, without per-site or per-batch approval. Only an explicit prohibition, a CAPTCHA, or a restricted step pauses that item. Account-based items pause for you to sign in, handle codes, review and submit. Restricted identity items pause for you or an authorised representative to complete identity, declaration or restricted steps. A batch may mix scenarios and item statuses.',
     'Every sprint is ₦5,000 for 3 days in Nigeria, charged in NGN. Outside Nigeria the sprint is charged at the USD 4.00 anchor; prices shown in another currency are indicative conversions only, and your bank converts the USD charge and may add fees. The exact charge currency and amount are shown before you pay. Floors bind work Dropimus controls, such as research, screening, preparation and monitoring, and are shown on the exact sprint before checkout. Submitted is a separate cap with minimum explicitly 0: only routes covered by your authorisation with a receipt count as submitted, prepared work is never counted as submitted, and restricted routes are not sold through ordinary checkout. Floors, caps, refund weights and the supply snapshot freeze at purchase. When capacity is full, checkout closes to a waitlist and no payment is taken. Renewal is a new sprint, manual, and unused time or cap does not roll over.',
   ]],
@@ -402,7 +404,7 @@ const REFUND_SECTIONS: [string, string[]][] = [
 
 const CSV_LICENCE_SECTIONS: [string, string[]][] = [
   ['What you are buying', [
-    'A personal copy of the scholarship database snapshot dated 30 December 2026: 15,204 non-closed labelled routes, 6,004 verified, with the strict core count shown live on the scholarships page. The CSV is emailed once after payment, every row carries a personal watermark tied to your buyer email and order, and the signed download link stays valid for 90 days while access is active.',
+    `A personal copy of the scholarship database snapshot dated 30 December 2026: ${shippedRoutesLabel} non-closed labelled routes, ${verifiedShippedLabel} verified, with the strict core count shown live on the scholarships page. The CSV is emailed once after payment, every row carries a personal watermark tied to your buyer email and order, and the signed download link stays valid for 90 days while access is active.`,
   ]],
   ['Personal use only', [
     'Use the file for your own scholarship search and applications. You may sort, filter and annotate your copy for yourself.',
@@ -419,7 +421,7 @@ const CSV_LICENCE_SECTIONS: [string, string[]][] = [
 
 const METHODOLOGY_SECTIONS: [string, string[]][] = [
   ['The snapshot, exactly', [
-    'Snapshot date 30 December 2026. Source inventory 16,498 scholarship records. Closed-flagged records excluded: 1,294. Shipped to buyers: 15,204 non-closed labelled routes. Of those, 6,004 are verified. The strict core count is displayed once, from the live offer API on the scholarships page, so there is never a second hardcoded figure to disagree with it.',
+    `Snapshot date 30 December 2026. Source inventory ${inventoryTotalLabel} scholarship records. Closed-flagged records excluded: ${closedExcludedLabel}. Shipped to buyers: ${shippedRoutesLabel} non-closed labelled routes. Of those, ${verifiedShippedLabel} are verified. The strict core count is displayed once, from the live offer API on the scholarships page, so there is never a second hardcoded figure to disagree with it.`,
     'Non-closed means not flagged closed in the snapshot. It does not mean every route is open today, accepting applications today, or right for you. Always confirm on the official page.',
   ]],
   ['What strict core means', [
@@ -430,7 +432,7 @@ const METHODOLOGY_SECTIONS: [string, string[]][] = [
   ]],
   ['Limits, stated plainly', [
     'Deadlines: many routes state a window, a recurring cycle or no exact date. No countdown is shown without an exact date, and alerts only fire for saved routes with one. Eligibility: Nigerian, open-international and check-official labels come from the snapshot text, and your citizenship, level, field, grades, language proof and budget decide the real fit. That is what the feasibility screen checks before preparation payment.',
-    'Supply: public no-login application routes are a small slice of the database. That is why submitted minimum is 0 and preparation floors are the promise, not submission counts. Counts from other Dropimus inventory work are never blended into the shipped 15,204.',
+    `Supply: public no-login application routes are a small slice of the database. That is why submitted minimum is 0 and preparation floors are the promise, not submission counts. Counts from other Dropimus inventory work are never blended into the shipped ${shippedRoutesLabel}.`,
   ]],
 ]
 
@@ -439,7 +441,7 @@ const LEGAL_PAGES = {
   terms: { kicker: 'Terms of service', title: <>Clear terms for<br /><em>clear work.</em></>, intro: 'The basis on which Dropimus runs scope-led execution: five execution categories, standing authorization for permitted public no-login work, restricted steps paused, evidence in your dashboard, no guaranteed results. Last updated 31 December 2026.', sections: TERMS_SECTIONS },
   refunds: { kicker: 'Refund policy', title: <>Floors we control,<br /><em>or a refund.</em></>, intro: 'One refund rule for sprints, the scholarship CSV, preparation bundles and upgrades. Submitted minimum is 0, with no refund allocation. Last updated 31 December 2026.', sections: REFUND_SECTIONS },
   'csv-licence': { kicker: 'CSV licence', title: <>Your copy.<br /><em>Personal use.</em></>, intro: 'What the scholarship database CSV licence allows, what it does not, and what a dated snapshot can and cannot promise. Last updated 31 December 2026.', sections: CSV_LICENCE_SECTIONS },
-  'data-methodology': { kicker: 'Data methodology', title: <>What the count<br /><em>means, exactly.</em></>, intro: '15,204 non-closed routes, 6,004 verified, one live strict core count. How the snapshot, tiers and labels are built, and their limits. Snapshot 30 December 2026.', sections: METHODOLOGY_SECTIONS },
+  'data-methodology': { kicker: 'Data methodology', title: <>What the count<br /><em>means, exactly.</em></>, intro: `${shippedRoutesLabel} non-closed routes, ${verifiedShippedLabel} verified, one live strict core count. How the snapshot, tiers and labels are built, and their limits. Snapshot 30 December 2026.`, sections: METHODOLOGY_SECTIONS },
 } as const
 
 type LegalPageType = keyof typeof LEGAL_PAGES

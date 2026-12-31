@@ -112,7 +112,7 @@ test('guest email-code account creation is wired for feasible scholarship guests
   assert.match(worker, /scholarship_orders WHERE lower\(email\) = \? AND status = 'paid'/)
   assert.match(page, /Create account/)
   assert.match(page, /api\/executions\/account\/code\/verify/)
-  assert.match(page, /15,204/)
+  assert.match(page, /scholarship-counts/)
   assert.doesNotMatch(page, /1,465 live|strict-classified, verified/)
   assert.doesNotMatch(page, /1,548|deadline alerts by email|email alerts/i)
 })
@@ -301,7 +301,7 @@ test('database standalone checkout, entitlement, partner commission and ₦10,00
     assert.equal(db.tables.executionOrders.length, 0, 'database creates no preparation execution')
     const databaseOrder = db.tables.orders[0]
     assert.equal(databaseOrder.product_id, 'database')
-    assert.equal(databaseOrder.commission_minor, 196000)
+    assert.equal(databaseOrder.commission_minor, 0)
     assert.equal(db.tables.feasibility[0].feasible, 0, 'feasibility optional and not run')
 
     const paid = await scholarshipPaymentEvent(env, { type: 'collection.succeeded' },
@@ -349,7 +349,7 @@ test('database standalone checkout, entitlement, partner commission and ₦10,00
     assert.equal(bachsBodies[1].pricing.amount, '10000.00')
     const upgradeOrder = db.tables.orders.find((o) => o.product_id === 'upgrade')
     assert.equal(upgradeOrder.base_order_id, databaseOrder.id)
-    assert.equal(upgradeOrder.commission_minor, 400000)
+    assert.equal(upgradeOrder.commission_minor, 0)
     assert.equal(db.tables.executionOrders.length, 1)
     assert.equal(db.tables.executionOrders[0].deposit_minor, 1000000)
     const upgradePaid = await scholarshipPaymentEvent(env, { type: 'collection.succeeded' },
@@ -400,7 +400,7 @@ test('USD database checkout, partner commission and USD 8 upgrade difference', a
     assert.equal(checkout.amountMinor, 400); assert.equal(checkout.currency, 'USD')
     assert.deepEqual(bachsBodies[0].pricing, { currency: 'USD', amount: '4.00' })
     const databaseOrder = db.tables.orders[0]
-    assert.equal(databaseOrder.currency, 'USD'); assert.equal(databaseOrder.commission_minor, 160)
+    assert.equal(databaseOrder.currency, 'USD'); assert.equal(databaseOrder.commission_minor, 0)
     const wrongCurrency = await scholarshipPaymentEvent(env, { type: 'collection.succeeded' },
       { status: 'SUCCEEDED', amount: '4900.00', currency: 'NGN', reference: databaseOrder.payment_reference, metadata: { scholarship_order_id: databaseOrder.id } })
     assert.equal(wrongCurrency.applied, false)
@@ -418,7 +418,7 @@ test('USD database checkout, partner commission and USD 8 upgrade difference', a
     assert.equal(upgrade.currency, 'USD')
     assert.deepEqual(bachsBodies[1].pricing, { currency: 'USD', amount: '8.00' })
     const upgradeOrder = db.tables.orders.find((o) => o.product_id === 'upgrade')
-    assert.equal(upgradeOrder.commission_minor, 320)
+    assert.equal(upgradeOrder.commission_minor, 0)
     assert.equal(db.tables.executionOrders[0].deposit_minor, 800)
   } finally { globalThis.fetch = realFetch }
 })

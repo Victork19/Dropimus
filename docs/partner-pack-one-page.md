@@ -44,3 +44,9 @@ Execution, not outcomes. You buy execution. We show the work.
 Read and agree docs/partner-agreement.md, supply the identity and payout
 details it requires, receive a partner code, and use only approved copy.
 Questions: contact@dropimus.com.
+
+Loop 1 alignment: do not recruit or promise commission from this pack.
+Real commission is gated in code until programme approval, bundle only,
+40 percent unchanged, no database or upgrade commission, no
+self-referral. Internal-test codes are sandbox only.
+

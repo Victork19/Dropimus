@@ -66,3 +66,17 @@ public paid go-live, GO for waitlist and controlled internal proof only.
    exposure, buyer outcome. No scale claim before that.
 5. Re-audit trigger: first completed paid external order, or any change
    to counts, prices, partner rate or capacity.
+
+## Loop 1 remaining external gates
+
+Do not tick these from code alone: mailbox MX, SPF, inbound and
+outbound proof, named responder and response target; Bachs live key
+and webhook secret pair plus one controlled live purchase and refund
+or void under exact cap; Victor phone eye on landing, How it works,
+scholarships, dashboard Overview, download complete, refunds, licence,
+methodology and contact; legal identity facts and qualified review;
+Desk MFA, incident paging channel and queue watcher decision; honest
+clearing or expiry of stale active capacity; first completed paid
+external window with measured minutes, hard errors, refund exposure
+and buyer outcome.
+

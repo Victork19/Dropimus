@@ -65,3 +65,14 @@ buyer. Audited signals in 15,204: 58 public, 11,970 unknown dependency,
 3,176 portal or account signal, 13 prohibition signal, agent permission
 signal 0. That is why submitted minimum is 0 and any submitted floor is
 personalised and locked before payment, capped at 5 in the audit model.
+
+## Loop 1 count source
+
+Canonical count labels are generated from the shipped dataset:
+shipped routes and verified shipped in worker/scholarship-data.js and
+scholarshipDataMetrics, mirrored for frontend fallbacks in
+src/scholarship-counts.ts. Buyer routes after past exact deadlines,
+strict shipped and strict buyer are separate generated labels. Strict
+core is generated, not a second hardcoded figure. Never blend shipped,
+buyer, inventory total or honest-live counts.
+

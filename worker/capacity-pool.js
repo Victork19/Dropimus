@@ -54,7 +54,9 @@ export async function ensureCapacityReservations(env) {
 }
 
 async function poolDemandRowsFresh(env) {
-  if (!env?.DB) return [];
+  // Fail closed: unknown demand is not zero demand. A DB error here
+  // must read as capacity unavailable, never as places open.
+  if (!env?.DB) throw new Error('capacity demand unavailable: no database');
   const byId = new Map();
   const add = (rows, kind) => {
     for (const row of rows || []) {
@@ -63,10 +65,10 @@ async function poolDemandRowsFresh(env) {
     }
   };
   const active = await env.DB.prepare(
-    `SELECT id, slug, scope_id FROM outcome_orders WHERE ${POOL_ACTIVE_SQL}`).all().catch(() => ({ results: [] }));
+    `SELECT id, slug, scope_id FROM outcome_orders WHERE ${POOL_ACTIVE_SQL}`).all();
   add(active.results, "active");
   const pending = await env.DB.prepare(
-    `SELECT o.id, o.slug, o.scope_id FROM outcome_orders o WHERE ${POOL_PENDING_SESSION_SQL}`).all().catch(() => ({ results: [] }));
+    `SELECT o.id, o.slug, o.scope_id FROM outcome_orders o WHERE ${POOL_PENDING_SESSION_SQL}`).all();
   add(pending.results, "pending_checkout");
   // Scholarship bundle/upgrade reservations hold a pool place from
   // checkout creation, before any outcome checkout session exists.
@@ -76,21 +78,22 @@ async function poolDemandRowsFresh(env) {
      WHERE COALESCE(product_id,'bundle') IN ('bundle','upgrade')
        AND status = 'awaiting_payment' AND reservation_expires_at > ?
        AND COALESCE(environment,'live') != 'sandbox' AND execution_order_id IS NOT NULL`)
-    .bind(new Date().toISOString()).all().catch(() => ({ results: [] }));
+    .bind(new Date().toISOString()).all();
   add(bundlePending.results, "pending_bundle");
+  await ensureCapacityReservations(env);
   const reservations = await env.DB.prepare(
     `SELECT r.order_id AS id, r.slug FROM capacity_reservations r
        LEFT JOIN outcome_orders o ON o.id = r.order_id
      WHERE datetime(r.expires_at) > datetime('now')
        AND (o.id IS NULL OR o.payment_status NOT IN ('Successful','Free'))
        AND COALESCE(o.is_test,0)=0 AND COALESCE(o.payment_environment,'live') != 'sandbox'`)
-    .all().catch(() => ({ results: [] }));
+    .all();
   add(reservations.results, "reservation");
   return [...byId.values()];
 }
 
 export async function poolDemandRows(env, { forceFresh = false } = {}) {
-  if (!env?.DB) return [];
+  if (!env?.DB) throw new Error('capacity demand unavailable: no database');
   return cachedRead(env, "capacity-pool-demand", 30000, () => poolDemandRowsFresh(env), { forceFresh, budgetAware: true });
 }
 
@@ -115,8 +118,17 @@ export function poolAdmissionFromRows(rows, slug = null, { excludeOrderId = null
 }
 
 export async function poolAdmission(env, slug = null, { forceFresh = false, excludeOrderId = null } = {}) {
-  const activeRows = await poolDemandRows(env, { forceFresh });
-  return { activeRows, admission: poolAdmissionFromRows(activeRows, slug, { excludeOrderId }) };
+  try {
+    const activeRows = await poolDemandRows(env, { forceFresh });
+    return { activeRows, admission: poolAdmissionFromRows(activeRows, slug, { excludeOrderId }) };
+  } catch {
+    // Unknown demand reads waitlist with zero places, never purchasable.
+    return { activeRows: [], admission: { admitted: false, activeSprints: null, demand: null,
+      activeWorkloadWeight: null, requestedWorkloadWeight: slug ? (WORKLOAD_WEIGHTS[slug] || 1) : 0,
+      maxActiveSprints: SPRINT_CAPACITY.maxActiveSprints, maxWorkloadWeight: SPRINT_CAPACITY.maxWorkloadWeight,
+      placesOpen: 0, waitlist: true, overCap: false, pool: "one_pool", capacityUnknown: true,
+      reason: "Capacity could not be verified right now. Join the waitlist; no payment is taken." } };
+  }
 }
 
 // Atomic pool reservation for a checkout that has no doctrine supply
@@ -139,7 +151,12 @@ export async function reservePoolCapacity(env, orderId, slug, minutes = 30) {
       .bind(orderId, slug, expires, orderId, SPRINT_CAPACITY.maxActiveSprints,
         orderId, requestedWeight, SPRINT_CAPACITY.maxWorkloadWeight).run();
   };
-  let inserted = await attempt(true).catch(() => null);
+  let inserted = await attempt(true).catch((error) => {
+    // Only a genuinely absent scholarship table may fall back to the
+    // pool without bundle demand. Any other error fails closed.
+    if (/no such table: scholarship_orders/i.test(String(error?.message || error))) return null;
+    throw error;
+  });
   if (!inserted) inserted = await attempt(false).catch(() => null);
   if (Number(inserted?.meta?.changes || 0) === 1) return { ok: true, expiresAt: expires };
   const existing = await env.DB.prepare(

@@ -3,7 +3,7 @@ import { cachedRead, shouldRunThrottled, ensureReadIndexes, chargeReadBudget, la
 import { resolveBachsConfig } from './bachs.js'
 import { scopeSnapshot, validateInputPack, SCHOLARSHIP_BUNDLE_CONTRACT } from './pricing.js'
 import { priceForCountry, pricingContext } from './currency.js'
-import { sendTransactionalEmail, checkRateLimit, ensureRefundSchema } from './executions.js'
+import { sendTransactionalEmail, checkRateLimit, ensureRefundSchema, ensureLoop1Schema } from './executions.js'
 import { poolAdmission, reservePoolCapacity, releasePoolCapacity } from './capacity-pool.js'
 
 // Scholarship Full Access + Preparation Workflows bundle MVP.
@@ -64,6 +64,23 @@ export const DATABASE_ACCESS = Object.freeze({
   upgradeUsdPriceMinor: BUNDLE.usdPriceMinor - 400,
 })
 export const commissionFor = (amountMinor = BUNDLE.priceMinor) => Math.round(Number(amountMinor) * BUNDLE.partnerRateBps / 10000)
+// Partner programme gate (docs/partner-agreement.md is a draft pending
+// Victor approval): live commission earns only when
+// PARTNER_PROGRAM_APPROVED=1 is set after approval, only on the bundle
+// scope the draft documents, and never on a self-referral. Internal
+// test codes earn only in the Bachs sandbox, as mechanics proof.
+export function partnerCommissionEligible(env, partner, { product = 'bundle', buyerEmail = '', environment = null } = {}) {
+  if (!partner) return { eligible: false, reason: 'no_partner' }
+  const partnerEmail = String(partner.partner_email || '').trim().toLowerCase()
+  if (partnerEmail && partnerEmail === String(buyerEmail || '').trim().toLowerCase())
+    return { eligible: false, reason: 'self_referral' }
+  if ((partner.kind || 'partner') === 'internal_test')
+    return environment === 'sandbox' ? { eligible: true, reason: 'internal_test_sandbox' } : { eligible: false, reason: 'internal_test_live' }
+  if (String(env?.PARTNER_PROGRAM_APPROVED || '') !== '1')
+    return { eligible: false, reason: 'partner_program_unapproved' }
+  if (product !== 'bundle') return { eligible: false, reason: 'product_outside_approved_scope' }
+  return { eligible: true, reason: 'approved_bundle' }
+}
 // Currency by country, same rule as every other execution: Nigeria
 // ₦4,900 / 14,900 / 10,000 upgrade, elsewhere USD 4 / 12 / 8
 // charged through Bachs with indicative local display.
@@ -95,15 +112,23 @@ export function publicDatabase(recordCount = DATABASE_ACCESS.recordCount, countr
     strictCoreShippedCount: metrics?.strictCoreShippedCount ?? null, buyerRouteCount: metrics?.buyerRouteCount ?? null,
   }
 }
-export function databaseTerms(metrics = null, country = 'NG') {
+export function christmasWindowState(now = new Date()) {
+  const endsAt = BUNDLE.windowEndsAt
+  const open = now.getTime() <= Date.parse(endsAt)
+  return { open, endsAt, state: open ? 'open' : 'closed',
+    transition: open
+      ? 'Christmas prices end 5 January 2027. After that, new scholarship checkout closes until the next approved price is published; paid access and downloaded CSVs are unaffected, and pending checkouts do not carry the Christmas price past the window.'
+      : 'The Christmas window has closed. New scholarship checkout is closed until the next approved price is published; paid access and downloaded CSVs are unaffected. No payment is taken at the old price.' }
+}
+export function databaseTerms(metrics = null, country = 'NG', now = new Date()) {
   const price = scholarshipPrice('database', country); const upgrade = scholarshipPrice('upgrade', country)
   const buyerCount = metrics?.shippedRecords ?? DATABASE_ACCESS.recordCount
   return {
     headline: `Database only: watermarked CSV of ${buyerCount.toLocaleString('en-NG')} scholarship routes, labelled by funding tier and verification`,
-    price: `${price.chargeDisplay} Christmas price until 5 January 2027.${price.indicative ? ` Shown as ${price.display} indicative; checkout charges ${price.chargeDisplay} USD.` : ''}`,
+    price: christmasWindowState(now).open ? `${price.chargeDisplay} Christmas price until 5 January 2027. After that checkout closes until the next approved price; paid access is unaffected.${price.indicative ? ` Shown as ${price.display} indicative; checkout charges ${price.chargeDisplay} USD.` : ''}` : christmasWindowState(now).transition,
     access: 'Enter your email, pay at checkout, and one email sends your personal watermarked CSV signed direct-download link for 90 days. No account code before checkout. Labels separate verified, strict core, broader, partial, conditional and unverified routes. Database only does not include dashboard search.',
     preparation: `No preparation workflows, application drafting or submission are included. Upgrade to Full Access + Preparation Workflows for ${upgrade.chargeDisplay} more during the Christmas window, after a feasible screen.`,
-    refund: 'Full refund if paid access cannot be activated, or if a material access error is not corrected within 48 hours of notice. Change-of-mind refunds are not offered after database access has been used. Partner commission is clawed back on refund.',
+    refund: 'Full refund if paid access cannot be activated, or if a material access error is not corrected within 48 hours of notice. Change-of-mind refunds are not offered after database access has been used. A full refund revokes future download links and access; a CSV already downloaded cannot be recalled, remains watermarked, and must not be redistributed. Partner commission is clawed back on refund.',
     licence: 'Personal use only. No resale, public posting, login sharing or republishing as a competing list. Every CSV row carries a personal watermark tied to your buyer email and order.',
     noGuarantee: 'No guaranteed admission, scholarship award, visa or funding. Confirm eligibility and deadlines on the official page.',
   }
@@ -154,7 +179,10 @@ export function deadlineAlerts(records, savedIds, now = new Date(), windowDays =
     .map(({ record, at }) => ({ ...publicRecord(record), saved: true, daysLeft: Math.ceil((at - start) / 86400000) }))
 }
 export const personalWatermark = (email) => `Dropimus personal access · ${String(email || '').toLowerCase()} · not for resale or republication`
-const csvCell = (value) => { const text = String(value ?? ''); return /[",\n\r]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text }
+// Formula injection guard: a cell starting with =, +, -, @, tab or CR
+// is executed as a formula by spreadsheet apps. Prefix a single quote
+// so the value stays text; quoting alone does not stop execution.
+export const csvCell = (value) => { let text = String(value ?? ''); if (/^[=+\-@\t\r]/.test(text)) text = "'" + text; return /[",\n\r]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text }
 export function scholarshipCsv(records, { email = '', orderId = '', snapshot = SCHOLARSHIP_SNAPSHOT } = {}) {
   const watermark = personalWatermark(email)
   const header = ['id','title','institution','country','levels','fields','deadline','deadline_date','deadline_label','funding_tier','funding_tier_label','verification','verification_label','strict_core','eligibility_gate','funding','coverage','eligibility','dependency','official_url','last_checked','snapshot','buyer_email','order_id','watermark','licence']
@@ -572,6 +600,11 @@ export function assessFeasibility(records, profile = {}, now = new Date()) {
     // Prepayment matches are masked: no official URLs, no full
     // scholarship or institution names. Full records open after payment.
     topMatches: top.map(({ record, fitScore, fitReasons }) => maskedRecord(record, { fitScore, fitReasons, titleLevel: profile.level || record.levels[0], titleField: profile.field || record.fields[0] })),
+    rejectionOptions: feasible ? [] : [
+      'Widen destinations or allow adjacent fields, then rerun the free screen. No payment is taken for a failed screen.',
+      'Buy Database only for the full labelled CSV and search it yourself; preparation is not included.',
+      'Join the waitlist or rerun later when documents, English evidence or deadlines change. A failed screen never charges you.',
+    ],
     widening: feasible ? [] : [
       ...(missingDecidingFacts.length ? [`Answer the deciding facts first: ${missingDecidingFacts.join(', ')}.`] : []),
       ...(documentsReady || missingDecidingFacts.includes('documentsReady') ? [] : ['Core documents are not ready, so exact deadlines under 30 days were excluded. Confirm documents or allow recurring and later routes.']),
@@ -646,7 +679,7 @@ export function dependencyLabel(record) {
   if (record.accountRequired === false) return 'Public route stated'
   return 'Sign-in requirement to confirm'
 }
-export function bundleTerms(metrics = null, country = 'NG') {
+export function bundleTerms(metrics = null, country = 'NG', now = new Date()) {
   const price = scholarshipPrice('bundle', country)
   const buyerCount = metrics?.shippedRecords ?? DATABASE_ACCESS.recordCount
   const dataClaim = metrics
@@ -655,14 +688,14 @@ export function bundleTerms(metrics = null, country = 'NG') {
   return {
     headline: `Full access to ${buyerCount.toLocaleString('en-NG')} labelled scholarship routes checked ${BUNDLE.snapshot}, closed routes excluded and past exact deadlines labelled in the data`,
     dataClaim,
-    price: `${price.chargeDisplay} Christmas launch test price until 5 January 2027 or the 10-place preparation cohort fills. Cohort places also draw on the one shared execution pool (max 2 active sprints across all categories), so a place opens only when both the cohort and the shared pool have room.${price.indicative ? ` Shown as ${price.display} indicative; checkout charges ${price.chargeDisplay} USD.` : ''}`,
+    price: christmasWindowState(now).open ? `${price.chargeDisplay} Christmas launch test price until 5 January 2027 or the 10-place preparation cohort fills. Cohort places also draw on the one shared execution pool (max 2 active sprints across all categories), so a place opens only when both the cohort and the shared pool have room.${price.indicative ? ` Shown as ${price.display} indicative; checkout charges ${price.chargeDisplay} USD.` : ''}` : christmasWindowState(now).transition,
     access: '90 days individual database access from activation, search, filters, saved routes and record detail. Completed application proof remains available after access expires.',
     applications: SCHOLARSHIP_BUNDLE_CONTRACT.applicationsTerm,
     scope: 'Each preparation workflow includes eligibility and deadline recheck, requirements review, standard factual responses, one tailored statement draft where required, document checklist, one revision round, and submission where permitted or exact applicant steps.',
     exclusions: 'Application, exam, visa, translation, credential evaluation and university fees are not included. No CAPTCHA bypass, fabricated achievements, recommendation procurement, or prohibited third-party representation.',
-    refund: `Feasibility with hard gates is checked before payment. If fewer than 10 qualifying preparation workflows can be found after agreed widening, do not pay, or choose reduced scope with proportional refund or full refund before application work. One material hard error is corrected or replaced. ${SCHOLARSHIP_BUNDLE_CONTRACT.refundPolicy}`,
+    refund: `Feasibility with hard gates is checked before payment. If fewer than 10 qualifying preparation workflows can be found after agreed widening, do not pay, or choose reduced scope with proportional refund or full refund before application work. One material hard error is corrected or replaced. ${SCHOLARSHIP_BUNDLE_CONTRACT.refundPolicy} A partial refund keeps database, CSV and preparation access until cumulative refunds reach the full amount. A full bundle refund revokes dashboard access, saved routes, future CSV download links and preparation entitlement; a CSV already downloaded cannot be recalled, remains watermarked and personal-use only, and must not be redistributed. Refunding only an upgrade does not revoke the separately paid database entitlement.`,
     noGuarantee: 'No guaranteed admission, scholarship award, visa or funding. Eligibility and availability depend on official programme requirements and cycle conditions.',
-    licence: 'Personal use only. No raw database export, resale, public posting, login sharing, scraping, or republishing as a competing list. Record views carry a personal-use watermark tied to your account email.',
+    licence: 'Personal use only. The bundle includes the same personal watermarked CSV download as Database only, plus dashboard search. No resale, public posting, login sharing, scraping beyond the provided CSV, or republishing as a competing list. The CSV and record views carry a personal-use watermark tied to your buyer email and order.',
     alerts: 'Saved routes with an exact deadline in the next 30 days appear as deadline alerts inside your database view. Records without an exact date show their deadline text to confirm on the official page, and no countdown is shown for them.',
     prepaymentMatches: 'Feasibility matches before payment are masked: no official URLs and no full scholarship or institution names. Full records open after payment.',
   }
@@ -745,12 +778,14 @@ async function ensureScholarshipTablesInner(env) {
     ['scholarship_orders', 'success_token_version', 'INTEGER'],
     ['scholarship_orders', 'refunded_minor', 'INTEGER NOT NULL DEFAULT 0'],
     ['scholarship_orders', 'bachs_charge_id', 'TEXT'],
+    ['scholarship_orders', 'collected_minor', 'INTEGER NOT NULL DEFAULT 0'],
   ]) {
     const cols = await env.DB.prepare(`PRAGMA table_info(${table})`).all().catch(() => ({ results: [] }))
     if ((cols.results || []).length && !(cols.results || []).some((c) => c.name === column)) {
       await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run().catch(() => {})
     }
   }
+  await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_scholarship_one_pending_per_buyer ON scholarship_orders(lower(email), product_id, environment) WHERE status = 'awaiting_payment'").run().catch(() => {})
   await ensureReadIndexes(env).catch(() => false)
   return true
 }
@@ -764,7 +799,10 @@ async function buyerFromRequest(request, env) {
 }
 function currentBachsEnvironment(env) {
   const config = resolveBachsConfig(env)
-  return config.ok ? config.environment : null
+  // Invalid or missing Bachs config fails closed to live-only reads:
+  // sandbox entitlements, orders and capacity never leak into a live
+  // surface just because the key is unrecognised.
+  return config.ok ? config.environment : 'live'
 }
 async function entitlementFor(env, account) {
   if (!env.DB || !account) return null
@@ -794,8 +832,12 @@ async function entitlementForEmail(env, email) {
     ORDER BY CASE WHEN COALESCE(e.product_id,'bundle') IN ('bundle','upgrade') THEN 0 ELSE 1 END, e.expires_at DESC LIMIT 1`)
     .bind(...(environment ? [environment] : []), String(email).toLowerCase(), new Date().toISOString()).first().catch(() => null)
 }
-async function readBody(request) {
-  try { return await request.json() } catch { return {} }
+async function readBody(request, maxBytes = 32768) {
+  const declared = Number(request.headers.get('content-length') || 0)
+  if (declared > maxBytes) return { __bodyTooLarge: true }
+  const text = await request.text().catch(() => '')
+  if (text.length > maxBytes) return { __bodyTooLarge: true }
+  try { return text ? JSON.parse(text) : {} } catch { return {} }
 }
 async function partnerForCode(env, code) {
   const cleanCode = clean(code, 40).toUpperCase().replace(/[^A-Z0-9_-]/g, '')
@@ -804,8 +846,8 @@ async function partnerForCode(env, code) {
   return env.DB.prepare('SELECT * FROM scholarship_partner_codes WHERE code = ? AND active = 1').bind(cleanCode).first().catch(() => null)
 }
 async function capacity(env, { forceFresh = false } = {}) {
-  if (isD1Emergency(env) && !forceFresh) return { capacity: BUNDLE.capacity, used: null, remaining: null, degraded: true }
-  if (!env.DB) return { capacity: BUNDLE.capacity, used: 0, remaining: BUNDLE.capacity }
+  if (isD1Emergency(env) && !forceFresh) return { capacity: BUNDLE.capacity, used: null, cohortRemaining: null, remaining: 0, purchasable: false, waitlist: true, capacityUnknown: true, degraded: true }
+  if (!env.DB) return { capacity: BUNDLE.capacity, used: null, cohortRemaining: null, remaining: 0, purchasable: false, waitlist: true, capacityUnknown: true }
   return cachedRead(env, 'scholarship-capacity', 30000, () => capacityFresh(env, forceFresh), { forceFresh, budgetAware: true })
 }
 async function capacityFresh(env, forceFresh = false) {
@@ -815,14 +857,15 @@ async function capacityFresh(env, forceFresh = false) {
     WHERE COALESCE(product_id,'bundle') IN ('bundle','upgrade')
       AND (status = 'paid' OR (status = 'awaiting_payment' AND reservation_expires_at > ?))
       ${environment ? 'AND environment = ?' : ''}`)
-    .bind(new Date().toISOString(), ...(environment ? [environment] : [])).first().catch(() => ({ count: 0 }))
+    .bind(new Date().toISOString(), ...(environment ? [environment] : [])).first().catch(() => null)
+  if (!row) return { capacity: BUNDLE.capacity, used: null, cohortRemaining: null, remaining: 0, purchasable: false, waitlist: true, capacityUnknown: true, pool: null }
   const used = Number(row?.count || 0)
   const cohortRemaining = Math.max(0, BUNDLE.capacity - used)
   // One pool: bundle places are also bounded by live sprint, legacy
   // and pending demand. Over-cap demand reads waitlist with zero
   // places; it is never cleared on paper to look purchasable.
-  const { admission } = await poolAdmission(env, BUNDLE.executionSlug, { forceFresh }).catch(() => ({ admission: null }))
-  const poolPlaces = admission ? admission.placesOpen : cohortRemaining
+  const { admission } = await poolAdmission(env, BUNDLE.executionSlug, { forceFresh })
+  const poolPlaces = admission && !admission.capacityUnknown ? admission.placesOpen : 0
   const remaining = Math.min(cohortRemaining, poolPlaces)
   return { capacity: BUNDLE.capacity, used, cohortRemaining, remaining,
     purchasable: remaining > 0, waitlist: remaining <= 0,
@@ -836,7 +879,8 @@ const clientIp = (request) => request.headers.get('cf-connecting-ip')
 // (checkout, order status, resend, download, feasibility), so the
 // limiter fails closed: a counter error refuses instead of waving
 // traffic through unlimited.
-async function rateLimitOk(env, checks) {
+async function rateLimitOk(env, checks, { publicStatic = false } = {}) {
+  if (publicStatic && !env?.DB) return true // static dataset, no D1 load to protect
   for (const [bucket, identity, limit, windowSeconds] of checks) {
     if (!(await checkRateLimit(env, bucket, identity, limit, windowSeconds, 1, { failClosed: true }).catch(() => false))) return false
   }
@@ -915,22 +959,39 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     const csv = scholarshipCsv(records, { email: tokenData.email, orderId: tokenData.orderId })
     return new Response(csv, { status: 200, headers: { ...cors, 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="dropimus-scholarships-${records.length}.csv"; filename*=UTF-8''dropimus-scholarships-${records.length}.csv`, 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store', 'x-dropimus-record-count': String(records.length) } })
   }
-  if (path === '/api/scholarships/offer' && request.method === 'GET') { if (!isD1Emergency(env)) await chargeReadBudget(env, 5).catch(() => {}) // static dataset, capacity count cached, ~5 D1 rows
+  if (path === '/api/scholarships/offer' && request.method === 'GET') {
+    if (!(await rateLimitOk(env, [['scholarship-offer', clientIp(request), 600, 3600]], { publicStatic: true }))) return tooMany(cors)
+    if (!isD1Emergency(env)) await chargeReadBudget(env, 5).catch(() => {}) // static dataset, capacity count cached, ~5 D1 rows
     const dataMetrics = cachedScholarshipMetrics(records)
     const pricing = scholarshipPricing(request)
+    const cap = await capacity(env)
+    const windowState = christmasWindowState()
+    const database = { ...publicDatabase(dataMetrics.shippedRecords, pricing.country, dataMetrics),
+      purchasable: windowState.open, waitlist: !windowState.open,
+      availability: { state: windowState.open ? 'available' : 'window_closed', purchasable: windowState.open, waitlist: !windowState.open } }
+    const bundlePurchasable = Boolean(windowState.open && cap.purchasable && Number(cap.remaining || 0) > 0)
+    const bundle = { ...publicBundle(dataMetrics.shippedRecords, pricing.country),
+      purchasable: bundlePurchasable, waitlist: !bundlePurchasable, placesOpen: bundlePurchasable ? Number(cap.remaining || 0) : 0,
+      availability: { state: !windowState.open ? 'window_closed' : cap.capacityUnknown ? 'capacity_unknown' : bundlePurchasable ? 'available' : 'capacity_full',
+        purchasable: bundlePurchasable, waitlist: !bundlePurchasable, placesOpen: bundlePurchasable ? Number(cap.remaining || 0) : 0 } }
     return json({ ok: true, country: pricing.country, detectedCountry: pricing.detectedCountry,
       chargeCurrency: pricing.chargeCurrency, displayCurrency: pricing.displayCurrency, indicative: pricing.indicative,
       pricing: { database: pricing.database, bundle: pricing.bundle, upgrade: pricing.upgrade },
-      database: publicDatabase(dataMetrics.shippedRecords, pricing.country, dataMetrics), bundle: publicBundle(dataMetrics.shippedRecords, pricing.country),
-      offers: [publicDatabase(dataMetrics.shippedRecords, pricing.country, dataMetrics), publicBundle(dataMetrics.shippedRecords, pricing.country)],
-      dataMetrics, terms: bundleTerms(dataMetrics, pricing.country), databaseTerms: databaseTerms(dataMetrics, pricing.country), capacity: await capacity(env), facets: ['critical', 'emergency'].includes(lastBudgetLevel(env)) ? {} : cachedFacets(records), readBudgetLevel: lastBudgetLevel(env) }, 200, cors)
+      database, bundle, offers: [database, bundle],
+      dataMetrics, christmasWindow: windowState, terms: bundleTerms(dataMetrics, pricing.country), databaseTerms: databaseTerms(dataMetrics, pricing.country), capacity: cap, facets: ['critical', 'emergency'].includes(lastBudgetLevel(env)) ? {} : cachedFacets(records), readBudgetLevel: lastBudgetLevel(env) }, 200,
+      { ...cors, 'Cache-Control': 'private, max-age=15', Vary: 'Origin, CF-IPCountry' })
   }
   if (path === '/api/scholarships/demo' && request.method === 'GET') {
-    const demo = filterRecords(buyerRecords(records).filter((r) => r.strictCore !== false && applicationReady(r)), Object.fromEntries(url.searchParams)).slice(0, 12)
-    return json({ ok: true, demo: true, masked: true, total: demo.length, records: demo.map((r) => maskedRecord(r)), note: 'Masked demo sample only: no official URLs or full names before payment. Full search opens with database or bundle access.' }, 200, cors)
+    if (!(await rateLimitOk(env, [['scholarship-demo', clientIp(request), 300, 3600]], { publicStatic: true }))) return tooMany(cors)
+    const demoAll = filterRecords(buyerRecords(records).filter((r) => r.strictCore !== false && applicationReady(r)), Object.fromEntries(url.searchParams))
+    const demo = demoAll.slice(0, 12)
+    return json({ ok: true, demo: true, masked: true, total: demoAll.length, shown: demo.length,
+      sample: true, sampleLabel: 'Masked sample rows only. Counts are the filtered strict-core buyer set; names and official URLs open after payment.',
+      records: demo.map((r) => maskedRecord(r)), note: 'Masked demo sample only: no official URLs or full names before payment. Full search opens with database or bundle access.' }, 200, { ...cors, 'Cache-Control': 'private, max-age=60' })
   }
   if (path === '/api/scholarships/feasibility' && request.method === 'POST') {
     const body = await readBody(request)
+    if (body.__bodyTooLarge) return json({ ok: false, error: 'Request body too large. Nothing was stored.' }, 413, cors)
     const email = clean(body.email, 200).toLowerCase(); const name = clean(body.name, 120)
     if (!emailOk(email) || !name) return json({ ok: false, error: 'Name and a valid email are required for the feasibility screen.' }, 400, cors)
     if (!(await rateLimitOk(env, [['scholarship-feasibility', clientIp(request), 20, 3600], ['scholarship-feasibility-email', email, 10, 3600]]))) return tooMany(cors)
@@ -960,6 +1021,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
   }
   if (path === '/api/scholarships/checkout' && request.method === 'POST') {
     const body = await readBody(request)
+    if (body.__bodyTooLarge) return json({ ok: false, error: 'Request body too large. Nothing was stored.' }, 413, cors)
     const account = await buyerFromRequest(request, env)
     const product = ['database', 'bundle', 'upgrade'].includes(body.product) ? body.product : 'bundle'
     // Database only is email-first (Victor, 31 Dec 2026): email, then
@@ -1096,9 +1158,10 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     }
     const partnerCode = clean(body.partnerCode, 40) || feasibility.partner_code || baseOrder?.partner_code || ''
     const partner = partnerCode ? await partnerForCode(env, partnerCode) : null
+    const commissionGate = partnerCommissionEligible(env, partner, { product, buyerEmail, environment: bachs.environment })
     const orderId = reusableExisting?.id || crypto.randomUUID()
     const reference = reusableExisting?.payment_reference || `drp_sch_${crypto.randomUUID().replaceAll('-', '')}`
-    const commission = partner ? Math.round(amountMinor * Number(partner.rate_bps || 4000) / 10000) : 0
+    const commission = commissionGate.eligible ? Math.round(amountMinor * Math.min(4000, Number(partner.rate_bps || 4000)) / 10000) : 0
     if (!reusableExisting) {
       let executionOrderId = null
       if (product !== 'database') {
@@ -1128,12 +1191,31 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
             BUNDLE.scopeId, BUNDLE.scopeName, JSON.stringify(scopeSnapshot(BUNDLE.executionSlug, BUNDLE.scopeId)),
             partner?.code || null, partner ? 'scholarship_partner' : null).run()
       }
-      await env.DB.prepare(`INSERT INTO scholarship_orders
+      // Atomic cohort gate: the INSERT itself recounts paid plus
+      // unexpired pending bundle/upgrade places, so parallel checkouts
+      // cannot both take the tenth cohort place after a stale read.
+      // Database-only never consumes a cohort place.
+      const insertedOrder = await env.DB.prepare(`INSERT INTO scholarship_orders
         (id,feasibility_id,email,name,amount_minor,currency,status,account_id,environment,payment_reference,partner_code,commission_minor,commission_status,reservation_expires_at,execution_order_id,top_match_ids_json,product_id,base_order_id,token_version,success_token_version)
-        VALUES (?,?,?,?,?,?,'awaiting_payment',?,?,?,?,?,?,?,?,?,?,?,1,2)`)
+        SELECT ?,?,?,?,?,?,'awaiting_payment',?,?,?,?,?,?,?,?,?,?,?,1,2
+        WHERE ? = 'database' OR (SELECT COUNT(*) FROM scholarship_orders
+          WHERE COALESCE(product_id,'bundle') IN ('bundle','upgrade') AND environment = ?
+            AND (status = 'paid' OR (status = 'awaiting_payment' AND reservation_expires_at > ?))) < ?`)
         .bind(orderId, feasibility.id, buyerEmail, buyerName, amountMinor, price.currency,
-          account?.id || null, bachs.environment, reference, partner?.code || null, commission, partner ? 'pending_payment' : 'not_earned',
-          new Date(Date.now() + 30 * 60000).toISOString(), executionOrderId, feasibility.top_match_ids_json || '[]', product, baseOrder?.id || null).run()
+          account?.id || null, bachs.environment, reference, partner?.code || null, commission, commissionGate.eligible ? 'pending_payment' : 'not_earned',
+          new Date(Date.now() + 30 * 60000).toISOString(), executionOrderId, feasibility.top_match_ids_json || '[]', product, baseOrder?.id || null,
+          product, bachs.environment, new Date().toISOString(), BUNDLE.capacity).run().catch((error) => {
+            // Unique pending-order index: a parallel duplicate submit
+            // loses here instead of creating a second pending order.
+            if (/unique|constraint/i.test(String(error?.message || error))) return { meta: { changes: 0 }, duplicatePending: true }
+            throw error
+          })
+      if (!insertedOrder?.meta?.changes) {
+        if (executionOrderId) await env.DB.prepare("UPDATE outcome_orders SET status='expired', payment_status='Expired', updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status='Unpaid'").bind(executionOrderId).run().catch(() => {})
+        if (insertedOrder?.duplicatePending && !ownsEmail) return neutralCheckEmail()
+        return json({ ok: false, code: insertedOrder?.duplicatePending ? 'checkout_already_open' : 'capacity_full', waitlist: !insertedOrder?.duplicatePending, capacity: await capacity(env, { forceFresh: true }),
+          error: insertedOrder?.duplicatePending ? 'A checkout for this email and product is already open. Finish that checkout or wait for it to expire. No new payment was taken.' : 'The 10-place preparation cohort is full. This is waitlist only. Database only is still open. No payment was taken and no place is guaranteed.' }, 409, cors)
+      }
     }
     // Creator token is the current generation. The success token is
     // the next generation and is minted only into the Bachs success
@@ -1196,10 +1278,13 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
   if (path === '/api/scholarships/partner-codes' && request.method === 'POST') {
     if (!isAdmin) return json({ ok: false, error: 'Unauthorized' }, 401, cors)
     const body = await readBody(request)
+    if (body.__bodyTooLarge) return json({ ok: false, error: 'Request body too large. Nothing was stored.' }, 413, cors)
     const code = clean(body.code, 40).toUpperCase().replace(/[^A-Z0-9_-]/g, '')
     if (!code || !clean(body.partnerName, 120)) return json({ ok: false, error: 'Code and partner name are required.' }, 400, cors)
     await ensureScholarshipTables(env)
     const kind = body.test === true || body.kind === 'internal_test' ? 'internal_test' : 'partner'
+    if (kind === 'partner' && String(env.PARTNER_PROGRAM_APPROVED || '') !== '1')
+      return json({ ok: false, code: 'partner_program_unapproved', error: 'Partner programme terms are not approved yet. Real partner codes cannot be created; internal test codes only. Nothing was stored.' }, 409, cors)
     await env.DB.prepare(`INSERT INTO scholarship_partner_codes (code,partner_name,partner_email,rate_bps,active,kind)
       VALUES (?,?,?,?,1,?) ON CONFLICT(code) DO UPDATE SET partner_name=excluded.partner_name,
       partner_email=excluded.partner_email, rate_bps=excluded.rate_bps, active=1, kind=excluded.kind`)
@@ -1215,6 +1300,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
   if (path === '/api/scholarships/partner-codes/disable' && request.method === 'POST') {
     if (!isAdmin) return json({ ok: false, error: 'Unauthorized' }, 401, cors)
     const body = await readBody(request)
+    if (body.__bodyTooLarge) return json({ ok: false, error: 'Request body too large. Nothing was stored.' }, 413, cors)
     const code = clean(body.code, 40).toUpperCase().replace(/[^A-Z0-9_-]/g, '')
     if (!code) return json({ ok: false, error: 'Code is required.' }, 400, cors)
     await ensureScholarshipTables(env)
@@ -1225,6 +1311,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if (!isAdmin) return json({ ok: false, error: 'Unauthorized' }, 401, cors)
     if (!env.DB) return json({ ok: false, error: 'Database is not configured.' }, 503, cors)
     const body = await readBody(request)
+    if (body.__bodyTooLarge) return json({ ok: false, error: 'Request body too large. Nothing was stored.' }, 413, cors)
     const orderId = clean(body.orderId, 80)
     const minutes = cleanFulfilmentMinutes(body.minutes && typeof body.minutes === 'object' ? body.minutes : body)
     if (!orderId || !minutes) return json({ ok: false, error: 'Order id and whole non-negative minutes per stage are required.' }, 400, cors)
@@ -1284,6 +1371,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
   if (path === '/api/scholarships/admin/refund' && request.method === 'POST') {
     if (!isAdmin) return json({ ok: false, error: 'Unauthorized' }, 401, cors)
     const body = await readBody(request)
+    if (body.__bodyTooLarge) return json({ ok: false, error: 'Request body too large. Nothing was stored.' }, 413, cors)
     if (body.confirm !== true)
       return json({ ok: false, error: 'Confirm the exact refund before initiation. Nothing was sent to Bachs.' }, 400, cors)
     const result = await initiateScholarshipRefund(env, clean(body.orderId, 80), {
@@ -1346,6 +1434,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if (!env.DB) return json({ ok: false, error: 'Checkout could not be confirmed. Please retry shortly.' }, 503, cors)
     await ensureScholarshipTables(env)
     const body = await readBody(request)
+    if (body.__bodyTooLarge) return json({ ok: false, error: 'Request body too large. Nothing was stored.' }, 413, cors)
     const orderId = clean(body.order, 80)
     if (!orderId) return json({ ok: false, error: 'Order reference is required.', code: 'order_required' }, 400, cors)
     if (!(await rateLimitOk(env, [['scholarship-resend', clientIp(request), 10, 3600],
@@ -1360,7 +1449,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       return json({ ok: false, error: 'CSV email is available after a confirmed database payment.', code: 'not_paid_database' }, 409, cors)
     }
     const email = await resendDatabaseCsv(env, order).catch((error) => ({ sent: false, csvEmailStatus: 'failed', csvEmailReason: error?.name || 'database-email-failed' }))
-    return json({ ok: Boolean(email.sent), sent: Boolean(email.sent), duplicate: Boolean(email.duplicate),
+    return json({ ok: Boolean(email.sent), sent: Boolean(email.sent), duplicate: Boolean(email.duplicate), outcome: email.outcome || (email.duplicate ? 'already_sent' : email.sent ? 'newly_sent' : 'failed'), message: email.message || undefined,
       csvEmailStatus: email.csvEmailStatus, csvEmailReason: email.csvEmailReason, csvEmailAttempts: email.attempts ?? null,
       csvEmailMessageId: email.messageId || null, code: email.code || undefined,
       error: email.sent ? undefined : (email.error || 'CSV email could not be sent yet. Use the download button below, or tap resend again shortly.') },
@@ -1421,6 +1510,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
   }
   if (path === '/api/scholarships/saved' && request.method === 'POST') {
     const body = await readBody(request); const id = clean(body.scholarshipId, 80)
+    if (body.__bodyTooLarge) return json({ ok: false, error: 'Request body too large. Nothing was stored.' }, 413, cors)
     if (!records.some((r) => r.id === id)) return json({ ok: false, error: 'Scholarship record not in the buyer database.' }, 404, cors)
     await ensureScholarshipTables(env)
     if (body.saved === false) {
@@ -1434,6 +1524,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
   }
   if (path === '/api/scholarships/corrections' && request.method === 'POST') {
     const body = await readBody(request); const id = clean(body.scholarshipId, 80); const issue = clean(body.issue, 1000)
+    if (body.__bodyTooLarge) return json({ ok: false, error: 'Request body too large. Nothing was stored.' }, 413, cors)
     if (!records.some((r) => r.id === id) || issue.length < 8) return json({ ok: false, error: 'Choose a record and describe the correction.' }, 400, cors)
     await ensureScholarshipTables(env)
     const correctionId = crypto.randomUUID()
@@ -1459,15 +1550,19 @@ function base64Bytes(bytes) {
 
 export async function resendDatabaseCsv(env, order) {
   const log = await env.DB.prepare("SELECT status, detail, attempts, updated_at, created_at FROM email_send_log WHERE dedupe_key = ?").bind(databaseCsvDedupeKey(order.id)).first().catch(() => null)
-  if (log?.status === 'sent') return { sent: true, duplicate: true, csvEmailStatus: 'sent', csvEmailReason: null, attempts: log.attempts ?? null, messageId: log.detail || null }
-  if (Number(log?.attempts || 0) >= 6) return { sent: false, csvEmailStatus: 'failed', csvEmailReason: log?.detail || 'resend_limit', attempts: log.attempts, code: 'resend_limit', httpStatus: 429, error: 'Email resend limit reached for this order. Use the download button or contact support with your order reference.' }
+  if (log?.status === 'sent') return { sent: true, duplicate: true, outcome: 'already_sent', message: 'CSV email was already sent for this order. No new email was sent; check spam or use the download button.', csvEmailStatus: 'sent', csvEmailReason: null, attempts: log.attempts ?? null, messageId: log.detail || null }
+  if (Number(log?.attempts || 0) >= 6) return { sent: false, csvEmailStatus: 'failed', csvEmailReason: log?.detail || 'resend_limit', attempts: log.attempts, code: 'resend_limit', outcome: 'limit_reached', httpStatus: 429, error: 'Email resend limit reached for this order. Use the download button or contact support with your order reference.' }
   const last = Date.parse(log?.updated_at || log?.created_at || '')
   if (log?.status === 'failed' && Number.isFinite(last) && Date.now() - last < 30000) {
-    return { sent: false, csvEmailStatus: 'failed', csvEmailReason: log.detail || 'resend_cooldown', attempts: log.attempts ?? null, code: 'resend_cooldown', httpStatus: 429, error: 'Please wait a few seconds before resending.' }
+    return { sent: false, csvEmailStatus: 'failed', csvEmailReason: log.detail || 'resend_cooldown', attempts: log.attempts ?? null, code: 'resend_cooldown', outcome: 'cooldown', httpStatus: 429, error: 'Please wait a few seconds before resending.' }
   }
   const email = await databaseCsvEmail(env, order).catch((error) => ({ sent: false, reason: error?.name || 'database-email-failed' }))
   const after = await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(databaseCsvDedupeKey(order.id)).first().catch(() => null)
-  return { sent: Boolean(email.sent), duplicate: Boolean(email.duplicate), csvEmailStatus: email.sent ? 'sent' : 'failed',
+  return { sent: Boolean(email.sent), duplicate: Boolean(email.duplicate),
+    outcome: email.duplicate ? 'already_sent' : email.sent ? 'newly_sent' : 'failed',
+    message: email.duplicate ? 'CSV email was already sent for this order. No new email was sent; check spam or use the download button.'
+      : email.sent ? 'CSV email sent.' : 'CSV email could not be sent yet. Use the download button below, or tap resend again shortly.',
+    csvEmailStatus: email.sent ? 'sent' : 'failed',
     csvEmailReason: email.sent ? null : (after?.detail || email.reason || 'failed'), attempts: after?.attempts ?? null,
     messageId: email.messageId || (after?.status === 'sent' ? after.detail : null) || null }
 }
@@ -1599,7 +1694,8 @@ export async function initiateScholarshipRefund(env, orderId, { amountMinor = nu
   if (!(amount > 0))
     return { ok: false, status: 400, error: 'An explicit refund amount in minor units is required. Nothing was sent to Bachs.' }
   const alreadyRefunded = Math.max(0, Number(order.refunded_minor || 0))
-  if (amount > Number(order.amount_minor) - alreadyRefunded)
+  const collectedMinor = Math.max(Number(order.amount_minor || 0), Number(order.collected_minor || 0))
+  if (amount > collectedMinor - alreadyRefunded)
     return { ok: false, status: 400, error: 'Refund amount exceeds the amount still refundable on this order. Nothing was sent to Bachs.' }
   const live = await env.DB.prepare(`SELECT * FROM refund_requests WHERE order_id = ?
     AND status IN ('initiating','processing') ORDER BY created_at DESC LIMIT 1`).bind(order.id).first().catch(() => null)
@@ -1672,11 +1768,11 @@ export async function initiateScholarshipRefund(env, orderId, { amountMinor = nu
       provider_refund_id = ?, environment = ?, initiated_at = ?, error_code = NULL, error_detail = NULL,
       updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
     .bind(chargeId, providerRefundId, bachs.environment, new Date().toISOString(), requestId).run().catch(() => {})
-  if (order.partner_code) await env.DB.prepare(`UPDATE scholarship_orders SET commission_status = 'clawback_pending', updated_at = CURRENT_TIMESTAMP
+  if (Number(order.commission_minor || 0) > 0) await env.DB.prepare(`UPDATE scholarship_orders SET commission_status = 'clawback_pending', updated_at = CURRENT_TIMESTAMP
     WHERE id = ? AND commission_status NOT IN ('clawed_back','paid')`).bind(order.id).run().catch(() => {})
   return { ok: true, status: 200, refund: { requestId, status: 'processing', amountMinor: amount,
     currency: order.currency, providerRefundId, reference, environment: bachs.environment,
-    refundedMinor: alreadyRefunded, remainingMinor: Number(order.amount_minor) - alreadyRefunded - amount } }
+    refundedMinor: alreadyRefunded, collectedMinor, remainingMinor: collectedMinor - alreadyRefunded - amount } }
 }
 // Ledger row for an applied provider refund event, so a webhook
 // replay after a crash between apply and event recording cannot
@@ -1695,13 +1791,14 @@ async function recordAppliedScholarshipRefund(env, order, refundEventKey, refund
 }
 export async function scholarshipPaymentEvent(env, body, event) {
   if (!env.DB) return { matched: false, applied: false }
+  await ensureLoop1Schema(env).catch(() => false)
   await ensureScholarshipTables(env)
   // Webhook dedupe before applying anything: a redelivered event id
   // that was already recorded never moves money state twice. The
   // webhook handler records after successful processing, so a failed
   // first attempt stays retryable.
   if (body?.id) {
-    const seen = await env.DB.prepare('SELECT id FROM payment_events WHERE provider_event_id = ?')
+    const seen = await env.DB.prepare("SELECT id FROM payment_events WHERE provider_event_id = ? AND COALESCE(status, 'processed') = 'processed'")
       .bind(body.id).first().catch(() => null)
     if (seen) return { matched: true, applied: true, duplicate: true, reason: 'event_already_recorded' }
   }
@@ -1741,13 +1838,16 @@ export async function scholarshipPaymentEvent(env, body, event) {
     // token, including a pre-seed creator token. A replay on an
     // already-paid order keeps the promoted generation, so the
     // legitimate success token survives webhook redelivery.
-    const moved = await env.DB.prepare(`UPDATE scholarship_orders SET status='paid', paid_at=COALESCE(paid_at,?),
-      commission_status=CASE WHEN partner_code IS NULL THEN 'not_earned' ELSE 'pending_delivery_refund_window' END,
+    const collectedMinor = Math.max(Number(order.amount_minor || 0),
+      event.currency === order.currency ? (minorOf(event.amount) || 0) : 0,
+      event.settlement_currency === order.currency ? (minorOf(event.settlement_amount) || 0) : 0)
+    const moved = await env.DB.prepare(`UPDATE scholarship_orders SET status='paid', paid_at=COALESCE(paid_at,?), collected_minor=MAX(COALESCE(collected_minor,0), ?),
+      commission_status=CASE WHEN COALESCE(commission_minor,0) > 0 THEN 'pending_delivery_refund_window' ELSE 'not_earned' END,
       commission_due_at=?, bachs_charge_id=COALESCE(bachs_charge_id, ?),
       token_version=CASE WHEN status='paid' THEN COALESCE(token_version, 1)
         ELSE COALESCE(success_token_version, COALESCE(token_version, 1) + 1) END,
       updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('awaiting_payment','payment_failed','expired','paid')`)
-      .bind(now, new Date(Date.now() + 28 * 86400000).toISOString(), chargeId ? String(chargeId).slice(0, 200) : null, order.id).run()
+      .bind(now, collectedMinor, new Date(Date.now() + 28 * 86400000).toISOString(), chargeId ? String(chargeId).slice(0, 200) : null, order.id).run().catch(async () => env.DB.prepare(`UPDATE scholarship_orders SET status='paid', paid_at=COALESCE(paid_at,?), commission_status=CASE WHEN COALESCE(commission_minor,0) > 0 THEN 'pending_delivery_refund_window' ELSE 'not_earned' END, commission_due_at=?, bachs_charge_id=COALESCE(bachs_charge_id, ?), token_version=CASE WHEN status='paid' THEN COALESCE(token_version, 1) ELSE COALESCE(success_token_version, COALESCE(token_version, 1) + 1) END, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('awaiting_payment','payment_failed','expired','paid')`).bind(now, new Date(Date.now() + 28 * 86400000).toISOString(), chargeId ? String(chargeId).slice(0, 200) : null, order.id).run())
     if (!moved?.meta?.changes) return { matched: true, applied: false, reason: 'transition_refused' }
     const account = order.account_id ? { id: order.account_id } : await env.DB.prepare('SELECT id FROM buyer_accounts WHERE lower(email) = ?').bind(order.email.toLowerCase()).first().catch(() => null)
     await env.DB.prepare(`INSERT INTO scholarship_entitlements
@@ -1809,8 +1909,9 @@ export async function scholarshipPaymentEvent(env, body, event) {
         refunded: false, partial: true, refundMinor, refundedMinor: Math.max(0, Number(order.refunded_minor || 0)) }
     }
     const alreadyRefunded = Math.max(0, Number(order.refunded_minor || 0))
-    const totalRefunded = Math.min(Number(order.amount_minor), alreadyRefunded + refundMinor)
-    const full = totalRefunded >= Number(order.amount_minor) && Number(order.amount_minor) > 0
+    const collectedMinor = Math.max(Number(order.amount_minor || 0), Number(order.collected_minor || 0))
+    const totalRefunded = Math.min(collectedMinor, alreadyRefunded + refundMinor)
+    const full = totalRefunded >= collectedMinor && collectedMinor > 0
     await env.DB.prepare(`UPDATE refund_requests SET status = 'paid', provider_refund_id = COALESCE(provider_refund_id, ?),
         completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
       WHERE order_id = ? AND status IN ('queued','initiating','processing')`)
@@ -1818,7 +1919,7 @@ export async function scholarshipPaymentEvent(env, body, event) {
     if (!full) {
       await env.DB.prepare(`UPDATE scholarship_orders SET refunded_minor = ?,
           refunded_at = COALESCE(refunded_at, CURRENT_TIMESTAMP),
-          commission_status = CASE WHEN partner_code IS NULL THEN commission_status ELSE 'clawback_pending' END,
+          commission_status = CASE WHEN commission_status = 'clawed_back' THEN 'clawed_back' WHEN COALESCE(commission_minor,0) <= 0 THEN commission_status ELSE 'clawback_pending' END,
           updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'paid'`)
         .bind(totalRefunded, order.id).run()
       await recordAppliedScholarshipRefund(env, order, refundEventKey, refundMinor)

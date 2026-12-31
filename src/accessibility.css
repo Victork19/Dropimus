@@ -1,0 +1,5 @@
+:focus-visible{outline:3px solid #4055E8;outline-offset:2px}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:3px solid #4055E8;outline-offset:2px}
+.inline-form{display:grid;gap:10px;margin:12px 0}.inline-form label{display:grid;gap:6px;font-weight:600}.inline-form input,.inline-form textarea,.inline-form select{width:100%}
+.route-loading{min-height:60vh;display:grid;place-items:center;padding:32px}.route-loading-card{width:min(560px,100%);display:grid;gap:12px}.route-loading-card span{display:block;height:18px;border-radius:999px;background:rgba(9,10,13,.08)}.route-loading-card span:first-child{height:42px;width:62%}
+.support-case-list{display:grid;gap:10px;margin-top:12px}.support-case{border:1px solid rgba(9,10,13,.12);border-radius:16px;padding:12px;background:#fff}

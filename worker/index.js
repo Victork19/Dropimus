@@ -1,4 +1,4 @@
-import { handleExecutions, executionsPaymentEvent, checkRateLimit, readJsonBody, MCP_TOOL_NAMES, sendDailyEmailDigests } from './executions.js'
+import { handleExecutions, executionsPaymentEvent, checkRateLimit, readJsonBody, MCP_TOOL_NAMES, sendDailyEmailDigests, sendWaitlistNotifications, ensureLoop1Schema } from './executions.js'
 import { resolveBachsConfig, bachsHealth } from './bachs.js'
 import { ensureMetricsSchema } from './metrics.js'
 import { runWatchdog } from './orchestration.js'
@@ -92,6 +92,8 @@ async function sessionFor(request, env) {
     let data
     try { data = JSON.parse(new TextDecoder().decode(unb64(payload))) } catch { continue }
     if (!(data.exp > Date.now())) continue
+    data.authAt = Number(data.authAt || data.iat || 0)
+    if (isD1Emergency(env)) data.revocationUnchecked = true
     if (env.DB && !isD1Emergency(env)) {
       try {
         const row = data.jti
@@ -108,12 +110,36 @@ async function sessionFor(request, env) {
   return null
 }
 async function adminOnly(request, env) { return (await sessionFor(request, env)) ? null : json({ error: 'Unauthorized' }, 401) }
+const STEP_UP_MAX_AGE_MS = 12 * 60 * 60 * 1000
+function sensitiveDeskMutation(request, pathname) {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return false
+  if (pathname === '/api/settings' || pathname === '/api/invoices') return true
+  if (/^\/api\/invoices\/[^/]+\/(public-link|issue)$/.test(pathname)) return true
+  if (pathname.startsWith('/api/scholarships/partner-codes')) return true
+  if (pathname === '/api/scholarships/admin/refund' || pathname === '/api/scholarships/admin/fulfilment') return true
+  if (['/api/executions/catalog', '/api/outcomes/catalog', '/api/executions/promo', '/api/outcomes/promo',
+    '/api/desk/refunds/initiate', '/api/desk/admission-codes'].includes(pathname)) return true
+  if (pathname.startsWith('/api/desk/operators') || pathname.startsWith('/api/agents')) return true
+  if (pathname === '/api/approvals') return true
+  return false
+}
+async function stepUpGate(request, env, pathname, cors) {
+  if (!sensitiveDeskMutation(request, pathname)) return null
+  const session = await sessionFor(request, env)
+  if (!session) return null // downstream handler returns its own 401/403
+  if (session.revocationUnchecked || !session.jti || !session.authAt
+      || Date.now() - Number(session.authAt) > STEP_UP_MAX_AGE_MS) {
+    return json({ ok: false, code: 'step_up_required',
+      error: 'Confirm your Desk password to continue with this sensitive action. Nothing was changed.' }, 403, cors)
+  }
+  return null
+}
 function adminPasswordConfigured(env) {
   return Boolean(configuredValue(env.ADMIN_PASSWORD))
 }
 function sessionLifetimeSeconds(env) {
   const requestedDays = Number(configuredValue(env.SESSION_MAX_AGE_DAYS) || 7)
-  const days = Number.isFinite(requestedDays) ? Math.min(30, Math.max(1, requestedDays)) : 7
+  const days = Number.isFinite(requestedDays) ? Math.min(7, Math.max(1, requestedDays)) : 7
   return Math.round(days * 24 * 60 * 60)
 }
 async function verifyPassword(password, env) {
@@ -267,12 +293,33 @@ async function bachsWebhook(request, env) {
   if (!await validWebhook(request, raw, env)) return new Response('Invalid signature', { status: 400 })
   let body; try { body = JSON.parse(raw) } catch { return new Response('Invalid payload', { status: 400 }) }
   const event = body.data || {}; if (!env.DB || !body.id) return new Response('Accepted', { status: 200 })
-  // Process first, record after. Every state change below is conditional
-  // and idempotent, so a Bachs retry after a 500 safely replays. The old
-  // order (record, swallow insert errors) could silently lose a payment.
+  // Atomic claim before processing: concurrent duplicate deliveries
+  // cannot both apply partial refunds or side effects. A processed
+  // claim is a duplicate; a fresh processing claim asks Bachs to
+  // retry; a failed or stale claim can be reclaimed by the retry.
+  await ensureLoop1Schema(env).catch(() => false)
+  const claimId = id()
+  const claimed = await env.DB.prepare(`INSERT OR IGNORE INTO payment_events
+      (id, provider_event_id, event_type, payload_json, verified, status, claimed_at)
+      VALUES (?, ?, ?, ?, 1, 'processing', ?)`)
+    .bind(claimId, body.id, body.type || 'unknown', JSON.stringify(body), new Date().toISOString()).run().catch(() => null)
+  if (!claimed?.meta?.changes) {
+    const existing = await env.DB.prepare('SELECT id, status, claimed_at FROM payment_events WHERE provider_event_id = ?')
+      .bind(body.id).first().catch(() => null)
+    if (!existing) return new Response('Processing failed; please retry', { status: 500 })
+    if (!existing.status || existing.status === 'processed') return new Response('Accepted', { status: 200 })
+    const staleBefore = new Date(Date.now() - 5 * 60 * 1000).toISOString()
+    const reclaimed = await env.DB.prepare(`UPDATE payment_events SET status = 'processing', claimed_at = ?, payload_json = ?
+      WHERE provider_event_id = ? AND (status = 'failed' OR claimed_at IS NULL OR claimed_at < ?)`)
+      .bind(new Date().toISOString(), JSON.stringify(body), body.id, staleBefore).run().catch(() => null)
+    if (!reclaimed?.meta?.changes) return new Response('Event already processing; please retry', { status: 503 })
+  }
+  const markClaim = async (status) => {
+    await env.DB.prepare(`UPDATE payment_events SET status = ?,
+      processed_at = CASE WHEN ? = 'processed' THEN ? ELSE processed_at END WHERE provider_event_id = ?`)
+      .bind(status, status, new Date().toISOString(), body.id).run().catch(() => {})
+  }
   try {
-    const seen = await env.DB.prepare('SELECT id FROM payment_events WHERE provider_event_id = ?').bind(body.id).first().catch(() => null)
-    if (seen) return new Response('Accepted', { status: 200 })
     const scholarshipResult = await scholarshipPaymentEvent(env, body, event)
     const executionResult = await executionsPaymentEvent(env, body, event)
     const checkoutId = event.checkout_id || event.id || ''
@@ -292,12 +339,14 @@ async function bachsWebhook(request, env) {
       if (body.type === 'collection.failed') await env.DB.prepare("UPDATE payments SET status = 'Failed', failed_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Pending'").bind(payment.id).run()
       if ((['collection.refunded','refund.succeeded','collection.refund_succeeded','refund.paid'].includes(body.type) || event.status === 'REFUNDED') && eventAmountMinor !== null && eventAmountMinor > 0 && (!event.currency || event.currency === payment.currency)) { await ensureMetricsSchema(env); await env.DB.prepare("UPDATE payments SET status = CASE WHEN ? >= amount_minor THEN 'Refunded' ELSE status END, refunded_minor = MIN(amount_minor, COALESCE(refunded_minor,0) + ?) WHERE id = ? AND status IN ('Successful','Partially Paid')").bind(eventAmountMinor, eventAmountMinor, payment.id).run() }
     }
-    await env.DB.prepare('INSERT OR IGNORE INTO payment_events (id, provider_event_id, event_type, payload_json, verified) VALUES (?, ?, ?, ?, 1)').bind(id(), body.id, body.type || 'unknown', JSON.stringify(body)).run()
-    // A success event we could not apply must not be silently accepted:
-    // ask Bachs to retry so a paid order cannot strand as unpaid.
     const isSuccessEvent = (body.type === 'collection.succeeded' && ['SUCCEEDED','ACCEPTED','OVERPAID'].includes(event.status)) || (body.type === 'checkout.completed' && event.payment_status === 'paid')
-    if (isSuccessEvent && !payment && executionResult && !executionResult.applied && !scholarshipResult?.applied) return new Response('Payment event not applied yet; please retry', { status: 503 })
+    if (isSuccessEvent && !payment && executionResult && !executionResult.applied && !scholarshipResult?.applied) {
+      await markClaim('failed')
+      return new Response('Payment event not applied yet; please retry', { status: 503 })
+    }
+    await markClaim('processed')
   } catch {
+    await markClaim('failed')
     return new Response('Processing failed; please retry', { status: 500 })
   }
   return new Response('Accepted', { status: 200 })
@@ -402,7 +451,7 @@ export default {
   // Ops watchdog: record internal Desk alerts only. Victor removed email
   // alerts on 29 Dec 2026: lease noise must never reach his inbox.
   async scheduled(event, env, ctx) {
-    if (isD1Emergency(env)) { d1EmergencyAlert(env); return; } await runWatchdog(env).catch(() => []); await sendDailyEmailDigests(env).catch(() => null)
+    if (isD1Emergency(env)) { d1EmergencyAlert(env); return; } await runWatchdog(env).catch(() => []); await sendWaitlistNotifications(env).catch(() => null); await sendDailyEmailDigests(env).catch(() => null)
   }
 }
 
@@ -469,6 +518,21 @@ async function handleRequest(request, env) {
       const requestOrigin = request.headers.get('Origin') || ''
       if (requestOrigin && !allowedOrigins.has(requestOrigin)) return json({ error: 'Cross-site request blocked.' }, 403, cors)
     }
+    // Every browser mutation: a present Origin must be ours, except the
+    // signed Bachs webhook and bearer-authenticated agent/MCP calls
+    // (bearer tokens are not ambient cookie authority).
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)
+        && (url.pathname.startsWith('/api/') || url.pathname === '/mcp')
+        && url.pathname !== '/api/webhooks/bachs') {
+      const requestOrigin = request.headers.get('Origin') || ''
+      const hasBearer = /^Bearer\s+\S+/i.test(request.headers.get('Authorization') || '')
+      if (requestOrigin && !allowedOrigins.has(requestOrigin) && !hasBearer)
+        return json({ error: 'Cross-site request blocked.' }, 403, cors)
+      const declaredLength = Number(request.headers.get('content-length') || 0)
+      if (declaredLength > 262144) return json({ ok: false, error: 'Request body too large.' }, 413, cors)
+    }
+    const stepUpBlocked = await stepUpGate(request, env, url.pathname, cors)
+    if (stepUpBlocked) return stepUpBlocked
     // D1 emergency (97% rows_read 30 Dec 23:40 WAT): buyer auth, payment
     // and download only. MCP, Desk, metrics, presence, queue, doctrine,
     // operators, analytics and admin lists stop before any D1 read.
@@ -485,7 +549,7 @@ async function handleRequest(request, env) {
     if (url.pathname === '/api/health' && request.method === 'GET') { const detail = { worker: 'ok', version: buildVersion, database: 'missing', ...bachsHealth(env) }; if (env.DB && isD1Emergency(env)) detail.database = 'degraded-static'; else if (env.DB) { try { const result = await env.DB.prepare("SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('invoices','payments','payment_events')").first(); detail.database = Number(result?.count || 0) === 3 ? 'connected' : 'incomplete' } catch { detail.database = 'error' } } const healthy = detail.database === 'connected' || (detail.database === 'degraded-static' && detail.bachs === 'configured-unverified'); const isAdmin = Boolean(await sessionFor(request, env)); return json(isAdmin ? { ok: healthy, ...detail } : { ok: healthy, version: buildVersion }, healthy ? 200 : 503, cors) }
     if (url.pathname === '/api/auth/status' && request.method === 'GET') return json({ ok: true, configured: Boolean(configuredValue(env.ADMIN_EMAIL) && configuredValue(env.SESSION_SECRET) && adminPasswordConfigured(env)) }, 200, cors)
     if (url.pathname === '/api/auth/login' && request.method === 'POST') {
-      const body = await request.json().catch(() => ({}))
+      const parsedLogin = await readJsonBody(request, 16384); const body = parsedLogin.error ? {} : parsedLogin.body
       const configuredEmail = configuredValue(env.ADMIN_EMAIL).toLowerCase()
       const submittedEmail = String(body.email || '').trim().toLowerCase()
       if (!configuredEmail || !configuredValue(env.SESSION_SECRET) || !adminPasswordConfigured(env)) return json({ error: 'Administrator authentication is not configured correctly' }, 503, cors)
@@ -502,14 +566,47 @@ async function handleRequest(request, env) {
       const jti = id()
       const expiresAt = new Date(Date.now() + maxAge * 1000).toISOString()
       try {
-        if (env.DB) await env.DB.prepare('INSERT INTO admin_sessions (jti, expires_at) VALUES (?, ?)').bind(jti, expiresAt).run()
+        if (env.DB) {
+          // One live Desk session: a new login revokes every prior one.
+          await env.DB.prepare('UPDATE admin_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE revoked_at IS NULL').run().catch(() => {})
+          await env.DB.prepare('INSERT INTO admin_sessions (jti, expires_at) VALUES (?, ?)').bind(jti, expiresAt).run()
+        }
       } catch { /* pre-0013: stateless until migration lands */ }
-      const payload = b64(bytes(JSON.stringify({ sub: 'admin', jti, exp: Date.now() + maxAge * 1000 })))
+      const payload = b64(bytes(JSON.stringify({ sub: 'admin', jti, iat: Date.now(), authAt: Date.now(), exp: Date.now() + maxAge * 1000 })))
       const signature = await hmac(payload, env.SESSION_SECRET)
       const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors })
       headers.append('Set-Cookie', `${cookieName}=${payload}.${signature}; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=${maxAge}`)
       headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`)
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers })
+    }
+    if (url.pathname === '/api/auth/step-up' && request.method === 'POST') {
+      const session = await sessionFor(request, env)
+      if (!session) return json({ error: 'Unauthorized' }, 401, cors)
+      const parsedStepUp = await readJsonBody(request, 16384); const body = parsedStepUp.error ? {} : parsedStepUp.body
+      const configuredEmail = configuredValue(env.ADMIN_EMAIL).toLowerCase()
+      const throttleKey = await loginThrottleKey(request, configuredEmail)
+      const retryAfter = await loginRetryAfterSeconds(env, throttleKey)
+      if (retryAfter > 0) return json({ error: 'Too many failed sign-in attempts. Try again later.' }, 429, { ...cors, 'Retry-After': String(retryAfter) })
+      if (!(await verifyPassword(String(body.password ?? ''), env))) {
+        await recordLoginFailure(env, throttleKey)
+        return json({ ok: false, code: 'step_up_failed', error: 'Password did not match. Nothing was changed.' }, 401, cors)
+      }
+      await clearLoginFailures(env, throttleKey)
+      const jti = id()
+      const expiresAt = new Date(Number(session.exp)).toISOString()
+      try {
+        if (env.DB) {
+          if (session.jti) await env.DB.prepare('UPDATE admin_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE jti = ?').bind(session.jti).run()
+          await env.DB.prepare('INSERT INTO admin_sessions (jti, expires_at) VALUES (?, ?)').bind(jti, expiresAt).run()
+        }
+      } catch { /* session rotation is best effort pre-migration */ }
+      const payload = b64(bytes(JSON.stringify({ sub: 'admin', jti, iat: Number(session.iat || Date.now()), authAt: Date.now(), exp: Number(session.exp) })))
+      const signature = await hmac(payload, env.SESSION_SECRET)
+      const maxAge = Math.max(0, Math.floor((Number(session.exp) - Date.now()) / 1000))
+      const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors })
+      headers.append('Set-Cookie', `${cookieName}=${payload}.${signature}; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=${maxAge}`)
+      headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`)
+      return new Response(JSON.stringify({ ok: true, stepUp: true }), { status: 200, headers })
     }
     if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
       const session = await sessionFor(request, env)
@@ -521,7 +618,7 @@ async function handleRequest(request, env) {
       headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`)
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers })
     }
-    if (url.pathname === '/api/auth/me' && request.method === 'GET') return json({ authenticated: Boolean(await sessionFor(request, env)) }, 200, cors)
+    if (url.pathname === '/api/auth/me' && request.method === 'GET') { const session = await sessionFor(request, env); return json({ authenticated: Boolean(session), stepUpFresh: Boolean(session?.authAt && Date.now() - Number(session.authAt) <= STEP_UP_MAX_AGE_MS) }, 200, cors) }
     if (url.pathname.startsWith('/api/public/invoices/') && request.method === 'GET') {
       const ip = request.headers.get('cf-connecting-ip') || 'unknown'
       if (!(await checkRateLimit(env, 'public-invoice', ip, 60, 3600))) return json({ error: 'Too many requests. Wait a little and try again.' }, 429, { ...cors, 'Retry-After': '60' })

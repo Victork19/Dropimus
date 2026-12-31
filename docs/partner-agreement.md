@@ -79,3 +79,13 @@ Internal test codes are not partner proof.
 3. Proof gate: one completed paid external order before partner outreach
    is treated as proven distribution. Zero completed paid external
    windows were recorded in the 31 December 2026 audit.
+
+## Loop 1 code alignment, draft
+
+Code now gates commission to the documented scope: real partner codes
+earn only after PARTNER_PROGRAM_APPROVED=1, only on the bundle, at the
+unchanged 40 percent rate. Database and upgrade earn no commission.
+Self-referral earns nothing. Internal-test codes earn only in Bachs
+sandbox. Desk creation of real partner codes is blocked until approval.
+This alignment does not approve the programme, payout rail or timing.
+
