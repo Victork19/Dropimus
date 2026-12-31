@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 const read=(p)=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8')
 test('landing has no dashboard skeleton, washed reveal, blur, horizontal or boxy process',()=>{
  const index=read('index.html'), ui=read('src/executions.tsx'), css=read('src/v97.css')
- assert.match(index,/<div id="root"><\/div>/)
+ assert.match(index,/data-prerendered-landing="true"/); assert.doesNotMatch(index,/route-loading|skeleton/i)
  assert.doesNotMatch(index,/aria-hidden="true" style=|#E5E5E5|drp_boot_retry/)
  const landing=ui.slice(ui.indexOf('function LandingPursuits'),ui.indexOf('const RELIEF'))
  assert.doesNotMatch(landing,/scroll-reveal|simple-steps|approval-doc|PromiseBand|process-rail|panel-blur/)
