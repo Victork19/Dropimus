@@ -2,7 +2,7 @@
    Reverts harmful simplification (imageless bland rows) and fixed
    light-Grainient wash over hero. Backend/P0/database untouched.
    Geist, black #090A0D, ultramarine #4055E8, citron #D7E64B. */
-.executions-shell{background:radial-gradient(58rem 34rem at 88% 4%,rgba(215,230,75,.38),transparent 62%),radial-gradient(72rem 44rem at 6% 18%,rgba(64,85,232,.26),transparent 64%),linear-gradient(180deg,#E7EBFF 0%,#F4F7E8 34%,#EEF1FF 68%,#F7F9E9 100%)}
+.executions-shell,.scholarships-shell.executions-shell{background:radial-gradient(58rem 34rem at 88% 4%,rgba(215,230,75,.38),transparent 62%),radial-gradient(72rem 44rem at 6% 18%,rgba(64,85,232,.26),transparent 64%),linear-gradient(180deg,#E7EBFF 0%,#F4F7E8 34%,#EEF1FF 68%,#F7F9E9 100%)}
 .executions-shell>.nav{background:#090A0D!important;color:#FFFFFF}
 .execution-hero{color:#FFFFFF}
 .execution-hero-copy h1{color:#FFFFFF!important}

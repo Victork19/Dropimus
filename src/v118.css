@@ -97,3 +97,30 @@
 .executions-nav.nav-open .nav-links a,.executions-nav.nav-open .nav-links button,.route-shell .route-masthead.nav-open .nav-links a{color:#090A0D!important;background:transparent!important;border:0!important;font:650 16px Geist,system-ui,sans-serif!important;padding:13px 14px!important;border-radius:14px!important;text-decoration:none!important}
 .executions-nav.nav-open .nav-links a:hover,.executions-nav.nav-open .nav-links button:hover,.route-shell .route-masthead.nav-open .nav-links a:hover{background:#4055E8!important;color:#FFFFFF!important}
 .executions-nav.nav-open .nav-links small,.route-shell .route-masthead.nav-open .nav-links small{color:#4055E8!important}
+
+/* Scholarships restore landing design language, Victor 31 Dec 2026.
+   Root cause: scholarships diverged with a plain Menu pill, plain
+   dropdown and a heavy white wash over the light Grainient, which
+   turned the field muddy grey. Scholarships now uses the exact
+   landing masthead markup (brand, inline links, MENU divider lines,
+   numbered dropdown) and the exact landing light Grainient field. */
+.scholarships-shell>.scholarships-grainient{opacity:.42!important}
+.scholarships-shell>.scholarships-grainient::after{
+  background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.35) 34%,rgba(255,255,255,.55) 100%)!important;
+}
+.scholarships-shell>.scholarships-bar{
+  position:sticky!important;top:0;z-index:1000!important;
+  display:flex;align-items:center;gap:36px;
+  height:64px;padding:0 clamp(20px,4vw,56px)!important;
+  background:rgba(9,10,13,.96)!important;color:#FFFFFF;
+  border-bottom:1px solid rgba(255,255,255,.12);
+  backdrop-filter:blur(14px);box-shadow:none!important;overflow:visible!important;
+}
+@media(max-width:760px){
+  .scholarships-shell>.scholarships-bar{height:60px;padding:0 16px!important;gap:14px}
+  .scholarships-shell>.scholarships-grainient{opacity:.42!important}
+}
+
+@media(max-width:1080px){.scholarships-shell>.scholarships-bar .masthead-inline{display:none!important}.scholarships-shell>.scholarships-bar .masthead-actions{margin-left:auto}}
+
+.scholarships-shell>.scholarships-bar .nav-links a:first-child{display:flex!important}

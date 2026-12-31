@@ -335,27 +335,29 @@ export function ScholarshipsPage() {
     ['Labels', '1,315 conditional unverified · 537 partial unverified · 186 strict-signalled unverified'],
   ]
   return (
-    <div className="scholarships-shell">
-      <GrainientBackground className="scholarships-grainient" variant="light" />
-      <header className="scholarships-bar">
-        <a className="scholarships-brand" href="/"><Mark tone="light" /><span>Dropimus</span></a>
-        <div className="sch-menu-wrap">
-          <button type="button" className="sch-menu-btn" aria-expanded={menuOpen} aria-controls="scholarships-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}>{menuOpen ? 'Close' : 'Menu'}</button>
-          {menuOpen && (
-            <nav className="sch-menu" id="scholarships-menu" aria-label="Main navigation" onClick={() => setMenuOpen(false)}>
-              <a href="/">Home</a>
-              <a href="/executions/">Executions</a>
-              <a href="/executions/scholarship-operator">Scholarship Pursuit</a>
-              <a href="https://app.dropimus.com/#/dashboard/overview">Dashboard</a>
-              <a href="/contact">Contact</a>
-              <a href="/refunds">Refunds</a>
-              <a href="/csv-licence">CSV licence</a>
-              <a href="/data-methodology">Data methodology</a>
-              <a href="/terms">Terms</a>
-              <a href="/privacy">Privacy</a>
-            </nav>
-          )}
+    <div className="scholarships-shell executions-shell">
+      <GrainientBackground className="scholarships-grainient page-grainient" variant="light" />
+      <header className={`nav executions-nav scholarships-bar ${menuOpen ? 'nav-open' : ''}`}>
+        <a className="brand" href="/" aria-label="Dropimus home"><Mark tone="light" /><span className="brand-word">Dropimus</span></a>
+        <nav className="masthead-inline" aria-label="Primary">
+          <a href="/executions/">Executions</a>
+          <a href="/#how">How it works</a>
+          <a href="https://app.dropimus.com/">Dashboard</a>
+        </nav>
+        <div className="masthead-actions">
+          <button type="button" className="nav-menu-btn" aria-expanded={menuOpen} aria-controls="scholarships-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen((v) => !v)}><span className="menu-word">{menuOpen ? 'CLOSE' : 'MENU'}</span><span className="menu-divider" aria-hidden="true" /><span className="menu-lines" aria-hidden="true"><i /><i /></span></button>
         </div>
+        <nav className="nav-links" id="scholarships-menu" aria-label="Main navigation" aria-hidden={!menuOpen} onClick={() => setMenuOpen(false)}>
+          <a href="/" tabIndex={menuOpen ? 0 : -1}><small>01</small>Home</a>
+          <a href="/executions/" tabIndex={menuOpen ? 0 : -1}><small>02</small>Executions</a>
+          <a href="/#how" tabIndex={menuOpen ? 0 : -1}><small>03</small>How it works</a>
+          <a href="https://app.dropimus.com/" tabIndex={menuOpen ? 0 : -1}><small>04</small>Dashboard</a>
+          <a href="/contact" tabIndex={menuOpen ? 0 : -1}><small>05</small>Contact</a>
+          <a href="/privacy" tabIndex={menuOpen ? 0 : -1}><small>06</small>Privacy</a>
+          <a href="/terms" tabIndex={menuOpen ? 0 : -1}><small>07</small>Terms</a>
+          <a href="/refunds" tabIndex={menuOpen ? 0 : -1}><small>08</small>Refunds</a>
+          <a href="/data-methodology" tabIndex={menuOpen ? 0 : -1}><small>09</small>Data methodology</a>
+        </nav>
       </header>
       <main>
         {(paymentReturn === 'success' || paymentReturn === 'cancelled') && (
