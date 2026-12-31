@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Check, FileText, ShieldCheck, Target } from 'lucide-react'
 import { Mark } from './logo'
 import { CustomSelect } from './custom-select'
-import { SCHOLARSHIP_COUNTS, shippedRoutesLabel, verifiedShippedLabel, inventoryTotalLabel, closedExcludedLabel } from './scholarship-counts'
+import { SCHOLARSHIP_COUNTS, SCHOLARSHIP_PRICE_LABELS, shippedRoutesLabel, verifiedShippedLabel, inventoryTotalLabel, closedExcludedLabel } from './scholarship-counts'
 import { GrainientBackground } from './grainient-background'
 import './scholarships.css'
+import { writeExpiring, PII_SESSION_TTL_MS } from './storage-privacy'
+import { useModalFocus } from './modal-focus'
 
 type RecordItem = {
   id: string; title: string; institution: string; country: string; levels: string[]; fields: string[]
@@ -29,6 +31,7 @@ export function ScholarshipsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<RecordItem | null>(null)
+  const detailRef = useModalFocus<HTMLElement>(Boolean(selected), () => setSelected(null))
   const [savedOnly, setSavedOnly] = useState(false)
   const [filters, setFilters] = useState({ q: '', level: '', field: '', country: '', state: '', dependency: '', funding: '', tier: '', verification: '', nigerian: '', strict: '' })
   const [feasibility, setFeasibility] = useState<any>(null)
@@ -197,7 +200,7 @@ export function ScholarshipsPage() {
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data.ok) throw new Error(data.error || 'Feasibility screen failed.')
-      try { sessionStorage.setItem('drp_scholarship_intake', JSON.stringify(Object.fromEntries([...form.entries()].map(([k, v]) => [k, String(v)])))) } catch { /* storage unavailable */ }
+      writeExpiring(sessionStorage, 'drp_scholarship_intake', Object.fromEntries([...form.entries()].map(([k, v]) => [k, String(v)])), PII_SESSION_TTL_MS)
       setFeasibility(data); setGuestEmail(String(form.get('email') || '').trim().toLowerCase())
     } catch (e) { setError(e instanceof Error ? e.message : 'Feasibility screen failed.') }
     finally { setChecking(false) }
@@ -293,8 +296,8 @@ export function ScholarshipsPage() {
   }
 
   const terms = offer?.terms || {}
-  const dbPrice = offer?.database?.display || offer?.pricing?.database?.display || '₦4,900'
-  const bundlePrice = offer?.bundle?.display || offer?.pricing?.bundle?.display || '₦14,900'
+  const dbPrice = offer?.database?.display || offer?.pricing?.database?.display || SCHOLARSHIP_PRICE_LABELS.database
+  const bundlePrice = offer?.bundle?.display || offer?.pricing?.bundle?.display || SCHOLARSHIP_PRICE_LABELS.bundle
   const upgradePrice = offer?.database?.upgradeDisplay || offer?.pricing?.upgrade?.display || '₦10,000'
   const dbCharge = offer?.database?.chargeDisplay || dbPrice
   const bundleCharge = offer?.bundle?.chargeDisplay || bundlePrice
@@ -561,7 +564,7 @@ export function ScholarshipsPage() {
       </main>
       {selected && (
         <div className="scholarship-detail-backdrop" role="presentation" onClick={() => setSelected(null)}>
-          <article className="scholarship-detail" role="dialog" aria-modal="true" aria-label={selected.title} onClick={(e) => e.stopPropagation()}>
+          <article ref={detailRef} tabIndex={-1} className="scholarship-detail" role="dialog" aria-modal="true" aria-label={selected.title} onClick={(e) => e.stopPropagation()}>
             <button className="scholarship-close" type="button" onClick={() => setSelected(null)} aria-label="Close record">×</button>
             <p className="scholarships-kicker">{selected.country} · {selected.stateLabel}</p>
             <h2>{selected.title}</h2><p className="scholarship-institution">{selected.institution}</p>

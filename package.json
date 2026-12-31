@@ -8,7 +8,11 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "deploy:cloudflare": "npx wrangler d1 migrations apply dropimus --remote && npx wrangler deploy",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "check:counts": "node scripts/check-counts.mjs",
+    "check:live": "node scripts/check-live.mjs",
+    "data:refresh": "node scripts/data-refresh.mjs"
   },
   "dependencies": {
     "gsap": "3.15.1",

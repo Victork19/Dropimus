@@ -1254,7 +1254,7 @@ test("desk host routing: root login, /desk redirects, login path preserved", asy
     body: JSON.stringify({ email: "admin@example.com", password: "correct-horse-battery" }),
   }), env);
   assert.equal(login.status, 200);
-  assert.match(login.headers.get("set-cookie") || "", /HttpOnly; Secure; SameSite=None/);
+  assert.match(login.headers.get("set-cookie") || "", /HttpOnly; Secure; SameSite=Lax/);
   const foreign = await worker.fetch(new Request("https://desk.dropimus.com/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: "https://evil.example", "x-dropimus-desk": "1" },
@@ -1593,6 +1593,7 @@ test("Bachs key prefix routes sandbox and live hosts; unknown prefix never calls
     db.prepare("UPDATE outcome_orders SET status = 'proof_ready', payment_status = 'Successful'").run();
     db.prepare("DELETE FROM capacity_reservations").run();
     // Live key goes only to the live host.
+    Object.assign(env, { DATABASE_CANARY_MODE: '0', FULL_LAUNCH_APPROVED: '1', CANARY_GATE_OWNERSHIP: '1', CANARY_GATE_PAYMENT: '1', CANARY_GATE_FULFILMENT: '1', CANARY_GATE_SUPPORT: '1', CANARY_GATE_ACCURATE_CLAIMS: '1' }); // full-launch fixture: routing subject, canary default covered separately
     env.BACHS_API_KEY = " 'sk_live_fakekey' ";
     res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
     assert.equal(res.status, 200);

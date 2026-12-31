@@ -12,9 +12,8 @@ resolved by Victor and legal review before this licence is relied on.
 - One personal, watermarked CSV snapshot of the scholarship database as
   described at purchase, delivered by email with a signed download link.
   Current shipped snapshot: 30 December 2026, 15,204 non-closed routes,
-  6,004 verified. Strict core count must be generated from the shipped
-  dataset before quoting; see docs/data-methodology.md for the open
-  1,434 versus 1,433 conflict.
+  6,004 verified. Strict core, generated: strict shipped 1,465, strict
+  buyer 1,434 at snapshot; see docs/data-methodology.md.
 - Signed link lifetime and resend rules are as stated at purchase. Terms
   audited 31 December 2026 state a signed link for 90 days. [VICTOR TO
   CONFIRM: link lifetime, resend limit and whether a fresh link can be

@@ -5,7 +5,9 @@ import { runWatchdog } from './orchestration.js'
 import { handlePermissionRegistry } from './permission-registry.js'
 import { handleSiteApprovals } from './site-approval-registry.js'
 import { handleScholarships, scholarshipPaymentEvent } from './scholarships.js'
-import { isD1Emergency, d1EmergencyAlert, d1EmergencyUntil } from './d1-reads.js'
+import { isD1Emergency, d1EmergencyAlert, d1EmergencyUntil, lastBudgetLevel, knownUsageFloor } from './d1-reads.js'
+import { logStructuredError, newRequestId } from './observability.js'
+import { applyRouteMeta, routeMetaFor } from './route-meta.js'
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...extra } })
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.r2.cloudflarestorage.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' mailto:",
@@ -110,18 +112,30 @@ async function sessionFor(request, env) {
   return null
 }
 async function adminOnly(request, env) { return (await sessionFor(request, env)) ? null : json({ error: 'Unauthorized' }, 401) }
-const STEP_UP_MAX_AGE_MS = 12 * 60 * 60 * 1000
-function sensitiveDeskMutation(request, pathname) {
+// Step-up (loop 2): money and credential actions in Desk need a password
+// confirmation no older than 15 minutes. Deny by default: any mutation
+// carrying a Desk admin session requires fresh step-up unless the path is
+// an explicitly exempt buyer, public or auth route. Bearer agent calls
+// carry no admin cookie, so agent work is unaffected; a request with both
+// an admin cookie and a bearer token is treated as Desk and gated.
+export const STEP_UP_MAX_AGE_MS = 15 * 60 * 1000
+const STEP_UP_EXEMPT_PREFIXES = [
+  '/api/auth/', '/api/webhooks/', '/api/public/', '/api/payments/checkout',
+  '/api/executions/account/', '/api/outcomes/account/',
+  '/api/executions/checkout', '/api/outcomes/checkout',
+  '/api/executions/promo/validate', '/api/outcomes/promo/validate',
+  '/api/executions/status', '/api/outcomes/status',
+  '/api/executions/approve', '/api/outcomes/approve',
+  '/api/scholarships/checkout', '/api/scholarships/feasibility',
+  '/api/scholarships/resend-csv', '/api/scholarships/download-link',
+  '/api/scholarships/correction', '/api/scholarships/saved',
+]
+export function sensitiveDeskMutation(request, pathname) {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return false
-  if (pathname === '/api/settings' || pathname === '/api/invoices') return true
-  if (/^\/api\/invoices\/[^/]+\/(public-link|issue)$/.test(pathname)) return true
-  if (pathname.startsWith('/api/scholarships/partner-codes')) return true
-  if (pathname === '/api/scholarships/admin/refund' || pathname === '/api/scholarships/admin/fulfilment') return true
-  if (['/api/executions/catalog', '/api/outcomes/catalog', '/api/executions/promo', '/api/outcomes/promo',
-    '/api/desk/refunds/initiate', '/api/desk/admission-codes'].includes(pathname)) return true
-  if (pathname.startsWith('/api/desk/operators') || pathname.startsWith('/api/agents')) return true
-  if (pathname === '/api/approvals') return true
-  return false
+  if (!(pathname.startsWith('/api/') || pathname === '/mcp')) return false
+  if (pathname === '/mcp') return false // bearer agent surface, no admin cookie authority
+  if (STEP_UP_EXEMPT_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix))) return false
+  return true
 }
 async function stepUpGate(request, env, pathname, cors) {
   if (!sensitiveDeskMutation(request, pathname)) return null
@@ -130,7 +144,7 @@ async function stepUpGate(request, env, pathname, cors) {
   if (session.revocationUnchecked || !session.jti || !session.authAt
       || Date.now() - Number(session.authAt) > STEP_UP_MAX_AGE_MS) {
     return json({ ok: false, code: 'step_up_required',
-      error: 'Confirm your Desk password to continue with this sensitive action. Nothing was changed.' }, 403, cors)
+      error: 'Confirm your Desk password to continue. Sensitive Desk actions need confirmation within the last 15 minutes. Nothing was changed.' }, 403, cors)
   }
   return null
 }
@@ -446,12 +460,27 @@ async function mcpConnection(request, env, cors) {
 
 export default {
   async fetch(request, env) {
-    return withSecurityHeaders(await handleRequest(request, env))
+    try {
+      return withSecurityHeaders(await handleRequest(request, env))
+    } catch (error) {
+      // Structured, PII-free: route template and error class only.
+      const requestId = newRequestId()
+      logStructuredError({ error, code: 'internal_error', status: 500,
+        method: request.method, pathname: new URL(request.url).pathname, requestId })
+      return withSecurityHeaders(json({ ok: false, code: 'internal_error', requestId,
+        error: 'Something failed on our side. Nothing was charged by this request. Quote the request id if you contact support.' }, 500))
+    }
   },
   // Ops watchdog: record internal Desk alerts only. Victor removed email
   // alerts on 29 Dec 2026: lease noise must never reach his inbox.
   async scheduled(event, env, ctx) {
-    if (isD1Emergency(env)) { d1EmergencyAlert(env); return; } await runWatchdog(env).catch(() => []); await sendWaitlistNotifications(env).catch(() => null); await sendDailyEmailDigests(env).catch(() => null)
+    if (isD1Emergency(env)) { d1EmergencyAlert(env); return; }
+    const cronStep = (code, run) => run().catch((error) => {
+      logStructuredError({ error, code, status: 500, method: 'POST', pathname: '/cron' }); return null
+    })
+    await cronStep('cron_watchdog_failed', () => runWatchdog(env))
+    await cronStep('cron_waitlist_failed', () => sendWaitlistNotifications(env))
+    await cronStep('cron_digest_failed', () => sendDailyEmailDigests(env))
   }
 }
 
@@ -546,7 +575,7 @@ async function handleRequest(request, env) {
         || ['/api/scholarships/offer','/api/scholarships/demo','/api/scholarships/feasibility','/api/scholarships/checkout','/api/scholarships/me','/api/scholarships/download-link','/api/scholarships/download.csv','/api/scholarships/search','/api/scholarships/order-status','/api/scholarships/resend-csv'].includes(p)
       if (!allowed) return json({ ok: false, error: 'Dropimus is in D1 emergency degrade until the daily reset. Buyer sign-in, payment and downloads stay open; operator and agent reads are paused.', code: 'd1_emergency_degrade', degraded: true, retryAfterUtc: d1EmergencyUntil(env) }, 503, { ...cors, 'Retry-After': '1200', 'X-Dropimus-Degraded': 'd1-emergency' })
     }
-    if (url.pathname === '/api/health' && request.method === 'GET') { const detail = { worker: 'ok', version: buildVersion, database: 'missing', ...bachsHealth(env) }; if (env.DB && isD1Emergency(env)) detail.database = 'degraded-static'; else if (env.DB) { try { const result = await env.DB.prepare("SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('invoices','payments','payment_events')").first(); detail.database = Number(result?.count || 0) === 3 ? 'connected' : 'incomplete' } catch { detail.database = 'error' } } const healthy = detail.database === 'connected' || (detail.database === 'degraded-static' && detail.bachs === 'configured-unverified'); const isAdmin = Boolean(await sessionFor(request, env)); return json(isAdmin ? { ok: healthy, ...detail } : { ok: healthy, version: buildVersion }, healthy ? 200 : 503, cors) }
+    if (url.pathname === '/api/health' && request.method === 'GET') { const detail = { worker: 'ok', version: buildVersion, database: 'missing', ...bachsHealth(env) }; if (env.DB && isD1Emergency(env)) detail.database = 'degraded-static'; else if (env.DB) { try { const result = await env.DB.prepare("SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('invoices','payments','payment_events')").first(); detail.database = Number(result?.count || 0) === 3 ? 'connected' : 'incomplete' } catch { detail.database = 'error' } } const healthy = detail.database === 'connected' || (detail.database === 'degraded-static' && detail.bachs === 'configured-unverified'); const isAdmin = Boolean(await sessionFor(request, env)); const d1 = { emergency: isD1Emergency(env), emergencyUntil: isD1Emergency(env) ? d1EmergencyUntil(env) : null, budgetLevel: lastBudgetLevel(env), knownUsageFloor: knownUsageFloor(env) }; return json(isAdmin ? { ok: healthy, ...detail, d1 } : { ok: healthy, version: buildVersion }, healthy ? 200 : 503, cors) }
     if (url.pathname === '/api/auth/status' && request.method === 'GET') return json({ ok: true, configured: Boolean(configuredValue(env.ADMIN_EMAIL) && configuredValue(env.SESSION_SECRET) && adminPasswordConfigured(env)) }, 200, cors)
     if (url.pathname === '/api/auth/login' && request.method === 'POST') {
       const parsedLogin = await readJsonBody(request, 16384); const body = parsedLogin.error ? {} : parsedLogin.body
@@ -575,8 +604,8 @@ async function handleRequest(request, env) {
       const payload = b64(bytes(JSON.stringify({ sub: 'admin', jti, iat: Date.now(), authAt: Date.now(), exp: Date.now() + maxAge * 1000 })))
       const signature = await hmac(payload, env.SESSION_SECRET)
       const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors })
-      headers.append('Set-Cookie', `${cookieName}=${payload}.${signature}; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=${maxAge}`)
-      headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`)
+      headers.append('Set-Cookie', `${cookieName}=${payload}.${signature}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`)
+      headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`)
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers })
     }
     if (url.pathname === '/api/auth/step-up' && request.method === 'POST') {
@@ -604,8 +633,8 @@ async function handleRequest(request, env) {
       const signature = await hmac(payload, env.SESSION_SECRET)
       const maxAge = Math.max(0, Math.floor((Number(session.exp) - Date.now()) / 1000))
       const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors })
-      headers.append('Set-Cookie', `${cookieName}=${payload}.${signature}; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=${maxAge}`)
-      headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`)
+      headers.append('Set-Cookie', `${cookieName}=${payload}.${signature}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`)
+      headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`)
       return new Response(JSON.stringify({ ok: true, stepUp: true }), { status: 200, headers })
     }
     if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
@@ -614,8 +643,8 @@ async function handleRequest(request, env) {
         if (env.DB && session?.jti) await env.DB.prepare('UPDATE admin_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE jti = ?').bind(session.jti).run()
       } catch { /* pre-0013 */ }
       const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors })
-      headers.append('Set-Cookie', `${cookieName}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`)
-      headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`)
+      headers.append('Set-Cookie', `${cookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`)
+      headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`)
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers })
     }
     if (url.pathname === '/api/auth/me' && request.method === 'GET') { const session = await sessionFor(request, env); return json({ authenticated: Boolean(session), stepUpFresh: Boolean(session?.authAt && Date.now() - Number(session.authAt) <= STEP_UP_MAX_AGE_MS) }, 200, cors) }
@@ -650,26 +679,15 @@ async function handleRequest(request, env) {
       headers.append('Set-Cookie', `dropimus_attribution=${encodeURIComponent(browsingRef)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${90 * 24 * 3600}`)
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
     }
-    const executionSlug = url.pathname.match(/^\/executions\/([a-z0-9][a-z0-9-]{2,63})\/?$/)?.[1]
-    if (!executionSlug || request.method !== 'GET' || !(assetResponse.headers.get('content-type') || '').includes('text/html')) return withAttributionCookie(assetResponse)
-    const executionMeta = {
-      'job-application-operator': ['Job Search & Applications', 'Open-capacity 3-Day Job Sprint ₦5,000 in Nigeria, USD 4.00 outside: minimum 10 roles researched, 5 screened, 2 prepared; caps 60, 25, 10. Submitted cap 20, minimum 0, open while capacity lasts. No job or interview is guaranteed.'],
-      'scholarship-operator': ['Scholarship Pursuit', 'Open-capacity 3-Day Scholarship Sprint ₦5,000 in Nigeria, USD 4.00 outside: minimum 8 researched, 4 screened, 2 packs prepared; caps 30, 12, 4. Submitted cap 4, minimum 0, open while capacity lasts. Awards are not guaranteed.'],
-      'grant-hunter-operator': ['Funding & Grant Pursuit', 'Open-capacity 3-Day Funding Sprint ₦5,000 in Nigeria, USD 4.00 outside: minimum 5 researched, 2 screened, 1 draft pack; caps 20, 8, 2. Submitted cap 2, minimum 0, open while capacity lasts. Awards are not guaranteed.'],
-      'client-acquisition-operator': ['Client Acquisition', 'Open-capacity 3-Day Client Sprint ₦5,000 in Nigeria, USD 4.00 outside: minimum 15 researched, 8 qualified, 5 contact-ready; caps 60, 25, 20. Outreach sent cap 20, minimum 0, open while capacity lasts. Clients and revenue are not guaranteed.'],
-      'airdrop-hunting-operator': ['Airdrop Eligibility & Monitoring', 'Open-capacity 3-Day Airdrop Sprint ₦5,000, one public wallet: minimum 10 researched, 5 eligibility-checked, 1 prepared, 3 monitoring checks; claims cap 5, minimum 0, open while capacity lasts. No reward is guaranteed and points are worth zero until paid.'],
-    }[executionSlug]
-    if (!executionMeta) return withAttributionCookie(assetResponse)
-    const [name, description] = executionMeta
-    const canonical = `https://dropimus.com/executions/${executionSlug}`
-    const title = `${name} execution · Dropimus`
-    let html = await assetResponse.text()
-    html = html
-      .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
-      .replace(/<meta name="description" content="[^"]*" \/>/, `<meta name="description" content="${description}" />`)
-      .replace(/<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="${canonical}" />`)
-      .replace(/<meta property="og:title" content="[^"]*" \/>/, `<meta property="og:title" content="${title}" /><meta property="og:url" content="${canonical}" />`)
-      .replace(/<meta property="og:description" content="[^"]*" \/>/, `<meta property="og:description" content="${description}" /><meta name="twitter:title" content="${title}" /><meta name="twitter:description" content="${description}" />`)
+    // OG/meta basics for known public routes only. App, Desk and
+    // downloads hosts keep the shell untouched, and unknown paths are
+    // never given a marketing canonical.
+    const publicHost = !['app.dropimus.com', 'desk.dropimus.com', 'downloads.dropimus.com'].includes(url.hostname)
+    if (!publicHost || request.method !== 'GET' || !routeMetaFor(url.pathname)
+        || !(assetResponse.headers.get('content-type') || '').includes('text/html')) {
+      return withAttributionCookie(assetResponse)
+    }
+    const html = applyRouteMeta(await assetResponse.text(), url.pathname)
     const headers = new Headers(assetResponse.headers)
     headers.set('content-type', 'text/html; charset=utf-8')
     headers.delete('content-length')

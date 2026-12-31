@@ -79,9 +79,9 @@ test('listing, migration and webhook wiring are present', async () => {
   assert.match(worker, /scholarshipPaymentEvent/)
   assert.match(worker, /api\/scholarships/)
   assert.match(migration, /scholarship_entitlements/)
-  assert.match(page, /₦14,900/)
+  assert.match(page, /SCHOLARSHIP_PRICE_LABELS\.bundle/)
   assert.match(page, /Database only/)
-  assert.match(page, /₦4,900/)
+  assert.match(page, /SCHOLARSHIP_PRICE_LABELS\.database/)
   assert.match(page, /Feasibility first|Check my routes/)
   assert.doesNotMatch(page, /1,565|10,216 fully funded/)
 })
@@ -481,7 +481,7 @@ test('database email-only checkout, no code, CSV emailed once with signed link',
     assert.match(againSandbox.next, /Check your email/)
     assert.doesNotMatch(page, /alreadyPaid.*location\.reload/)
     assert.match(page, /checkoutNotice/)
-    const liveEnv = { ...env, BACHS_API_KEY: 'sk_live_unit_test' }
+    const liveEnv = { ...env, BACHS_API_KEY: 'sk_live_unit_test', DATABASE_CANARY_MODE: '0', FULL_LAUNCH_APPROVED: '1', CANARY_GATE_OWNERSHIP: '1', CANARY_GATE_PAYMENT: '1', CANARY_GATE_FULFILMENT: '1', CANARY_GATE_SUPPORT: '1', CANARY_GATE_ACCURATE_CLAIMS: '1' } // full-launch fixture
     const liveCheckout = await (await callScholarships(liveEnv, '/api/scholarships/checkout', {
       method: 'POST', body: { product: 'database', email: 'buyer@example.com' },
     })).json()

@@ -50,8 +50,8 @@ Internal test codes are not partner proof.
   volume. Submitted minimum is 0 unless a personalised floor was locked
   before payment for that buyer.
 - Quote scholarship counts only with the split together: 15,204
-  non-closed routes, 6,004 verified, strict core only once generated and
-  reconciled. Never quote 15,278, 6,008, 17,163 or 46,182 as a
+  non-closed routes, 6,004 verified, strict buyer 1,434 at the
+  30 December 2026 snapshot. Never quote 15,278, 6,008, 17,163 or 46,182 as a
   buyer-facing scholarship claim.
 - No spam, bought traffic presented as organic, impersonation, fake
   reviews, fake scarcity, or bidding on Dropimus brand terms without

@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { PasswordInput } from './password-input'
-import { SCHOLARSHIP_COUNTS, shippedRoutesLabel, verifiedShippedLabel } from './scholarship-counts'
+import { clearPiiStorage, readExpiring, sweepExpiredPiiStorage, writeExpiring, PII_SESSION_TTL_MS } from './storage-privacy'
+import { SCHOLARSHIP_COUNTS, SCHOLARSHIP_PRICE_LABELS, shippedRoutesLabel, verifiedShippedLabel } from './scholarship-counts'
 import { CustomSelect } from './custom-select'
 import { BusySkeleton, DashboardSkeleton, PaymentSkeleton, QueueSkeleton, Sk } from './skeleton'
 import { GridBackground } from './library-components'
@@ -86,6 +87,7 @@ function normalizeOffer(offer: Offer): Offer {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '')
 const api = (path: string) => API_BASE + path
+sweepExpiredPiiStorage()
 const cleanRef = (value: string | null | undefined) => {
   const ref = String(value || '').trim().slice(0, 64)
   return /^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$/.test(ref) ? ref : ''
@@ -234,6 +236,7 @@ function ExecutionShell({ children }: { children: React.ReactNode }) {
   const onDashboard = host === 'app.dropimus.com' || window.location.hash.startsWith('#/dashboard')
   const logout = async () => {
     try { await fetch(api('/api/executions/account/logout'), { method: 'POST', credentials: 'include', headers: { 'x-dropimus-buyer': '1' } }) } catch { /* still leave */ }
+    clearPiiStorage()
     window.location.assign(`${app}/`)
   }
   const item = (href: string, num: string, label: string, cta = false) => (
@@ -524,12 +527,12 @@ function ScholarshipChoices({ offer }: { offer?: Offer }) {
   return <div className="scholarship-choices" aria-label="Scholarship database and preparation choices">
     <a className="scholarship-choice" href="/scholarships">
       <span>Database only</span>
-      <strong>{prices?.database?.display || '₦4,900'}</strong>
+      <strong>{prices?.database?.display || SCHOLARSHIP_PRICE_LABELS.database}</strong>
       <small>{shippedRoutesLabel} routes · watermarked CSV</small>
     </a>
     <a className="scholarship-choice scholarship-choice--featured" href="/scholarships">
       <span>Database + preparation</span>
-      <strong>{prices?.bundle?.display || '₦14,900'}</strong>
+      <strong>{prices?.bundle?.display || SCHOLARSHIP_PRICE_LABELS.bundle}</strong>
       <small>Top 10 prepared · feasibility first</small>
     </a>
   </div>
@@ -553,7 +556,7 @@ function LandingPursuits({ offers }: { offers: Offer[] }) {
           <h3>{offer.name}</h3>
           <p>{SIMPLE_RELIEF[offer.slug]}</p>
           {flagship ? <ScholarshipChoices offer={offer} /> : scope && <SimpleBullets slug={offer.slug} scope={scope} />}
-          <div className="landing-pursuit-foot"><span>{flagship ? `From ${(offer as any).scholarshipPrices?.database?.display || '₦4,900'}` : scope?.display || offer.pilotDisplay}</span><a href={flagship ? '/scholarships' : canonicalExecutionUrl(offer)}>View</a></div>
+          <div className="landing-pursuit-foot"><span>{flagship ? `From ${(offer as any).scholarshipPrices?.database?.display || SCHOLARSHIP_PRICE_LABELS.database}` : scope?.display || offer.pilotDisplay}</span><a href={flagship ? '/scholarships' : canonicalExecutionUrl(offer)}>View</a></div>
         </div>
       </article>
     })}
@@ -828,7 +831,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
             {offer.slug === FLAGSHIP_SLUG ? <ScholarshipChoices offer={offer} /> : scope && <SimpleBullets slug={offer.slug} scope={scope} />}
           </div>
           <div className="simple-offer-action">
-            <strong>{offer.slug === 'scholarship-operator' ? `From ${(offer as any).scholarshipPrices?.database?.display || '₦4,900'}` : scope?.display || offer.pilotDisplay}</strong>
+            <strong>{offer.slug === 'scholarship-operator' ? `From ${(offer as any).scholarshipPrices?.database?.display || SCHOLARSHIP_PRICE_LABELS.database}` : scope?.display || offer.pilotDisplay}</strong>
             <a className="button catalog-hire" href={offer.slug === 'scholarship-operator' && variant !== 'app' ? '/scholarships' : variant === 'app' ? `#/dashboard/marketplace/execution/${offer.slug}` : canonicalExecutionUrl(offer)} onClick={variant === 'app' ? (event) => { event.preventDefault(); onNavigate(`#/dashboard/marketplace/execution/${offer.slug}`) } : undefined}>View</a>
           </div>
         </article>
@@ -1020,7 +1023,7 @@ function GuidedInputPack({ slug, values, onChange, onComplete, completeLabel, su
 function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer; currencyNote: string; onNavigate: (hash: string) => void; account?: { email: string; name?: string } }) {
   const script = INTAKE[offer.slug] || INTAKE['job-application-operator']
   const draftKey = `drp_intake_${account ? 'app' : 'public'}_${offer.slug}`
-  const draft = (() => { try { return JSON.parse(sessionStorage.getItem(draftKey) || 'null') || {} } catch { return {} } })()
+  const draft = readExpiring<any>(sessionStorage, draftKey, {})
   const [step, setStep] = useState(() => Math.min(8, Math.max(0, Number(draft.step) || 0)))
   const [answers, setAnswers] = useState<{ goal: string; readiness: string; volume: string; notes: string; name: string; email: string }>({ goal: '', readiness: '', volume: '', notes: '', name: account?.name || '', email: account?.email || '', ...(draft.answers || {}), ...(account ? { email: account.email, name: draft.answers?.name || account.name || '' } : {}) })
   const purchasableScopes = (offer.scopes?.length ? offer.scopes : offer.windows || []).filter((scope) => scope.purchasable)
@@ -1029,7 +1032,7 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
   const windowDays = selectedScope?.days || 7
   const [inputPack, setInputPack] = useState<Record<string, string>>(draft.inputPack || {})
   const [idempotencyKey] = useState(() => draft.idempotencyKey || (crypto.randomUUID ? crypto.randomUUID() : `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`))
-  useEffect(() => { try { sessionStorage.setItem(draftKey, JSON.stringify({ step, answers, scopeId, windowDays, inputPack, idempotencyKey })) } catch { /* storage unavailable */ } }, [draftKey, step, answers, scopeId, windowDays, inputPack, idempotencyKey])
+  useEffect(() => { writeExpiring(sessionStorage, draftKey, { step, answers, scopeId, windowDays, inputPack, idempotencyKey }, PII_SESSION_TTL_MS) }, [draftKey, step, answers, scopeId, windowDays, inputPack, idempotencyKey])
   useEffect(() => { setInputPack((pack) => ({ ...pack, ...(offer.slug === 'scholarship-operator' && !pack.study_level && answers.goal ? { study_level: answers.goal } : {}), ...(offer.slug === 'job-application-operator' && !pack.target_location && /remote|local/i.test(answers.goal) ? { target_location: answers.goal } : {}) })) }, [answers.goal, offer.slug])
   const [brief, setBrief] = useState<any>(null)
   const [consent, setConsent] = useState(false); const [marketingConsent, setMarketingConsent] = useState(false); const [buyerConfirmationCapacity, setBuyerConfirmationCapacity] = useState(5)
@@ -1372,9 +1375,9 @@ function NeedsInfoForm({ entry, busy, onSend, onUpload }: { entry: any; busy: bo
   const linkable = dedupeLinkableDocuments(entry.linkableDocuments, attached)
   const hasUploadField = fields.some((field) => field.kind === 'upload')
   const storageKey = needsInfoStorageKey(entry)
-  const [answers, setAnswers] = useState<string[]>(() => { try { const saved = JSON.parse(localStorage.getItem(storageKey) || '[]'); return fields.map((_, i) => saved[i] || '') } catch { return fields.map(() => '') } })
+  const [answers, setAnswers] = useState<string[]>(() => { const saved = readExpiring<string[]>(localStorage, storageKey, []); return fields.map((_, i) => saved[i] || '') })
   const [uploadState, setUploadState] = useState<{ name: string; percent: number; error: string }>({ name: '', percent: 0, error: '' })
-  useEffect(() => { try { localStorage.setItem(storageKey, JSON.stringify(answers)) } catch { /* storage unavailable */ } }, [answers, storageKey])
+  useEffect(() => { writeExpiring(localStorage, storageKey, answers) }, [answers, storageKey])
   const isAnswered = (field: (typeof fields)[number], i: number) => field.satisfiedBy.length > 0 || Boolean(answers[i]?.trim())
   const answered = fields.filter(isAnswered).length
   const complete = answered === fields.length
@@ -1560,12 +1563,37 @@ function OverviewValue({ entry, submittedCount, waitingCount }: { entry: any; su
   </section>
 }
 
+function SupportThread({ item, onReplied }: { item: any; onReplied: (reply: any) => void }) {
+  const [draft, setDraft] = useState(''); const [busy, setBusy] = useState(false); const [note, setNote] = useState('')
+  const reply = async (event: FormEvent) => {
+    event.preventDefault(); if (busy || draft.trim().length < 2) return
+    setBusy(true); setNote('')
+    try {
+      const response = await fetch(api('/api/executions/account/support-cases/reply'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id: item.id, message: draft.trim() }) })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Reply could not be saved.')
+      onReplied(data.reply); setDraft(''); setNote(data.next || 'Reply saved on your case.')
+    } catch (e) { setNote(e instanceof Error ? e.message : 'Reply could not be saved.') } finally { setBusy(false) }
+  }
+  return <article className="support-case">
+    <strong>{item.category} · {String(item.status).replaceAll('_', ' ')}{item.unread ? ` · ${item.unread} new` : ''}</strong>
+    <p>{item.message}</p>
+    <small>{item.id}{item.orderId ? ` · execution ${item.orderId}` : ''}{item.scholarshipOrderId ? ` · scholarship ${item.scholarshipOrderId}` : ''}</small>
+    {(item.replies || []).map((entry: any) => <div className="support-reply" key={entry.id}><strong>{entry.author === 'desk' ? 'Dropimus support' : 'You'}</strong><p>{entry.message}</p></div>)}
+    <form className="inline-form" onSubmit={reply} aria-label={`Reply on case ${item.id}`}>
+      <label>Reply<textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={4000} placeholder="Add detail. Never send passwords, codes, seed phrases or card details." /></label>
+      <button type="submit" className="button button-quiet" disabled={busy || draft.trim().length < 2}>Send reply</button>
+      {note && <p role="status">{note}</p>}
+    </form>
+  </article>
+}
+
 function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigate }: { page: DashboardPageId; offers: Offer[]; currencyNote: string; marketplaceRoute: { kind: 'catalog' | 'detail' | 'start' | 'status'; slug?: string }; onNavigate: (hash: string) => void }) {
   const [account, setAccount] = useState<any>(null); const [orders, setOrders] = useState<any[]>([]); const [loading, setLoading] = useState(true)
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loadError, setLoadError] = useState(''); const [deciding, setDeciding] = useState(''); const [waitingConfirmations, setWaitingConfirmations] = useState<Record<string, string>>({}); const [copiedWaiting, setCopiedWaiting] = useState('')
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({})
   const [needsInfoReplies, setNeedsInfoReplies] = useState<Record<string, string>>({})
-  const [renewalConfirm, setRenewalConfirm] = useState(''); const [renewing, setRenewing] = useState(''); const [authAction, setAuthAction] = useState<'password' | 'code-request' | 'code-verify' | ''>(''); const [packDrafts, setPackDrafts] = useState<Record<string, Record<string, string>>>(() => { try { return JSON.parse(localStorage.getItem('drp_pursuit_drafts') || '{}') } catch { return {} } }); useEffect(() => { try { localStorage.setItem('drp_pursuit_drafts', JSON.stringify(packDrafts)) } catch { /* storage unavailable */ } }, [packDrafts]); const [packAction, setPackAction] = useState(''); const [packError, setPackError] = useState(''); const [packNotice, setPackNotice] = useState<{ type: 'success' | 'error'; orderId: string; title: string; detail: string; nextLabel?: string; nextHref?: string; payOrderId?: string } | null>(null); const [payAction, setPayAction] = useState(''); const [renewError, setRenewError] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState(''); const [loginCodeCooldownUntil, setLoginCodeCooldownUntil] = useState(0); const [loginCodeNow, setLoginCodeNow] = useState(Date.now()); const [selectedPursuitId, setSelectedPursuitId] = useState(() => { try { return localStorage.getItem('drp_selected_pursuit') || '' } catch { return '' } }); const [lastSavedPursuitId, setLastSavedPursuitId] = useState(''); const [currentPassword, setCurrentPassword] = useState(''); const [newPassword, setNewPassword] = useState(''); const [accountAction, setAccountAction] = useState(''); const [accountMessage, setAccountMessage] = useState(''); const [supportCases, setSupportCases] = useState<any[]>([]); const [supportCategory, setSupportCategory] = useState('general'); const [supportMessage, setSupportMessage] = useState(''); const [supportOrderId, setSupportOrderId] = useState(''); const [supportNote, setSupportNote] = useState('')
+  const [renewalConfirm, setRenewalConfirm] = useState(''); const [renewing, setRenewing] = useState(''); const [authAction, setAuthAction] = useState<'password' | 'code-request' | 'code-verify' | ''>(''); const [packDrafts, setPackDrafts] = useState<Record<string, Record<string, string>>>(() => readExpiring(localStorage, 'drp_pursuit_drafts', {})); useEffect(() => { writeExpiring(localStorage, 'drp_pursuit_drafts', packDrafts) }, [packDrafts]); const [packAction, setPackAction] = useState(''); const [packError, setPackError] = useState(''); const [packNotice, setPackNotice] = useState<{ type: 'success' | 'error'; orderId: string; title: string; detail: string; nextLabel?: string; nextHref?: string; payOrderId?: string } | null>(null); const [payAction, setPayAction] = useState(''); const [renewError, setRenewError] = useState(''); const [loginMode, setLoginMode] = useState<'password' | 'code'>('password'); const [code, setCode] = useState(''); const [codeSent, setCodeSent] = useState(''); const [loginCodeCooldownUntil, setLoginCodeCooldownUntil] = useState(0); const [loginCodeNow, setLoginCodeNow] = useState(Date.now()); const [selectedPursuitId, setSelectedPursuitId] = useState(() => { try { return localStorage.getItem('drp_selected_pursuit') || '' } catch { return '' } }); const [lastSavedPursuitId, setLastSavedPursuitId] = useState(''); const [currentPassword, setCurrentPassword] = useState(''); const [newPassword, setNewPassword] = useState(''); const [accountAction, setAccountAction] = useState(''); const [accountMessage, setAccountMessage] = useState(''); const [supportCases, setSupportCases] = useState<any[]>([]); const [supportCategory, setSupportCategory] = useState('general'); const [supportMessage, setSupportMessage] = useState(''); const [supportOrderId, setSupportOrderId] = useState(''); const [supportNote, setSupportNote] = useState('')
   const [approvalFilter, setApprovalFilter] = useState<ApprovalFilter>('pending'); const [overviewFilter, setOverviewFilter] = useState<'all'|'action'|'working'|'brief'>('all'); const [overviewQuery, setOverviewQuery] = useState(''); const [overviewSearchOpen, setOverviewSearchOpen] = useState(false); const overviewSearchRef = useRef<HTMLInputElement>(null); const [overviewType, setOverviewType] = useState('')
   const [approvalQuery, setApprovalQuery] = useState('')
   const [approvalPursuitId, setApprovalPursuitId] = useState('')
@@ -1694,10 +1722,10 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
     throw new Error(lastError)
   }
   const changePassword = async (event: FormEvent) => { event.preventDefault(); if (accountAction) return; setAccountAction('password'); setAccountMessage(''); try { const response = await fetch(api('/api/executions/account/password'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ currentPassword, newPassword }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.error || 'Password could not be changed.'); setCurrentPassword(''); setNewPassword(''); setAccountMessage('Password changed. Other sessions were signed out.') } catch (e) { setAccountMessage(e instanceof Error ? e.message : 'Password could not be changed.') } finally { setAccountAction('') } }
-  const revokeSessions = async () => { if (accountAction) return; setAccountAction('sessions'); setAccountMessage(''); try { const response = await fetch(api('/api/executions/account/sessions/revoke'), { method: 'POST', credentials: 'include', headers: { 'x-dropimus-buyer': '1' } }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.error || 'Sessions could not be revoked.'); setAccountMessage('All sessions revoked. Log in again.') ; setAccount(null); setOrders([]) } catch (e) { setAccountMessage(e instanceof Error ? e.message : 'Sessions could not be revoked.') } finally { setAccountAction('') } }
+  const revokeSessions = async () => { if (accountAction) return; setAccountAction('sessions'); setAccountMessage(''); try { const response = await fetch(api('/api/executions/account/sessions/revoke'), { method: 'POST', credentials: 'include', headers: { 'x-dropimus-buyer': '1' } }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.error || 'Sessions could not be revoked.'); setAccountMessage('All sessions revoked. Log in again.') ; clearPiiStorage(); setAccount(null); setOrders([]) } catch (e) { setAccountMessage(e instanceof Error ? e.message : 'Sessions could not be revoked.') } finally { setAccountAction('') } }
   const revokeOtherSessions = async () => { if (accountAction) return; setAccountAction('sessions-other'); setAccountMessage(''); try { const response = await fetch(api('/api/executions/account/sessions/revoke-all'), { method: 'POST', credentials: 'include', headers: { 'x-dropimus-buyer': '1' } }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.error || 'Other sessions could not be revoked.'); setAccountMessage(`Other sessions revoked (${data.revoked || 0}). This session stays signed in.`) } catch (e) { setAccountMessage(e instanceof Error ? e.message : 'Other sessions could not be revoked.') } finally { setAccountAction('') } }
   const createSupportCase = async (event: FormEvent) => { event.preventDefault(); if (accountAction) return; setAccountAction('support'); setSupportNote(''); try { const response = await fetch(api('/api/executions/account/support-cases'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ category: supportCategory, message: supportMessage, orderId: supportOrderId || undefined }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.error || 'Support case could not be created.'); setSupportMessage(''); setSupportNote(data.next || `Support case ${data.case?.id || ''} created. No response-time promise is published.`); if (data.case) setSupportCases((current) => [data.case, ...current]) } catch (e) { setSupportNote(e instanceof Error ? e.message : 'Support case could not be created.') } finally { setAccountAction('') } }
-  const logout = async () => { await fetch(api('/api/executions/account/logout'), { method: 'POST', credentials: 'include', headers: { 'x-dropimus-buyer': '1' } }); setAccount(null); setOrders([]) }
+  const logout = async () => { await fetch(api('/api/executions/account/logout'), { method: 'POST', credentials: 'include', headers: { 'x-dropimus-buyer': '1' } }); clearPiiStorage(); setAccount(null); setOrders([]); setSupportCases([]) }
   const downloadStored = async (proofId: string) => { const response = await fetch(api('/api/executions/account/document-download'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ proofId }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) { setError(data.error || 'Stored file could not be opened.'); return } window.open(data.downloadUrl, '_blank', 'noopener,noreferrer') }
   const resetScope = async (id: string) => { if (deciding) return; setDeciding(id + 'reset'); try { const response = await fetch(api('/api/executions/account/scope-reset'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, confirm: true }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) { setError(data.error || 'Scope could not be reset.'); return } setOrders(data.orders || []); setError('') } finally { setDeciding('') } }
   const decide = async (entry: any, decision: string) => { if (deciding) return false; const id = entry.id; const batch = entry.currentBatch || entry.preparedBatch; const reason = decision === 'reject' ? (rejectReasons[id] || '').trim() : ''; if (decision === 'reject' && reason.length < 3) { setError('Tell your AI agent what to change before rejecting this batch.'); return false } setDeciding(id + decision); try { const response = await fetch(api('/api/executions/account/decide'), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ id, decision, reason, batchId: batch?.id, itemsHash: batch?.itemsHash }) }); const data = await response.json().catch(() => ({})); if (!response.ok || !data.ok) { setError(data.error || 'Could not record decision.'); return false } setOrders(data.orders || []); setError(''); setPackNotice({ type: 'success', orderId: id, title: decision === 'approve' ? 'Approved' : 'Sent back', detail: decision === 'approve' ? 'Your AI agent can send this exact batch.' : 'Your AI agent has your revision notes.' }); return true } finally { setDeciding('') } }
@@ -2074,7 +2102,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           <button type="submit" className="cmd-approve" disabled={Boolean(accountAction) || supportMessage.trim().length < 10}>{'Create support case'}{accountAction === 'support' && <BusySkeleton />}</button>
           {supportNote && <p role="status">{supportNote}</p>}
         </form>
-        {supportCases.length > 0 && <div className="support-case-list" aria-label="Your support cases">{supportCases.map((item: any) => <article className="support-case" key={item.id}><strong>{item.category} · {item.status}</strong><p>{item.message}</p><small>{item.id}{item.orderId || item.order_id ? ` · ${item.orderId || item.order_id}` : ''}</small></article>)}</div>}
+        {supportCases.length > 0 && <div className="support-case-list" aria-label="Your support cases">{supportCases.map((item: any) => <SupportThread key={item.id} item={item} onReplied={(reply: any) => setSupportCases((current) => current.map((entry: any) => entry.id === item.id ? { ...entry, status: ['resolved','closed'].includes(entry.status) ? 'open' : entry.status, replies: [...(entry.replies || []), reply] } : entry))} />)}</div>}
         <div className="cmd-account-top-actions"><a href="https://dropimus.com/contact" target="_blank" rel="noopener noreferrer">Contact</a><a href="https://dropimus.com/refunds" target="_blank" rel="noopener noreferrer">Refunds</a><a href="https://dropimus.com/terms" target="_blank" rel="noopener noreferrer">Terms</a><a href="https://dropimus.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a><a href="https://dropimus.com/data-methodology" target="_blank" rel="noopener noreferrer">Data methodology</a></div>
       </div>
       <div className="cmd-account-actions cmd-account-logout">

@@ -11,13 +11,14 @@ the same change. Hand-typed counts are not proof.
 - Source scholarship records: 16,498. Closed-flagged records excluded:
   1,294. Shipped non-closed deduplicated routes: 15,204.
 - Verified: 6,004. Unverified: 8,118. Signal only: 1,082.
-- Strict core: 1,434 in the shipped claim, with a conflicting 1,433 in
-  one live payload field found by the 31 December 2026 audit. GENERATED
-  COUNT RULE: strict core, buyer record count and every derived count
-  must be generated from the shipped dataset by one source before the
-  strict figure is quoted again. Until that reconciliation is proven,
-  quote 15,204 and 6,004, and describe strict core as under
-  reconciliation rather than picking the larger number.
+- Strict core, generated 31 December 2026 by scripts/check-counts.mjs
+  from the shipped dataset, two labelled sets, never blended: strict
+  shipped rows 1,465; strict buyer rows at the 30 December 2026
+  snapshot 1,434, after 31 strict rows with past exact deadlines are
+  held out of the buyer set. The buyer figure falls as deadlines pass:
+  it was 1,433 on 31 December 2026. Quote the set and the date together,
+  for example strict buyer 1,434 at snapshot. The live API regenerates
+  buyer counts on every request; docs carry snapshot figures only.
 - Never use 15,278 or 6,008. The audit found those figures unsupported,
   the gap being closed-flagged records.
 - Never blend shipped 15,204 with total inventory 46,182 or honest-live

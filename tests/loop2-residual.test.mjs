@@ -365,7 +365,7 @@ test('copy and hygiene: two-lane access, shared-pool capacity, gitignore, CSP, l
   assert.doesNotMatch(read('public/_headers'), /workers\.dev/)
 
   const main = read('src/main.tsx')
-  assert.ok(main.indexOf('v117.css') > main.indexOf('v116.css'), 'v117 imported last')
+  assert.ok(main.indexOf('v118.css') > main.indexOf('v117.css'), 'v118 imported last')
   const v117 = read('src/v117.css')
   assert.match(v117, /--route-gutter/)
   assert.match(v117, /\.route-masthead\{padding-inline:var\(--route-gutter\)/)

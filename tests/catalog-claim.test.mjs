@@ -9,7 +9,7 @@ test("catalog is five outcome categories with scopes and one action each", () =>
   assert.match(catalog, /OPERATOR_FOCUS\.map/);
   assert.equal((catalog.match(/catalog-hire/g) || []).length, 1);
   assert.match(catalog, /SimpleBullets/);
-  assert.match(catalog, /ScholarshipChoices/); assert.match(src, /₦4,900[\s\S]*shippedRoutesLabel[\s\S]*₦14,900/);
+  assert.match(catalog, /ScholarshipChoices/); assert.match(src, /SCHOLARSHIP_PRICE_LABELS\.database[\s\S]*shippedRoutesLabel[\s\S]*SCHOLARSHIP_PRICE_LABELS\.bundle/);
   assert.doesNotMatch(catalog, /catalog-proof|catalog-close|See details/);
   for (const name of ["Job Search & Applications","Scholarship Pursuit","Funding & Grant Pursuit","Client Acquisition","Airdrop Eligibility & Monitoring"]) assert.match(src, new RegExp(name.replace(/&/g,"&")));
 });

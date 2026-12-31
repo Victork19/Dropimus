@@ -5,6 +5,7 @@ import { scopeSnapshot, validateInputPack, SCHOLARSHIP_BUNDLE_CONTRACT } from '.
 import { priceForCountry, pricingContext } from './currency.js'
 import { sendTransactionalEmail, checkRateLimit, ensureRefundSchema, ensureLoop1Schema } from './executions.js'
 import { poolAdmission, reservePoolCapacity, releasePoolCapacity } from './capacity-pool.js'
+import { canaryMode, databaseCheckoutGate, otherPurchasingGate, claimCanarySlot, releaseCanarySlot, consumeCanarySlot, canarySlotState } from './canary.js'
 
 // Scholarship Full Access + Preparation Workflows bundle MVP.
 // Compact row schema:
@@ -63,6 +64,10 @@ export const DATABASE_ACCESS = Object.freeze({
   upgradePriceMinor: BUNDLE.priceMinor - 490000,
   upgradeUsdPriceMinor: BUNDLE.usdPriceMinor - 400,
 })
+// Snapshot source arithmetic: 16,498 source records minus 1,294
+// closed-flagged equals the 15,204 shipped routes. One literal here,
+// generated counts everywhere else (scripts/check-counts.mjs).
+export const SCHOLARSHIP_CLOSED_EXCLUDED = 1294
 export const commissionFor = (amountMinor = BUNDLE.priceMinor) => Math.round(Number(amountMinor) * BUNDLE.partnerRateBps / 10000)
 // Partner programme gate (docs/partner-agreement.md is a draft pending
 // Victor approval): live commission earns only when
@@ -475,8 +480,8 @@ export function scholarshipDataMetrics(records, now = new Date()) {
       && (!r.deadlineDate || atLeastDays(r, 7))),
     tiers: byValue(records, (r) => r.fundingTier),
     verification: byValue(records, (r) => r.verification),
-    closedExcluded: 1294,
-    inventoryTotal: 16498,
+    closedExcluded: SCHOLARSHIP_CLOSED_EXCLUDED,
+    inventoryTotal: records.length + SCHOLARSHIP_CLOSED_EXCLUDED,
   }
 }
 // Deciding facts: feasibility cannot pass on level alone. Citizenship,
@@ -966,18 +971,24 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     const pricing = scholarshipPricing(request)
     const cap = await capacity(env)
     const windowState = christmasWindowState()
+    const canaryGate = databaseCheckoutGate(env)
+    const canaryActive = canaryGate.mode.active
+    const slot = canaryActive && canaryGate.ok ? await canarySlotState(env) : { state: canaryActive ? 'waitlist' : 'open' }
+    const databasePurchasable = Boolean(windowState.open && canaryGate.ok && slot.state !== 'claimed' && slot.state !== 'consumed')
     const database = { ...publicDatabase(dataMetrics.shippedRecords, pricing.country, dataMetrics),
-      purchasable: windowState.open, waitlist: !windowState.open,
-      availability: { state: windowState.open ? 'available' : 'window_closed', purchasable: windowState.open, waitlist: !windowState.open } }
-    const bundlePurchasable = Boolean(windowState.open && cap.purchasable && Number(cap.remaining || 0) > 0)
+      purchasable: databasePurchasable, waitlist: !databasePurchasable,
+      availability: { state: !windowState.open ? 'window_closed' : canaryActive && !canaryGate.ok ? 'canary_waitlist' : slot.state === 'consumed' || slot.state === 'claimed' ? 'canary_full' : 'available', purchasable: databasePurchasable, waitlist: !databasePurchasable } }
+    const bundlePurchasable = Boolean(!canaryActive && windowState.open && cap.purchasable && Number(cap.remaining || 0) > 0)
     const bundle = { ...publicBundle(dataMetrics.shippedRecords, pricing.country),
       purchasable: bundlePurchasable, waitlist: !bundlePurchasable, placesOpen: bundlePurchasable ? Number(cap.remaining || 0) : 0,
-      availability: { state: !windowState.open ? 'window_closed' : cap.capacityUnknown ? 'capacity_unknown' : bundlePurchasable ? 'available' : 'capacity_full',
+      availability: { state: canaryActive ? 'canary_waitlist' : !windowState.open ? 'window_closed' : cap.capacityUnknown ? 'capacity_unknown' : bundlePurchasable ? 'available' : 'capacity_full',
         purchasable: bundlePurchasable, waitlist: !bundlePurchasable, placesOpen: bundlePurchasable ? Number(cap.remaining || 0) : 0 } }
     return json({ ok: true, country: pricing.country, detectedCountry: pricing.detectedCountry,
       chargeCurrency: pricing.chargeCurrency, displayCurrency: pricing.displayCurrency, indicative: pricing.indicative,
       pricing: { database: pricing.database, bundle: pricing.bundle, upgrade: pricing.upgrade },
       database, bundle, offers: [database, bundle],
+      canary: { active: canaryActive, databaseOnly: canaryActive, state: database.availability.state,
+        gatesPassed: canaryGate.gatesPassed ?? null, gatesTotal: canaryGate.gatesTotal ?? null },
       dataMetrics, christmasWindow: windowState, terms: bundleTerms(dataMetrics, pricing.country), databaseTerms: databaseTerms(dataMetrics, pricing.country), capacity: cap, facets: ['critical', 'emergency'].includes(lastBudgetLevel(env)) ? {} : cachedFacets(records), readBudgetLevel: lastBudgetLevel(env) }, 200,
       { ...cors, 'Cache-Control': 'private, max-age=15', Vary: 'Origin, CF-IPCountry' })
   }
@@ -1022,8 +1033,19 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
   if (path === '/api/scholarships/checkout' && request.method === 'POST') {
     const body = await readBody(request)
     if (body.__bodyTooLarge) return json({ ok: false, error: 'Request body too large. Nothing was stored.' }, 413, cors)
-    const account = await buyerFromRequest(request, env)
     const product = ['database', 'bundle', 'upgrade'].includes(body.product) ? body.product : 'bundle'
+    // Canary: bundle and upgrade are waitlist-only, database is
+    // waitlist until every absolute gate passes and the canary is
+    // explicitly enabled. Refused here, before any order exists.
+    if (product !== 'database') {
+      const other = otherPurchasingGate(env, product === 'upgrade' ? 'The database upgrade' : 'Database + Preparation')
+      if (!other.ok) return json({ ok: false, code: other.code, waitlist: true, error: other.error }, 409, cors)
+    } else {
+      const gate = databaseCheckoutGate(env)
+      if (!gate.ok) return json({ ok: false, code: gate.code, waitlist: true,
+        gatesPassed: gate.gatesPassed, gatesTotal: gate.gatesTotal, error: gate.error }, 409, cors)
+    }
+    const account = await buyerFromRequest(request, env)
     // Database only is email-first (Victor, 31 Dec 2026): email, then
     // Bachs checkout, then the CSV is emailed. No name, no account and
     // no login code before checkout. Bundle and upgrade keep the
@@ -1156,7 +1178,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       await sendCheckoutResumeEmail(env, reusableExisting).catch(() => null)
       return neutralCheckEmail()
     }
-    const partnerCode = clean(body.partnerCode, 40) || feasibility.partner_code || baseOrder?.partner_code || ''
+    const partnerCode = canaryMode(env).active ? '' : (clean(body.partnerCode, 40) || feasibility.partner_code || baseOrder?.partner_code || '')
     const partner = partnerCode ? await partnerForCode(env, partnerCode) : null
     const commissionGate = partnerCommissionEligible(env, partner, { product, buyerEmail, environment: bachs.environment })
     const orderId = reusableExisting?.id || crypto.randomUUID()
@@ -1245,6 +1267,14 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
           error: 'Preparation capacity is full right now across all executions, so this is waitlist only. Database only is still open. No payment was taken and no place is guaranteed.' }, 409, cors)
       }
     }
+    if (canaryMode(env).active && product === 'database') {
+      const claim = await claimCanarySlot(env, orderId, { environment: bachs.environment })
+      if (!claim.ok) {
+        if (!reusableExisting) await env.DB.prepare("UPDATE scholarship_orders SET status='expired', checkout_url=NULL, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='awaiting_payment'").bind(orderId).run().catch(() => {})
+        return json({ ok: false, code: claim.code, waitlist: true,
+          error: 'The one database canary place is taken. This is waitlist only. No payment was taken and no place is guaranteed.' }, 409, cors)
+      }
+    }
     if (reusableExisting?.checkout_url) {
       return json({ ok: true, product, orderId, orderToken, amountMinor, currency: price.currency, display: price.display, chargeDisplay: price.chargeDisplay, checkout_url: reusableExisting.checkout_url, reusedPendingSession: true, environment: reusableExisting.environment || bachs.environment }, 200, tokenHeaders)
     }
@@ -1264,13 +1294,17 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
         }),
       })
     } catch {
+      if (canaryMode(env).active && product === 'database') await releaseCanarySlot(env, orderId)
       return json({ ok: false, error: 'Bachs checkout could not be reached. Nothing was charged.' }, 502, cors)
     }
     const result = await response.json().catch(() => ({}))
     const payload = result?.data && typeof result.data === 'object' ? result.data : result
     const checkoutUrl = payload.checkout_url || payload.checkoutUrl || payload.url
     const checkoutId = payload.checkout_id || payload.checkoutId || payload.id
-    if (!response.ok || !checkoutUrl) return json({ ok: false, error: `Bachs refused checkout (HTTP ${response.status}). Nothing was charged.` }, 502, cors)
+    if (!response.ok || !checkoutUrl) {
+      if (canaryMode(env).active && product === 'database') await releaseCanarySlot(env, orderId)
+      return json({ ok: false, error: `Bachs refused checkout (HTTP ${response.status}). Nothing was charged.` }, 502, cors)
+    }
     await env.DB.prepare('UPDATE scholarship_orders SET provider_reference = ?, checkout_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
       .bind(checkoutId || null, checkoutUrl, orderId).run()
     return json({ ok: true, product, orderId, orderToken, amountMinor, currency: price.currency, display: price.display, chargeDisplay: price.chargeDisplay, indicative: price.indicative, checkout_url: checkoutUrl, environment: bachs.environment }, 200, tokenHeaders)
@@ -1283,6 +1317,8 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if (!code || !clean(body.partnerName, 120)) return json({ ok: false, error: 'Code and partner name are required.' }, 400, cors)
     await ensureScholarshipTables(env)
     const kind = body.test === true || body.kind === 'internal_test' ? 'internal_test' : 'partner'
+    if (kind === 'partner' && canaryMode(env).active)
+      return json({ ok: false, code: 'canary_database_only', waitlist: true, error: 'Partners are waitlist only during the database canary. Real partner codes cannot be created. Nothing was stored.' }, 409, cors)
     if (kind === 'partner' && String(env.PARTNER_PROGRAM_APPROVED || '') !== '1')
       return json({ ok: false, code: 'partner_program_unapproved', error: 'Partner programme terms are not approved yet. Real partner codes cannot be created; internal test codes only. Nothing was stored.' }, 409, cors)
     await env.DB.prepare(`INSERT INTO scholarship_partner_codes (code,partner_name,partner_email,rate_bps,active,kind)
@@ -1447,6 +1483,17 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     }
     if ((order.product_id || 'bundle') !== 'database' || order.status !== 'paid') {
       return json({ ok: false, error: 'CSV email is available after a confirmed database payment.', code: 'not_paid_database' }, 409, cors)
+    }
+    // Ownership recovery boundary: a fully refunded order or a revoked
+    // entitlement never resends, even with a valid ownership token. A
+    // partial refund keeps access until cumulative refund is full.
+    if (Number(order.refunded_minor || 0) >= Number(order.amount_minor || 0) && Number(order.amount_minor || 0) > 0) {
+      return json({ ok: false, error: 'This order was fully refunded. CSV resend is closed. Open a support case if that is wrong.', code: 'refunded_terminal' }, 409, cors)
+    }
+    const entitlementRow = await env.DB.prepare('SELECT status FROM scholarship_entitlements WHERE order_id = ? ORDER BY created_at DESC LIMIT 1')
+      .bind(order.id).first().catch(() => null)
+    if (entitlementRow && entitlementRow.status !== 'active') {
+      return json({ ok: false, error: 'Database access on this order is no longer active. CSV resend is closed. Open a support case if that is wrong.', code: 'entitlement_inactive' }, 409, cors)
     }
     const email = await resendDatabaseCsv(env, order).catch((error) => ({ sent: false, csvEmailStatus: 'failed', csvEmailReason: error?.name || 'database-email-failed' }))
     return json({ ok: Boolean(email.sent), sent: Boolean(email.sent), duplicate: Boolean(email.duplicate), outcome: email.outcome || (email.duplicate ? 'already_sent' : email.sent ? 'newly_sent' : 'failed'), message: email.message || undefined,
@@ -1863,6 +1910,7 @@ export async function scholarshipPaymentEvent(env, body, event) {
         .bind(now, account?.id || null, order.execution_order_id).run().catch(() => {})
       await releasePoolCapacity(env, order.execution_order_id).catch(() => {})
     }
+    if ((order.product_id || 'bundle') === 'database' && canaryMode(env).active) await consumeCanarySlot(env, order.id)
     const email = (order.product_id || 'bundle') === 'database'
       ? await databaseCsvEmail(env, order).catch((error) => ({ sent: false, reason: error?.name || 'database-email-failed' }))
       : null

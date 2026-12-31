@@ -166,7 +166,7 @@ test("legacy simulated rows are stripped from buyer dashboard payload", async ()
 });
 
 test("stale proof_ready with real batches but zero counts never reads Evidence ready", async () => {
-  const { env, db } = makeEnv("sk_live_test");
+  const { env, db } = makeEnv("sk_live_test"); Object.assign(env, { DATABASE_CANARY_MODE: "0", FULL_LAUNCH_APPROVED: "1", CANARY_GATE_OWNERSHIP: "1", CANARY_GATE_PAYMENT: "1", CANARY_GATE_FULFILMENT: "1", CANARY_GATE_SUPPORT: "1", CANARY_GATE_ACCURATE_CLAIMS: "1" }); // full-launch fixture: live purchasing subject
   const created = await checkoutAndPay(env, db);
   // Victor job order shape, 30 Dec 2026: earlier real batches exist,
   // every item replaced or blocked, a proof record exists, stored
@@ -226,7 +226,7 @@ test("stale proof_ready with real batches but zero counts never reads Evidence r
 });
 
 test("live paid order never simulates, test email alone never simulates", async () => {
-  const { env, db } = makeEnv("sk_live_test");
+  const { env, db } = makeEnv("sk_live_test"); Object.assign(env, { DATABASE_CANARY_MODE: "0", FULL_LAUNCH_APPROVED: "1", CANARY_GATE_OWNERSHIP: "1", CANARY_GATE_PAYMENT: "1", CANARY_GATE_FULFILMENT: "1", CANARY_GATE_SUPPORT: "1", CANARY_GATE_ACCURATE_CLAIMS: "1" }); // full-launch fixture: live purchasing subject
   const created = await checkoutAndPay(env, db, "buyer@example.com");
   assert.equal(created.json.sandbox, false);
   const order = db.prepare("SELECT status, payment_environment FROM outcome_orders WHERE id = ?").get(created.json.id);

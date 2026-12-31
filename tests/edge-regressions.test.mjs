@@ -76,7 +76,7 @@ test("edge deep links/back/refresh: app public paths leave app, setup/status pre
   assert.match(app, /\['\/terms', '\/privacy', '\/contact'[^\]]*\][\s\S]*path === '\/executions'/); assert.match(app, /dropimus\.com\$\{path === '\/executions'[\s\S]*window\.location\.search/);
   assert.match(app, /#\/setup\$\{window\.location\.search\}/);
   assert.match(executions, /marketplaceRoute\.kind === 'start'/);
-  assert.match(executions, /sessionStorage\.setItem\(draftKey/);
+  assert.match(executions, /writeExpiring\(sessionStorage, draftKey/);
 });
 
 test("edge app bar/payment shell: five primary destinations, secondary account menu, aligned receipt bar", () => {

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, Download, RotateCcw, ShieldCheck } from 'lucide-react'
 import { GrainientBackground } from './grainient-background'
-import { ExecutionsPage } from './executions'
+const ExecutionsPage = lazy(() => import('./executions').then((m) => ({ default: m.ExecutionsPage })))
 import { SCHOLARSHIP_COUNTS, shippedRoutesLabel, verifiedShippedLabel, inventoryTotalLabel, closedExcludedLabel } from './scholarship-counts'
 const DeskRouter = lazy(() => import('./desk').then((m) => ({ default: m.DeskRouter })))
 const ScholarshipsPage = lazy(() => import('./scholarships').then((m) => ({ default: m.ScholarshipsPage })))
@@ -26,7 +26,7 @@ function App() {
     if (path === '/outcomes/status') window.history.replaceState(null, '', `/#/dashboard/marketplace/status${window.location.search}`)
     else if (['/terms', '/privacy', '/contact', '/refunds', '/refund-policy', '/csv-licence', '/csv-license', '/data-methodology'].includes(path) || path === '/executions' || path.startsWith('/executions/') || path === '/outcomes' || path.startsWith('/outcomes/')) window.location.replace(`https://dropimus.com${path === '/executions' || path === '/outcomes/' ? '/executions' : path.startsWith('/outcomes/') ? `/executions/${path.slice('/outcomes/'.length)}` : path}${window.location.search}`)
     else if (path === '/setup') window.history.replaceState(null, '', `/#/setup${window.location.search}`)
-    return <ExecutionsPage mode="dashboard" />
+    return <Suspense fallback={<RouteLoading />}><ExecutionsPage mode="dashboard" /></Suspense>
   }
   if (path === '/desk' || path.startsWith('/invoice/')) return <Suspense fallback={<RouteLoading />}><DeskRouter /></Suspense>
   if (path === '/privacy' || path === '/terms') return <LegalPage type={path.slice(1) as 'privacy' | 'terms'} />
@@ -42,10 +42,10 @@ function App() {
        Move id/token into the hash route the status page reads. */
     const q = window.location.search
     window.history.replaceState(null, '', `/executions/#/status${q}`)
-    return <ExecutionsPage />
+    return <Suspense fallback={<RouteLoading />}><ExecutionsPage /></Suspense>
   }
-  if (path === '/executions' || path === '/executions/' || path.startsWith('/executions/') || path === '/outcomes' || path === '/outcomes/' || path.startsWith('/outcomes/')) return <ExecutionsPage />
-  if (path === '/' || path === '') return <ExecutionsPage mode="landing" />
+  if (path === '/executions' || path === '/executions/' || path.startsWith('/executions/') || path === '/outcomes' || path === '/outcomes/' || path.startsWith('/outcomes/')) return <Suspense fallback={<RouteLoading />}><ExecutionsPage /></Suspense>
+  if (path === '/' || path === '') return <Suspense fallback={<RouteLoading />}><ExecutionsPage mode="landing" /></Suspense>
   return <NotFoundPage />
 }
 

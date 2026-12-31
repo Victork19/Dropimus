@@ -34,6 +34,8 @@
 // other countries see an indicative conversion and checkout charges the
 // USD anchor covers the full operating window.
 import { resolveBachsConfig, bachsHealth } from "./bachs.js";
+import { logStructuredError, newRequestId } from "./observability.js";
+import { canaryMode, otherPurchasingGate } from "./canary.js";
 import { CURRENCIES, priceForCountry } from "./currency.js";
 import { pricingFor, windowFor, windowForOffer, windowsForOffer, validateInputPack, containsSecretMaterial, strategyFor, scopeFor, scopeSnapshot, sprintAdmission, sprintRefund, REFUND_POLICY, ACCESS_MODES, LOW_SUPPLY_POLICY, CLOCK_POLICY, CAPACITY as PRICING_CAPACITY, SALE_MODE, CONTRACT_VERSION, CONTRACT_STAGES, ZERO_SUBMITTED_ACKNOWLEDGEMENT, WORKLOAD_WEIGHTS } from "./pricing.js";
 import { listPermissionRoutes, evaluateSaleGate, evaluateSubmissionGate, ledgerCountsAsSubmitted, supplySnapshot, categoryReleaseGate } from "./permission-registry.js";
@@ -52,7 +54,7 @@ import { PUBLIC_FIRST_SLUGS, PUBLIC_FIRST_POLICY, sortPublicFirst, publicFirstSu
 import { scrubBuyerText, scrubBuyerValue } from "./buyer-copy.js";
 import { partitionBySiteApproval, listSiteApprovals, recordSiteApproval, deskSiteApprovalContract } from "./site-approval-registry.js";
 import { isSandboxOrder, isSimulatedItem, isSimulatedProof, isSimulatedText, SANDBOX_LABEL } from "./sandbox-simulation.js";
-import { BUNDLE as SCHOLARSHIP_BUNDLE, deadlineAlerts as scholarshipDeadlineAlerts, publicRecord as scholarshipPublicRecord, scholarshipRecords, scholarshipDataMetrics } from "./scholarships.js";
+import { BUNDLE as SCHOLARSHIP_BUNDLE, SCHOLARSHIP_PRICES, deadlineAlerts as scholarshipDeadlineAlerts, publicRecord as scholarshipPublicRecord, scholarshipRecords, scholarshipDataMetrics } from "./scholarships.js";
 import { poolAdmission as sharedPoolAdmission, poolDemandRows } from "./capacity-pool.js";
 import { AGENT_HEALTH_POLICY, enforceAgentHealthGates, agentHealthSummary, orderCooldown, healthGateForOrder, healthGatesForOrders, recordStaleTakeover, clearAgentHealthPenalty } from "./agent-health.js";
 import { cachedRead, invalidateCachedReads, shouldRunThrottled, ensureReadIndexes, placeholders, groupRowsBy, readBudget, chargeReadBudget, budgetLimit, isD1Emergency, d1EmergencyAlert } from "./d1-reads.js";
@@ -386,6 +388,14 @@ export async function ensureLoop1Schema(env) {
       status TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, resolved_at TEXT)`).run().catch(() => {});
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_support_cases_status ON support_cases(status, created_at)").run().catch(() => {});
+    await add("support_cases", "scholarship_order_id", "TEXT");
+    await add("support_cases", "buyer_last_read_at", "TEXT");
+    await add("support_cases", "desk_last_read_at", "TEXT");
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS support_case_replies (
+      id TEXT PRIMARY KEY, case_id TEXT NOT NULL, author TEXT NOT NULL,
+      message TEXT NOT NULL, buyer_visible INTEGER NOT NULL DEFAULT 1,
+      email_status TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run().catch(() => {});
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_support_replies_case ON support_case_replies(case_id, created_at)").run().catch(() => {});
     // A refunded renewal child must not block a fresh renewal forever.
     await env.DB.prepare("DROP INDEX IF EXISTS idx_outcome_orders_pending_renewal").run().catch(() => {});
     await env.DB.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_outcome_orders_pending_renewal_v2 ON outcome_orders(parent_order_id, account_id) WHERE parent_order_id IS NOT NULL AND account_id IS NOT NULL AND payment_status NOT IN ('Successful', 'Free', 'Refunded')").run().catch(() => {});
@@ -750,8 +760,8 @@ async function pricing(request, env) {
       capText: isNg ? String(o.capText || "")
         : String(o.capText || "")
           .replaceAll("₦5,000", `${local} indicative, charged $4.00 USD`)
-          .replaceAll("₦4,900", `${priceForCountry(country, { ngnMinor: 490000, usdMinor: 400 }).display} indicative, charged $4.00 USD`)
-          .replaceAll("₦14,900", `${priceForCountry(country, { ngnMinor: 1490000, usdMinor: 1200 }).display} indicative, charged $12.00 USD`)
+          .replaceAll("₦4,900", `${priceForCountry(country, SCHOLARSHIP_PRICES.database).display} indicative, charged $4.00 USD`)
+          .replaceAll("₦14,900", `${priceForCountry(country, SCHOLARSHIP_PRICES.bundle).display} indicative, charged $12.00 USD`)
           .replaceAll("₦10,000", `${priceForCountry(country, { ngnMinor: 1000000, usdMinor: 800 }).display} indicative, charged $8.00 USD`),
       inputPack: o.inputPack, startModel: o.startModel, capacity: o.capacity };
   };
@@ -765,8 +775,8 @@ async function pricing(request, env) {
         : `Shown in ${currency} at an indicative rate. Checkout charges $4.00 USD for the one 3-day sprint; your bank converts and may add fees. Max 2 active sprints. Clock starts after payment and complete accepted brief.`,
     offers: offers.map((o) => ({ slug: o.slug, alternative: o.alternative || '', ...priceSet(o),
       ...(o.slug === "scholarship-operator" ? { scholarshipPrices: {
-        database: priceForCountry(country, { ngnMinor: 490000, usdMinor: 400 }),
-        bundle: priceForCountry(country, { ngnMinor: 1490000, usdMinor: 1200 }),
+        database: priceForCountry(country, SCHOLARSHIP_PRICES.database),
+        bundle: priceForCountry(country, SCHOLARSHIP_PRICES.bundle),
         upgrade: priceForCountry(country, { ngnMinor: 1000000, usdMinor: 800 }),
       } } : {}) })),
     bundle: null,
@@ -5323,7 +5333,7 @@ async function createBuyerSession(env, accountId) {
     .bind(await sha256Hex(token), accountId, expires).run();
   return { token, expires };
 }
-const buyerCookie = (token, expires) => `dropimus_buyer=${token}; Path=/; HttpOnly; Secure; SameSite=None; Expires=${new Date(expires).toUTCString()}`;
+const buyerCookie = (token, expires) => `dropimus_buyer=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Expires=${new Date(expires).toUTCString()}`;
 // Server-persisted attribution: browsing an execution link sets an
 // HttpOnly cookie, account creation stores it on buyer_accounts, and
 // checkout attaches it to the order. Browser localStorage is only a
@@ -5660,6 +5670,44 @@ async function sendApprovalCodeEmail(env, email, code) {
     html: `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:480px;margin:auto;background:#FFFFFF;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="color:#090A0D">Confirm approval</h1><p style="font-size:36px;letter-spacing:8px;font-weight:bold;color:#090A0D">${code}</p><p style="color:rgba(9,10,13,0.733)">Expires in 10 minutes. Works once for the exact batch you reviewed. If you did not ask for it, ignore this email.</p></div></div>` });
 }
 
+
+// Support thread (loop 2): buyer-visible replies on the case, Desk badge
+// from unread buyer replies, email to the buyer on Desk reply and on
+// resolution. Email only notifies; the thread in the dashboard is proof.
+export async function supportRepliesFor(env, caseIds) {
+  const map = new Map();
+  if (!caseIds.length) return map;
+  const marks = caseIds.map(() => "?").join(",");
+  const rows = ((await env.DB.prepare(`SELECT id, case_id, author, message, buyer_visible, email_status, created_at
+    FROM support_case_replies WHERE case_id IN (${marks}) ORDER BY created_at ASC, id ASC`)
+    .bind(...caseIds).all().catch(() => ({ results: [] }))).results || []);
+  for (const row of rows) {
+    if (!map.has(row.case_id)) map.set(row.case_id, []);
+    map.get(row.case_id).push({ id: row.id, author: row.author, message: row.message,
+      buyerVisible: row.buyer_visible !== 0, emailStatus: row.email_status || null, createdAt: row.created_at });
+  }
+  return map;
+}
+export function supportUnread(replies, lastReadAt, otherAuthor) {
+  const since = lastReadAt ? Date.parse(String(lastReadAt).replace(" ", "T") + (String(lastReadAt).includes("T") ? "" : "Z")) : 0;
+  return (replies || []).filter((reply) => reply.author === otherAuthor
+    && Date.parse(String(reply.createdAt || "").replace(" ", "T") + (String(reply.createdAt || "").includes("T") ? "" : "Z")) > since).length;
+}
+async function emailSupportUpdate(env, supportCase, kind, detail) {
+  const resolved = kind === "resolved";
+  const subject = resolved ? "Dropimus support: your case is resolved" : "Dropimus support: reply on your case";
+  const text = [resolved ? "Your Dropimus support case is marked resolved." : "Dropimus support replied on your case.",
+    "", detail || "", "", `Case: ${supportCase.id}`,
+    supportCase.scholarship_order_id ? `Scholarship order: ${supportCase.scholarship_order_id}` : "",
+    supportCase.order_id ? `Execution order: ${supportCase.order_id}` : "",
+    "", "Read the full thread and reply in your dashboard: https://app.dropimus.com/",
+    "If this is not resolved, reply on the case and it reopens."].filter(Boolean).join("\n");
+  const html = text.split("\n").map((line) => line ? `<p>${line.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>` : "").join("");
+  return sendTransactionalEmail(env, { toEmail: supportCase.email, subject, text, html,
+    kind: "buyer_action", dedupeKey: `support:${kind}:${supportCase.id}:${await sha256Hex(detail || kind)}` })
+    .catch(() => ({ sent: false, reason: "email-error" }));
+}
+
 export async function handleExecutions(request, env, url, cors, controlRoomAdmin = false) {
   const rawPath = url.pathname;
   const path = rawPath.startsWith("/api/executions/") ? `/api/outcomes/${rawPath.slice("/api/executions/".length)}` : rawPath;
@@ -5723,9 +5771,12 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         let offerAdmission = sprintAdmission(activeRows.length, activeWeight, o.slug);
         // Nested truth invariant: a closed top-level pool closes every
         // nested sprint admission, availability and scope with it.
-        if (!admission?.admitted || admission?.capacityUnknown || capacity?.purchasable === false || paused)
-          offerAdmission = { ...offerAdmission, admitted: false, waitlist: true, placesOpen: 0, capacityUnknown: Boolean(admission?.capacityUnknown), reason: topCapacity.label };
-        const availability = executionAvailability(o, capacity, offerAdmission, paused);
+        const canary = canaryMode(env).active;
+        if (canary || !admission?.admitted || admission?.capacityUnknown || capacity?.purchasable === false || paused)
+          offerAdmission = { ...offerAdmission, admitted: false, waitlist: true, placesOpen: 0, capacityUnknown: Boolean(admission?.capacityUnknown), reason: canary ? "Sprints are waitlist only during the database canary. No payment is taken." : topCapacity.label };
+        const availability = canary
+          ? { state: "canary_waitlist", label: "Waitlist only during the database canary", purchasable: false, waitlist: true, placesOpen: 0 }
+          : executionAvailability(o, capacity, offerAdmission, paused);
         const priced = p.offers[i];
         const scopes = (priced.scopes || []).map((scope) => ({ ...scope, currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
         const windows = (priced.windows || []).map((scope) => ({ ...scope, currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
@@ -5872,6 +5923,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
     }
 
     if (path === "/api/outcomes/checkout" && request.method === "POST") {
+      { const other = otherPurchasingGate(env, "Execution sprints");
+        if (!other.ok) return json({ ok: false, code: other.code, waitlist: true, error: other.error }, 409, cors); }
       if (!env.DB) return json({ ok: false, error: "Database binding is missing. Nothing was stored." }, 503, cors);
       if (!(await checkRateLimit(env, "checkout", clientIp(request), 10, 3600, 1, { failClosed: true }))) return rateLimited(cors);
       const parsedCheckout = await readJsonBody(request, 32768);
@@ -6056,6 +6109,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
     }
 
     if (path === "/api/outcomes/checkout/resume" && request.method === "POST") {
+      { const other = otherPurchasingGate(env, "Execution sprint checkout");
+        if (!other.ok) return json({ ok: false, code: other.code, waitlist: true, error: other.error }, 409, cors); }
       if (!(await checkRateLimit(env, "checkout-resume", clientIp(request), 20, 3600, 1, { failClosed: true }))) return rateLimited(cors);
       const parsedResume = await readJsonBody(request, 16384);
       if (parsedResume.error) return json({ ok: false, error: "Order not found. Check your payment link." }, 404, cors);
@@ -6295,10 +6350,46 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         const account = await buyerFromRequest(request, env);
         if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
         await ensureLoop1Schema(env).catch(() => false);
-        const rows = ((await env.DB.prepare(`SELECT id, order_id, category, message, status, created_at, updated_at, resolved_at
+        const rows = ((await env.DB.prepare(`SELECT id, order_id, scholarship_order_id, category, message, status, created_at, updated_at, resolved_at, buyer_last_read_at
           FROM support_cases WHERE account_id = ? ORDER BY created_at DESC LIMIT 50`).bind(account.id).all().catch(() => ({ results: [] }))).results || []);
-        return json({ ok: true, cases: rows.map((row) => ({ id: row.id, orderId: row.order_id || null, category: row.category,
-          message: row.message, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at, resolvedAt: row.resolved_at || null })) }, 200, cors);
+        const replies = await supportRepliesFor(env, rows.map((row) => row.id));
+        const cases = rows.map((row) => {
+          const thread = (replies.get(row.id) || []).filter((reply) => reply.buyerVisible);
+          return { id: row.id, orderId: row.order_id || null, scholarshipOrderId: row.scholarship_order_id || null,
+            category: row.category, message: row.message, status: row.status, createdAt: row.created_at,
+            updatedAt: row.updated_at, resolvedAt: row.resolved_at || null, replies: thread,
+            unread: supportUnread(thread, row.buyer_last_read_at, "desk") };
+        });
+        // Reading the thread clears the buyer unread badge.
+        await env.DB.prepare("UPDATE support_cases SET buyer_last_read_at = ? WHERE account_id = ?")
+          .bind(new Date().toISOString(), account.id).run().catch(() => {});
+        return json({ ok: true, cases, unread: cases.reduce((sum, item) => sum + item.unread, 0) }, 200, cors);
+      }
+      if (path === "/api/outcomes/account/support-cases/reply" && request.method === "POST") {
+        if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
+        if (!(await checkRateLimit(env, "support-reply", clientIp(request), 30, 3600, 1, { failClosed: true }))) return rateLimited(cors);
+        const account = await buyerFromRequest(request, env);
+        if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
+        const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: false, error: "Reply could not be read." }, 400, cors);
+        const message = String(parsed.body.message || "").trim().slice(0, 4000);
+        if (message.length < 2) return json({ ok: false, error: "Write a reply first." }, 400, cors);
+        if (containsSecretMaterial(message)) return json({ ok: false, error: "Never put a seed phrase, private key, password or OTP in a support reply." }, 400, cors);
+        await ensureLoop1Schema(env).catch(() => false);
+        const supportCase = await env.DB.prepare("SELECT * FROM support_cases WHERE id = ? AND account_id = ?")
+          .bind(String(parsed.body.id || ""), account.id).first().catch(() => null);
+        if (!supportCase) return json({ ok: false, error: "Support case not found." }, 404, cors);
+        const replyId = "srep_" + randomHex(10);
+        await env.DB.prepare(`INSERT INTO support_case_replies (id, case_id, author, message, buyer_visible, created_at)
+          VALUES (?, ?, 'buyer', ?, 1, ?)`).bind(replyId, supportCase.id, message, new Date().toISOString()).run();
+        // A buyer reply on a resolved or closed case reopens it. Desk sees
+        // it through the unread badge on the Support section.
+        await env.DB.prepare(`UPDATE support_cases SET
+          status = CASE WHEN status IN ('resolved','closed') THEN 'open' ELSE status END,
+          resolved_at = CASE WHEN status IN ('resolved','closed') THEN NULL ELSE resolved_at END,
+          buyer_last_read_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+          .bind(new Date().toISOString(), supportCase.id).run();
+        return json({ ok: true, reply: { id: replyId, author: "buyer", message, buyerVisible: true },
+          next: "Reply saved on your case. Desk sees it in the Support section." }, 201, cors);
       }
       if (path === "/api/outcomes/account/support-cases" && request.method === "POST") {
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
@@ -6315,12 +6406,26 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           const owned = await env.DB.prepare("SELECT id FROM outcome_orders WHERE id = ? AND account_id = ?").bind(orderId, account.id).first().catch(() => null);
           if (!owned) orderId = null;
         }
+        // Scholarship order link: explicit id verified against the buyer
+        // email, else the latest scholarship order for csv, payment and
+        // refund cases so Desk never hunts for the order by hand.
+        let scholarshipOrderId = String(parsed.body.scholarshipOrderId || "").trim().slice(0, 80) || null;
+        if (scholarshipOrderId) {
+          const owned = await env.DB.prepare("SELECT id FROM scholarship_orders WHERE id = ? AND lower(email) = ?")
+            .bind(scholarshipOrderId, String(account.email || "").toLowerCase()).first().catch(() => null);
+          if (!owned) scholarshipOrderId = null;
+        }
+        if (!scholarshipOrderId && ["csv", "payment", "refund"].includes(category)) {
+          const latest = await env.DB.prepare(`SELECT id FROM scholarship_orders WHERE lower(email) = ?
+            ORDER BY created_at DESC LIMIT 1`).bind(String(account.email || "").toLowerCase()).first().catch(() => null);
+          scholarshipOrderId = latest?.id || null;
+        }
         await ensureLoop1Schema(env).catch(() => false);
         const caseId = "case_" + randomHex(10);
-        await env.DB.prepare(`INSERT INTO support_cases (id, account_id, order_id, email, category, message, status)
-          VALUES (?, ?, ?, ?, ?, ?, 'open')`).bind(caseId, account.id, orderId, account.email, category, message).run();
-        return json({ ok: true, case: { id: caseId, orderId, category, message, status: "open" },
-          next: "Support case saved in Dropimus. Keep the case id. This does not promise a response time." }, 201, cors);
+        await env.DB.prepare(`INSERT INTO support_cases (id, account_id, order_id, scholarship_order_id, email, category, message, status)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 'open')`).bind(caseId, account.id, orderId, scholarshipOrderId, account.email, category, message).run();
+        return json({ ok: true, case: { id: caseId, orderId, scholarshipOrderId, category, message, status: "open", replies: [], unread: 0 },
+          next: "Support case saved in Dropimus. Keep the case id. Replies land on this case in your dashboard. This does not promise a response time." }, 201, cors);
       }
       if (path === "/api/outcomes/account/sessions/revoke-all" && request.method === "POST") {
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
@@ -6336,7 +6441,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
         const match = (request.headers.get("cookie") || "").match(/(?:^|;\s*)dropimus_buyer=([^;]+)/);
         if (match) await env.DB.prepare("UPDATE buyer_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE token_hash = ?").bind(await sha256Hex(decodeURIComponent(match[1]))).run();
-        return json({ ok: true }, 200, { ...cors, "Set-Cookie": "dropimus_buyer=; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0" });
+        return json({ ok: true }, 200, { ...cors, "Set-Cookie": "dropimus_buyer=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0" });
       }
       if (path === "/api/outcomes/account/me" && request.method === "GET") {
         const account = await buyerFromRequest(request, env);
@@ -6705,7 +6810,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         const account = await buyerFromRequest(request, env);
         if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
         await env.DB.prepare("UPDATE buyer_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE account_id = ? AND revoked_at IS NULL").bind(account.id).run();
-        return json({ ok: true }, 200, { ...cors, "Set-Cookie": "dropimus_buyer=; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0" });
+        return json({ ok: true }, 200, { ...cors, "Set-Cookie": "dropimus_buyer=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0" });
       }
       if (path === "/api/outcomes/account/input-pack" && request.method === "POST") {
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
@@ -6735,6 +6840,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           orders: await accountOrders(env, account) }, 200, cors);
       }
       if (path === "/api/outcomes/account/renew" && request.method === "POST") {
+        { const other = otherPurchasingGate(env, "Renewals");
+          if (!other.ok) return json({ ok: false, code: other.code, waitlist: true, error: other.error }, 409, cors); }
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
         if (!(await checkRateLimit(env, "buyer-renew", clientIp(request), 10, 3600, 1, { failClosed: true }))) return rateLimited(cors);
         const account = await buyerFromRequest(request, env);
@@ -6873,24 +6980,76 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         const waitlist = ((await env.DB.prepare(`SELECT id, slug, scope_id, scope_name, name, email, reason, attribution_ref, status, created_at, notified_at
           FROM execution_waitlist WHERE status != 'closed' ORDER BY created_at ASC LIMIT 200`).all().catch(() => ({ results: [] }))).results || [])
           .map((row) => ({ id: row.id, slug: row.slug, scopeId: row.scope_id, scopeName: row.scope_name, name: row.name, email: row.email, reason: row.reason, attributionRef: row.attribution_ref, status: row.status, createdAt: row.created_at, notifiedAt: row.notified_at || null }));
-        const supportCases = ((await env.DB.prepare(`SELECT id, account_id, order_id, email, category, message, status, created_at, updated_at, resolved_at
-          FROM support_cases ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, created_at ASC LIMIT 200`).all().catch(() => ({ results: [] }))).results || [])
-          .map((row) => ({ id: row.id, accountId: row.account_id || null, orderId: row.order_id || null, email: row.email, category: row.category, message: row.message, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at, resolvedAt: row.resolved_at || null }));
-        return json({ ok: true, offers: await catalogOffersForDesk(env), waitlist, supportCases }, 200, cors);
+        const supportRows = ((await env.DB.prepare(`SELECT id, account_id, order_id, scholarship_order_id, email, category, message, status, created_at, updated_at, resolved_at, desk_last_read_at
+          FROM support_cases ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, created_at ASC LIMIT 200`).all().catch(() => ({ results: [] }))).results || []);
+        const supportReplies = await supportRepliesFor(env, supportRows.map((row) => row.id));
+        const supportCases = supportRows.map((row) => {
+          const thread = supportReplies.get(row.id) || [];
+          return { id: row.id, accountId: row.account_id || null, orderId: row.order_id || null,
+            scholarshipOrderId: row.scholarship_order_id || null, email: row.email, category: row.category,
+            message: row.message, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at,
+            resolvedAt: row.resolved_at || null, replies: thread,
+            unread: supportUnread(thread, row.desk_last_read_at, "buyer") };
+        });
+        const supportUnreadTotal = supportCases.reduce((sum, item) => sum + item.unread, 0)
+          + supportCases.filter((item) => item.status === "open" && !(item.replies || []).length).length;
+        return json({ ok: true, offers: await catalogOffersForDesk(env), waitlist, supportCases, supportUnread: supportUnreadTotal }, 200, cors);
       }
       const parsedCatalog = await readJsonBody(request, 65536);
       if (parsedCatalog.error) return json({ ok: false, error: "Catalog payload could not be read." }, 400, cors);
       const body = parsedCatalog.body;
+      if (body.action === "support_case_reply") {
+        const message = String(body.message || "").trim().slice(0, 4000);
+        if (!body.id || message.length < 2)
+          return json({ ok: false, error: "Write the reply Desk sends to the buyer." }, 400, cors);
+        if (containsSecretMaterial(message))
+          return json({ ok: false, error: "Never put a seed phrase, private key, password or OTP in a support reply." }, 400, cors);
+        const nextStatus = ["open", "in_progress", "resolved", "closed"].includes(body.status) ? body.status : "in_progress";
+        await ensureLoop1Schema(env).catch(() => false);
+        const supportCase = await env.DB.prepare("SELECT * FROM support_cases WHERE id = ?")
+          .bind(String(body.id)).first().catch(() => null);
+        if (!supportCase) return json({ ok: false, error: "Support case not found." }, 404, cors);
+        const replyId = "srep_" + randomHex(10);
+        await env.DB.prepare(`INSERT INTO support_case_replies (id, case_id, author, message, buyer_visible, created_at)
+          VALUES (?, ?, 'desk', ?, 1, ?)`).bind(replyId, supportCase.id, message, new Date().toISOString()).run();
+        await env.DB.prepare(`UPDATE support_cases SET status = ?,
+          resolved_at = CASE WHEN ? IN ('resolved','closed') THEN CURRENT_TIMESTAMP ELSE NULL END,
+          desk_last_read_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+          .bind(nextStatus, nextStatus, new Date().toISOString(), supportCase.id).run();
+        const email = await emailSupportUpdate(env, supportCase,
+          ["resolved", "closed"].includes(nextStatus) ? "resolved" : "reply", message);
+        await env.DB.prepare("UPDATE support_case_replies SET email_status = ? WHERE id = ?")
+          .bind(email.sent ? "sent" : `not_sent:${email.reason || "unknown"}`, replyId).run().catch(() => {});
+        return json({ ok: true, id: supportCase.id, status: nextStatus,
+          reply: { id: replyId, author: "desk", message, buyerVisible: true },
+          emailSent: email.sent, emailReason: email.reason || null,
+          next: email.sent ? "Reply saved on the case and emailed to the buyer."
+            : "Reply saved on the case. Email did not send, the buyer sees it in the dashboard thread." }, 200, cors);
+      }
+      if (body.action === "support_case_read") {
+        await ensureLoop1Schema(env).catch(() => false);
+        await env.DB.prepare("UPDATE support_cases SET desk_last_read_at = ? WHERE id = ?")
+          .bind(new Date().toISOString(), String(body.id || "")).run().catch(() => {});
+        return json({ ok: true, id: body.id }, 200, cors);
+      }
       if (body.action === "support_case_status") {
         const status = String(body.status || "");
         if (!["open", "in_progress", "resolved", "closed"].includes(status) || !body.id)
           return json({ ok: false, error: "Support case status must be open, in_progress, resolved or closed." }, 400, cors);
         await ensureLoop1Schema(env).catch(() => false);
+        const supportCase = await env.DB.prepare("SELECT * FROM support_cases WHERE id = ?")
+          .bind(String(body.id)).first().catch(() => null);
+        if (!supportCase) return json({ ok: false, error: "Support case not found." }, 404, cors);
         const updated = await env.DB.prepare(`UPDATE support_cases SET status = ?,
           resolved_at = CASE WHEN ? IN ('resolved','closed') THEN CURRENT_TIMESTAMP ELSE NULL END,
-          updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(status, status, String(body.id)).run();
+          desk_last_read_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(status, status, new Date().toISOString(), String(body.id)).run();
         if (!Number(updated?.meta?.changes || 0)) return json({ ok: false, error: "Support case not found." }, 404, cors);
-        return json({ ok: true, id: body.id, status }, 200, cors);
+        let email = { sent: false, reason: "not-resolution" };
+        if (["resolved", "closed"].includes(status) && supportCase.status !== status) {
+          email = await emailSupportUpdate(env, supportCase, "resolved",
+            "Desk marked this case resolved. Reply on the case if anything is still open.");
+        }
+        return json({ ok: true, id: body.id, status, emailSent: email.sent, emailReason: email.reason || null }, 200, cors);
       }
       if (body.action === "waitlist_status") {
         const status = String(body.status || "");
@@ -7403,7 +7562,9 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
 
     return json({ ok: false, error: "Unknown executions route." }, 404, cors);
   } catch (err) {
-    console.error("executions route failed", path, err && err.message);
-    return json({ ok: false, error: "Something failed on our side. If you paid, payment is verified by webhook before work starts. Email contact@dropimus.com with your order id." }, 500, cors);
+    const requestId = newRequestId();
+    logStructuredError({ error: err, code: "executions_route_failed", status: 500,
+      method: request.method, pathname: path, requestId });
+    return json({ ok: false, code: "internal_error", requestId, error: "Something failed on our side. If you paid, payment is verified by webhook before work starts. Email contact@dropimus.com with your order id and the request id." }, 500, cors);
   }
 }
