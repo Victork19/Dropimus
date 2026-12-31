@@ -21,7 +21,7 @@ type DeskView = 'overview' | 'invoices' | 'executions' | 'agents' | 'operator-li
 type DoctrineRegistry = any
 type AgentHealth = { score: number | null; healthLabel: string; healthUnknown?: boolean; strikes7d: number | null; strikes30d: number | null; ackMisses?: number; meaningfulMisses?: number; staleTakeovers?: number; priorityPenalty?: number; lastStrikeAt?: string | null; recentEvents?: { kind: string; points: number; orderId?: string | null; detail?: string; createdAt: string }[] }
 type OpsAlert = { kind: string; entityId: string; detail: string; createdAt: string }
-type Agent = { health?: AgentHealth; id: string; name: string; version?: string; status: string; presence?: 'connected' | 'idle' | 'offline' | 'unknown'; connected?: boolean; secondsAgo?: number | null; currentAction?: string; lastMethod?: string; lastWorkAction?: string; lastWorkOrderId?: string | null; lastWorkAt?: string | null; actualWorkMinutesToday?: number; actualWorkEventsToday?: number; lastError?: string; lastSeenAt: string; firstSeenAt: string; currentOrderId?: string | null; currentBatchTitle?: string | null; currentBatchStatus?: string | null; batchesPrepared?: number; proofsUploaded?: number; calls?: number; tokensSpent?: number; inputTokens?: number; outputTokens?: number; tokensReportedAt?: string | null; revokedAt?: string | null; revokeReason?: string | null; role?: 'worker' | 'top'; claimedOrderIds?: string[]; claimedCount?: number }
+type Agent = { health?: AgentHealth; id: string; name: string; version?: string; status: string; presence?: 'connected' | 'idle' | 'offline' | 'unknown'; connected?: boolean; secondsAgo?: number | null; currentAction?: string; lastMethod?: string; lastWorkAction?: string; lastWorkOrderId?: string | null; lastWorkAt?: string | null; actualWorkMinutesToday?: number; actualWorkEventsToday?: number; lastError?: string; lastSeenAt: string; firstSeenAt: string; currentOrderId?: string | null; currentBatchTitle?: string | null; currentBatchStatus?: string | null; batchesPrepared?: number; proofsUploaded?: number; calls?: number; tokensSpent?: number; inputTokens?: number; outputTokens?: number; tokensReportedAt?: string | null; revokedAt?: string | null; revokeReason?: string | null; role?: 'worker' | 'top'; claimedOrderIds?: string[]; claimedCount?: number; operatorScope?: string; operatorScopes?: string[]; scopeAll?: boolean; hasCredential?: boolean | null }
 type BatchItem = { id?: string; title: string; destination: string; detail: string; access_scenario?: string; destination_terms_status?: string; item_status?: string; outcome_reason?: string; next_action?: string; outcome_at?: string; customer_action?: string; access_basis?: string }
 type PreparedBatch = { id?: string; title?: string; summary?: string; count?: number | null; items?: BatchItem[]; itemsHash?: string | null }
 type ProofItem = { title: string; detail?: string; link?: string; uploadedAt?: string }
@@ -658,6 +658,52 @@ function DoctrineView({ registry, error, loading, onRefresh, onRegistry }: { reg
 }
 
 
+
+const AGENT_SCOPE_CATEGORIES = [
+  { value: 'job-application-operator', label: 'Job Search & Applications' },
+  { value: 'scholarship-operator', label: 'Scholarship Pursuit' },
+  { value: 'grant-hunter-operator', label: 'Funding & Grant Pursuit' },
+  { value: 'client-acquisition-operator', label: 'Client Acquisition' },
+  { value: 'airdrop-hunting-operator', label: 'Airdrop, existing orders only' },
+]
+const parseAgentScope = (value?: string | null) => {
+  const parts = String(value || 'all').split(',').map((part) => part.trim()).filter(Boolean)
+  if (!parts.length || parts.includes('all')) return { all: true, categories: AGENT_SCOPE_CATEGORIES.map((category) => category.value), value: 'all' }
+  const categories = AGENT_SCOPE_CATEGORIES.map((category) => category.value).filter((slug) => parts.includes(slug))
+  return { all: false, categories, value: categories.join(',') }
+}
+const agentScopeLabel = (value?: string | null) => {
+  const scope = parseAgentScope(value)
+  if (scope.all) return 'All categories'
+  return scope.categories.map((slug) => AGENT_SCOPE_CATEGORIES.find((category) => category.value === slug)?.label || slug).join(', ') || 'No category selected'
+}
+function AgentScopeEditor({ value, onChange, disabled = false, label = 'AI agent scope' }: { value: string; onChange: (value: string) => void; disabled?: boolean; label?: string }) {
+  const scope = parseAgentScope(value)
+  const toggleCategory = (slug: string, checked: boolean) => {
+    const categories = checked
+      ? AGENT_SCOPE_CATEGORIES.map((category) => category.value).filter((candidate) => candidate === slug || scope.categories.includes(candidate))
+      : scope.categories.filter((candidate) => candidate !== slug)
+    onChange(categories.join(','))
+  }
+  return <fieldset className="agent-scope-editor" disabled={disabled}>
+    <legend>{label}</legend>
+    <label className={`agent-scope-option agent-scope-all ${scope.all ? 'is-selected' : ''}`}>
+      <input type="checkbox" checked={scope.all} onChange={(event) => onChange(event.target.checked ? 'all' : '')} />
+      <span><strong>All categories</strong><small>General agent. Can claim every execution category.</small></span>
+    </label>
+    <div className="agent-scope-categories" aria-label="Execution categories">
+      {AGENT_SCOPE_CATEGORIES.map((category) => {
+        const checked = !scope.all && scope.categories.includes(category.value)
+        return <label key={category.value} className={`agent-scope-option ${checked ? 'is-selected' : ''}`}>
+          <input type="checkbox" checked={checked} onChange={(event) => toggleCategory(category.value, event.target.checked)} />
+          <span>{category.label}</span>
+        </label>
+      })}
+    </div>
+    <p>{scope.all ? 'All categories selected.' : scope.categories.length ? `${scope.categories.length} categor${scope.categories.length === 1 ? 'y' : 'ies'} selected.` : 'Choose all categories or at least one category.'}</p>
+  </fieldset>
+}
+
 function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }) {
   const [data, setData] = useState<any>(null)
   const [error, setError] = useState('')
@@ -706,6 +752,7 @@ function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }
         <button className="desk-primary" onClick={onOpenExecutions}>Open execution queue</button>
       </div>}
       <dl className="operator-live-facts">
+        <div><dt>Agent scope</dt><dd>{agentScopeLabel(agent.operatorScope)}</dd><small>Update scope in Agents. Changes are step-up gated and audit recorded.</small></div>
         <div><dt>Assignment</dt><dd>{agent.assignment ? `${agent.assignment.execution}${agent.assignment.scopeName ? ` · ${agent.assignment.scopeName}` : ''}` : 'No assignment'}</dd><small>{agent.assignment ? `Order ${agent.assignment.orderId} · ${agent.assignment.statusLabel} · claimed ${when(agent.assignment.claimedAt)}` : `${agent.claimedCount || 0} claimed orders`}</small></div>
         <div><dt>Execution status</dt><dd>{agent.assignment?.currentBatch ? `Batch ${agent.assignment.currentBatch.seq}: ${agent.assignment.currentBatch.title}` : agent.assignment?.statusLabel || 'Ready'}</dd><small>{agent.assignment?.itemTruth?.label || 'No work items yet'}{agent.assignment?.dueAt ? ` · due ${when(agent.assignment.dueAt)}` : ''}</small></div>
         <div><dt>Last action</dt><dd>{agent.lastAction?.action || 'No action recorded'}</dd><small>{age(agent.lastAction?.ageSeconds)} ago · {when(agent.lastAction?.at)}{agent.lastAction?.orderId ? ` · ${agent.lastAction.orderId}` : ''}{agent.lastAction?.error ? ` · error: ${agent.lastAction.error}` : ''}</small></div>
@@ -722,6 +769,8 @@ function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }
 
 function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; opsAlerts: OpsAlert[]; error: string; onRefresh: () => Promise<unknown> }) {
   const [control, setControl] = useState<{ id: string; action: 'disconnect' | 'reconnect' | 'delete' } | null>(null)
+  const [editingScope, setEditingScope] = useState('')
+  const [scopeDrafts, setScopeDrafts] = useState<Record<string, string>>({})
   const [acting, setActing] = useState('')
   const [toast, setToast] = useState<{ type: 'loading' | 'success' | 'error'; title: string; detail: string } | null>(null)
   const act = async (agent: Agent, action: 'disconnect' | 'reconnect' | 'delete') => {
@@ -734,6 +783,23 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
       window.setTimeout(() => setToast((c) => c?.type === 'success' ? null : c), 5600)
     } catch (err) { setToast({ type: 'error', title: 'Control failed', detail: err instanceof Error ? err.message : 'Agent control failed.' }) } finally { setActing('') }
   }
+  const saveScope = async (agent: Agent) => {
+    const draft = scopeDrafts[agent.id] ?? agent.operatorScope ?? 'all'
+    if (acting || !parseAgentScope(draft).value) return
+    setActing(`${agent.id}:scope`)
+    setToast({ type: 'loading', title: 'Updating agent scope', detail: `${agent.name}: ${agentScopeLabel(draft)}` })
+    try {
+      const payload = await deskApi('/api/agents/scope', { method: 'POST', body: JSON.stringify({ id: agent.id, operator_scope: draft, reason: 'Scope updated in Desk' }) })
+      setEditingScope('')
+      setScopeDrafts((current) => { const next = { ...current }; delete next[agent.id]; return next })
+      await onRefresh()
+      setToast({ type: 'success', title: payload.unchanged ? 'Scope unchanged' : 'Agent scope updated', detail: `${agent.name} now covers ${agentScopeLabel(payload.operator_scope)}.${payload.releasedClaims ? ` ${payload.releasedClaims} out-of-scope claim${payload.releasedClaims === 1 ? '' : 's'} released for another agent.` : ''} Change recorded in audit.` })
+      window.setTimeout(() => setToast((c) => c?.type === 'success' ? null : c), 5600)
+    } catch (err) {
+      const stepUp = err instanceof DeskApiError && err.code === 'step_up_required'
+      setToast({ type: 'error', title: stepUp ? 'Confirm Desk password' : 'Scope update failed', detail: stepUp ? 'Confirm your password above, then press Save scope again. Your selection is kept.' : err instanceof Error ? err.message : 'Agent scope could not be updated.' })
+    } finally { setActing('') }
+  }
   const clearHealthPenalty = async (agent: Agent) => {
     if (acting || !window.confirm(`Clear legacy health penalty for ${agent.name}? Strikes stay on record.`)) return
     setActing(`${agent.id}:health-clear`)
@@ -744,7 +810,7 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
   const presenceOf = (agent: Agent) => agent.revokedAt ? 'disconnected' : agent.presence || (Date.now() - new Date(agent.lastSeenAt).getTime() <= 12 * 60000 ? 'connected' : Date.now() - new Date(agent.lastSeenAt).getTime() <= 45 * 60000 ? 'idle' : 'offline')
   const rank = (agent: Agent) => presenceOf(agent) === 'connected' ? 0 : presenceOf(agent) === 'idle' ? 1 : presenceOf(agent) === 'disconnected' ? 3 : 2
   const [agentQuery, setAgentQuery] = useState('')
-  const sorted = [...agents].filter((agent) => `${agent.name} ${agent.id} ${presenceOf(agent)} ${agent.currentBatchTitle || ''}`.toLowerCase().includes(agentQuery.trim().toLowerCase())).sort((a, b) => rank(a) - rank(b) || String(b.lastSeenAt).localeCompare(String(a.lastSeenAt)))
+  const sorted = [...agents].filter((agent) => `${agent.name} ${agent.id} ${presenceOf(agent)} ${agent.currentBatchTitle || ''} ${agentScopeLabel(agent.operatorScope)}`.toLowerCase().includes(agentQuery.trim().toLowerCase())).sort((a, b) => rank(a) - rank(b) || String(b.lastSeenAt).localeCompare(String(a.lastSeenAt)))
   const live = agents.filter((agent) => presenceOf(agent) === 'connected').length
   const idle = agents.filter((agent) => presenceOf(agent) === 'idle').length
   const seenLabel = (agent: Agent) => {
@@ -783,6 +849,20 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
         <div><strong>{agent.proofsUploaded ?? 0}</strong><span>Proof</span></div>
         <div><strong>{agent.calls ?? 0}</strong><span>Calls</span></div>
       </div>
+      <div className="agent-scope-panel">
+        <div className="agent-scope-head"><div><span>Agent scope</span><strong>{agentScopeLabel(agent.operatorScope)}</strong></div>
+        {editingScope !== agent.id && <button className="desk-secondary" disabled={Boolean(acting) || agent.hasCredential === false} onClick={() => { setScopeDrafts((current) => ({ ...current, [agent.id]: agent.operatorScope || 'all' })); setEditingScope(agent.id) }}>Update scope</button>}</div>
+        {agent.hasCredential === false
+          ? <p>Connect or rotate this agent first. Scope is stored on its credential.</p>
+          : editingScope === agent.id && <>
+            <AgentScopeEditor label={`Scope for ${agent.name}`} value={scopeDrafts[agent.id] ?? agent.operatorScope ?? 'all'} disabled={Boolean(acting)} onChange={(value) => setScopeDrafts((current) => ({ ...current, [agent.id]: value }))} />
+            <p className="agent-scope-note">Sensitive Desk action. Fresh password confirmation may be required. Narrowing scope releases out-of-scope claims for another agent. Every change is audit recorded.</p>
+            <div className="agent-scope-actions">
+              <button className="desk-secondary" disabled={Boolean(acting)} onClick={() => setEditingScope('')}>Cancel</button>
+              <button className="desk-primary" disabled={Boolean(acting) || !parseAgentScope(scopeDrafts[agent.id] ?? agent.operatorScope).value || parseAgentScope(scopeDrafts[agent.id] ?? agent.operatorScope).value === parseAgentScope(agent.operatorScope).value} onClick={() => void saveScope(agent)}>{'Save scope'}{acting === `${agent.id}:scope` && <BusySkeleton />}</button>
+            </div>
+          </>}
+      </div>
       {agent.revokedAt
         ? <div className="agent-control"><p>Disconnected{agent.revokeReason ? `: ${agent.revokeReason}` : ''}. Heartbeat, claiming and tools are blocked.</p><button className="desk-secondary" onClick={() => void act(agent, 'reconnect')} disabled={Boolean(acting)}>{'Allow reconnect'}{acting === `${agent.id}:reconnect` && <BusySkeleton />}</button><button className="agent-disconnect" onClick={() => void act(agent, 'delete')} disabled={Boolean(acting)}>{'Delete card'}{acting === `${agent.id}:delete` && <BusySkeleton />}</button></div>
         : control?.id === agent.id
@@ -796,15 +876,7 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
 
 
 type McpConnection = { url: string; tools: string[]; note?: string }
-type IssuedPack = { agent_id: string; generated_agent_id?: boolean; rotated?: boolean; name: string; role: string; operator_scope: string; pack: string; config: string; prompt: string; url: string; tools: string[] }
-const OPERATOR_SCOPE_OPTIONS = [
-  { value: 'all', label: 'All five execution categories' },
-  { value: 'job-application-operator', label: 'Career Applications only' },
-  { value: 'scholarship-operator', label: 'Scholarship only' },
-  { value: 'grant-hunter-operator', label: 'Grant only' },
-  { value: 'client-acquisition-operator', label: 'Client Pipeline only' },
-  { value: 'airdrop-hunting-operator', label: 'Airdrop only' },
-]
+type IssuedPack = { agent_id: string; generated_agent_id?: boolean; rotated?: boolean; name: string; role: string; operator_scope: string; operator_scopes?: string[]; scope_all?: boolean; pack: string; config: string; prompt: string; url: string; tools: string[] }
 function ConnectAgentPanel() {
   const [connection, setConnection] = useState<McpConnection | null>(null)
   const [state, setState] = useState('__skeleton__')
@@ -833,7 +905,7 @@ function ConnectAgentPanel() {
     try {
       const payload = await deskApi('/api/agents/credentials', { method: 'POST', body: JSON.stringify({ ...(rotateAgentId ? { agent_id: rotateAgentId } : {}), name: agentName.trim(), role, operator_scope: operatorScope }) })
       setIssued(payload)
-      setCopied(`${payload.generated_agent_id ? 'Agent ID auto-generated' : 'Credential rotated'}: ${payload.agent_id}. Role ${payload.role}, scope ${payload.operator_scope}. Pack shown once; only the credential hash is stored.`)
+      setCopied(`${payload.generated_agent_id ? 'Agent ID auto-generated' : 'Credential rotated'}: ${payload.agent_id}. Role ${payload.role}, scope ${agentScopeLabel(payload.operator_scope)}. Pack shown once; only the credential hash is stored.`)
     } catch (error) { setCopied(error instanceof Error ? error.message : 'Credential could not be issued.') }
     finally { setBusyAction('') }
   }
@@ -855,11 +927,11 @@ function ConnectAgentPanel() {
         <div className="form-grid">
           <label>Agent name<input value={agentName} onChange={(e) => setAgentName(e.target.value)} placeholder="Jacky" autoComplete="off" /></label>
           <CustomSelect label="Role" value={role} onChange={(v) => setRole(v as 'worker' | 'top')} options={[{ value: 'worker', label: 'Worker: queue only' }, { value: 'top', label: 'Top agent: invoice and catalog with approval' }]} />
-          <CustomSelect label="AI agent scope" value={operatorScope} onChange={setOperatorScope} options={OPERATOR_SCOPE_OPTIONS} />
         </div>
+        <AgentScopeEditor label="AI agent scope" value={operatorScope} onChange={setOperatorScope} disabled={busy} />
         <p className="connect-note">Agent ID and credential are generated automatically. You never type an agent ID.</p>
         <div className="connect-actions">
-          <button className="desk-primary" onClick={() => void issue()} disabled={busy || !agentName.trim()}>{'Generate agent ID and credential'}{busyAction === 'generate' && <BusySkeleton />}</button>
+          <button className="desk-primary" onClick={() => void issue()} disabled={busy || !agentName.trim() || !parseAgentScope(operatorScope).value}>{'Generate agent ID and credential'}{busyAction === 'generate' && <BusySkeleton />}</button>
           {issued && <button className="desk-secondary" disabled={busy} onClick={() => void copy('Agent ID', issued.agent_id)}>{'Copy agent ID'}{busyAction === 'copy:Agent ID' && <BusySkeleton />}</button>}
           {issued && <button className="desk-secondary" disabled={busy} onClick={() => void copy('Connection pack', issued.pack)}>{'Copy connection pack'}{busyAction === 'copy:Connection pack' && <BusySkeleton />}</button>}
           {issued && <button className="desk-secondary" disabled={busy} onClick={() => void copy('MCP config', issued.config)}>{'Copy MCP config JSON'}{busyAction === 'copy:MCP config' && <BusySkeleton />}</button>}
@@ -867,7 +939,7 @@ function ConnectAgentPanel() {
           {issued && <button className="desk-secondary" onClick={() => void issue(issued.agent_id)} disabled={busy}>{'Rotate credential'}{busyAction === 'rotate' && <BusySkeleton />}</button>}
           {issued && <button className="agent-disconnect" onClick={() => void revoke()} disabled={busy}>{'Revoke agent'}{busyAction === 'revoke' && <BusySkeleton />}</button>}
         </div>
-        {issued && <div className="connect-generated-id"><span>Generated agent ID</span><strong>{issued.agent_id}</strong><small>{issued.name} · {issued.role} · scope {issued.operator_scope}. Credential shown once in the pack below; hash only stored.</small></div>}
+        {issued && <div className="connect-generated-id"><span>Generated agent ID</span><strong>{issued.agent_id}</strong><small>{issued.name} · {issued.role} · scope {agentScopeLabel(issued.operator_scope)}. Credential shown once in the pack below; hash only stored.</small></div>}
         {issued && <details className="connect-details" open><summary>Pack for {issued.name} ({issued.role}), shown once</summary><pre>{issued.pack}</pre></details>}
         {issued && <p className="connect-note">If the agent platform asks to add a custom connector: name dropimus, MCP URL {issued.url}, auth type API key (Bearer), header Authorization. In the API key field paste only the drp_agent_ credential from the pack, no Bearer prefix, not the whole pack or agent ID.</p>}
         <p className="connect-note">Treat each pack like a password for that one agent. Credential goes only in the connector API key field, never in chat.</p>

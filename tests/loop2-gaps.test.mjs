@@ -52,7 +52,7 @@ test('step-up: 15 minutes, deny by default for Desk and doctrine mutations', asy
   assert.equal(STEP_UP_MAX_AGE_MS, 15 * 60 * 1000)
   const post = (path) => sensitiveDeskMutation(new Request(`https://desk.dropimus.com${path}`, { method: 'POST' }), path)
   for (const path of ['/api/doctrine/control', '/api/executions/catalog', '/api/settings', '/api/invoices',
-    '/api/desk/refunds/initiate', '/api/desk/operators', '/api/agents', '/api/approvals',
+    '/api/desk/refunds/initiate', '/api/desk/operators', '/api/agents', '/api/agents/scope', '/api/approvals',
     '/api/scholarships/admin/refund', '/api/desk/brand-new-mutation', '/api/executions/operator/update']) {
     assert.equal(post(path), true, path)
   }
@@ -64,6 +64,7 @@ test('step-up: 15 minutes, deny by default for Desk and doctrine mutations', asy
   const stale = await adminCookie(env, db, 16 * 60 * 1000)
   for (const [path, body] of [['/api/doctrine/control', { action: 'pause_agent', agent_id: 'nobody' }],
     ['/api/executions/catalog', { action: 'support_case_status', id: 'x', status: 'open' }],
+    ['/api/agents/scope', { id: 'scope-agent', operator_scope: 'all' }],
     ['/api/desk/brand-new-mutation', {}]]) {
     const r = await call(env, path, { method: 'POST', body, headers: { Cookie: stale } })
     assert.equal(r.status, 403, path)

@@ -52,7 +52,7 @@ test('worker auto-generates unique agent ID and drp_agent credential, hash only,
 
 test('operator scope is stored and enforced on claim', () => {
   assert.ok(worker.includes('operator_scope'))
-  assert.ok(worker.includes('identity.operatorScope !== freshRow.slug'))
+  assert.ok(worker.includes('operatorScopeAllows(identity.operatorScope, freshRow.slug)'))
   assert.ok(worker.includes('scopeClause'))
   assert.ok(read('migrations/0023_agent_auto_id_scope_audit.sql').includes('operator_scope'))
 })

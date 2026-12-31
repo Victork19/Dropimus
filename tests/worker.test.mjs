@@ -713,6 +713,74 @@ test("connect agent auto-generates ID and credential, scope, rotate, revoke, aud
   assert.deepEqual(audit, ["issued", "rotated", "revoked"]);
 });
 
+test("Desk updates agent scope all or categories, audit and out-of-scope claim release", async () => {
+  const { env, db } = makeEnv();
+  const cookie = await adminCookie(env);
+  const unauth = await call(env, "/api/agents/scope", { method: "POST", body: { id: "scope-agent", operator_scope: "all" } });
+  assert.equal(unauth.status, 403);
+  const issued = await call(env, "/api/agents/credentials", {
+    method: "POST", headers: { Cookie: cookie },
+    body: { agent_id: "scope-agent", name: "Scope Agent", role: "worker", operator_scope: "all" },
+  });
+  assert.equal(issued.status, 200, issued.text);
+  assert.equal(issued.json.scope_all, true);
+  await seedOrder(db, { id: "vo_scope_job", slug: "job-application-operator", payment_reference: "scope-job" });
+  await seedOrder(db, { id: "vo_scope_scholarship", slug: "scholarship-operator", offer_name: "Scholarship Pursuit", payment_reference: "scope-scholarship" });
+  db.prepare("UPDATE outcome_orders SET assigned_agent_id = 'scope-agent', assigned_agent_name = 'Scope Agent', claimed_at = CURRENT_TIMESTAMP WHERE id IN ('vo_scope_job', 'vo_scope_scholarship')").run();
+  db.prepare("UPDATE mcp_agents SET current_order_id = 'vo_scope_job' WHERE id = 'scope-agent'").run();
+
+  const invalid = await call(env, "/api/agents/scope", {
+    method: "POST", headers: { Cookie: cookie },
+    body: { id: "scope-agent", operator_scopes: ["scholarship-operator", "unknown-operator"] },
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal(db.prepare("SELECT operator_scope FROM agent_credentials WHERE agent_id = 'scope-agent'").get().operator_scope, "all");
+
+  const narrowed = await call(env, "/api/agents/scope", {
+    method: "POST", headers: { Cookie: cookie },
+    body: { id: "scope-agent", operator_scopes: ["scholarship-operator"], reason: "Scholarship specialist" },
+  });
+  assert.equal(narrowed.status, 200, narrowed.text);
+  assert.equal(narrowed.json.operator_scope, "scholarship-operator");
+  assert.deepEqual(narrowed.json.operator_scopes, ["scholarship-operator"]);
+  assert.equal(narrowed.json.previous_operator_scope, "all");
+  assert.equal(narrowed.json.releasedClaims, 1);
+  assert.deepEqual(narrowed.json.releasedOrderIds, ["vo_scope_job"]);
+  assert.equal(db.prepare("SELECT assigned_agent_id FROM outcome_orders WHERE id = 'vo_scope_job'").get().assigned_agent_id, null);
+  assert.equal(db.prepare("SELECT assigned_agent_id FROM outcome_orders WHERE id = 'vo_scope_scholarship'").get().assigned_agent_id, "scope-agent");
+  assert.equal(db.prepare("SELECT current_order_id FROM mcp_agents WHERE id = 'scope-agent'").get().current_order_id, null);
+  const audit = db.prepare("SELECT action, operator_scope, actor, reason FROM agent_credential_audit WHERE agent_id = 'scope-agent' ORDER BY rowid DESC LIMIT 1").get();
+  assert.equal(audit.action, "scope_updated");
+  assert.equal(audit.operator_scope, "scholarship-operator");
+  assert.equal(audit.actor, "victor-desk");
+  assert.match(audit.reason, /Scope all to scholarship-operator/);
+
+  const listed = await call(env, "/api/agents", { headers: { Cookie: cookie } });
+  const agent = listed.json.agents.find((row) => row.id === "scope-agent");
+  assert.equal(agent.operatorScope, "scholarship-operator");
+  assert.deepEqual(agent.operatorScopes, ["scholarship-operator"]);
+  assert.equal(agent.scopeAll, false);
+  assert.equal(agent.hasCredential, true);
+
+  const multi = await call(env, "/api/agents/scope", {
+    method: "POST", headers: { Cookie: cookie },
+    body: { id: "scope-agent", operator_scope: "grant-hunter-operator,job-application-operator" },
+  });
+  assert.equal(multi.status, 200, multi.text);
+  assert.equal(multi.json.operator_scope, "job-application-operator,grant-hunter-operator");
+  assert.equal(multi.json.releasedClaims, 1);
+  const unchanged = await call(env, "/api/agents/scope", {
+    method: "POST", headers: { Cookie: cookie },
+    body: { id: "scope-agent", operator_scopes: ["job-application-operator", "grant-hunter-operator"] },
+  });
+  assert.equal(unchanged.json.unchanged, true);
+  const all = await call(env, "/api/agents/scope", {
+    method: "POST", headers: { Cookie: cookie }, body: { id: "scope-agent", operator_scope: "all" },
+  });
+  assert.equal(all.json.scope_all, true);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM agent_credential_audit WHERE agent_id = 'scope-agent' AND action = 'scope_updated'").get().n, 3);
+});
+
 test("agent tokens reported per agent; disconnect revokes heartbeat and claim, reconnect restores", async () => {
   const { env, db } = makeEnv();
   await seedOrder(db);

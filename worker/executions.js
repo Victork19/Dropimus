@@ -1366,7 +1366,40 @@ async function ensureAgentRegistry(env) {
 }
 
 const slugId = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
-const OPERATOR_SCOPES = ["all", ...MARKETED_SLUGS];
+// Agent scope is either "all" or a comma-separated set of execution
+// category slugs. Legacy single-slug values parse as a one-category set.
+export const OPERATOR_SCOPE_CATEGORIES = [...MARKETED_SLUGS];
+export function parseOperatorScope(value) {
+  const raw = Array.isArray(value) ? value : String(value || "all").split(",");
+  const parts = [...new Set(raw.map((part) => String(part || "").trim()).filter(Boolean))];
+  if (!parts.length || parts.includes("all")) return { all: true, categories: [...OPERATOR_SCOPE_CATEGORIES], value: "all" };
+  const categories = OPERATOR_SCOPE_CATEGORIES.filter((slug) => parts.includes(slug));
+  return { all: false, categories, value: categories.join(",") };
+}
+export function operatorScopeAllows(value, slug) {
+  const scope = parseOperatorScope(value);
+  return scope.all || scope.categories.includes(slug);
+}
+export function normalizeOperatorScopeInput(body = {}) {
+  const supplied = body.operator_scopes ?? body.operatorScopes ?? body.categories ?? body.operator_scope ?? body.operatorScope ?? body.scope;
+  if (supplied === undefined || supplied === null || supplied === "") return { ok: true, scope: parseOperatorScope("all"), supplied: false };
+  const raw = Array.isArray(supplied) ? supplied : String(supplied).split(",");
+  const parts = [...new Set(raw.map((part) => String(part || "").trim()).filter(Boolean))];
+  if (!parts.length) return { ok: false, error: "Choose all categories or at least one execution category." };
+  if (parts.includes("all")) {
+    if (parts.length > 1) return { ok: false, error: "All categories cannot be combined with individual categories." };
+    return { ok: true, scope: parseOperatorScope("all"), supplied: true };
+  }
+  const invalid = parts.filter((part) => !OPERATOR_SCOPE_CATEGORIES.includes(part));
+  if (invalid.length) return { ok: false, error: `Unknown execution category: ${invalid.join(", ")}.` };
+  return { ok: true, scope: parseOperatorScope(parts), supplied: true };
+}
+function operatorScopeClauseFor(value, column = "slug") {
+  const scope = parseOperatorScope(value);
+  if (scope.all) return { clause: "", bind: [] };
+  if (!scope.categories.length) return { clause: " AND 1 = 0", bind: [] };
+  return { clause: ` AND ${column} IN (${scope.categories.map(() => "?").join(", ")})`, bind: scope.categories };
+}
 const agentCredentialSchemaReady = new WeakMap();
 async function ensureAgentCredentialSchema(env) {
   if (!env?.DB) return;
@@ -1712,6 +1745,10 @@ function shapeAgent(row, now = Date.now()) {
     tokensKnown: Boolean(row.tokens_reported_at),
     revokedAt: row.revoked_at || null,
     revokeReason: row.revoke_reason || null,
+    operatorScope: parseOperatorScope(row.operator_scope || "all").value,
+    operatorScopes: parseOperatorScope(row.operator_scope || "all").categories,
+    scopeAll: parseOperatorScope(row.operator_scope || "all").all,
+    hasCredential: row.has_credential === undefined ? null : Boolean(row.has_credential),
     // Unknown until the per-agent summary lands; never fake Healthy.
     health: { score: null, healthLabel: "Unknown", healthUnknown: true, strikes7d: null, strikes30d: null, priorityPenalty: 0, recentEvents: [] },
     // Filled in by agentsPresence from outcome_orders assignment (0009).
@@ -1726,7 +1763,16 @@ async function agentsPresence(env, { forceFresh = false } = {}) {
 }
 async function agentsPresenceFresh(env) {
   await ensureAgentRegistry(env);
-  const rows = await env.DB.prepare("SELECT * FROM mcp_agents ORDER BY last_seen_at DESC LIMIT 100").all();
+  await ensureAgentCredentialSchema(env).catch(() => {});
+  let rows;
+  try {
+    rows = await env.DB.prepare(`SELECT m.*, COALESCE(c.operator_scope, 'all') AS operator_scope,
+      CASE WHEN c.agent_id IS NULL THEN 0 ELSE 1 END AS has_credential
+      FROM mcp_agents m LEFT JOIN agent_credentials c ON c.agent_id = m.id
+      ORDER BY m.last_seen_at DESC LIMIT 100`).all();
+  } catch {
+    rows = await env.DB.prepare("SELECT * FROM mcp_agents ORDER BY last_seen_at DESC LIMIT 100").all();
+  }
   const now = Date.now();
   const agents = (rows.results || []).map((row) => shapeAgent(row, now));
   const agentIds = agents.map((a) => a.id).filter(Boolean);
@@ -1920,6 +1966,8 @@ export async function operatorLive(env) {
       || (agent.presence === "connected" ? "Ready. Sweeping for claimable work." : agent.presence === "idle" ? "Idle. Waiting for next heartbeat or work." : "Offline. No current work reported.");
     return {
       id: agent.id, name: agent.name, role: agent.role, version: agent.version || null,
+      operatorScope: agent.operatorScope || "all", operatorScopes: agent.operatorScopes || parseOperatorScope(agent.operatorScope).categories,
+      scopeAll: agent.scopeAll ?? parseOperatorScope(agent.operatorScope).all, hasCredential: agent.hasCredential ?? null,
       presence: agent.presence, connected: agent.connected, heartbeatAt: agent.lastSeenAt,
       heartbeatAgeSeconds: agent.secondsAgo, health: agent.health || null,
       currentlyDoing, assignment: primary, assignments,
@@ -3167,7 +3215,7 @@ async function claimOrder(env, id, identity) {
   if (pricingFor(freshRow.slug) && !briefCompleteness(freshRow).complete) {
     return { httpStatus: 409, payload: { ok: false, httpStatus: 409, error: "Input pack is incomplete. Buyer must complete it in the dashboard before AI agent work starts.", entry: await shapedEntry(env, freshRow, identity) } };
   }
-  if (identity.operatorScope && identity.operatorScope !== "all" && identity.operatorScope !== freshRow.slug) {
+  if (!operatorScopeAllows(identity.operatorScope, freshRow.slug)) {
     return { httpStatus: 403, payload: { ok: false, httpStatus: 403, error: `Credential scope is ${identity.operatorScope}; this order is ${freshRow.slug}. Claim refused.` } };
   }
   // Cheap holder check before expensive eligibility and Doctrine
@@ -3209,10 +3257,10 @@ async function claimOrder(env, id, identity) {
       if (!acquiredEligibility?.eligible) assignmentFallbackReason = acquiredEligibility?.reason || "acquired_operator_unavailable";
       else if (!associatedIds.length) assignmentFallbackReason = "no_associated_agent";
       else if (withinPriority) {
-        const eligible = await env.DB.prepare(`SELECT agent_id FROM agent_credentials
-          WHERE agent_id IN (${associatedIds.map(() => "?").join(",")}) AND revoked_at IS NULL
-            AND (COALESCE(operator_scope, 'all') = 'all' OR operator_scope = ?) LIMIT 1`)
-          .bind(...associatedIds, freshRow.slug).first().catch(() => null);
+        const eligibleRows = await env.DB.prepare(`SELECT agent_id, COALESCE(operator_scope, 'all') AS operator_scope FROM agent_credentials
+          WHERE agent_id IN (${associatedIds.map(() => "?").join(",")}) AND revoked_at IS NULL`)
+          .bind(...associatedIds).all().catch(() => ({ results: [] }));
+        const eligible = (eligibleRows.results || []).find((row) => operatorScopeAllows(row.operator_scope, freshRow.slug)) || null;
         if (eligible) return { httpStatus: 409, payload: { ok: false, httpStatus: 409,
           error: "This attributed execution is held briefly for an eligible associated agent. Claim another order or retry after the priority window." } };
         assignmentFallbackReason = "no_eligible_associated_agent";
@@ -3309,7 +3357,7 @@ async function autoAssign(env, orderId) {
       FROM agent_credentials c WHERE c.revoked_at IS NULL`).all().catch(() => ({ results: [] }));
     const agents = [];
     for (const a of rows.results || []) {
-      if (a.operator_scope && a.operator_scope !== 'all' && a.operator_scope !== freshOrder.slug) continue;
+      if (!operatorScopeAllows(a.operator_scope, freshOrder.slug)) continue;
       if (await orderCooldown(env, a.agent_id, orderId).catch(() => null)) continue;
       agents.push(a);
     }
@@ -3393,8 +3441,7 @@ async function claimNext(env, args, identity) {
     if (Date.now() - startedAt > 8000) {
       return { httpStatus: 200, payload: { ok: true, claimed: false, assignment: null, entry: null, contention: true, message: "No claimable orders are waiting right now." } };
     }
-    const scopeClause = identity.operatorScope && identity.operatorScope !== "all" ? " AND o.slug = ?" : "";
-    const scopeBind = scopeClause ? [identity.operatorScope] : [];
+    const { clause: scopeClause, bind: scopeBind } = operatorScopeClauseFor(identity.operatorScope, "o.slug");
     const attemptedClause = attempted.length ? ` AND o.id NOT IN (${attempted.map(() => "?").join(", ")})` : "";
     // Broad candidate page; the shared stale-takeover decision
     // (busy/focus aware) is the authority for held-by-other rows,
@@ -3499,8 +3546,7 @@ async function sweepWork(env, identity) {
   const presence = await agentsPresence(env, { forceFresh: true }).catch(() => ({ connected: 1, agents: [] }));
   const connected = Math.max(1, presence.connected || 1);
   const placeholders = CLAIM_NEXT_STATUSES.map(() => "?").join(", ");
-  const scopeClause = identity.operatorScope && identity.operatorScope !== "all" ? " AND slug = ?" : "";
-  const scopeBind = scopeClause ? [identity.operatorScope] : [];
+  const { clause: scopeClause, bind: scopeBind } = operatorScopeClauseFor(identity.operatorScope);
   await ensureMetricsSchema(env).catch(() => {});
   if (shouldRunThrottled(env, "claim-brief-heal", 60000))
     await healBriefStatuses(env, (await env.DB.prepare(`SELECT id, slug, input_pack_json, input_pack_status, details FROM outcome_orders WHERE payment_status IN ('Successful','Free') AND slug IN (${MARKETED_SLUGS.map(() => "?").join(", ")}) AND status IN (${CLAIM_NEXT_STATUSES.map(() => "?").join(", ")}) ORDER BY created_at ASC LIMIT 200`).bind(...MARKETED_SLUGS, ...CLAIM_NEXT_STATUSES).all().catch(() => ({ results: [] }))).results);
@@ -5150,7 +5196,7 @@ async function mcpGateway(env, name, args, identity) {
   if (policy.order) {
     row = await getOrder(env, args?.id);
     if (!row) return deny("Order not found.");
-    if (identity.operatorScope && identity.operatorScope !== "all" && identity.operatorScope !== row.slug)
+    if (!operatorScopeAllows(identity.operatorScope, row.slug))
       return deny("Order is outside this credential scope.", row);
     if (policy.slugs && !policy.slugs.includes(row.slug))
       return deny(`${name} is not allowed for ${row.slug}.`, row);
@@ -5232,8 +5278,7 @@ async function mcpCallTool(env, name, args, identity) {
     const limit = Math.min(Math.max(Number(args.limit) || 50, 1), budgetLimit(budget.level, 200, 100, 50, 20));
     // Worker scope (C1): own claimed orders plus unclaimed paid work.
     // Full buyer PII for the whole queue is top-agent only.
-    const operatorScopeClause = identity.operatorScope && identity.operatorScope !== "all" ? " AND slug = ?" : "";
-    const operatorScopeBind = operatorScopeClause ? [identity.operatorScope] : [];
+    const { clause: operatorScopeClause, bind: operatorScopeBind } = operatorScopeClauseFor(identity.operatorScope);
     const scope = identity.role === "top" ? operatorScopeClause :
       ` AND payment_status IN ('Successful','Free') AND (assigned_agent_id IS NULL OR assigned_agent_id = '' OR assigned_agent_id = ?)${operatorScopeClause}`;
     const scopeBind = identity.role === "top" ? operatorScopeBind : [identity.id, ...operatorScopeBind];
@@ -5253,7 +5298,7 @@ async function mcpCallTool(env, name, args, identity) {
     const row = await getOrder(env, args.id);
     await heartbeat(env, identity, "tools/call:queue_get", { orderId: row?.id || null, batchStatus: row?.status || null });
     if (!row) return mcpResult({ ok: false, error: "Order not found." }, true);
-    if (identity.operatorScope && identity.operatorScope !== "all" && identity.operatorScope !== row.slug) {
+    if (!operatorScopeAllows(identity.operatorScope, row.slug)) {
       return mcpResult({ ok: false, error: "Order is outside this credential scope." }, true);
     }
     if (identity.role !== "top" && !["Successful", "Free"].includes(row.payment_status)) {
@@ -8132,6 +8177,71 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       return json({ ok: true, agentId, health }, 200, cors);
     }
 
+    // Scope update is Desk-session only and, as a sensitive Desk mutation,
+    // step-up gated in worker/index.js before this handler runs.
+    if (path === "/api/agents/scope" && request.method === "POST") {
+      if (!controlRoomAdmin) return json({ ok: false, error: "Agent scope is updated from the Desk session only." }, 403, cors);
+      if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
+      const parsedScope = await readJsonBody(request, 16384);
+      if (parsedScope.error) return json({ ok: false, error: "Scope request could not be read." }, 400, cors);
+      const body = parsedScope.body;
+      const agentId = slugId(body.id || body.agent_id);
+      if (!agentId) return json({ ok: false, error: "Agent id is required." }, 400, cors);
+      const scopeInput = normalizeOperatorScopeInput(body);
+      if (!scopeInput.ok || !scopeInput.supplied) return json({ ok: false, error: scopeInput.error || "Choose all categories or at least one execution category." }, 400, cors);
+      await ensureAgentRegistry(env);
+      await ensureAgentCredentialSchema(env);
+      const credential = await env.DB.prepare("SELECT agent_id, name, role, COALESCE(operator_scope, 'all') AS operator_scope, revoked_at FROM agent_credentials WHERE agent_id = ?")
+        .bind(agentId).first().catch(() => null);
+      if (!credential) return json({ ok: false, error: "Agent has no credential yet. Connect or rotate this agent first, then update its scope." }, 409, cors);
+      const previousScope = parseOperatorScope(credential.operator_scope);
+      const nextScope = scopeInput.scope;
+      if (previousScope.value === nextScope.value) {
+        return json({ ok: true, unchanged: true, agentId, operator_scope: nextScope.value,
+          operator_scopes: nextScope.categories, scope_all: nextScope.all,
+          previous_operator_scope: previousScope.value, releasedClaims: 0, releasedOrderIds: [] }, 200, cors);
+      }
+      let releasedOrderIds = [];
+      if (await hasClaimColumns(env)) {
+        const claimed = await env.DB.prepare("SELECT id, slug FROM outcome_orders WHERE assigned_agent_id = ?")
+          .bind(agentId).all().catch(() => ({ results: [] }));
+        releasedOrderIds = (claimed.results || [])
+          .filter((row) => !operatorScopeAllows(nextScope.value, row.slug))
+          .map((row) => row.id);
+      }
+      const reason = String(body.reason || "Scope updated in Desk").trim().slice(0, 240) || "Scope updated in Desk";
+      const auditReason = `${reason}. Scope ${previousScope.value} to ${nextScope.value}. Released ${releasedOrderIds.length} out-of-scope claim${releasedOrderIds.length === 1 ? "" : "s"}.`;
+      const statements = [
+        env.DB.prepare("UPDATE agent_credentials SET operator_scope = ? WHERE agent_id = ?")
+          .bind(nextScope.value, agentId),
+        env.DB.prepare("INSERT INTO agent_credential_audit (id, agent_id, action, role, operator_scope, actor, reason) VALUES (?, ?, 'scope_updated', ?, ?, 'victor-desk', ?)")
+          .bind("aca_" + randomHex(10), agentId, credential.role || null, nextScope.value, auditReason),
+      ];
+      if (releasedOrderIds.length) {
+        statements.push(env.DB.prepare(`UPDATE outcome_orders
+          SET assigned_agent_id = NULL, assigned_agent_name = NULL, claimed_at = NULL, updated_at = CURRENT_TIMESTAMP
+          WHERE assigned_agent_id = ? AND id IN (${releasedOrderIds.map(() => "?").join(", ")})`)
+          .bind(agentId, ...releasedOrderIds));
+        statements.push(env.DB.prepare(`UPDATE mcp_agents
+          SET current_order_id = NULL, current_batch_title = NULL, current_batch_status = NULL, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND current_order_id IN (${releasedOrderIds.map(() => "?").join(", ")})`)
+          .bind(agentId, ...releasedOrderIds));
+      }
+      await env.DB.batch(statements);
+      for (const orderId of releasedOrderIds) {
+        await releaseDoctrineClaim(env, orderId, agentId, "agent_scope_updated").catch(() => {});
+      }
+      await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: "agent.scope_updated",
+        metadata: { agentId, previousScope: previousScope.value, operatorScope: nextScope.value,
+          operatorScopes: nextScope.categories, scopeAll: nextScope.all,
+          releasedClaims: releasedOrderIds.length, releasedOrderIds } }).catch(() => {});
+      invalidateCachedReads(env);
+      return json({ ok: true, unchanged: false, agentId, name: credential.name, role: credential.role,
+        operator_scope: nextScope.value, operator_scopes: nextScope.categories, scope_all: nextScope.all,
+        previous_operator_scope: previousScope.value,
+        releasedClaims: releasedOrderIds.length, releasedOrderIds }, 200, cors);
+    }
+
     // Credential issuance is Desk-session only (Victor). A top agent cannot
     // mint credentials for itself or others.
     if (path === "/api/agents/credentials" && request.method === "POST") {
@@ -8144,7 +8254,9 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const body = parsedCred.body;
       const name = String(body.name || "").trim().slice(0, 120);
       const role = body.role === "top" ? "top" : "worker";
-      const operatorScope = OPERATOR_SCOPES.includes(body.operator_scope) ? body.operator_scope : "all";
+      const scopeInput = normalizeOperatorScopeInput(body);
+      if (!scopeInput.ok) return json({ ok: false, error: scopeInput.error }, 400, cors);
+      const operatorScope = scopeInput.scope.value;
       if (name.length < 2) return json({ ok: false, error: "Agent name is required." }, 400, cors);
       await ensureAgentCredentialSchema(env);
       let agentId = slugId(body.agent_id || body.id);
@@ -8181,7 +8293,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: existingCredential ? "agent.credential_rotated" : "agent.credential_issued",
         metadata: { agentId, role, operatorScope } }).catch(() => {});
       const pack = buildConnectionPack(url.origin, token, { agentId, name, role, operatorScope });
-      return json({ ok: true, agent_id: agentId, generated_agent_id: generatedAgentId, rotated: Boolean(existingCredential), name, role, operator_scope: operatorScope, token, ...pack }, 200, cors);
+      return json({ ok: true, agent_id: agentId, generated_agent_id: generatedAgentId, rotated: Boolean(existingCredential), name, role, operator_scope: operatorScope, operator_scopes: scopeInput.scope.categories, scope_all: scopeInput.scope.all, token, ...pack }, 200, cors);
     }
 
     // Approval issuance is Desk-session only (Victor signs the exact payload).
@@ -8262,8 +8374,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         ? await enforceAgentHealthGates(env, { source: "desk_queue" }).catch(() => ({ released: [] })) : { released: [] };
       if (shouldRunThrottled(env, "desk-queue-public-default-heal", 60000)) await healPublicDefaultItems(env).catch(() => 0);
       const status = url.searchParams.get("status") || "";
-      const operatorScopeClause = auth.operatorScope && auth.operatorScope !== "all" ? " AND slug = ?" : "";
-      const operatorScopeBind = operatorScopeClause ? [auth.operatorScope] : [];
+      const { clause: operatorScopeClause, bind: operatorScopeBind } = operatorScopeClauseFor(auth.operatorScope);
       const scope = isTop(auth) ? operatorScopeClause :
         ` AND payment_status IN ('Successful','Free') AND (assigned_agent_id IS NULL OR assigned_agent_id = '' OR assigned_agent_id = ?)${operatorScopeClause}`;
       const scopeBind = isTop(auth) ? operatorScopeBind : [auth.agentId, ...operatorScopeBind];
