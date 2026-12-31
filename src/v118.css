@@ -50,3 +50,28 @@
     max-width:46px!important;
   }
 }
+/* Value fixes 31 Dec 2026: prepared idle truth, refund state. */
+.buyer-app .cmd-prepared-idle{margin:12px 2px 0;color:rgba(9,10,13,.66);font-size:14px;line-height:1.45}
+.buyer-app .cmd-prepared-idle-list{margin-top:22px;text-align:left}
+.buyer-app .cmd-prepared-idle-list h3{margin:0 0 10px;font-size:16px}
+.buyer-app .cmd-prepared-idle-list ol{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.buyer-app .cmd-prepared-idle-list li{display:grid;gap:2px;padding:12px 14px;border:1px solid rgba(9,10,13,.12);border-radius:14px;background:#fff}
+.buyer-app .cmd-prepared-idle-list span,.buyer-app .cmd-prepared-idle-list small{color:rgba(9,10,13,.62);font-size:13px;line-height:1.4}
+.buyer-app .cmd-unrecorded-note{margin:14px 2px 0;color:rgba(9,10,13,.66);font-size:14px;line-height:1.45}
+
+/* Scholarships/executions masthead logo + dropdown layering, Victor 31 Dec 2026.
+   Preserved Mark asset unchanged. Scholarships brand had no .mark size;
+   executions/route brands inherited 40-48px marks distorting 60-72px bars.
+   Header had no stacking level above hero sections, so MENU panel went behind UI. */
+.scholarships-bar{z-index:1000!important}
+.scholarships-brand{gap:9px!important;min-height:44px;flex:0 0 auto;line-height:1}
+.scholarships-brand .mark{width:auto!important;height:34px!important;max-width:52px!important;flex:0 0 auto;object-fit:contain}
+.executions-nav,.route-shell .route-masthead{position:sticky!important;top:0;z-index:1000!important;isolation:isolate;overflow:visible!important}
+.executions-nav .brand,.route-shell .route-masthead .brand{gap:9px!important;flex:0 0 auto;line-height:1}
+.executions-nav .brand .mark,.route-shell .route-masthead .brand .mark{width:auto!important;height:34px!important;max-width:52px!important;flex:0 0 auto;object-fit:contain}
+.executions-nav .nav-links,.route-shell .route-masthead .nav-links{position:absolute!important;top:100%;left:0;right:0;z-index:1001!important}
+.executions-shell,.route-shell{overflow:visible!important}
+@media(max-width:760px){
+  .scholarships-brand .mark,.executions-nav .brand .mark,.route-shell .route-masthead .brand .mark{height:30px!important;max-width:46px!important}
+  .scholarships-bar{padding-inline:16px!important}
+}
