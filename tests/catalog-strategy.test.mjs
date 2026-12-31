@@ -45,7 +45,7 @@ test("waitlist dedupes, quote reason honest, Desk status moves", async () => {
   const second = await call(env, "/api/executions/waitlist", { method: "POST", body });
   assert.equal(first.status, 200, first.text);
   assert.equal(first.json.reason, "custom_quote");
-  assert.match(first.json.next, /No payment was taken/);
+  assert.match(first.json.next, /Request saved/);
   assert.equal(second.json.id, first.json.id);
   assert.equal(db.prepare("SELECT count(*) AS c FROM execution_waitlist").get().c, 1);
   const login = await call(env, "/api/auth/login", { method: "POST", headers: { Origin: "https://desk.dropimus.com" }, body: { email: "admin@example.com", password: "correct-horse-battery" } });

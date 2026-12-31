@@ -915,7 +915,7 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, another 
   assert.equal(r.ok, true);
   const pub = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.equal(pub.json.offers.some((o) => o.slug === "test-outcome"), false);
-  assert.equal(pub.json.offers.length, 5);
+  assert.equal(pub.json.offers.length, 4);
   // Delete warns and refuses until hidden-entry and order-history
   // acknowledgements are explicit. Then it preserves order + snapshot.
   await seedOrder(db, { id: "vo_catalogorder00001", slug: "test-outcome" });
@@ -1164,7 +1164,7 @@ test("adversarial: deleted catalog never resurrects; desk save keeps strategy lo
   const { env, db } = makeEnv();
   const cookie = await adminCookie(env);
   let r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
-  assert.equal(r.json.offers.length, 5);
+  assert.equal(r.json.offers.length, 4);
   db.prepare("UPDATE outcome_catalog SET active = 0").run();
   r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.equal(r.json.offers.length, 0, "archived catalog must stay empty, no hardcoded resurrection");
@@ -1267,14 +1267,12 @@ test("five executions only: removed archived not deleted, old orders preserved, 
   const { env, db } = makeEnv();
   // Simulate pre-reduction production: a removed outcome row + its order.
   let r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
-  assert.deepEqual(r.json.offers.map((o) => o.slug).sort(), ["airdrop-hunting-operator", "client-acquisition-operator", "grant-hunter-operator", "job-application-operator", "scholarship-operator"]);
-  const airdrop = r.json.offers.find((o) => o.slug === "airdrop-hunting-operator");
-  assert.match(airdrop.outcome, /points are worth zero until paid/);
-  assert.ok(airdrop.notIncluded.some((x) => /seed phrase/.test(x)));
+  assert.deepEqual(r.json.offers.map((o) => o.slug).sort(), ["client-acquisition-operator", "grant-hunter-operator", "job-application-operator", "scholarship-operator"]);
+  assert.equal(r.json.offers.find((o) => o.slug === "airdrop-hunting-operator"), undefined);
   db.prepare("INSERT INTO outcome_catalog (slug, rank, name, outcome, pilot_ngn, deposit_ngn, pilot_usd, active) VALUES ('admissions', 1, 'Admissions Push Pilot', 'Old.', 5000, 5000, 4, 1)").run();
   await seedOrder(db, { slug: "admissions", offer_name: "Admissions Push Pilot" });
   r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
-  assert.equal(r.json.offers.length, 5, "removed outcome leaves marketed catalog");
+  assert.equal(r.json.offers.length, 4, "removed outcome leaves marketed catalog");
   assert.ok(db.prepare("SELECT slug FROM outcome_catalog WHERE slug = 'admissions'").get(), "removed row preserved, never deleted; migration 0016 archives it in production and public reads filter it out");
   assert.ok(db.prepare("SELECT id FROM outcome_orders WHERE slug = 'admissions'").get(), "existing order preserved");
   const refused = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" },
@@ -1816,7 +1814,6 @@ test("scope taxonomy: four marketed plus closed airdrop preserved internally, st
     ["scholarship-operator", "Scholarship Pursuit", "₦5,000"],
     ["grant-hunter-operator", "Funding & Grant Pursuit", "₦5,000"],
     ["client-acquisition-operator", "Client Acquisition", "₦5,000"],
-    ["airdrop-hunting-operator", "Airdrop Eligibility & Monitoring", "₦5,000"],
   ]);
   const scholarship = r.json.offers[1];
   assert.match(scholarship.outcome, /guaranteed minimum 8 scholarships researched/i);
@@ -2307,7 +2304,7 @@ test("canonical executions API aliases preserve legacy outcomes API", async () =
   const { env, db } = makeEnv();
   const canonical = await call(env, "/api/executions/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.equal(canonical.status, 200, canonical.text);
-  assert.equal(canonical.json.offers.length, 5);
+  assert.equal(canonical.json.offers.length, 4);
   assert.ok(canonical.json.offers.every((offer) => offer.execution && offer.outcome === offer.execution));
   const legacy = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.equal(legacy.status, 200, legacy.text);

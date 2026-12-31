@@ -35,7 +35,7 @@ test("canonical offers expose one sprint scope at ₦5,000, scholarship also exp
   const { env } = makeEnv();
   const r = await call(env, "/api/outcomes/offers");
   assert.equal(r.status, 200, r.text);
-  assert.equal(r.json.offers.length, 5);
+  assert.equal(r.json.offers.length, 4);
   assert.equal(r.json.sprintAdmission.maxActiveSprints, 2);
   for (const offer of r.json.offers) {
     const expectedScopes = offer.slug === "scholarship-operator" ? 2 : 1;

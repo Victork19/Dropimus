@@ -67,6 +67,7 @@ import { cachedRead, invalidateCachedReads, shouldRunThrottled, ensureReadIndexe
    orders keep their history plus a full catalog snapshot, and every delete
    is audit-logged. Final-five rows need an extra explicit acknowledgement. */
 const MARKETED_SLUGS = ["job-application-operator", "scholarship-operator", "grant-hunter-operator", "client-acquisition-operator", "airdrop-hunting-operator"];
+const PUBLIC_MARKETED_SLUGS = MARKETED_SLUGS.filter((slug) => slug !== "airdrop-hunting-operator");
 /* Victor approved revised five, 28 Dec 2026. Slugs, order IDs and prices
    stay stable; names and scope boundaries are canonical by slug. */
 const OFFERS = [
@@ -6341,7 +6342,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
     }
     if (path === "/api/outcomes/offers" && request.method === "GET") {
       if (!(await checkRateLimit(env, "public-offers", clientIp(request), 600, 3600))) return rateLimited(cors);
-      const offers = await catalogOffers(env);
+      const offers = (await catalogOffers(env)).filter((o) => PUBLIC_MARKETED_SLUGS.includes(o.slug));
       const p = await pricing(request, env);
       const emergency = isD1Emergency(env); if (emergency) d1EmergencyAlert(env);
       const capacity = emergency ? { state: "degraded", purchasable: false, queueEtaLabel: "checkout reopens after daily reset" } : await capacityState(env).catch(() => null);
@@ -6379,7 +6380,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const type = String(parsedEvent.body.type || "");
       const slug = String(parsedEvent.body.slug || "");
       const ref = cleanAttributionRef(parsedEvent.body.ref || parsedEvent.body.attributionRef);
-      if (!["share", "view"].includes(type) || !MARKETED_SLUGS.includes(slug)) return json({ ok: false, error: "Unknown execution event." }, 400, cors);
+      if (!["share", "view"].includes(type) || !PUBLIC_MARKETED_SLUGS.includes(slug)) return json({ ok: false, error: "Unknown execution event." }, 400, cors);
       if (type === "share" && !ref) return json({ ok: false, error: "Share attribution ref is required." }, 400, cors);
       await recordExecutionEvent(env, { type, slug, ref, metadata: { source: String(parsedEvent.body.source || "web").slice(0, 40) } });
       return json({ ok: true, attributionPersisted: Boolean(ref) }, 200,
@@ -6390,7 +6391,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const slug = decodeURIComponent(path.split("/").pop() || "");
       const offers = await catalogOffers(env, true);
       const offer = offers.find((o) => o.slug === slug);
-      if (!offer || !MARKETED_SLUGS.includes(slug)) return json({ ok: false, error: "Execution not found.", availability: { state: "unavailable", label: "Unavailable" } }, 404, cors);
+      if (!offer || !PUBLIC_MARKETED_SLUGS.includes(slug)) return json({ ok: false, error: "Execution not found.", availability: { state: "unavailable", label: "Unavailable" } }, 404, cors);
       const p = await pricing(request, env);
       const priced = p.offers.find((o) => o.slug === slug) || {};
       const emergency = isD1Emergency(env);
@@ -6492,7 +6493,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const scope = offer ? scopeFor(offer.slug, body.scopeId) : null;
       const name = String(body.name || "").trim().slice(0, 120);
       const email = String(body.email || "").trim().toLowerCase().slice(0, 200);
-      if (!offer || !scope || (body.scopeId && scope.id !== body.scopeId)) return json({ ok: false, error: "Choose a valid execution scope first." }, 400, cors);
+      if (!offer || !PUBLIC_MARKETED_SLUGS.includes(offer.slug) || !scope || (body.scopeId && scope.id !== body.scopeId)) return json({ ok: false, error: "Choose a valid execution scope first." }, 400, cors);
       if (name.length < 2 || !emailOk(email)) return json({ ok: false, error: "Your name and a working email are needed for the waitlist." }, 400, cors);
       await ensureMetricsSchema(env);
       const capacity = await capacityState(env, null, offer.slug).catch(() => null);
@@ -6509,7 +6510,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         .bind(id, offer.slug, scope.id, scope.name, name, email, reason, ref).run();
       const row = await env.DB.prepare("SELECT id, created_at FROM execution_waitlist WHERE email = ? AND slug = ? AND scope_id = ? AND status = 'waiting'").bind(email, offer.slug, scope.id).first();
       return json({ ok: true, id: row?.id || id, slug: offer.slug, scopeId: scope.id, scopeName: scope.name, reason,
-        next: reason === "custom_quote" ? "Quote request saved. No payment was taken. Dropimus will review complexity before quoting." : "Waitlist saved. No payment was taken and no place is guaranteed. Dropimus will email when capacity opens." }, 200, cors);
+        next: reason === "custom_quote" ? "Request saved. An agent will confirm the next step." : "Request saved. An agent will confirm the next step." }, 200, cors);
     }
 
     if (path === "/api/outcomes/checkout" && request.method === "POST") {

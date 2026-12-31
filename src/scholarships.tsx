@@ -109,7 +109,7 @@ export function ScholarshipsPage() {
     document.addEventListener('pointerdown', onPointer)
     return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onPointer) }
   }, [menuOpen])
-  const choosePreparation = () => {
+  const choosePreparation = () => { if (offer?.bundle?.waitlist) { window.location.href = '/contact'; return }
     setShowFeasibility(true)
     window.setTimeout(() => document.getElementById('feasibility')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
@@ -305,6 +305,7 @@ export function ScholarshipsPage() {
   const indicativeNote = offer?.indicative ? `Shown in ${offer.displayCurrency} indicative. Checkout charges ${dbCharge} / ${bundleCharge} USD.` : ''
   const remaining = offer?.capacity?.remaining
   const bundleHeld = Boolean(offer?.bundle?.waitlist)
+  const databaseHeld = offer?.database?.purchasable === false
   const upgradeHeld = Boolean(offer?.bundle?.waitlist || offer?.upgrade?.waitlist)
   /* Claim restate (audit P0): exact metrics from the offer API when it
      sends dataMetrics, honest dated fallback when it does not. The
@@ -426,7 +427,7 @@ export function ScholarshipsPage() {
             <ul><li>{buyerCount.toLocaleString()} non-closed routes, watermarked CSV emailed after payment</li><li>Email only. No account code before checkout</li><li>Signed download link for 90 days</li><li>{verifiedCount.toLocaleString()} verified · {strictCoreLabel} strict core</li><li>Broader, partial, conditional labelled</li><li>No dashboard search or applications prepared</li></ul>
             {entitled
               ? <p className="sch-choice-state">{upgradeAvailable ? 'Active. Download your CSV, or upgrade below.' : 'Included in your access.'}</p>
-              : <a className="sch-primary" href="#database-checkout">Get database</a>}
+              : databaseHeld ? <a className="sch-primary" href="/contact">Request execution</a> : <a className="sch-primary" href="#database-checkout">Get database</a>}
           </article>
           <article className="sch-choice sch-choice-featured">
             <p className="scholarships-kicker">Database + Preparation</p>
@@ -434,7 +435,7 @@ export function ScholarshipsPage() {
             <ul><li>Same personal watermarked CSV as Database only, plus dashboard search</li><li>Minimums first: 10 researched, 10 screened, 10 prepared. Submitted minimum 0</li><li>Feasibility first. A failed screen never charges</li><li>Checklist, receipts, replacement. Refund terms in disclosure</li></ul>
             {productId === 'bundle' || productId === 'upgrade'
               ? <p className="sch-choice-state">Active.</p>
-              : <button type="button" className="sch-cta" onClick={choosePreparation}>{bundleHeld ? 'Request preparation' : upgradeAvailable ? `Upgrade for ${upgradePrice}` : 'Check my routes'}</button>}
+              : <button type="button" className="sch-cta" onClick={choosePreparation}>{bundleHeld ? 'Request execution' : upgradeAvailable ? `Upgrade for ${upgradePrice}` : 'Check my routes'}</button>}
             {bundleHeld && <p className="sch-choice-note">An agent prepares your routes and uploads proof for you to confirm.</p>}
             {!bundleHeld && typeof remaining === 'number' && <p className="sch-choice-note">{remaining} preparation {remaining === 1 ? 'place' : 'places'} open now, from a 10-place cohort that shares one execution pool with every category (max 2 active at once)</p>}
           </article>
@@ -447,7 +448,7 @@ export function ScholarshipsPage() {
             </div>
             <form noValidate onSubmit={(event) => { event.preventDefault(); void checkout('database') }}>
               <input id="database-email" value={guestEmail} onChange={(e) => { setGuestEmail(e.target.value); setCheckoutError('') }} placeholder="Email for your CSV" type="email" inputMode="email" autoComplete="email" aria-label="Email for your CSV" aria-invalid={Boolean(checkoutError)} />
-              <button type="submit" className="sch-primary" disabled={paying} aria-busy={paying}>{paying ? 'Opening secure checkout...' : `Continue to checkout · ${dbCharge}`}</button>
+              <button type="submit" className="sch-primary" disabled={paying || databaseHeld} aria-busy={paying}>{paying ? 'Opening secure checkout...' : `Continue to checkout · ${dbCharge}`}</button>
               {paying && <p className="sch-checkout-status" role="status">Creating your Bachs checkout. Do not tap again.</p>}
               {checkoutError && <p className="scholarships-error sch-checkout-error" role="alert">{checkoutError}</p>}
               {checkoutNotice && <p className="sch-checkout-status" role="status">{checkoutNotice}</p>}

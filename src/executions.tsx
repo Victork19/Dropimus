@@ -792,9 +792,9 @@ function WaitlistForm({ offer, scope, accountEmail }: { offer: Offer; scope?: Of
     try {
       const response = await fetch(api('/api/executions/waitlist'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: offer.slug, scopeId: scope.id, name, email, attributionRef: attributionRef() || undefined }) })
       const data = await response.json().catch(() => ({}))
-      if (!response.ok || !data.ok) throw new Error(data.error || 'Waitlist could not be saved.')
-      setState('done'); setMessage(data.next || 'Saved. No payment was taken.')
-    } catch (error) { setState('error'); setMessage(error instanceof Error ? error.message : 'Waitlist could not be saved.') }
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Request could not be saved.')
+      setState('done'); setMessage(data.next || 'Request saved. An agent will confirm the next step.')
+    } catch (error) { setState('error'); setMessage(error instanceof Error ? error.message : 'Request could not be saved.') }
   }
   return <form className="execution-waitlist" onSubmit={submit} aria-label={`${scope?.quoteOnly ? 'Request quote' : 'Request execution'} for ${scope?.name || offer.name}`}>
     <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required minLength={2} /></label>
@@ -844,7 +844,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
 function DetailPage({ offer, currencyNote, onNavigate, variant = 'public', accountEmail }: { offer: Offer; currencyNote: string; onNavigate: (hash: string) => void; variant?: 'public' | 'app'; accountEmail?: string }) {
   const inApp = variant === 'app'
   const source = new URLSearchParams(window.location.search).get('source')
-  const scopes = (offer.scopes?.length ? offer.scopes : offer.windows || []).filter((scope) => scope.purchasable).sort((a, b) => Number(b.id === 'scholarship-full-access-applications') - Number(a.id === 'scholarship-full-access-applications'))
+  const scopes = (offer.scopes?.length ? offer.scopes : offer.windows || []).filter((scope) => scope.purchasable || (scope as any).catalogPurchasable).sort((a, b) => Number(b.id === 'scholarship-full-access-applications') - Number(a.id === 'scholarship-full-access-applications'))
   const initialScope = new URLSearchParams(window.location.hash.split('?')[1] || window.location.search).get('scope') || scopes[0]?.id || ''
   const [selectedScopeId, setSelectedScopeId] = useState(initialScope)
   const selectedScope = scopes.find((scope) => scope.id === selectedScopeId) || scopes[0]
@@ -853,7 +853,7 @@ function DetailPage({ offer, currencyNote, onNavigate, variant = 'public', accou
   const capacityClosed = offer.availability?.purchasable === false
   const isBundle = selectedScope?.id === 'scholarship-full-access-applications'
   const buy = !selectedScope
-    ? <p className="capacity-state" role="status">Checking live prices.</p>
+    ? <p className="capacity-state" role="status">Tell the agent what you need. <a href="/contact">Request execution</a></p>
     : selectedScope.quoteOnly
     ? <WaitlistForm offer={offer} scope={selectedScope} accountEmail={accountEmail} />
     : capacityClosed && !isBundle
@@ -874,7 +874,7 @@ function DetailPage({ offer, currencyNote, onNavigate, variant = 'public', accou
         <span className="simple-scope-top"><b>{scope.id === 'scholarship-full-access-applications' ? 'Full Access + Preparation Workflows' : scope.name}</b><strong>{scope.display || scope.priceLabel}</strong></span>
         <SimpleBullets slug={offer.slug} scope={scope} />
       </label>)}</div>
-      {capacityClosed && !isBundle && selectedScope && !selectedScope.quoteOnly && <p className="capacity-state" role="status">Capacity full. Waitlist open.</p>}
+      {capacityClosed && !isBundle && selectedScope && !selectedScope.quoteOnly && <p className="capacity-state" role="status">Request execution. An agent will confirm the next step.</p>}
       <div className="execution-actions">{buy}</div>
       <TermsDisclosure offer={offer} scope={selectedScope} currencyNote={currencyNote} />
     </section>
@@ -1111,7 +1111,7 @@ function StartPage({ offer, currencyNote, onNavigate, account }: { offer: Offer;
       {step === 2 && <><h2 className="chat-q">{script.volumeQ}</h2>{choices(script.volumes, 'volume')}</>}
       {step === 3 && <><h2 className="chat-q">Anything we must know?</h2><div className="chat-input"><textarea value={answers.notes} onChange={(e) => setAnswers((a) => ({ ...a, notes: e.target.value }))} placeholder={script.example} rows={4} /><div className="chat-nav"><button className="button button-dark" onClick={() => setStep(4)}>Continue</button></div></div></>}
       {step === 4 && <><h2 className="chat-q">Your brief</h2><GuidedInputPack slug={offer.slug} values={{ ...inputPack, ...(offer.slug === 'scholarship-operator' && !inputPack.study_level ? { study_level: answers.goal } : {}), ...(offer.slug === 'job-application-operator' && !inputPack.target_location && /remote|local/i.test(answers.goal) ? { target_location: answers.goal } : {}) }} onChange={setInputPack} onComplete={() => setStep(5)} completeLabel="Continue" supplied={account ? `${account.name || 'Your account'} · ${account.email}` : answers.email || undefined} applicationEmail={account?.email || answers.email || undefined} onBack={() => setStep(3)} /></>}
-      {step === 5 && <><h2 className="chat-q">Choose scope</h2><div className="window-choices scope-choices simple-scopes">{purchasableScopes.map((scope) => <button type="button" key={scope.id} className={scopeId === scope.id ? 'selected' : ''} aria-pressed={scopeId === scope.id} onClick={() => { if (scope.purchasePath) { window.location.href = scope.purchasePath; return } setScopeId(scope.id); if (account) { setStep(8); void parseBrief() } else setStep(6) }}><span className="simple-scope-top"><strong>{scope.id === 'scholarship-full-access-applications' ? 'Full Access + Preparation Workflows' : scope.name}</strong><span>{scope.display}</span></span><SimpleBullets slug={offer.slug} scope={scope} /></button>)}</div></>}
+      {step === 5 && <><h2 className="chat-q">Choose scope</h2>{purchasableScopes.length === 0 && <p className="capacity-state" role="status">Tell the agent what you need. <a href="/contact">Request execution</a></p>}<div className="window-choices scope-choices simple-scopes">{purchasableScopes.map((scope) => <button type="button" key={scope.id} className={scopeId === scope.id ? 'selected' : ''} aria-pressed={scopeId === scope.id} onClick={() => { if (scope.purchasePath) { window.location.href = scope.purchasePath; return } setScopeId(scope.id); if (account) { setStep(8); void parseBrief() } else setStep(6) }}><span className="simple-scope-top"><strong>{scope.id === 'scholarship-full-access-applications' ? 'Full Access + Preparation Workflows' : scope.name}</strong><span>{scope.display}</span></span><SimpleBullets slug={offer.slug} scope={scope} /></button>)}</div></>}
       {step === 6 && <><h2 className="chat-q">What is your name?</h2><div className="chat-input"><input value={answers.name} onChange={(e) => setAnswers((a) => ({ ...a, name: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter' && answers.name.trim().length >= 2) setStep(7) }} autoComplete="name" placeholder="Your full name" /><div className="chat-nav"><button className="button button-dark" disabled={answers.name.trim().length < 2} onClick={() => setStep(7)}>Continue</button></div></div></>}
       {step === 7 && <><h2 className="chat-q">Your email</h2><div className="chat-input"><input type="email" value={answers.email} onChange={(e) => setAnswers((a) => ({ ...a, email: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(answers.email)) { setStep(8); void parseBrief() } }} autoComplete="email" placeholder="you@example.com" /><div className="chat-nav"><button className="button button-dark" disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(answers.email)} onClick={() => { setStep(8); void parseBrief() }}>Continue</button></div></div></>}
       {step === 8 && <><h2 className="chat-q">Confirm</h2>
