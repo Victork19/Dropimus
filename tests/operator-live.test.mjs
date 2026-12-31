@@ -35,7 +35,7 @@ async function call(env, path, { method = "GET", body, headers = {} } = {}) {
   return { status: r.status, headers: r.headers, json, text };
 }
 
-test("operator live is Desk only and shows exact approval wait, age, unblock, blockers and proof", async () => {
+test("operator live is Desk only and shows exact approval wait, CAPTCHA encounter, age, unblock, blockers and proof", async () => {
   const { env, db } = makeEnv();
   const now = new Date().toISOString();
   const prepared = new Date(Date.now() - 42 * 60000).toISOString();
@@ -55,6 +55,14 @@ test("operator live is Desk only and shows exact approval wait, age, unblock, bl
   db.prepare(`INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, agent_id, agent_name, prepared_at, items_json, items_hash, approval_expires_at)
     VALUES ('batch-live', 'drp_live000001', 1, 'Restricted roles', 'Exact approval', 2, 'awaiting_approval', 'agent-live', 'Jacky', ?, ?, 'hash-live', ?)`)
     .run(prepared, JSON.stringify(items), expires);
+  const captchaAt = new Date(Date.now() - 18 * 60000).toISOString();
+  const captchaItems = [
+    { id: "captcha-item-1", title: "Public role behind CAPTCHA", destination: "careers.example.com/apply/123", item_status: "awaiting_customer_action", access_scenario: "public_no_login", captcha: true, outcome_reason: "CAPTCHA appeared on the exact application form after the prepared answers were entered.", next_action: "Buyer opens careers.example.com/apply/123, completes the CAPTCHA themselves, then confirms Done I submitted in Dropimus.", outcome_at: captchaAt },
+    { id: "captcha-other-1", title: "Other public role", destination: "jobs.example.com/456", item_status: "approved", access_scenario: "public_no_login" },
+  ];
+  db.prepare(`INSERT INTO outcome_batches (id, order_id, seq, title, summary, count, status, agent_id, agent_name, prepared_at, items_json, items_hash, approval_expires_at)
+    VALUES ('batch-captcha', 'drp_live000001', 0, 'Public applications first', 'CAPTCHA exact item', 2, 'closed', 'agent-live', 'Jacky', ?, ?, 'hash-captcha', ?)`)
+    .run(captchaAt, JSON.stringify(captchaItems), expires);
   db.prepare(`INSERT INTO outcome_proof (id, order_id, title, detail, link, batch_id, submission_id, verification_state, created_at)
     VALUES ('proof-live', 'drp_live000001', 'Submitted public role', 'Receipt recorded', 'https://example.com/receipt', 'batch-live', 'sub-live', 'receipt_verified', ?)`)
     .run(prepared);
@@ -79,6 +87,21 @@ test("operator live is Desk only and shows exact approval wait, age, unblock, bl
   assert.match(agent.waitingApproval.unblockAction, /buyer approves or rejects/i);
   assert.equal(agent.waitingApproval.deliveryContinues, true);
   assert.equal(agent.blockers.length, 1);
+  assert.equal(live.json.summary.captchaEncounters, 1);
+  assert.equal(live.json.summary.agentsWithCaptcha, 1);
+  assert.equal(agent.captchaEncounters.length, 1);
+  assert.equal(agent.captchaEncounters[0].execution, "Job Search & Applications");
+  assert.equal(agent.captchaEncounters[0].orderId, "drp_live000001");
+  assert.equal(agent.captchaEncounters[0].batchId, "batch-captcha");
+  assert.equal(agent.captchaEncounters[0].itemId, "captcha-item-1");
+  assert.equal(agent.captchaEncounters[0].destination, "careers.example.com/apply/123");
+  assert.equal(agent.captchaEncounters[0].state, "encountered");
+  assert.ok(agent.captchaEncounters[0].ageSeconds >= 18 * 60);
+  assert.match(agent.captchaEncounters[0].unblockAction, /completes the CAPTCHA themselves/i);
+  assert.equal(agent.captchaEncounters[0].deliveryContinues, true);
+  assert.ok(agent.captchaEncounters[0].otherWorkCount >= 1);
+  assert.match(agent.captchaEncounters[0].otherWorkAction, /continues .* other permitted/i);
+  assert.equal(agent.assignment.captchaEncounters[0].itemId, "captcha-item-1");
   assert.equal(agent.assignment.proof.latest[0].submissionId, "sub-live");
   assert.equal(agent.lastAction.action, "prepare_batch");
   assert.ok(!live.text.includes("buyer@example.com"));
@@ -91,7 +114,12 @@ test("Desk operator live page preserves design language and approval unblock act
   assert.match(desk, /Operator live/);
   assert.match(desk, /Waiting approval/);
   assert.match(desk, /exactApprovalNeeded/);
+  assert.match(desk, /CAPTCHA encounters/);
+  assert.match(desk, /CAPTCHA encountered/);
+  assert.match(desk, /captchaEncounters/);
+  assert.match(desk, /otherWorkAction/);
   assert.match(desk, /Open execution queue/);
   assert.match(css, /operator-approval-wait/);
+  assert.match(css, /operator-captcha-wait/);
   assert.match(css, /var\(--acid\)/);
 });

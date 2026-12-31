@@ -1790,7 +1790,7 @@ async function agentsPresenceFresh(env) {
 
 
 // Desk operator live page: one truthful row per agent, joining presence,
-// assignment, execution state, blockers, approval waits and proof. Buyer
+// assignment, execution state, blockers, approval waits, CAPTCHA encounters and proof. Buyer
 // identity and brief contents stay out; Desk sees order and work state only.
 export async function operatorLive(env) {
   const presence = await agentsPresence(env, { forceFresh: true });
@@ -1823,6 +1823,28 @@ export async function operatorLive(env) {
     nextAction: item.next_action || item.customer_action || null,
     since: item.outcome_at || null, ageSeconds: ageSeconds(item.outcome_at),
   });
+  const captchaEncounterFor = (row, entry, batch, item, otherWorkCount) => {
+    const since = item.outcome_at || batch?.preparedAt || row.updated_at || row.created_at || null;
+    const recorded = Boolean(item.outcome_at);
+    return {
+      kind: "captcha",
+      state: recorded ? "encountered" : "flagged",
+      orderId: row.id, execution: entry.offerName, slug: row.slug,
+      batchId: batch?.id || null, batchSeq: batch?.seq ?? null, batchTitle: batch?.title || null,
+      itemId: item.id || null, title: item.title || "Untitled item",
+      destination: item.destination || item.source_url || null,
+      status: item.item_status || "awaiting_customer_action",
+      accessScenario: item.access_scenario || null,
+      reason: item.outcome_reason || item.access_basis || "CAPTCHA stopped this exact item. The agent must not bypass it.",
+      since, ageSeconds: ageSeconds(since),
+      unblockAction: item.next_action || item.customer_action || "Buyer opens the exact destination, completes the CAPTCHA themselves, then confirms Done I submitted in Dropimus. If they cannot complete it, replace this item. Do not bypass the CAPTCHA.",
+      deliveryContinues: true,
+      otherWorkCount,
+      otherWorkAction: otherWorkCount > 0
+        ? `Agent continues ${otherWorkCount} other permitted item${otherWorkCount === 1 ? "" : "s"} in this execution while this CAPTCHA item waits.`
+        : "Agent prepares a replacement or next permitted item while this CAPTCHA item waits.",
+    };
+  };
   const assignmentsFor = (agent) => rows
     .filter((row) => row.assigned_agent_id === agent.id || row.id === agent.currentOrderId)
     .map((row) => {
@@ -1834,6 +1856,19 @@ export async function operatorLive(env) {
       const blockers = items
         .filter((item) => ["blocked", "parked", "awaiting_customer_auth", "awaiting_customer_action", "awaiting_terms_check"].includes(item.item_status || ""))
         .map(itemBlocker);
+      const allBatchItems = batches
+        .filter((candidate) => !["rejected_by_user", "superseded", "expired"].includes(candidate.status || ""))
+        .flatMap((candidate) => (candidate.items || [])
+          .filter((item) => !(candidate.excludedItemIds || []).includes(item.id))
+          .map((item) => ({ batch: candidate, item })));
+      const otherWorkCount = allBatchItems.filter(({ item }) =>
+        !(item.captcha === true || item.captcha_required === true || item.risk?.captcha === true || item.risk?.captcha_required === true)
+        && ["prepared", "approved", "submitted", "evidence_recorded", "replied"].includes(item.item_status || "prepared")).length;
+      const captchaEncounters = allBatchItems
+        .filter(({ item }) => (item.captcha === true || item.captcha_required === true || item.risk?.captcha === true || item.risk?.captcha_required === true)
+          && ["awaiting_customer_action", "awaiting_customer_auth", "awaiting_terms_check", "blocked", "parked"].includes(item.item_status || ""))
+        .map(({ batch: encounterBatch, item }) => captchaEncounterFor(row, entry, encounterBatch, item, otherWorkCount))
+        .sort((a, b) => (b.ageSeconds ?? -1) - (a.ageSeconds ?? -1));
       const waitingApproval = row.status === "awaiting_approval" || batch?.status === "awaiting_approval" ? {
         waitingOn: "buyer_decision_primary",
         operatorRole: "Review exact restricted items. Buyer decision is primary; Desk emergency override only with a recorded reason.",
@@ -1851,6 +1886,7 @@ export async function operatorLive(env) {
         deliveryContinues: true,
       } : null;
       const nextAction = waitingApproval ? waitingApproval.unblockAction
+        : captchaEncounters[0] ? `${captchaEncounters[0].unblockAction} ${captchaEncounters[0].otherWorkAction}`
         : row.status === "needs_info" ? (row.operator_note || "Buyer answer needed inside Dropimus; continue all other permitted work.")
         : blockers[0]?.nextAction || blockers[0]?.reason
         || ({ queued: "Start claimed work and prepare first batch.", agent_working: "Continue research and preparation, then upload batch or proof.", approved: "Deliver approved items and record receipts.", in_delivery: "Submit permitted items, record receipts, replace blocked items.", proof_ready: "Buyer confirmation or next batch.", rejected_by_user: "Revise rejected batch from buyer feedback.", awaiting_payment: "Payment verification before work.", payment_failed: "Payment recovery or refund assessment." }[row.status] || "Continue execution and record next proof.");
@@ -1862,7 +1898,7 @@ export async function operatorLive(env) {
         lastProgressAt: row.last_progress_at || row.updated_at || null,
         updatedAt: row.updated_at || null, operatorNote: row.operator_note || "",
         currentBatch: batch ? { id: batch.id, seq: batch.seq, title: batch.title, status: batch.status, preparedAt: batch.preparedAt || null, decidedAt: batch.decidedAt || null, proofAt: batch.proofAt || null, approvalExpiresAt: batch.approvalExpiresAt || null, itemsHash: batch.itemsHash || null } : null,
-        itemTruth: entry.itemTruth || null, blockers, waitingApproval, nextAction,
+        itemTruth: entry.itemTruth || null, blockers, captchaEncounters, waitingApproval, nextAction,
         proof: {
           count: proof.length, submitted: entry.itemTruth?.submitted || 0,
           latest: proof.slice(-3).reverse().map((p) => ({ id: p.id, title: p.title, detail: p.detail || null, link: p.link || null, uploadedAt: p.uploadedAt || null, submissionId: p.submissionId || null, verificationState: p.verificationState || null })),
@@ -1874,8 +1910,12 @@ export async function operatorLive(env) {
     const primary = assignments.find((a) => a.orderId === agent.currentOrderId) || assignments[0] || null;
     const waitingApproval = assignments.find((a) => a.waitingApproval)?.waitingApproval || null;
     const blockers = assignments.flatMap((a) => a.blockers.map((b) => ({ ...b, orderId: a.orderId, execution: a.execution })));
+    const captchaEncounters = [...new Map(assignments.flatMap((a) => a.captchaEncounters || [])
+      .map((encounter) => [`${encounter.orderId}:${encounter.batchId || ""}:${encounter.itemId || encounter.title}`, encounter])).values()]
+      .sort((a, b) => (b.ageSeconds ?? -1) - (a.ageSeconds ?? -1));
     const currentlyDoing = agent.revokedAt ? "Disconnected. Heartbeat, claiming and tools blocked."
       : waitingApproval ? `Waiting approval: ${waitingApproval.batchTitle || primary?.execution || "restricted batch"}`
+      : captchaEncounters[0] && !agent.currentAction ? `CAPTCHA paused: ${captchaEncounters[0].title}. Continuing other permitted work.`
       : agent.currentAction || primary?.currentBatch?.title || primary?.execution
       || (agent.presence === "connected" ? "Ready. Sweeping for claimable work." : agent.presence === "idle" ? "Idle. Waiting for next heartbeat or work." : "Offline. No current work reported.");
     return {
@@ -1887,7 +1927,7 @@ export async function operatorLive(env) {
       claimedCount: agent.claimedCount ?? assignments.length,
       lastAction: { action: agent.lastWorkAction || agent.lastMethod || null, orderId: agent.lastWorkOrderId || null, at: agent.lastWorkAt || agent.lastSeenAt || null, ageSeconds: ageSeconds(agent.lastWorkAt || agent.lastSeenAt), error: agent.lastError || null },
       nextAction: primary?.nextAction || (agent.presence === "connected" ? "Sweep claimable work on heartbeat." : "Reconnect and heartbeat, then sweep claimable work."),
-      blockers, waitingApproval,
+      blockers, captchaEncounters, waitingApproval,
       proof: { batchesPrepared: agent.batchesPrepared || 0, proofsUploaded: agent.proofsUploaded || 0, calls: agent.calls || 0, actualWorkMinutesToday: agent.actualWorkMinutesToday || 0, actualWorkEventsToday: agent.actualWorkEventsToday || 0 },
     };
   });
@@ -1898,6 +1938,8 @@ export async function operatorLive(env) {
       idle: liveAgents.filter((a) => a.presence === "idle").length,
       offline: liveAgents.filter((a) => !["connected", "idle"].includes(a.presence)).length,
       assignedOrders: rows.length, waitingApproval: liveAgents.filter((a) => a.waitingApproval).length,
+      captchaEncounters: liveAgents.reduce((sum, a) => sum + a.captchaEncounters.length, 0),
+      agentsWithCaptcha: liveAgents.filter((a) => a.captchaEncounters.length).length,
       blockedItems: liveAgents.reduce((sum, a) => sum + a.blockers.length, 0),
     },
     agents: liveAgents, opsAlerts: presence.opsAlerts || [],

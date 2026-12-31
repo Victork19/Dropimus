@@ -672,12 +672,13 @@ function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }
   const when = (value?: string | null) => value ? new Date(value).toLocaleString('en-GB') : 'not recorded'
   const summary = data?.summary || {}
   return <div className="desk-content operator-live-view">
-    <div className="page-lead"><p>Exactly what each AI agent is doing now: assignment, order, execution status, heartbeat, last action, next action, blockers, approval waits and proof. Refreshes every 30 seconds.</p><button className="desk-secondary" onClick={() => void load()}>Refresh now</button></div>
+    <div className="page-lead"><p>Exactly what each AI agent is doing now: assignment, order, execution status, heartbeat, last action, next action, blockers, approval waits, CAPTCHA encounters and proof. Refreshes every 30 seconds.</p><button className="desk-secondary" onClick={() => void load()}>Refresh now</button></div>
     {error && <div className="desk-alert inline" role="alert">{error}<button onClick={() => void load()}>Retry</button></div>}
     <section className="summary-strip" aria-label="Operator live summary">
       <div><span>Agents connected</span><strong>{summary.connected ?? 0}/{summary.agents ?? 0}</strong><small>{summary.idle ?? 0} idle, {summary.offline ?? 0} offline</small></div>
       <div><span>Assigned orders</span><strong>{summary.assignedOrders ?? 0}</strong><small>currently claimed</small></div>
       <div><span>Waiting approval</span><strong>{summary.waitingApproval ?? 0}</strong><small>exact approval below</small></div>
+      <div><span>CAPTCHA encounters</span><strong>{summary.captchaEncounters ?? 0}</strong><small>{summary.agentsWithCaptcha ?? 0} agent{(summary.agentsWithCaptcha ?? 0) === 1 ? '' : 's'} affected, other work continues</small></div>
       <div><span>Blocked items</span><strong>{summary.blockedItems ?? 0}</strong><small>other work continues</small></div>
     </section>
     {loading && !data ? <section className="desk-panel"><div className="desk-empty"><h4>Loading operator live.</h4><p>Reading agent presence, assignments and proof.</p></div></section>
@@ -689,6 +690,19 @@ function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }
         <p>{agent.waitingApproval.operatorRole}</p>
         <ul>{agent.waitingApproval.exactApprovalNeeded.map((item: any, index: number) => <li key={item.id || index}><b>{item.title}</b>{item.destination ? ` · ${item.destination}` : ''}<small>{item.reason} Next: {item.nextAction}</small></li>)}</ul>
         <p><b>Unblock:</b> {agent.waitingApproval.unblockAction}</p>
+        <button className="desk-primary" onClick={onOpenExecutions}>Open execution queue</button>
+      </div>}
+      {agent.captchaEncounters?.length > 0 && <div className="operator-captcha-wait" role="alert">
+        <div><strong>CAPTCHA encountered</strong><span>{agent.captchaEncounters.length} exact item{agent.captchaEncounters.length === 1 ? '' : 's'} paused. Agent continues other permitted work.</span></div>
+        <ul>{agent.captchaEncounters.map((encounter: any, index: number) => <li key={`${encounter.orderId}:${encounter.batchId || 'batch'}:${encounter.itemId || index}`}>
+          <b>{encounter.title}</b>
+          <span>{encounter.execution} · order {encounter.orderId}{encounter.batchSeq !== null && encounter.batchSeq !== undefined ? ` · batch ${encounter.batchSeq}` : ''}{encounter.batchTitle ? `: ${encounter.batchTitle}` : ''}</span>
+          <span>Item {encounter.itemId || 'not recorded'}{encounter.destination ? ` · ${encounter.destination}` : ''} · {String(encounter.status || '').replaceAll('_', ' ')}</span>
+          <span>{age(encounter.ageSeconds)} waiting · since {when(encounter.since)} · {encounter.state}</span>
+          <small>{encounter.reason}</small>
+          <small><b>Unblock:</b> {encounter.unblockAction}</small>
+          <small>{encounter.otherWorkAction}</small>
+        </li>)}</ul>
         <button className="desk-primary" onClick={onOpenExecutions}>Open execution queue</button>
       </div>}
       <dl className="operator-live-facts">
