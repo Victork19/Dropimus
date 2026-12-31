@@ -305,7 +305,7 @@ export function ScholarshipsPage() {
   const indicativeNote = offer?.indicative ? `Shown in ${offer.displayCurrency} indicative. Checkout charges ${dbCharge} / ${bundleCharge} USD.` : ''
   const remaining = offer?.capacity?.remaining
   const bundleHeld = Boolean(offer?.bundle?.waitlist)
-  const upgradeHeld = Boolean(offer?.upgrade?.waitlist)
+  const upgradeHeld = Boolean(offer?.bundle?.waitlist || offer?.upgrade?.waitlist)
   /* Claim restate (audit P0): exact metrics from the offer API when it
      sends dataMetrics, honest dated fallback when it does not. The
      fallback is the 30 Dec 2026 audit count of the shipped snapshot,
@@ -388,7 +388,7 @@ export function ScholarshipsPage() {
               {resendNote && <p role="status">{resendNote}</p>}
               <div className="sch-success-actions">
                 {orderStatus.downloadUrl && <a className="sch-primary" href={orderStatus.downloadUrl}>Download CSV now</a>}
-                {orderStatus.product === 'database' && upgradeAvailable
+                {orderStatus.product === 'database' && upgradeAvailable && !bundleHeld
                   ? <button type="button" className="sch-cta" onClick={choosePreparation}>Upgrade to preparation</button>
                   : <a className="sch-cta" href="https://app.dropimus.com/#/dashboard/overview">Open dashboard</a>}
               </div></>
