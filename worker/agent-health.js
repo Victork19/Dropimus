@@ -124,12 +124,50 @@ export async function repairPlatformDefectStrikes(env) {
     WHERE e.kind IN ('ack_deadline_missed','meaningful_work_deadline_missed','stale_claim_takeover')
       AND NOT EXISTS (SELECT 1 FROM agent_health_events c WHERE c.clears_event_id = e.id)
     ORDER BY e.created_at ASC LIMIT 500`).all().catch(() => ({ results: [] }))).results || [];
-  let cleared = 0;
+  if (!strikes.length) return { cleared: 0 };
+  // Bulk evidence reads (31 Dec 2026): per-strike sequential queries on
+  // every cold isolate made Desk agents take seconds. Same verdicts,
+  // three bounded reads total, inserts batched.
+  const claimIds = [...new Set(strikes.filter((e) => e.kind === "ack_deadline_missed" && e.claim_id).map((e) => e.claim_id))];
+  const orderIds = [...new Set(strikes.filter((e) => e.kind !== "ack_deadline_missed" && e.order_id).map((e) => e.order_id))];
+  const placeholders = (values) => values.map(() => "?").join(", ");
+  const [claimRows, docRows, auditRows] = await Promise.all([
+    claimIds.length && tables.has("doctrine_claims")
+      ? env.DB.prepare(`SELECT id, doctrine_version, bundle_exposed_at, loaded_at, acknowledged_at FROM doctrine_claims WHERE id IN (${placeholders(claimIds)})`)
+        .bind(...claimIds).all().then((r) => r.results || []).catch(() => [])
+      : [],
+    orderIds.length && tables.has("buyer_document_uploads")
+      ? env.DB.prepare(`SELECT d.id, d.created_at, d.order_id AS linked_order_id FROM buyer_document_uploads d
+          WHERE d.status = 'confirmed' AND d.order_id IN (${placeholders(orderIds)})
+          ${tables.has("document_order_links") ? `UNION ALL SELECT d.id, d.created_at, l.order_id AS linked_order_id
+            FROM document_order_links l JOIN buyer_document_uploads d ON d.id = l.document_id
+            WHERE d.status = 'confirmed' AND l.order_id IN (${placeholders(orderIds)}) AND l.revoked_at IS NULL` : ""}`)
+        .bind(...orderIds, ...(tables.has("document_order_links") ? orderIds : [])).all().then((r) => r.results || []).catch(() => [])
+      : [],
+    orderIds.length && tables.has("security_audit_events")
+      ? env.DB.prepare(`SELECT order_id, actor_id, created_at FROM security_audit_events
+          WHERE order_id IN (${placeholders(orderIds)}) AND event_type = 'mcp.tool_allowed'
+            AND metadata_redacted LIKE '%request_input_document_download%'`)
+        .bind(...orderIds).all().then((r) => r.results || []).catch(() => [])
+      : [],
+  ]);
+  const claimById = new Map(claimRows.map((r) => [r.id, r]));
+  const docsByOrder = new Map();
+  for (const doc of docRows) {
+    if (!docsByOrder.has(doc.linked_order_id)) docsByOrder.set(doc.linked_order_id, []);
+    docsByOrder.get(doc.linked_order_id).push(doc);
+  }
+  const auditsByOrderAgent = new Map();
+  for (const audit of auditRows) {
+    const key = `${audit.order_id}:${audit.actor_id}`;
+    if (!auditsByOrderAgent.has(key)) auditsByOrderAgent.set(key, []);
+    auditsByOrderAgent.get(key).push(audit);
+  }
+  const inserts = [];
   for (const event of strikes) {
     let platformDefect = false; let reason = "";
     if (event.kind === "ack_deadline_missed" && tables.has("doctrine_claims") && event.claim_id) {
-      const claim = await env.DB.prepare("SELECT doctrine_version, bundle_exposed_at, loaded_at, acknowledged_at FROM doctrine_claims WHERE id = ?")
-        .bind(event.claim_id).first().catch(() => null);
+      const claim = claimById.get(event.claim_id) || null;
       const ackedInTime = claim?.acknowledged_at && claim?.loaded_at
         && Date.parse(claim.acknowledged_at) - Date.parse(claim.loaded_at) <= 8 * 60000;
       if (!claim || !claim.bundle_exposed_at || claim.doctrine_version !== DOCTRINE_VERSION || ackedInTime) {
@@ -137,32 +175,25 @@ export async function repairPlatformDefectStrikes(env) {
       }
     }
     if (!platformDefect && event.kind !== "ack_deadline_missed" && event.order_id && tables.has("buyer_document_uploads")) {
-      const doc = await env.DB.prepare(`SELECT d.id FROM buyer_document_uploads d
-        WHERE d.status = 'confirmed' AND d.created_at <= ?
-          AND (d.order_id = ? ${tables.has("document_order_links") ? "OR EXISTS (SELECT 1 FROM document_order_links l WHERE l.document_id = d.id AND l.order_id = ? AND l.revoked_at IS NULL)" : ""})
-        LIMIT 1`).bind(event.created_at, event.order_id, ...(tables.has("document_order_links") ? [event.order_id] : []))
-        .first().catch(() => null);
-      let downloaded = false;
-      if (doc && tables.has("security_audit_events")) {
-        const audit = await env.DB.prepare(`SELECT id FROM security_audit_events
-          WHERE order_id = ? AND actor_id = ? AND event_type = 'mcp.tool_allowed'
-            AND metadata_redacted LIKE '%request_input_document_download%' AND created_at <= ? LIMIT 1`)
-          .bind(event.order_id, event.agent_id, event.created_at).first().catch(() => null);
-        downloaded = Boolean(audit);
-      }
+      const doc = (docsByOrder.get(event.order_id) || []).some((d) => d.created_at <= event.created_at);
+      const downloaded = doc && tables.has("security_audit_events")
+        && (auditsByOrderAgent.get(`${event.order_id}:${event.agent_id}`) || []).some((a) => a.created_at <= event.created_at);
       if (doc && !downloaded) { platformDefect = true; reason = "confirmed document had no proven agent download path before the strike"; }
     }
     if (!platformDefect) continue;
     const id = "ahe_" + crypto.randomUUID().replaceAll("-", "").slice(0, 24);
-    const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO agent_health_events
+    inserts.push(env.DB.prepare(`INSERT OR IGNORE INTO agent_health_events
       (id, agent_id, order_id, claim_id, kind, points, detail, dedupe_key, created_at, clears_event_id)
       VALUES (?, ?, ?, ?, 'platform_defect_strike_cleared', 0, ?, ?, ?, ?)`)
       .bind(id, event.agent_id, event.order_id, event.claim_id,
         `Strike ${event.kind} cleared: platform defect (${reason}). Health recalculated without it.`,
-        `platform_defect_cleared:${event.id}`, new Date().toISOString(), event.id).run().catch(() => null);
-    if (inserted?.meta?.changes) cleared += 1;
+        `platform_defect_cleared:${event.id}`, new Date().toISOString(), event.id));
   }
-  return { cleared };
+  if (!inserts.length) return { cleared: 0 };
+  const results = typeof env.DB.batch === "function"
+    ? await env.DB.batch(inserts).catch(() => [])
+    : await Promise.all(inserts.map((stmt) => stmt.run().catch(() => null)));
+  return { cleared: results.filter((r) => r?.meta?.changes).length };
 }
 
 const policyStartedCache = new WeakMap();
