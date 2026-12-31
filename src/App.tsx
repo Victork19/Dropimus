@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Download, FileText, RotateCcw, ShieldCheck } from 'lucide-react'
+import { Check, Download, RotateCcw, ShieldCheck } from 'lucide-react'
 import { GrainientBackground } from './grainient-background'
 import { DeskRouter } from './desk'
 import { ExecutionsPage } from './executions'
@@ -119,52 +119,69 @@ function CsvDownloadRecovery() {
   }, [download])
 
   const locked = state === 'starting' || state === 'started'
-  const heading = state === 'failed' ? <>Download did<br /><em>not start.</em></>
-    : state === 'started' || state === 'ready-retry' ? <>Download<br /><em>started.</em></>
-    : <>Your download<br /><em>is starting.</em></>
+  const heading = state === 'failed' ? 'Download did not start'
+    : state === 'started' ? 'Download started'
+    : state === 'ready-retry' ? 'Check your downloads'
+    : 'Your download is starting'
+  const headingMeta = state === 'starting' ? `${progress}%`
+    : state === 'started' ? 'File ready'
+    : state === 'ready-retry' ? 'Retry ready'
+    : 'Try again'
   const status = state === 'starting' ? `Download starting automatically${progress > 0 ? `, ${progress}%` : ''}. Please wait.`
-    : state === 'started' ? 'Check your downloads folder for the file below.'
-    : state === 'ready-retry' ? 'If the download did not start, tap Download again below.'
-    : 'If the download did not start, tap the button below to try again.'
-  const buttonLabel = state === 'starting' ? 'Starting download, please wait'
+    : state === 'started' ? 'Check your downloads folder for the file.'
+    : 'If the download did not start, tap Download again below.'
+  const buttonLabel = state === 'starting' ? 'Starting, please wait'
     : state === 'started' ? 'Download started'
     : state === 'ready-retry' ? 'Download again'
     : 'Try download again'
+  const note = state === 'starting'
+    ? 'Do not tap again while it starts, that can create a duplicate download.'
+    : state === 'started'
+      ? 'Button locked briefly so you do not start a duplicate.'
+      : 'One tap is enough. Wait for the file before tapping again.'
 
   return (
-    <div className="csv-download-shell">
+    <div className="buyer-app csv-download-shell">
       <GrainientBackground className="csv-download-grainient" variant="light" />
       <header className="csv-download-bar">
         <a className="csv-download-brand" href="/" aria-label="Dropimus home"><Mark tone="dark" /><span>Dropimus</span></a>
         <span className="csv-download-secure"><ShieldCheck aria-hidden="true" /> Secure download</span>
       </header>
       <main className="csv-download-main">
-        <section className="csv-download-card" aria-labelledby="csv-download-title">
-          <span className={`csv-download-icon ${state === 'started' || state === 'ready-retry' ? 'is-done' : ''}`} aria-hidden="true">
-            {state === 'started' || state === 'ready-retry' ? <Check /> : <Download />}
-          </span>
-          <p className="csv-download-kicker">Scholarship database</p>
-          <h1 id="csv-download-title">{heading}</h1>
-          <p className="csv-download-status" role="status" aria-live="polite">{status}</p>
-          <div className="csv-download-file">
-            <FileText aria-hidden="true" />
-            <span><strong>{filename}</strong><small>15,204 scholarship routes · CSV</small></span>
-            <b>{state === 'starting' ? `${progress}%` : state === 'failed' ? 'Not started' : 'Ready'}</b>
+        <section className="cmd-overview-pursuit csv-download-pursuit" aria-labelledby="csv-download-title">
+          <div className="cmd-overview-pursuit-head">
+            <div>
+              <p>Selected download</p>
+              <h1 id="csv-download-title">Scholarship database</h1>
+              <span>{filename} · CSV</span>
+            </div>
           </div>
-          <div className="csv-download-progress" role="progressbar" aria-label="Download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={state === 'failed' ? 0 : progress}>
-            <i style={{ width: `${state === 'failed' ? 0 : Math.max(progress, state === 'starting' ? 4 : 100)}%` }} />
-          </div>
-          <button type="button" className="csv-download-button" disabled={locked} aria-disabled={locked} onClick={() => void download()}>
-            {state === 'failed' || state === 'ready-retry' ? <RotateCcw aria-hidden="true" /> : state === 'started' ? <Check aria-hidden="true" /> : <Download aria-hidden="true" />}
-            {buttonLabel}
-          </button>
-          <p className="csv-download-note">
-            {state === 'starting'
-              ? 'Do not tap again while it starts, that can create a duplicate download. If it does not start, this button will unlock so you can try again.'
-              : state === 'started'
-                ? 'The button stays locked for a few seconds so you do not start a duplicate. If the file is not in your downloads, it will unlock for one more try.'
-                : 'One tap is enough. Wait for the file to appear in your downloads before tapping again.'}
-          </p>
+          <section className="cmd-overview-value csv-download-value" aria-label="Download progress and next action">
+            <div className="cmd-day-row"><strong>{heading}</strong><span>{headingMeta}</span></div>
+            <div className="cmd-day-bar" role="progressbar" aria-label="Download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={state === 'failed' ? 0 : progress}>
+              <i style={{ width: `${state === 'failed' ? 0 : Math.max(progress, state === 'starting' ? 4 : 100)}%` }} />
+            </div>
+            <dl className="cmd-count-tiles csv-download-tiles">
+              <div><dd>15,204</dd><dt>Routes</dt></div>
+              <div><dd>6,004</dd><dt>Verified</dt></div>
+              <div className="needs-you"><dd>1,434</dd><dt>Strict core</dt></div>
+            </dl>
+            <div className="cmd-next-action csv-download-next">
+              <div>
+                <span>Next action · You · now</span>
+                <strong role="status" aria-live="polite">{status}</strong>
+              </div>
+              <button type="button" className="csv-download-button" disabled={locked} aria-disabled={locked} onClick={() => void download()}>
+                {state === 'failed' || state === 'ready-retry' ? <RotateCcw aria-hidden="true" /> : state === 'started' ? <Check aria-hidden="true" /> : <Download aria-hidden="true" />}
+                {buttonLabel}
+              </button>
+            </div>
+            <p className="cmd-refund-line">{note}</p>
+            <details className="cmd-terms">
+              <summary>File and secure link</summary>
+              <p>{filename}. Personal watermarked CSV, signed link valid for 90 days while access is active. Confirm eligibility and deadlines on the official page.</p>
+            </details>
+          </section>
         </section>
       </main>
     </div>

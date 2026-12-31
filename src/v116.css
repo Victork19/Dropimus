@@ -1,0 +1,48 @@
+/* v116: CSV download page at dashboard Overview par. Victor,
+   31 Dec 2026: still needs that dashboard overview feel. Reuses
+   cmd-overview-pursuit, cmd-overview-value, cmd-day-row/bar,
+   cmd-count-tiles, cmd-next-action, cmd-refund-line and cmd-terms
+   from the buyer dashboard, soft cards, Geist, ultramarine
+   #4055E8, citron #D7E64B, no menu, footer or side strips. */
+.buyer-app.csv-download-shell{position:relative;display:block;min-height:100svh;overflow:hidden;background:#F4F4F4;color:#090A0D;font-family:Geist,system-ui,sans-serif}
+.csv-download-shell *{box-sizing:border-box}
+.csv-download-grainient{position:absolute;inset:0;opacity:.62;pointer-events:none}
+.csv-download-bar{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:16px;width:min(620px,100%);margin:0 auto;padding:18px 18px 4px}
+.csv-download-brand{display:inline-flex;align-items:center;gap:10px;color:#090A0D!important;text-decoration:none;font-size:20px;font-weight:700;letter-spacing:-.03em}
+.csv-download-brand .mark{width:auto;height:34px;object-fit:contain}
+.csv-download-secure{display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border:1px solid rgba(9,10,13,.12);border-radius:999px;background:rgba(255,255,255,.82);color:#090A0D;font-size:12px;font-weight:700;white-space:nowrap;box-shadow:0 10px 28px rgba(9,10,13,.07)}
+.csv-download-secure svg{width:15px;height:15px;color:#4055E8}
+.csv-download-main{position:relative;z-index:2;width:min(620px,100%);margin:0 auto;padding:16px 16px 48px}
+.buyer-app .csv-download-pursuit{padding:22px;border-radius:24px}
+.buyer-app .csv-download-pursuit .cmd-overview-pursuit-head p{margin:0;color:#4055E8;font-size:14px;font-weight:550}
+.buyer-app .csv-download-pursuit .cmd-overview-pursuit-head h1{margin:7px 0 5px;font-size:31px;line-height:1.12;font-weight:650;letter-spacing:-.04em}
+.buyer-app .csv-download-pursuit .cmd-overview-pursuit-head span{display:block;color:rgba(9,10,13,.58);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.buyer-app .csv-download-value{margin:18px 0 0;padding:20px;border-radius:20px}
+.buyer-app .csv-download-value .cmd-day-row strong{font-size:22px;line-height:1.18;letter-spacing:-.035em}
+.buyer-app .csv-download-tiles>div{min-width:0}
+.buyer-app .csv-download-tiles dd{font-size:29px;white-space:nowrap}
+.buyer-app .csv-download-next{align-items:stretch}
+.buyer-app .csv-download-next>div{min-width:0;flex:1}
+.csv-download-button{display:inline-flex;justify-content:center;align-items:center;gap:9px;flex:none;min-height:50px;padding:13px 20px;border:0;border-radius:999px;background:#090A0D;color:#D7E64B;font:750 14px Geist,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.csv-download-button svg{width:18px;height:18px;flex:none}
+.csv-download-button:hover:not(:disabled){background:#4055E8;color:#FFFFFF}
+.csv-download-button:focus-visible{outline:3px solid #D7E64B;outline-offset:3px}
+.csv-download-button:disabled{background:rgba(9,10,13,.16);color:rgba(9,10,13,.58);cursor:not-allowed}
+@media(max-width:640px){
+  .csv-download-bar{padding:14px 16px 2px}
+  .csv-download-brand{font-size:19px}.csv-download-brand .mark{height:32px}
+  .csv-download-secure{padding:7px 10px}
+  .csv-download-main{padding:14px 14px 36px}
+  .buyer-app .csv-download-pursuit{padding:18px;border-radius:24px}
+  .buyer-app .csv-download-pursuit .cmd-overview-pursuit-head h1{font-size:28px}
+  .buyer-app .csv-download-value{padding:16px;border-radius:20px}
+  .buyer-app .csv-download-tiles dd{font-size:24px}
+  .buyer-app .csv-download-next{flex-direction:column;gap:14px}
+  .csv-download-button{width:100%}
+}
+@media(max-width:360px){
+  .csv-download-secure{font-size:11px}
+  .buyer-app .csv-download-tiles dd{font-size:21px}
+  .buyer-app .csv-download-tiles dt{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){.buyer-app .csv-download-value .cmd-day-bar i{transition:none}}

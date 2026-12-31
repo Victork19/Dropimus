@@ -80,7 +80,7 @@ test('waiting card markup is compact, collapsed, single citron primary', () => {
   assert.match(tsx, /className="cmd-waiting-primary"/)
   assert.match(tsx, /className=\{card\.link \? 'cmd-waiting-done'/)
   assert.match(tsx, /className="cmd-waiting-skip"/)
-  assert.ok(main.trimEnd().endsWith("import './v115.css'"), 'v115 download page imported last, v114 dashboard, v110, v109 scrollbar and v108 rules preserved')
+  assert.ok(main.trimEnd().endsWith("import './v116.css'"), 'v116 download Overview page imported last, v114 dashboard, v110, v109 scrollbar and v108 rules preserved')
   assert.ok(main.indexOf("import './v108.css'") < main.indexOf("import './v109.css'") && main.indexOf("import './v109.css'") < main.indexOf("import './v114.css'"))
   assert.match(css, /\.cmd-waiting-card\{[^}]*background:#FFFFFF/)
   assert.match(css, /\.cmd-waiting-skip\{[^}]*color:rgba\(9,10,13,\.66\)/)
