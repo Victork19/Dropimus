@@ -27,7 +27,7 @@ test('account-only research and preparation records without declaration bureaucr
 test('public-first sorting and submitted public metrics',()=>{
  const sorted=sortPublicFirst([acct('a'),pub('p2'),pub('p1')])
  assert.deepEqual(sorted.map(x=>x.id),['p2','p1','a']);assert.equal(sorted[0].queue_position,1)
- const summary=publicFirstSummary([{...pub(),item_status:'submitted'},{...pub('p2'),item_status:'prepared'}])
+ const summary=publicFirstSummary([{...pub(),item_status:'submitted',submission_recorded:true,submission_id:'sub-p1'},{...pub('p2'),item_status:'prepared'}])
  assert.equal(summary.publicSubmitted,1);assert.match(summary.label,/1 public submitted/)
 })
 test('server and dashboard wire public-first, supersede, code cap, no reauth',()=>{

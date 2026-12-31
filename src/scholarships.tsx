@@ -304,6 +304,8 @@ export function ScholarshipsPage() {
   const upgradeCharge = offer?.database?.upgradeChargeDisplay || upgradePrice
   const indicativeNote = offer?.indicative ? `Shown in ${offer.displayCurrency} indicative. Checkout charges ${dbCharge} / ${bundleCharge} USD.` : ''
   const remaining = offer?.capacity?.remaining
+  const bundleHeld = Boolean(offer?.bundle?.waitlist)
+  const upgradeHeld = Boolean(offer?.upgrade?.waitlist)
   /* Claim restate (audit P0): exact metrics from the offer API when it
      sends dataMetrics, honest dated fallback when it does not. The
      fallback is the 30 Dec 2026 audit count of the shipped snapshot,
@@ -432,8 +434,9 @@ export function ScholarshipsPage() {
             <ul><li>Same personal watermarked CSV as Database only, plus dashboard search</li><li>Minimums first: 10 researched, 10 screened, 10 prepared. Submitted minimum 0</li><li>Feasibility first. A failed screen never charges</li><li>Checklist, receipts, replacement. Refund terms in disclosure</li></ul>
             {productId === 'bundle' || productId === 'upgrade'
               ? <p className="sch-choice-state">Active.</p>
-              : <button type="button" className="sch-cta" onClick={choosePreparation}>{upgradeAvailable ? `Upgrade for ${upgradePrice}` : 'Check my routes'}</button>}
-            {typeof remaining === 'number' && <p className="sch-choice-note">{remaining} preparation {remaining === 1 ? 'place' : 'places'} open now, from a 10-place cohort that shares one execution pool with every category (max 2 active at once)</p>}
+              : <button type="button" className="sch-cta" onClick={choosePreparation}>{bundleHeld ? 'Join preparation waitlist' : upgradeAvailable ? `Upgrade for ${upgradePrice}` : 'Check my routes'}</button>}
+            {bundleHeld && <p className="sch-choice-note">Preparation places are frozen while buyer proof is measured. Waitlist only, no payment taken{upgradeHeld ? ', and the database upgrade is not purchasable right now' : ''}.</p>}
+            {!bundleHeld && typeof remaining === 'number' && <p className="sch-choice-note">{remaining} preparation {remaining === 1 ? 'place' : 'places'} open now, from a 10-place cohort that shares one execution pool with every category (max 2 active at once)</p>}
           </article>
         </section>
 
@@ -555,7 +558,7 @@ export function ScholarshipsPage() {
           <summary>Terms, clock and refunds</summary>
           <div>
             <p><strong>Database only, {dbPrice}:</strong> email only, checkout, then watermarked CSV emailed once with a signed download link for 90 days. No dashboard search or preparation workflows. Full refund if download access cannot be activated or a material access error is not corrected within 48 hours. No change-of-mind refund after download. Personal watermark on every row.</p>
-            <p><strong>Full Access + Preparation, {bundlePrice}:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. Database buyers upgrade for {upgradePrice} during the Christmas window after a feasible screen.</p>
+            <p><strong>Full Access + Preparation, {bundlePrice}:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. {upgradeHeld ? 'The database upgrade is waitlist only right now.' : `Database buyers upgrade for ${upgradePrice} during the Christmas window after a feasible screen.`}</p>
             {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
             <p><a href="/refunds">Refund policy</a> · <a href="/csv-licence">CSV licence</a> · <a href="/data-methodology">Data methodology</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/contact">Contact</a></p>
           </div>

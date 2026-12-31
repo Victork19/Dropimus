@@ -7,7 +7,7 @@ import { evidenceSummary } from "../src/evidence-summary.js";
 // counts agent-owned ready work only; waiting-on-buyer and research
 // evidence never count as prepared.
 test("prepared counts only agent-ready work, waiting and research excluded", () => {
-  const order = { id: "o1", offerName: "Job Search & Applications", proof: [], batches: [{ id: "b1", seq: 1, items: [
+  const order = { id: "o1", offerName: "Job Search & Applications", proof: [{ id: "p1", batchId: "b1", itemIds: ["d"], submissionId: "ashby-1", proofKind: "submission" }], batches: [{ id: "b1", seq: 1, items: [
     { id: "a", title: "GiveDirectly", destination: "https://job-boards.greenhouse.io/x", item_status: "approved", access_scenario: "public_no_login" },
     { id: "b", title: "SoftBee", destination: "https://openabroad.org/x", item_status: "awaiting_customer_auth", access_scenario: "account_based" },
     { id: "c", title: "CYBERSURE", destination: "https://ntnu.edu/x", item_status: "evidence_recorded" },

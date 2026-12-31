@@ -199,7 +199,7 @@ const callScholarships = (env, path, { method = 'GET', body, admin = false, cook
 test('buyer journey: internal test partner, sandbox checkout, webhook entitlement, commission, fulfilment, refund', async () => {
   const account = { id: 'buyer_test', email: 'guest@example.com', name: 'Guest Buyer' }
   const db = fakeDb({ account, sessionHash: await sha256('test-session-token') })
-  const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test' }
+  const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test', VALUE_SEQUENCE_HOLDS: '0' }
   const cookie = 'dropimus_buyer=test-session-token'
 
   const created = await (await callScholarships(env, '/api/scholarships/partner-codes', {
@@ -276,7 +276,7 @@ test('database standalone checkout, entitlement, partner commission and ₦10,00
   const account = { id: 'buyer_db', email: 'db@example.com', name: 'Database Buyer' }
   const db = fakeDb({ account, sessionHash: await sha256('db-session-token') })
   db.tables.partners.push({ code: 'PARTNER40', partner_name: 'Partner', rate_bps: 4000, active: 1, kind: 'partner' })
-  const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test', SESSION_SECRET: 'unit-test-secret' }
+  const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test', VALUE_SEQUENCE_HOLDS: '0', SESSION_SECRET: 'unit-test-secret' }
   const cookie = 'dropimus_buyer=db-session-token'
   const offer = await (await callScholarships(env, '/api/scholarships/offer')).json()
   assert.equal(offer.database.priceMinor, 490000)
@@ -385,7 +385,7 @@ test('USD database checkout, partner commission and USD 8 upgrade difference', a
   const account = { id: 'buyer_us', email: 'us@example.com', name: 'US Buyer' }
   const db = fakeDb({ account, sessionHash: await sha256('us-session-token') })
   db.tables.partners.push({ code: 'PARTNER40', partner_name: 'Partner', rate_bps: 4000, active: 1, kind: 'partner' })
-  const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test', SESSION_SECRET: 'unit-test-secret' }
+  const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test', VALUE_SEQUENCE_HOLDS: '0', SESSION_SECRET: 'unit-test-secret' }
   const cookie = 'dropimus_buyer=us-session-token'
   const realFetch = globalThis.fetch
   const bachsBodies = []
@@ -430,7 +430,7 @@ test('database email-only checkout, no code, CSV emailed once with signed link',
   assert.match(page, /Email for your CSV/)
   assert.doesNotMatch(page, /Demo records|12 masked demo/)
   const db = fakeDb()
-  const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test', SESSION_SECRET: 'unit-test-secret',
+  const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test', VALUE_SEQUENCE_HOLDS: '0', SESSION_SECRET: 'unit-test-secret',
     BREVO_API_KEY: 'brevo-unit-test', BREVO_SENDER_EMAIL: 'hello@dropimus.com' }
   const missing = await callScholarships(env, '/api/scholarships/checkout', { method: 'POST', body: { product: 'database' } })
   assert.equal(missing.status, 400)
@@ -526,7 +526,7 @@ test('success confirmation first, CSV email link-only resend deduped', async () 
   assert.match(downloadCss, /#D7E64B/, 'citron')
   assert.doesNotMatch(downloadCss, /border-left|border-right|inset [^;]*px 0/, 'no side strips ever')
   const db = fakeDb()
-  const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test', SESSION_SECRET: 'unit-test-secret', BREVO_API_KEY: 'brevo-test', BREVO_SENDER_EMAIL: 'hello@dropimus.com' }
+  const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test', VALUE_SEQUENCE_HOLDS: '0', SESSION_SECRET: 'unit-test-secret', BREVO_API_KEY: 'brevo-test', BREVO_SENDER_EMAIL: 'hello@dropimus.com' }
   const realFetch = globalThis.fetch
   const brevoBodies = []
   const bachsBodies = []

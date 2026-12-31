@@ -22,7 +22,7 @@ function makeEnv(extra = {}) {
   }
   const env = {
     DB: { prepare: (sql) => new Statement(sql), batch: async (ss) => { const o = []; for (const s of ss) o.push(await s.run()); return o } },
-    SESSION_SECRET: 'p0-test-secret', BACHS_API_KEY: 'sk_sandbox_p0_test',
+    SESSION_SECRET: 'p0-test-secret', BACHS_API_KEY: 'sk_sandbox_p0_test', VALUE_SEQUENCE_HOLDS: '0',
     BREVO_API_KEY: 'brevo-test', BREVO_SENDER_EMAIL: 'hello@dropimus.com',
     ADMIN_EMAIL: 'admin@example.com', ADMIN_PASSWORD: 'correct-horse-battery',
     ASSETS: { fetch: async () => new Response('asset', { status: 404 }) },
@@ -268,7 +268,7 @@ test('order-status rate limit and D1 emergency health logic', async () => {
   assert.equal(health.status, 200, 'degraded-static buyer paths read healthy, not 503')
   assert.equal((await health.json()).ok, true)
   const noDb = await worker.fetch(new Request('https://dropimus.com/api/health'),
-    { SESSION_SECRET: 'x', BACHS_API_KEY: 'sk_sandbox_x', ASSETS: emergency.env.ASSETS })
+    { SESSION_SECRET: 'x', BACHS_API_KEY: 'sk_sandbox_x', VALUE_SEQUENCE_HOLDS: '0', ASSETS: emergency.env.ASSETS })
   assert.equal(noDb.status, 503)
 })
 

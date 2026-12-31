@@ -36,7 +36,7 @@ function makeEnv(extra = {}) {
       },
     },
     SESSION_SECRET: 'loop2-unit-test-secret',
-    BACHS_API_KEY: 'sk_sandbox_loop2_unit_test',
+    BACHS_API_KEY: 'sk_sandbox_loop2_unit_test', VALUE_SEQUENCE_HOLDS: '0',
     BREVO_API_KEY: 'brevo-loop2-test',
     BREVO_SENDER_EMAIL: 'hello@dropimus.com',
     ...extra,

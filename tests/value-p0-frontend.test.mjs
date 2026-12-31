@@ -41,7 +41,7 @@ test('overview derives floor clock next action owner age and refund exposure cli
   assert.match(overview, /receipt recorded only/)
   assert.match(overview, /refundStageWeights/)
   assert.match(overview, /prepared: 0\.5/)
-  assert.match(overview, /Refund payout is requested by email/)
+  assert.match(overview, /Refund queued:/); assert.doesNotMatch(overview, /requested by email/)
   assert.match(executions, /<OverviewValue entry=\{entry\} submittedCount=\{evidenceTruth\.byOrder\[entry\.id\]\?\.submittedCount \|\| 0\}/, 'submitted reads Evidence count')
   assert.doesNotMatch(executions, /cmd-overview-explain/, 'no duplicate explain block beside next action')
 })

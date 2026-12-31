@@ -6,6 +6,7 @@ import { priceForCountry, pricingContext } from './currency.js'
 import { sendTransactionalEmail, checkRateLimit, ensureRefundSchema, ensureLoop1Schema } from './executions.js'
 import { poolAdmission, reservePoolCapacity, releasePoolCapacity } from './capacity-pool.js'
 import { canaryMode, databaseCheckoutGate, otherPurchasingGate, claimCanarySlot, releaseCanarySlot, consumeCanarySlot, canarySlotState } from './canary.js'
+import { scholarshipProductGate, valueHoldsActive, VALUE_HOLDS } from './value-sequence.js'
 
 // Scholarship Full Access + Preparation Workflows bundle MVP.
 // Compact row schema:
@@ -978,15 +979,18 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     const database = { ...publicDatabase(dataMetrics.shippedRecords, pricing.country, dataMetrics),
       purchasable: databasePurchasable, waitlist: !databasePurchasable,
       availability: { state: !windowState.open ? 'window_closed' : canaryActive && !canaryGate.ok ? 'canary_waitlist' : slot.state === 'consumed' || slot.state === 'claimed' ? 'canary_full' : 'available', purchasable: databasePurchasable, waitlist: !databasePurchasable } }
-    const bundlePurchasable = Boolean(!canaryActive && windowState.open && cap.purchasable && Number(cap.remaining || 0) > 0)
+    const bundleHold = scholarshipProductGate(env, 'bundle')
+    const bundlePurchasable = Boolean(bundleHold.ok && !canaryActive && windowState.open && cap.purchasable && Number(cap.remaining || 0) > 0)
     const bundle = { ...publicBundle(dataMetrics.shippedRecords, pricing.country),
       purchasable: bundlePurchasable, waitlist: !bundlePurchasable, placesOpen: bundlePurchasable ? Number(cap.remaining || 0) : 0,
-      availability: { state: canaryActive ? 'canary_waitlist' : !windowState.open ? 'window_closed' : cap.capacityUnknown ? 'capacity_unknown' : bundlePurchasable ? 'available' : 'capacity_full',
+      availability: { state: !bundleHold.ok ? bundleHold.state : canaryActive ? 'canary_waitlist' : !windowState.open ? 'window_closed' : cap.capacityUnknown ? 'capacity_unknown' : bundlePurchasable ? 'available' : 'capacity_full',
         purchasable: bundlePurchasable, waitlist: !bundlePurchasable, placesOpen: bundlePurchasable ? Number(cap.remaining || 0) : 0 } }
     return json({ ok: true, country: pricing.country, detectedCountry: pricing.detectedCountry,
       chargeCurrency: pricing.chargeCurrency, displayCurrency: pricing.displayCurrency, indicative: pricing.indicative,
       pricing: { database: pricing.database, bundle: pricing.bundle, upgrade: pricing.upgrade },
       database, bundle, offers: [database, bundle],
+      upgrade: { productId: 'upgrade', purchasable: scholarshipProductGate(env, 'upgrade').ok, waitlist: !scholarshipProductGate(env, 'upgrade').ok, availability: { state: scholarshipProductGate(env, 'upgrade').state || 'available', purchasable: scholarshipProductGate(env, 'upgrade').ok, waitlist: !scholarshipProductGate(env, 'upgrade').ok } },
+      valueHolds: valueHoldsActive(env) ? { bundle: VALUE_HOLDS.bundle.state, upgrade: VALUE_HOLDS.upgrade.state } : null,
       canary: { active: canaryActive, databaseOnly: canaryActive, state: database.availability.state,
         gatesPassed: canaryGate.gatesPassed ?? null, gatesTotal: canaryGate.gatesTotal ?? null },
       dataMetrics, christmasWindow: windowState, terms: bundleTerms(dataMetrics, pricing.country), databaseTerms: databaseTerms(dataMetrics, pricing.country), capacity: cap, facets: ['critical', 'emergency'].includes(lastBudgetLevel(env)) ? {} : cachedFacets(records), readBudgetLevel: lastBudgetLevel(env) }, 200,
@@ -1038,6 +1042,8 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     // waitlist until every absolute gate passes and the canary is
     // explicitly enabled. Refused here, before any order exists.
     if (product !== 'database') {
+      const hold = scholarshipProductGate(env, product)
+      if (!hold.ok) return json({ ok: false, code: hold.code, waitlist: hold.waitlist, error: hold.error }, 409, cors)
       const other = otherPurchasingGate(env, product === 'upgrade' ? 'The database upgrade' : 'Database + Preparation')
       if (!other.ok) return json({ ok: false, code: other.code, waitlist: true, error: other.error }, 409, cors)
     } else {
@@ -1512,7 +1518,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       country: pricing.country, chargeCurrency: pricing.chargeCurrency, displayCurrency: pricing.displayCurrency, indicative: pricing.indicative,
       pricing: { database: pricing.database, bundle: pricing.bundle, upgrade: pricing.upgrade },
       entitlement: entitlement ? { status: entitlement.status, productId: entitlement.product_id || 'bundle', activatedAt: entitlement.activated_at, expiresAt: entitlement.expires_at, executionOrderId: entitlement.execution_order_id || null,
-        upgradeAvailable: (entitlement.product_id || 'bundle') === 'database', upgradePriceMinor: upgrade.amountMinor, upgradeCurrency: upgrade.currency, upgradeDisplay: upgrade.display, upgradeChargeDisplay: upgrade.chargeDisplay } : null,
+        upgradeAvailable: (entitlement.product_id || 'bundle') === 'database' && scholarshipProductGate(env, 'upgrade').ok, upgradeWaitlist: (entitlement.product_id || 'bundle') === 'database' && !scholarshipProductGate(env, 'upgrade').ok, upgradePriceMinor: upgrade.amountMinor, upgradeCurrency: upgrade.currency, upgradeDisplay: upgrade.display, upgradeChargeDisplay: upgrade.chargeDisplay } : null,
       database: publicDatabase(cachedScholarshipMetrics(records).shippedRecords, pricing.country, cachedScholarshipMetrics(records)),
       bundle: publicBundle(cachedScholarshipMetrics(records).shippedRecords, pricing.country),
       offers: [publicDatabase(cachedScholarshipMetrics(records).shippedRecords, pricing.country, cachedScholarshipMetrics(records)), publicBundle(cachedScholarshipMetrics(records).shippedRecords, pricing.country)],
@@ -1529,7 +1535,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     return json({ ok: true, downloadUrl: csvDownloadUrl(token), expiresAt: new Date(expiresAt).toISOString(), recordCount: records.length, format: 'csv', watermarked: true }, 200, cors)
   }
   if (path === '/api/scholarships/search' && request.method === 'GET' && (entitlement.product_id || 'bundle') === 'database') {
-    return json({ ok: false, error: 'Database only is a watermarked CSV download. Use the download link, or upgrade for dashboard search and preparation.', code: 'csv_only', downloadLinkPath: '/api/scholarships/download-link' }, 403, cors)
+    return json({ ok: false, error: 'Database only is a watermarked CSV download. Use the download link. Dashboard search and preparation are waitlist only right now.', code: 'csv_only', downloadLinkPath: '/api/scholarships/download-link' }, 403, cors)
   }
   if (path === '/api/scholarships/search' && request.method === 'GET') { await chargeReadBudget(env, 10).catch(() => {}) // static indexed dataset; D1 only session+entitlement+saved, indexed, ~10 rows. Paid buyer never blocked.
     const filters = Object.fromEntries(url.searchParams)

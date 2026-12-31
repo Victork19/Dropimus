@@ -51,7 +51,7 @@ test('other purchasing disabled server-side in canary: bundle, upgrade, sprints,
     const r = await call(env, '/api/scholarships/checkout', { product, email: 'buyer@example.com' })
     assert.equal(r.status, 409, product)
     const body = await r.json()
-    assert.equal(body.code, 'canary_database_only'); assert.equal(body.waitlist, true)
+    assert.equal(body.code, product === 'upgrade' ? 'value_hold_upgrade_closed' : 'value_hold_bundle_frozen'); assert.equal(body.waitlist, true)
   }
   const database = await call(env, '/api/scholarships/checkout', { product: 'database', email: 'buyer@example.com' })
   assert.equal(database.status, 409, 'database waitlist until gates pass and canary enabled')
@@ -63,7 +63,7 @@ test('other purchasing disabled server-side in canary: bundle, upgrade, sprints,
     body: JSON.stringify({ slug: 'job-application-operator' }),
   }), env, new URL('https://dropimus.com/api/executions/checkout'), {}, false)
   assert.equal(sprint.status, 409)
-  assert.equal((await sprint.json()).code, 'canary_database_only')
+  assert.ok(['canary_database_only','value_hold_sprint_waitlist'].includes((await sprint.json()).code))
 
   const partner = await handleScholarships(new Request('https://dropimus.com/api/scholarships/partner-codes', {
     method: 'POST', headers: { 'content-type': 'application/json' },

@@ -19,11 +19,21 @@ export type EvidenceSubmittedItem = {
   submittedAt: string | null
   proof: any | null
   proofCount: number
+  preparedAt: string | null
+  nextAction: string
+  owner: string
+  ageMs: number | null
+  ageHours: number | null
 }
 
 export type EvidenceCounts = {
   submitted: EvidenceSubmittedItem[]
   submittedCount: number
+  agentSubmittedCount: number
+  customerAttestedCount: number
+  unrecordedSubmitted: EvidenceSubmittedItem[]
+  unrecordedSubmittedCount: number
+  prepared: EvidenceSubmittedItem[]
   realSubmittedCount: number
   simulatedSubmittedCount: number
   preparedCount: number
@@ -40,5 +50,7 @@ export type EvidenceSummary = EvidenceCounts & {
   byOrder: Record<string, EvidenceCounts>
 }
 
-export function evidenceSummary(orders?: any[]): EvidenceSummary
+export function evidenceSummary(orders?: any[], options?: { now?: number }): EvidenceSummary
+export function proofKindOf(proof: any): string
+export function itemSubmissionSource(item: any, proof?: any): string
 export function itemIsSubmitted(item: any, proof?: any): boolean

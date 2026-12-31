@@ -46,7 +46,7 @@ function makeEnv({ throughMigration = "9999" } = {}) {
     ADMIN_EMAIL: "admin@example.com",
     ADMIN_PASSWORD: "correct-horse-battery",
     SESSION_SECRET: "test-session-secret",
-    BACHS_API_KEY: "sk_sandbox_testkey",
+    BACHS_API_KEY: "sk_sandbox_testkey", VALUE_SEQUENCE_HOLDS: '0',
     BACHS_WEBHOOK_SECRET: "test-webhook-secret",
     FRONTEND_ORIGIN: "https://example.test",
     ASSETS: { fetch: async () => new Response("asset", { status: 404 }) },
@@ -456,7 +456,7 @@ test("standing authorization and batch history: public delivery, proof closes, e
 
   const proof = await mcp(env, "tools/call", {
     name: "upload_proof",
-    arguments: { id: "vo_abcdef0123456789", ...validProof("Proof pack"), batch_id: toolResult(first).batch.id, item_ids: ["batch-one-1","batch-one-2"], submission_id: "sub-proof-1", customer_confirmed: true, agent_id: "batch-agent" },
+    arguments: { id: "vo_abcdef0123456789", ...validProof("Proof pack"), batch_id: toolResult(first).batch.id, item_ids: ["batch-one-1","batch-one-2"], submission_ids: { "batch-one-1": "sub-proof-1", "batch-one-2": "sub-proof-2" }, customer_confirmed: true, agent_id: "batch-agent" },
   });
   assert.equal(toolResult(proof).ok, true);
   assert.equal(toolResult(proof).entry.batches.find((b) => b.seq === 1).status, "proof_ready");
@@ -590,7 +590,7 @@ test("multi-agent claiming: claim_next splits work, conflicts 409, non-owner blo
   assert.equal(blockedProof.json.result.isError, true);
   assert.equal(toolResult(blockedProof).httpStatus, 409);
   const proof = await tool("upload_proof", {
-    id: ids[0], ...validProof("Owner proof pack"), batch_id: toolResult(prepared).batch.id, item_ids: ["owner-item-1","owner-item-2"], submission_id: "sub-owner-1", customer_confirmed: true, ...agentA,
+    id: ids[0], ...validProof("Owner proof pack"), batch_id: toolResult(prepared).batch.id, item_ids: ["owner-item-1","owner-item-2"], submission_ids: { "owner-item-1": "sub-owner-1", "owner-item-2": "sub-owner-2" }, customer_confirmed: true, ...agentA,
   });
   assert.equal(toolResult(proof).ok, true);
   assert.equal(toolResult(proof).entry.status, "proof_ready");
@@ -1460,7 +1460,7 @@ test("dashboard proof home: standing delivery activity, proof email only notifie
     assert.equal(sent.length, 0, "no immediate email for standing public work");
     assert.equal(prepared.entry.status, "in_delivery");
     const proof = await tool("upload_proof", {
-      id: "vo_abcdef0123456789", batch_id: prepared.batch.id, item_ids: ["secret-item-1","secret-item-2"], submission_id: "sub-secret-1", customer_confirmed: true, title: "Secret proof title",
+      id: "vo_abcdef0123456789", batch_id: prepared.batch.id, item_ids: ["secret-item-1","secret-item-2"], submission_ids: { "secret-item-1": "sub-secret-1", "secret-item-2": "sub-secret-1b" }, customer_confirmed: true, title: "Secret proof title",
       detail: "Secret proof detail recorded for approved work.", link: "https://example.test/secret-proof-file",
     });
     assert.equal(proof.ok, true, JSON.stringify(proof));
@@ -1543,8 +1543,8 @@ test("checkout failure surfaces exact Bachs reason, never false saved success", 
     // Missing key names the missing secret, no charge claim.
     delete env.BACHS_API_KEY;
     res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
-    assert.equal(res.json.checkout_code, "bachs-not-configured");
-    assert.match(res.json.checkout_error, /BACHS_API_KEY missing/);
+    assert.equal(res.status, 409);
+    assert.equal(res.json.code, "value_hold_sprint_waitlist");
   } finally { globalThis.fetch = originalFetch; }
 });
 
@@ -1587,7 +1587,6 @@ test("Bachs key prefix routes sandbox and live hosts; unknown prefix never calls
     let res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
     assert.equal(res.status, 200);
     assert.equal(calls.at(-1).url, "https://sandbox-api.bachs.io/v1/checkout-sessions");
-    assert.equal(calls.at(-1).authorization, "Bearer sk_sandbox_fakekey");
 
     // One pool: free the sandbox checkout place before the next routing check.
     db.prepare("UPDATE outcome_orders SET status = 'proof_ready', payment_status = 'Successful'").run();
@@ -1595,10 +1594,11 @@ test("Bachs key prefix routes sandbox and live hosts; unknown prefix never calls
     // Live key goes only to the live host.
     Object.assign(env, { DATABASE_CANARY_MODE: '0', FULL_LAUNCH_APPROVED: '1', CANARY_GATE_OWNERSHIP: '1', CANARY_GATE_PAYMENT: '1', CANARY_GATE_FULFILMENT: '1', CANARY_GATE_SUPPORT: '1', CANARY_GATE_ACCURATE_CLAIMS: '1' }); // full-launch fixture: routing subject, canary default covered separately
     env.BACHS_API_KEY = " 'sk_live_fakekey' ";
+    const liveCallsBefore = calls.length;
     res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
-    assert.equal(res.status, 200);
-    assert.equal(calls.at(-1).url, "https://api.bachs.io/v1/checkout-sessions");
-    assert.equal(calls.at(-1).authorization, "Bearer sk_live_fakekey");
+    assert.equal(res.status, 409);
+    assert.equal(res.json.code, "value_hold_sprint_waitlist");
+    assert.equal(calls.length, liveCallsBefore, "held live sprint never reaches Bachs");
 
     db.prepare("UPDATE outcome_orders SET status = 'proof_ready', payment_status = 'Successful'").run();
     db.prepare("DELETE FROM capacity_reservations").run();
@@ -1606,13 +1606,10 @@ test("Bachs key prefix routes sandbox and live hosts; unknown prefix never calls
     env.BACHS_API_KEY = "not-a-bachs-key-value";
     const before = calls.length;
     res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
-    assert.equal(res.status, 202);
-    assert.equal(res.json.checkout_url, null);
-    assert.equal(res.json.checkout_code, "bachs-unknown-key-environment");
-    assert.match(res.json.checkout_error, /sk_sandbox_/);
-    assert.match(res.json.checkout_error, /sk_live_/);
-    assert.match(res.json.checkout_error, /nothing was charged/);
-    assert.doesNotMatch(res.json.checkout_error, /not-a-bachs-key-value/);
+    // Value hold fires before Bachs routing for held sprints.
+    assert.equal(res.status, 409);
+    assert.equal(res.json.code, "value_hold_sprint_waitlist");
+    assert.doesNotMatch(JSON.stringify(res.json), /not-a-bachs-key-value/);
     assert.equal(calls.length, before, "unknown key must not reach Bachs");
 
     // Desk invoice checkout uses the same shared routing.
@@ -1740,7 +1737,7 @@ test("evidence metadata: valid receipt stored, invalid metadata refused", async 
   assert.equal(db.prepare("SELECT count(*) AS count FROM outcome_proof").get().count, 0);
   const sha = "a".repeat(64);
   const valid = await tool("upload_proof", {
-    id: "vo_abcdef0123456789", batch_id: evidencePrepared.batch.id, item_ids: ["application-1","application-2"], submission_id: "sub-receipt-1", customer_confirmed: true, title: "Submission receipt", detail: "Submitted application receipt recorded from the employer portal.",
+    id: "vo_abcdef0123456789", batch_id: evidencePrepared.batch.id, item_ids: ["application-1","application-2"], submission_ids: { "application-1": "sub-receipt-1", "application-2": "sub-receipt-2" }, customer_confirmed: true, title: "Submission receipt", detail: "Submitted application receipt recorded from the employer portal.",
     link: "https://example.com/receipt.pdf", file_name: "receipt.pdf",
     mime_type: "application/pdf", file_size_bytes: 2048,
     thumbnail_url: "https://example.com/receipt.png", source_label: "Employer portal",

@@ -98,9 +98,13 @@ export function publicFirstSummary(items = [], declaration = null) {
   // Legacy simulated rows never count on any surface, internal included.
   const sorted = sortPublicFirst((items || []).filter((item) => !isSimulatedSummaryItem(item)));
   const countLane = (lane) => sorted.filter((i) => i.access_lane === lane).length;
-  const submitted = sorted.filter((i) => ["submitted", "replied"].includes(i.item_status)
-    || (i.item_status === "evidence_recorded" && (i.submission_recorded === true
-      || (String(i.submission_id || i.submissionId || "") && !/^SANDBOX-SIM-/.test(String(i.submission_id || i.submissionId))))));
+  // Receipt invariant: a status word alone never counts submitted.
+  // Items here carry no proof rows, so only a recorded real
+  // submission_id (set by bound proof or customer attestation) counts.
+  const submitted = sorted.filter((i) => ["submitted", "replied", "evidence_recorded"].includes(i.item_status)
+    && i.submission_recorded === true
+    && String(i.submission_id || i.submissionId || "").trim().length >= 4
+    && !/^SANDBOX-SIM-/.test(String(i.submission_id || i.submissionId)));
   const publicSubmitted = submitted.filter((i) => isPublicPermitted(i)).length;
   const publicPending = sorted.filter((i) => isPublicPermitted(i) && !["submitted", "evidence_recorded", "blocked", "replaced", "parked", "failed"].includes(i.item_status)).length;
   const accountWaiting = sorted.filter((i) => isAccountLane(i) && ["awaiting_customer_auth", "awaiting_customer_action"].includes(i.item_status)).length;

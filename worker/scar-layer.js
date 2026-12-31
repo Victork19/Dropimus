@@ -171,7 +171,7 @@ export function validateScarAction(action, payload = {}, context = {}) {
     blockers.push(...scanScarText(payload, context));
   }
   if (action === "record_work_items") {
-    const items = (Array.isArray(payload.items) ? payload.items : []).filter((i) => ["researched", "screened"].includes(i.stage));
+    const items = (Array.isArray(payload.items) ? payload.items : []).filter((i) => ["researched", "screened", "qualified", "eligibility_checked", "monitoring"].includes(i.stage));
     if (context.publicFirst && items.length) {
       const check = validatePublicFirstItems(items, { slug: context.slug, publicLane: payload.public_lane || payload.publicLane, phase: "record_work_items research" });
       for (const error of check.errors) blockers.push(block("account_before_public_exhausted", error));
@@ -181,8 +181,10 @@ export function validateScarAction(action, payload = {}, context = {}) {
     const detail = String(payload.detail || "");
     const stored = Boolean((payload.storage_key || payload.storageKey) && (payload.content_sha256 || payload.contentSha256)
       && Number(payload.file_size_bytes || payload.fileSizeBytes) > 0 && (payload.mime_type || payload.mimeType));
+    const boundIds = payload.submission_ids && typeof payload.submission_ids === "object"
+      ? Object.values(payload.submission_ids).map((v) => String(v || "").trim()) : [];
     const linked = Boolean(payload.link && payload.batch_id && Array.isArray(payload.item_ids) && payload.item_ids.length
-      && String(payload.submission_id || "").trim().length >= 4);
+      && (String(payload.submission_id || "").trim().length >= 4 || boundIds.some((v) => v.length >= 4)));
     if (!stored && !linked)
       blockers.push(block("fake_or_placeholder_proof", "Proof artifact required: verified stored evidence file with hash, size and mime, or https evidence bound to exact batch_id, item_ids and submission_id. Arbitrary link or description alone never closes work."));
     if (detail.trim().length < 20 && !payload.file_name && !payload.fileName)
@@ -191,11 +193,17 @@ export function validateScarAction(action, payload = {}, context = {}) {
       blockers.push(block("fake_or_placeholder_proof", "Placeholder proof refused. Specific detail plus verifiable artifact required."));
     if (/sandbox[ -]simulated|simulated (submission|receipt)|sandbox\.example\.org|SANDBOX-SIM-/i.test(`${payload.title || ""} ${detail} ${payload.submission_id || ""} ${payload.link || ""} ${payload.source_label || ""}`))
       blockers.push(block("sandbox_simulated_as_real_proof", "Simulated receipts are refused on every order, sandbox included. Buyer Evidence shows real submissions only."));
-    const claimsSubmissionProof = payload.proof_kind === "submission"
+    const claimsSubmissionProof = ["submission", "customer_attested"].includes(payload.proof_kind)
       || /\b(application submitted|message sent|confirmation received|submitted externally|acknowledgement received|acknowledgment received|submission confirmation)\b/i.test(`${payload.title || ""} ${detail}`);
-    if (claimsSubmissionProof && !(String(payload.submission_id || "").trim().length >= 4 && payload.batch_id
-      && Array.isArray(payload.item_ids) && payload.item_ids.length))
-      blockers.push(block("external_submission_unrecorded", "Submission proof must bind submission_id, batch_id and item_ids in the same work slice. A receipt without a Dropimus proof record is incomplete work, unrecorded equals not done."));
+    const itemIds = Array.isArray(payload.item_ids) ? payload.item_ids.map(String) : [];
+    const perItemBound = itemIds.length > 0 && itemIds.every((itemId) => {
+      const value = String(payload.submission_ids?.[itemId]
+        || (itemIds.length === 1 ? payload.submission_id : "") || "").trim();
+      return value.length >= 4 && !/^SANDBOX-SIM-/.test(value);
+    }) && new Set(itemIds.map((itemId) => String(payload.submission_ids?.[itemId]
+        || (itemIds.length === 1 ? payload.submission_id : "")).trim())).size === itemIds.length;
+    if (claimsSubmissionProof && !(perItemBound && payload.batch_id))
+      blockers.push(block("external_submission_unrecorded", "Submission proof must bind a distinct submission_id per item (submission_ids map for multi-item proof), batch_id and item_ids in the same work slice. One receipt cannot cover a batch. A receipt without a Dropimus proof record is incomplete work, unrecorded equals not done."));
     blockers.push(...scanScarText(payload, context));
   }
   if (action === "set_status") {

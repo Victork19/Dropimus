@@ -15,7 +15,10 @@ export async function ensureOrchestrationSchema(env) {
     try {
       const t = await env.DB.prepare("SELECT count(*) AS c FROM sqlite_master WHERE type='table' AND name IN ('work_items','ops_alerts','buyer_profile_facts','inbox_events')").first();
       const cols = new Set(((await env.DB.prepare("PRAGMA table_info(outcome_orders)").all()).results || []).map((c) => c.name));
-      if (Number(t?.c || 0) === 4 && cols.has("lease_expires_at") && cols.has("claim_epoch")) return true;
+      const proofCols = new Set(((await env.DB.prepare("PRAGMA table_info(outcome_proof)").all()).results || []).map((c) => c.name));
+      const workCols = new Set(((await env.DB.prepare("PRAGMA table_info(work_items)").all()).results || []).map((c) => c.name));
+      if (Number(t?.c || 0) === 4 && cols.has("lease_expires_at") && cols.has("claim_epoch")
+        && proofCols.has("proof_kind") && workCols.has("qualified_at")) return true;
     } catch { /* full ensure below */ }
     const addColumns = async (table, columns) => {
       const cols = await env.DB.prepare(`PRAGMA table_info(${table})`).all().catch(() => ({ results: [] }));
@@ -26,14 +29,16 @@ export async function ensureOrchestrationSchema(env) {
     };
     await addColumns("outcome_orders", [["lease_expires_at", "TEXT"], ["claim_epoch", "INTEGER NOT NULL DEFAULT 0"], ["last_progress_at", "TEXT"]]);
     await addColumns("outcome_batches", [["decided_by_account_id", "TEXT"], ["approved_items_hash", "TEXT"], ["approval_expires_at", "TEXT"], ["excluded_item_ids_json", "TEXT"]]);
-    await addColumns("outcome_proof", [["verification_state", "TEXT"], ["submission_id", "TEXT"], ["item_ids_json", "TEXT"]]);
+    await addColumns("outcome_proof", [["verification_state", "TEXT"], ["submission_id", "TEXT"], ["item_ids_json", "TEXT"],
+      ["proof_kind", "TEXT"], ["submission_source", "TEXT"], ["submission_ids_json", "TEXT"]]);
+    await addColumns("work_items", [["qualified_at", "TEXT"], ["eligibility_checked_at", "TEXT"], ["monitoring_at", "TEXT"]]);
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS work_items (
       id TEXT PRIMARY KEY, order_id TEXT NOT NULL, batch_id TEXT, item_key TEXT,
       dedupe_key TEXT NOT NULL, stage TEXT NOT NULL DEFAULT 'researched',
       title TEXT NOT NULL, destination TEXT, recipient TEXT, source_url TEXT,
       deadline_at TEXT, eligibility_basis TEXT, risk_json TEXT, attachments_json TEXT,
       submission_id TEXT, proof_id TEXT, actor_agent_id TEXT, reason TEXT,
-      researched_at TEXT, screened_at TEXT, prepared_at TEXT, approved_at TEXT,
+      researched_at TEXT, screened_at TEXT, qualified_at TEXT, eligibility_checked_at TEXT, monitoring_at TEXT, prepared_at TEXT, approved_at TEXT,
       submitted_at TEXT, replied_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(order_id, dedupe_key))`).run();
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS ops_alerts (
@@ -55,8 +60,13 @@ export async function ensureOrchestrationSchema(env) {
   return ready;
 }
 
-export const WORK_STAGES = ["researched", "screened", "prepared", "approved", "awaiting_terms_check", "awaiting_customer_auth", "awaiting_customer_action", "submitted", "evidence_recorded", "replied", "blocked", "replaced", "parked", "failed"];
-const STAGE_RANK = { researched: 1, screened: 2, prepared: 3, approved: 4, awaiting_terms_check: 4, awaiting_customer_auth: 4, awaiting_customer_action: 4, evidence_recorded: 4, submitted: 6, replied: 8, blocked: 5, replaced: 5, parked: 0, failed: 0 };
+export const WORK_STAGES = ["researched", "screened", "qualified", "eligibility_checked", "monitoring", "prepared", "approved", "awaiting_terms_check", "awaiting_customer_auth", "awaiting_customer_action", "submitted", "evidence_recorded", "replied", "blocked", "replaced", "parked", "failed"];
+// qualified, eligibility_checked and monitoring are distinct floor
+// stages (value fix, 31 Dec 2026). Screened never implies qualified or
+// eligibility-checked, and a monitoring check is its own dated event,
+// never a screened item renamed. Each stamps only its own column.
+const STAGE_RANK = { researched: 1, screened: 2, qualified: 2, eligibility_checked: 2, monitoring: 2, prepared: 3, approved: 4, awaiting_terms_check: 4, awaiting_customer_auth: 4, awaiting_customer_action: 4, evidence_recorded: 4, submitted: 6, replied: 8, blocked: 5, replaced: 5, parked: 0, failed: 0 };
+export const FLOOR_STAGE_COLUMNS = { qualified: "qualified_at", eligibility_checked: "eligibility_checked_at", monitoring: "monitoring_at" };
 export function dedupeKeyFor(item) {
   const base = String(item.destination || item.recipient || item.source_url || item.sourceUrl || "")
     .trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
@@ -70,21 +80,30 @@ export function dedupeKeyFor(item) {
 export async function recordWorkItem(env, { orderId, batchId = null, item, stage, actorAgentId = null, proofId = null, submissionId = null, reason = null }) {
   await ensureOrchestrationSchema(env);
   const now = new Date().toISOString();
-  const dedupe = dedupeKeyFor(item);
+  // A monitoring check is an event, not an item state: each check needs
+  // its own check identity or repeat checks on one programme collapse
+  // into one and the monitoring floor can never honestly be met.
+  const checkId = String(item.check_id || item.checkId || item.id || "").trim();
+  const dedupe = stage === "monitoring"
+    ? `monitoring:${checkId || `${dedupeKeyFor(item)}:${now}`}`.slice(0, 300)
+    : dedupeKeyFor(item);
   const existing = (item.id ? await env.DB.prepare("SELECT * FROM work_items WHERE order_id = ? AND item_key = ? ORDER BY updated_at DESC LIMIT 1")
     .bind(orderId, item.id).first().catch(() => null) : null)
     || await env.DB.prepare("SELECT * FROM work_items WHERE order_id = ? AND dedupe_key = ?")
     .bind(orderId, dedupe).first().catch(() => null);
-  const stampColumn = { researched: "researched_at", screened: "screened_at", prepared: "prepared_at", approved: "approved_at", submitted: "submitted_at", replied: "replied_at" }[stage];
+  const stampColumn = { researched: "researched_at", screened: "screened_at", qualified: "qualified_at", eligibility_checked: "eligibility_checked_at", monitoring: "monitoring_at", prepared: "prepared_at", approved: "approved_at", submitted: "submitted_at", replied: "replied_at" }[stage];
   if (!existing) {
     const id = "wi_" + crypto.randomUUID().replaceAll("-", "").slice(0, 20);
     await env.DB.prepare(`INSERT INTO work_items
       (id, order_id, batch_id, item_key, dedupe_key, stage, title, destination, recipient, source_url,
        deadline_at, eligibility_basis, risk_json, attachments_json, submission_id, proof_id, actor_agent_id, reason,
-       researched_at, screened_at, prepared_at, approved_at, submitted_at, replied_at, updated_at)
+       researched_at, screened_at, qualified_at, eligibility_checked_at, monitoring_at, prepared_at, approved_at, submitted_at, replied_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-       CASE WHEN ? IN ('researched','screened','prepared','approved','submitted','replied') THEN ? END,
+       CASE WHEN ? IN ('researched','screened','qualified','eligibility_checked','prepared','approved','submitted','replied') THEN ? END,
        CASE WHEN ? IN ('screened','prepared','approved','submitted','replied') THEN ? END,
+       CASE WHEN ? = 'qualified' THEN ? END,
+       CASE WHEN ? = 'eligibility_checked' THEN ? END,
+       CASE WHEN ? = 'monitoring' THEN ? END,
        CASE WHEN ? IN ('prepared','approved','submitted','replied') THEN ? END,
        CASE WHEN ? IN ('approved','awaiting_customer_auth','awaiting_customer_action','submitted','evidence_recorded','replied') THEN ? END,
        CASE WHEN ? IN ('submitted','replied') THEN ? END,
@@ -95,7 +114,7 @@ export async function recordWorkItem(env, { orderId, batchId = null, item, stage
         item.risk ? JSON.stringify(item.risk) : null,
         item.attachments ? JSON.stringify(item.attachments) : null,
         submissionId || item.submission_id || null, proofId, actorAgentId, reason,
-        stage, now, stage, now, stage, now, stage, now, stage, now, stage, now, now).run();
+        stage, now, stage, now, stage, now, stage, now, stage, now, stage, now, stage, now, stage, now, stage, now, now).run();
     return { id, dedupeKey: dedupe, stage, created: true };
   }
   const forward = (STAGE_RANK[stage] ?? 0) >= (STAGE_RANK[existing.stage] ?? 0) || ["parked", "failed", "blocked", "replaced"].includes(stage);
@@ -117,6 +136,8 @@ function workLedgerFromRows(rawRows) {
     destination: r.destination, recipient: r.recipient, sourceUrl: r.source_url,
     deadlineAt: r.deadline_at, submissionId: r.submission_id, proofId: r.proof_id,
     reason: r.reason, researchedAt: r.researched_at, screenedAt: r.screened_at,
+    qualifiedAt: r.qualified_at || null, eligibilityCheckedAt: r.eligibility_checked_at || null,
+    monitoringAt: r.monitoring_at || null,
     preparedAt: r.prepared_at, approvedAt: r.approved_at, submittedAt: r.submitted_at,
     repliedAt: r.replied_at, updatedAt: r.updated_at,
   }));
@@ -134,6 +155,11 @@ function workLedgerFromRows(rawRows) {
   const funnel = {
     researched: dedupedItems.filter((i) => i.researchedAt).length,
     screened: dedupedItems.filter((i) => i.screenedAt).length,
+    // Distinct floor truth: qualified and eligibility-checked count
+    // only their own stamps; monitoring counts dated check events.
+    qualified: dedupedItems.filter((i) => i.qualifiedAt).length,
+    eligibilityChecked: dedupedItems.filter((i) => i.eligibilityCheckedAt).length,
+    monitoringBatches: items.filter((i) => i.monitoringAt).length,
     prepared: dedupedItems.filter((i) => i.preparedAt).length,
     approved: dedupedItems.filter((i) => i.approvedAt).length,
     submitted: dedupedItems.filter((i) => i.submittedAt).length,

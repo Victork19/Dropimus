@@ -1463,7 +1463,7 @@ const moneyMinorLabel = (minor: number, currency?: string | null) => {
   if ((currency || 'NGN') === 'NGN') return `₦${amount.toLocaleString('en-NG', { maximumFractionDigits: amount % 1 ? 2 : 0 })}`
   return `${currency || ''} ${amount.toLocaleString(undefined, { maximumFractionDigits: 2 })}`.trim()
 }
-function OverviewValue({ entry, submittedCount, waitingCount }: { entry: any; submittedCount: number; waitingCount: number }) {
+function OverviewValue({ entry, submittedCount, waitingCount, preparedItems = [] }: { entry: any; submittedCount: number; waitingCount: number; preparedItems?: any[] }) {
   const snapshot = entry.scopeSnapshot || {}
   const floors: Record<string, number> = snapshot.floors || {}
   const caps: Record<string, number> = snapshot.caps || entry.caps || {}
@@ -1471,8 +1471,8 @@ function OverviewValue({ entry, submittedCount, waitingCount }: { entry: any; su
   const delivered: Record<string, number> = {
     researched: Number(funnel.researched || 0),
     screened: Number(funnel.screened || 0),
-    qualified: Number(funnel.screened || 0),
-    eligibilityChecked: Number(funnel.screened || 0),
+    qualified: Number(funnel.qualified || 0),
+    eligibilityChecked: Number(funnel.eligibilityChecked || 0),
     prepared: Number(funnel.prepared || 0),
     monitoringBatches: Number(funnel.monitoringBatches || 0),
     submitted: Number(submittedCount || 0),
@@ -1503,13 +1503,35 @@ function OverviewValue({ entry, submittedCount, waitingCount }: { entry: any; su
             : win.state === 'ended'
               ? { owner: 'Dropimus', action: 'Window closed. Floor result and any refund exposure below are final on the current count.', since: win.endsAt || entry.updatedAt }
               : { owner: 'AI agent', action: entry.operatorState?.detail || entry.operatorState?.label || 'Working or queued on this pursuit.', since: entry.operatorState?.lastActivityAt || entry.updatedAt }
-  const apiRefund = entry.refundExposure || entry.floorDelivery?.refund || entry.delivery?.refund || entry.refund || null
+  // Buyer refund state wiring (value fix, 31 Dec 2026): entry.refund is
+  // the server buyerRefund state. Queued, initiating, processing,
+  // partially paid, paid and manual states render from that object,
+  // never from a client recompute or an email request. The floor
+  // estimate below shows only before a refund is queued.
+  const serverRefund = entry.refund || null
   const positiveFloors = Object.entries(floors).filter(([, floor]) => Number(floor) > 0)
   const weights: Record<string, number> = snapshot.refundStageWeights || { researched: 0.25, screened: 0.25, qualified: 0.25, eligibilityChecked: 0.25, prepared: 0.5, monitoringBatches: 0.25 }
   const refund = (() => {
-    if (apiRefund && (apiRefund.refundMinor !== undefined || apiRefund.amountMinor !== undefined || apiRefund.refundNgn !== undefined)) {
-      const minor = Number(apiRefund.refundMinor ?? apiRefund.amountMinor ?? Number(apiRefund.refundNgn || 0) * 100)
-      return { label: `${moneyMinorLabel(minor, apiRefund.currency || entry.payment?.currency)}${win.state === 'ended' ? ' refund due on the current floor count' : ' exposure if the window ended now'}`, missed: [] as string[] }
+    const currency = serverRefund?.currency || entry.payment?.currency || entry.currency
+    const outstanding = Number(serverRefund?.outstandingMinor || 0)
+    const refunded = Number(serverRefund?.refundedMinor || 0)
+    const slaBy = serverRefund?.sla?.initiateBy
+    const slaText = slaBy ? ` Initiation due by ${fmtDate(slaBy)}${serverRefund?.sla?.breached ? ' (overdue, Dropimus must initiate now)' : ''}.` : ''
+    switch (serverRefund?.status) {
+      case 'queued':
+        return { label: `Refund queued: ${moneyMinorLabel(outstanding, currency)} due on the floor shortfall.${slaText} No email or request is needed from you.`, missed: [] as string[] }
+      case 'initiating':
+      case 'processing':
+        return { label: `Refund initiated: ${moneyMinorLabel(outstanding || Number(serverRefund?.dueMinor || 0), currency)} is being sent back.${serverRefund?.initiatedAt ? ` Initiated ${fmtDate(serverRefund.initiatedAt)}.` : ''} ${serverRefund?.sla?.providerWindowLabel || ''}`, missed: [] as string[] }
+      case 'partially_paid':
+        return { label: `Refund partially paid: ${moneyMinorLabel(refunded, currency)} returned, ${moneyMinorLabel(outstanding, currency)} still outstanding.${slaText}`, missed: [] as string[] }
+      case 'paid':
+        return { label: `Refund paid: ${moneyMinorLabel(refunded, currency)} returned${serverRefund?.refundedAt ? ` on ${fmtDate(serverRefund.refundedAt)}` : ''}.`, missed: [] as string[] }
+      case 'manual_required':
+      case 'failed':
+        return { label: `Refund needs Dropimus reconciliation: ${moneyMinorLabel(outstanding, currency)} due.${slaText} You do not need to chase by email; the state stays here until it moves.`, missed: [] as string[] }
+      default:
+        break
     }
     if (!positiveFloors.length) return { label: 'Refund exposure: none on this scope.', missed: [] as string[] }
     if (!paid) return { label: 'Refund exposure: none yet.', missed: [] as string[] }
@@ -1523,7 +1545,7 @@ function OverviewValue({ entry, submittedCount, waitingCount }: { entry: any; su
     fraction = Math.min(1, fraction)
     const priceMinor = entry.payment?.amountMinor === null || entry.payment?.amountMinor === undefined ? null : Number(entry.payment.amountMinor)
     const amount = priceMinor === null ? `${Math.round(fraction * 100)} percent of the price paid` : moneyMinorLabel(priceMinor * fraction, entry.payment?.currency || entry.currency)
-    return { label: fraction === 0 ? `${moneyMinorLabel(0, entry.payment?.currency || entry.currency)} exposure. Positive floors are met on the current count.` : `${amount}${win.state === 'ended' ? ' refund due on the current floor count' : ' exposure if the window ended now'}`, missed }
+    return { label: fraction === 0 ? `${moneyMinorLabel(0, entry.payment?.currency || entry.currency)} exposure. Positive floors are met on the current count.` : win.state === 'ended' ? `${amount} refund due on the current floor count. Dropimus queues it automatically at window close; watch the refund state here.` : `${amount} exposure if the window ended now`, missed }
   })()
   const floorRows = [...positiveFloors.map(([stage, floor]) => ({ stage, floor: Number(floor) })), ...(caps.submitted !== undefined || floors.submitted !== undefined ? [{ stage: 'submitted', floor: 0 }] : [])]
   const day = Number(win.day || 0); const days = Number(win.days || snapshot.days || entry.windowDays || 0)
@@ -1536,13 +1558,14 @@ function OverviewValue({ entry, submittedCount, waitingCount }: { entry: any; su
     <div className="cmd-day-bar" role="progressbar" aria-label="Window progress" aria-valuemin={0} aria-valuemax={days || 1} aria-valuenow={Math.min(day, days || 1)}><i style={{ width: `${dayPct}%` }} /></div>
     <dl className="cmd-count-tiles">
       <div><dd>{Number(submittedCount || 0).toLocaleString()}</dd><dt>Submitted</dt></div>
-      <div><dd>{Number(delivered.prepared || 0).toLocaleString()}</dd><dt>Prepared</dt></div>
+      <div><dd>{preparedItems.length.toLocaleString()}</dd><dt>Prepared, not sent</dt></div>
       <div className={waitingCount > 0 ? 'needs-you' : ''}><dd>{Number(waitingCount || 0).toLocaleString()}</dd><dt>Waiting on you</dt></div>
     </dl>
     <div className="cmd-next-action">
       <div><span>Next action · {next.owner} · {ageLabel(next.since)}</span><strong>{nextShort}</strong></div>
       <a href={nextHref}>{nextButton}</a>
     </div>
+    {preparedItems.length > 0 && (() => { const oldest = preparedItems[0]; return <p className="cmd-prepared-idle">Oldest prepared: {oldest.title} · {ageLabel(oldest.preparedAt)} · Owner: {oldest.owner} · Next: {oldest.nextAction}</p> })()}
     <p className="cmd-refund-line">{refund.label}</p>
     <details className="cmd-terms">
       <summary>Floor and refund terms</summary>
@@ -1558,7 +1581,7 @@ function OverviewValue({ entry, submittedCount, waitingCount }: { entry: any; su
         })}
       </ol> : <p className="cmd-meta">Frozen floors are not in this record. Caps are ceilings only: {capLine(caps) || 'not recorded'}.</p>}
       {refund.missed.length > 0 && <p>Short now: {refund.missed.join(' · ')}</p>}
-      <p>Floors are refundable minimums frozen at purchase. Caps are ceilings, not quotas. Submitted minimum is 0. Refund payout is requested by email to contact@dropimus.com with your order reference until in-dashboard refund lands. <a href="https://dropimus.com/refunds" target="_blank" rel="noopener noreferrer">Refund policy</a></p>
+      <p>Floors are refundable minimums frozen at purchase. Caps are ceilings, not quotas. Submitted minimum is 0. Refund state is shown above from Dropimus records: queued at window close, initiated within the SLA, then paid. No email request is needed. <a href="https://dropimus.com/refunds" target="_blank" rel="noopener noreferrer">Refund policy</a></p>
     </details>
   </section>
 }
@@ -1879,7 +1902,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
         <h2>{evidenceTruth.submittedCount ? 'Submitted work, recorded honestly.' : 'No submissions yet.'}</h2>
       </div>
       <dl className="cmd-evidence-states" aria-label="Submitted completed prepared">
-        <div className="is-submitted"><dt>Submitted</dt><dd>{evidenceTruth.submittedCount}</dd><span>Sent, receipt recorded</span></div>
+        <div className="is-submitted"><dt>Submitted</dt><dd>{evidenceTruth.submittedCount}</dd><span>Sent, receipt recorded · {evidenceTruth.agentSubmittedCount} agent receipt{evidenceTruth.customerAttestedCount ? ` · ${evidenceTruth.customerAttestedCount} customer submitted` : ''}</span></div>
         <div><dt>Completed</dt><dd>{evidenceTruth.completedCount}</dd><span>Evidence recorded</span></div>
         <div><dt>Prepared</dt><dd>{evidenceTruth.preparedCount}</dd><span>Not sent yet, agent to send next{evidenceTruth.waitingOnYouCount ? ` · ${evidenceTruth.waitingOnYouCount} waiting on you` : ''}</span></div>
       </dl>
@@ -1903,6 +1926,14 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           </div>
         </li>)}
       </ol> : <div className="cmd-submitted-empty"><p>Submitted destinations will be listed here with date and proof.</p><a className="cmd-approve" href="#/dashboard/pursuit">Open Pursuit</a></div>}
+      {evidenceTruth.prepared.length > 0 && <div className="cmd-prepared-idle-list" aria-label="Prepared, not sent yet">
+        <h3>Prepared, not sent yet</h3>
+        <ol>{evidenceTruth.prepared.map((item) => <li key={item.key}>
+          <strong>{item.title}</strong><span>{item.destinationLabel} · {ageLabel(item.preparedAt)}</span>
+          <small>Owner: {item.owner} · Next: {item.nextAction}</small>
+        </li>)}</ol>
+      </div>}
+      {evidenceTruth.unrecordedSubmittedCount > 0 && <p className="cmd-unrecorded-note">{evidenceTruth.unrecordedSubmittedCount} item{evidenceTruth.unrecordedSubmittedCount === 1 ? '' : 's'} marked submitted without a bound receipt. Not counted as submitted until the receipt is recorded.</p>}
     </section>}
     {page === 'approvals' && waitingCards.length > 0 && <section className="cmd-waiting" aria-label="Waiting on you, actionable steps">
       <header><h2>Waiting on you: {waitingCards.length} quick {waitingCards.length === 1 ? 'step' : 'steps'}</h2><span>Only you can do these. Everything else is prepared.</span></header>
@@ -1961,7 +1992,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
         {page === 'overview' && <section className="cmd-overview-pursuit" aria-label={`${entry.offerName} pursuit`}>
           <div className="cmd-overview-pursuit-head"><div><p>{entry.id === selectedPursuitId ? 'Selected pursuit' : 'Pursuit'}</p><h3>{entry.offerName}</h3><span>Started {fmtDate(entry.createdAt)} · {windowLabel(entry)} · {String(entry.id).slice(-6)}</span></div></div>
           {entry.lowSupply?.state && entry.lowSupply.state !== 'not_reported' && <p className="cmd-scope-line">Low supply: {entry.lowSupply.state.replaceAll('_', ' ')}{entry.lowSupply.remedy ? ` · ${entry.lowSupply.remedy}` : ''}</p>}
-          <OverviewValue entry={entry} submittedCount={evidenceTruth.byOrder[entry.id]?.submittedCount || 0} waitingCount={waitingCards.filter((card) => card.orderId === entry.id).length} />
+          <OverviewValue entry={entry} submittedCount={evidenceTruth.byOrder[entry.id]?.submittedCount || 0} waitingCount={waitingCards.filter((card) => card.orderId === entry.id).length} preparedItems={evidenceTruth.byOrder[entry.id]?.prepared || []} />
           <ScholarshipBundleCard entry={entry} />
           {!briefComplete(entry) && missingBrief(entry)}
         </section>}
@@ -1980,7 +2011,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
           </div>
           {entry.currentBatch?.noAccountSummary && <p className="cmd-meta">{entry.currentBatch.noAccountSummary.label}. Account-required work waits until no-account routes are exhausted.</p>}{entry.currentBatch?.accessSummary?.mixed && <p className="cmd-meta">Mixed batch: {Object.entries(entry.currentBatch.accessSummary.byScenario).map(([k, v]: any) => `${v} ${String(k).replaceAll('_', ' ')}`).join(' · ')}. Each item keeps its own status.</p>}{(entry.currentBatch?.items || entry.preparedBatch?.items)?.length ? <ol className="cmd-batch-items" aria-label="Exact batch items">{(entry.currentBatch?.items || entry.preparedBatch?.items).map((item: any, index: number) => <li key={item.id || index}><b>{item.title}</b><span>{item.destination}</span>{item.access_label && <span>{item.queue_position ? `#${item.queue_position} · ` : ''}{item.access_label} · {String(item.item_status || 'prepared').replaceAll('_', ' ')}{item.agent_submit_allowed ? ' · submits under standing authorization' : item.customer_action ? ` · ${item.customer_action}` : ''}</span>}{item.outcome_reason && <p><b>{String(item.item_status).replaceAll('_',' ')}:</b> {item.outcome_reason}{item.next_action ? ` Next: ${item.next_action}` : ''}{item.outcome_at ? ` · ${fmtDate(item.outcome_at)}` : ''}</p>}{item.access_basis && <p>Access basis: {item.access_basis}</p>}{item.recipient && <span>Recipient: {item.recipient}</span>}{item.deadline_at && <span>Deadline: {fmtDate(item.deadline_at)}</span>}{item.eligibility_basis && <p>Eligibility: {item.eligibility_basis}</p>}{item.attachments?.length > 0 && <p>Attachments: {item.attachments.map((a: any) => a.file_name).join(', ')}</p>}{item.risk && (item.risk.level !== 'low' || item.risk.account_creation || item.risk.identity_documents || item.risk.signing || item.risk.spending_amount_minor > 0) && <p role="alert">Risk {item.risk.level}{item.risk.account_creation ? ', creates an account with your application email' : ''}{item.risk.identity_documents ? ', uses identity documents' : ''}{item.risk.signing ? ', involves signing' : ''}{item.risk.spending_amount_minor > 0 ? `, spending ${(item.risk.spending_amount_minor / 100).toLocaleString()} ${item.risk.currency || ''}` : ''}{item.risk.consequence ? `. ${item.risk.consequence}` : ''}</p>}<p>{item.detail}</p></li>)}</ol> : <p role="alert">Exact batch items are missing from this record. Do not decide until the AI agent prepares a structured batch.</p>}
           {entry.currentBatch?.approvalExpiresAt && <p className="cmd-meta">Decision expires {fmtDate(entry.currentBatch.approvalExpiresAt)}.</p>}
-          {entry.workLedger?.funnel && <p className="cmd-meta">Work ledger: {entry.workLedger.funnel.researched} researched, {entry.workLedger.funnel.screened} screened, {entry.workLedger.funnel.prepared} prepared, {entry.workLedger.funnel.approved} ready, {evidenceTruth.byOrder[entry.id]?.submittedCount || 0} submitted (same count as Evidence), {entry.workLedger.funnel.replied} replied.</p>}
+          {entry.workLedger?.funnel && <p className="cmd-meta">Work ledger: {entry.workLedger.funnel.researched} researched, {entry.workLedger.funnel.screened} screened, {entry.workLedger.funnel.qualified || 0} qualified, {entry.workLedger.funnel.eligibilityChecked || 0} eligibility-checked, {entry.workLedger.funnel.monitoringBatches || 0} monitoring checks, {entry.workLedger.funnel.prepared} prepared for floor, {evidenceTruth.byOrder[entry.id]?.preparedCount || 0} prepared not sent, {entry.workLedger.funnel.approved} ready, {evidenceTruth.byOrder[entry.id]?.submittedCount || 0} submitted (same count as Evidence), {entry.workLedger.funnel.replied} replied.</p>}
           {entry.inboxEvents?.length > 0 && <div className="cmd-inbox"><h4>Replies routed to this pursuit</h4><ul>{entry.inboxEvents.map((e: any) => <li key={e.id}><b>{e.subject}</b><span>{e.classification} from {e.sender || e.channel}</span></li>)}</ul></div>}
           {entry.profileFacts?.filter((f: any) => f.status === 'proposed').length > 0 && <div className="cmd-profile-facts"><h4>Confirm facts from your documents</h4><p>Nothing here is used until you confirm it.</p><ul>{entry.profileFacts.filter((f: any) => f.status === 'proposed').map((f: any) => <li key={f.id}><b>{f.factKey}:</b> {f.factValue} <span>({f.source})</span> <button type="button" onClick={() => decideProfileFact(f.id, 'confirm')}>Confirm</button> <button type="button" onClick={() => decideProfileFact(f.id, 'reject')}>Reject</button></li>)}</ul></div>}
           {(entry.currentBatch?.itemsHash || entry.preparedBatch?.itemsHash) && <p className="cmd-meta">Batch hash: <code>{entry.currentBatch?.itemsHash || entry.preparedBatch?.itemsHash}</code></p>}

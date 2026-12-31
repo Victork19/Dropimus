@@ -16,7 +16,7 @@ const order = {
       verifiedAt: "2026-12-30T10:00:00Z",
       hasStoredFile: true,
     },
-    { id: "proof-2", title: "Research note", itemIds: [], uploadedAt: "2026-12-30T11:00:00Z" },
+    { id: "proof-2", title: "Gamma receipt", itemIds: ["item-sent"], submissionId: "sub-456", proofKind: "submission", uploadedAt: "2026-12-30T11:00:00Z" },
     { id: "proof-3", title: "Terms check", itemIds: [], uploadedAt: "2026-12-30T12:00:00Z" },
   ],
   batches: [
@@ -60,6 +60,7 @@ const order = {
           title: "Full-stack Engineer",
           destination: "Gamma Labs",
           item_status: "submitted",
+          submission_id: "sub-456",
           outcome_at: "2026-12-29T09:30:00Z",
         },
       ],
@@ -71,7 +72,7 @@ test("Evidence hero counts submitted destinations, not proof files", () => {
   const summary = evidenceSummary([order]);
   assert.equal(summary.submittedCount, 2);
   assert.equal(summary.preparedCount, 1);
-  assert.equal(summary.completedCount, 1);
+  assert.equal(summary.completedCount, 2, "both submitted items carry bound receipts");
   assert.equal(summary.proofRecordCount, 3);
   assert.deepEqual(
     summary.submitted.map((item) => [item.title, item.destinationLabel, item.submittedAt]),
@@ -82,7 +83,7 @@ test("Evidence hero counts submitted destinations, not proof files", () => {
   );
   assert.equal(summary.submitted[0].proof.id, "proof-1");
   assert.equal(summary.submitted[0].proof.submissionId, "sub-123");
-  assert.equal(summary.submitted[1].proof, null);
+  assert.equal(summary.submitted[1].proof.id, "proof-2", "submitted always carries its bound receipt");
 });
 
 test("Evidence page leads with submitted volume and keeps states distinct", () => {

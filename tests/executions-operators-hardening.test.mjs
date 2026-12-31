@@ -23,7 +23,7 @@ function makeEnv() {
   return { db, env: {
     DB: { prepare: (sql) => new Statement(sql), batch: async (items) => Promise.all(items.map((i) => i.run())) },
     ADMIN_EMAIL: "admin@dropimus.test", ADMIN_PASSWORD: "correct-horse-battery",
-    SESSION_SECRET: "test-session-secret", BACHS_API_KEY: "sk_sandbox_test",
+    SESSION_SECRET: "test-session-secret", BACHS_API_KEY: "sk_sandbox_test", VALUE_SEQUENCE_HOLDS: '0',
     BACHS_WEBHOOK_SECRET: "test-webhook-secret", FRONTEND_ORIGIN: "https://example.test",
     ASSETS: { fetch: async () => new Response("<html><head><title>x</title></head><body>app</body></html>", { headers: { "content-type": "text/html" } }) },
   } };
@@ -121,10 +121,10 @@ test("attribution persists server-side through browsing, checkout and account cr
       inputPack: { target_role: "Remote support", target_location: "Remote", experience_context: "Three years support" } } });
   globalThis.fetch = originalFetch;
   assert.equal(checkout.status, 200, checkout.text);
-  assert.equal(checkout.json.scopeId, "job-search-shortlist");
+  assert.equal(checkout.json.scopeId, "job-sprint-3d");
   const order = db.prepare("SELECT * FROM outcome_orders WHERE id = ?").get(checkout.json.id);
-  assert.equal(order.scope_id, "job-search-shortlist");
-  assert.match(order.scope_snapshot_json, /Job Search Shortlist/);
+  assert.equal(order.scope_id, "job-sprint-3d");
+  assert.match(order.scope_snapshot_json, /3-Day Job Sprint/);
   assert.equal(order.attribution_ref, "his-ref");
   assert.equal(order.attribution_source, "server_cookie");
   assert.equal(order.acquired_by_operator_id, "op_his");

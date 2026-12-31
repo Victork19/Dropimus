@@ -19,7 +19,7 @@ function makeEnv() {
   } catch {}
   return { db, env: { DB: { prepare: (sql) => new Statement(sql), batch: async (ss) => { const o = []; for (const s of ss) o.push(await s.run()); return o; } },
     ADMIN_EMAIL: "admin@example.com", ADMIN_PASSWORD: "correct-horse-battery", SESSION_SECRET: "test-session-secret",
-    BACHS_API_KEY: "sk_sandbox_test", BACHS_WEBHOOK_SECRET: "test-webhook-secret",
+    BACHS_API_KEY: "sk_sandbox_test", VALUE_SEQUENCE_HOLDS: '0', BACHS_WEBHOOK_SECRET: "test-webhook-secret",
     FRONTEND_ORIGIN: "https://app.dropimus.com", PUBLIC_ORIGIN: "https://dropimus.com", DESK_ORIGIN: "https://desk.dropimus.com",
     ASSETS: { fetch: async () => new Response("asset", { status: 404 }) } } };
 }

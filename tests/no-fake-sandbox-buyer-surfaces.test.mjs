@@ -59,7 +59,9 @@ test("evidence summary: simulated stripped, evidence_recorded alone never submit
   assert.equal(itemIsSubmitted({ item_status: "evidence_recorded" }), false);
   assert.equal(itemIsSubmitted({ item_status: "evidence_recorded" }, { submissionId: "SANDBOX-SIM-1" }), false);
   assert.equal(itemIsSubmitted({ item_status: "evidence_recorded" }, { submissionId: "real-123" }), true);
-  assert.equal(itemIsSubmitted({ item_status: "submitted" }), true);
+  assert.equal(itemIsSubmitted({ item_status: "submitted" }), false, "status alone is not a receipt");
+  assert.equal(itemIsSubmitted({ id: "i1", item_status: "submitted", submission_id: "real-123" },
+    { itemIds: ["i1"], submissionId: "real-123", proofKind: "submission" }), true);
 });
 
 test("approvals surface: simulated batches gone, evidence alone not Evidence ready", () => {
@@ -96,7 +98,8 @@ test("public-first counts: evidence_recorded alone is not public submitted", () 
     { id: "e1", title: "Researched", destination: "https://a.example", access_scenario: "public_no_login",
       destination_terms_status: "unknown", item_status: "evidence_recorded" },
     { id: "s1", title: "Sent", destination: "https://b.example", access_scenario: "public_no_login",
-      destination_terms_status: "unknown", item_status: "submitted" },
+      destination_terms_status: "unknown", item_status: "submitted",
+      submission_recorded: true, submission_id: "sent-1" },
   ]);
   assert.equal(summary.submitted, 1);
   assert.equal(summary.publicSubmitted, 1);

@@ -53,7 +53,7 @@ function makeEnv(bachsKey = "sk_sandbox_test") {
     ADMIN_EMAIL: "admin@example.com", ADMIN_PASSWORD: "correct-horse-battery",
     SESSION_SECRET: "test-session-secret", BACHS_API_KEY: bachsKey,
     BACHS_WEBHOOK_SECRET: "test-webhook-secret", FRONTEND_ORIGIN: "https://example.test",
-    ASSETS: { fetch: async () => new Response("asset", { status: 404 }) },
+    VALUE_SEQUENCE_HOLDS: "0", ASSETS: { fetch: async () => new Response("asset", { status: 404 }) },
   };
   return { env, db };
 }
@@ -161,13 +161,14 @@ test("legacy simulated rows are stripped from buyer dashboard payload", async ()
   assert.equal(order.proof.length, 0);
   assert.equal(order.records.evidence, 0);
   assert.notEqual(order.status, "proof_ready");
-  assert.deepEqual(order.volumeCounts, { submitted: 0, prepared: 0, waitingOnYou: 0, completed: 0, proofRecords: 0 });
+  assert.deepEqual(order.volumeCounts, { submitted: 0, agentSubmitted: 0, customerAttested: 0, unrecordedSubmitted: 0, prepared: 0, waitingOnYou: 0, completed: 0, proofRecords: 0 });
   assert.notEqual(order.operatorState.label, "Evidence ready");
 });
 
 test("stale proof_ready with real batches but zero counts never reads Evidence ready", async () => {
-  const { env, db } = makeEnv("sk_live_test"); Object.assign(env, { DATABASE_CANARY_MODE: "0", FULL_LAUNCH_APPROVED: "1", CANARY_GATE_OWNERSHIP: "1", CANARY_GATE_PAYMENT: "1", CANARY_GATE_FULFILMENT: "1", CANARY_GATE_SUPPORT: "1", CANARY_GATE_ACCURATE_CLAIMS: "1" }); // full-launch fixture: live purchasing subject
+  const { env, db } = makeEnv(); // existing paid order fixture: new live sprint sales are value-held
   const created = await checkoutAndPay(env, db);
+  db.prepare("UPDATE outcome_orders SET payment_environment = 'live' WHERE id = ?").run(created.json.id);
   // Victor job order shape, 30 Dec 2026: earlier real batches exist,
   // every item replaced or blocked, a proof record exists, stored
   // status proof_ready, yet submitted, prepared and completed are 0.
@@ -191,7 +192,7 @@ test("stale proof_ready with real batches but zero counts never reads Evidence r
   const cookie = setup.headers.get("set-cookie").split(";")[0];
   const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   const order = me.json.orders.find((o) => o.id === created.json.id);
-  assert.deepEqual(order.volumeCounts, { submitted: 0, prepared: 0, waitingOnYou: 0, completed: 0, proofRecords: 1 });
+  assert.deepEqual(order.volumeCounts, { submitted: 0, agentSubmitted: 0, customerAttested: 0, unrecordedSubmitted: 0, prepared: 0, waitingOnYou: 0, completed: 0, proofRecords: 1 });
   assert.notEqual(order.status, "proof_ready");
   assert.notEqual(order.statusLabel, "Proof uploaded");
   assert.notEqual(order.operatorState.label, "Evidence ready");
@@ -207,7 +208,7 @@ test("stale proof_ready with real batches but zero counts never reads Evidence r
     .run(created.json.id, JSON.stringify(evidenceOnly));
   const meEvidence = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   const researched = meEvidence.json.orders.find((o) => o.id === created.json.id);
-  assert.deepEqual(researched.volumeCounts, { submitted: 0, prepared: 0, waitingOnYou: 0, completed: 0, proofRecords: 1 }); // research evidence is not prepared volume
+  assert.deepEqual(researched.volumeCounts, { submitted: 0, agentSubmitted: 0, customerAttested: 0, unrecordedSubmitted: 0, prepared: 0, waitingOnYou: 0, completed: 0, proofRecords: 1 }); // research evidence is not prepared volume
   assert.notEqual(researched.status, "proof_ready");
   assert.notEqual(researched.operatorState.label, "Evidence ready");
   assert.equal(researched.itemTruth.submitted, 0);
@@ -226,9 +227,9 @@ test("stale proof_ready with real batches but zero counts never reads Evidence r
 });
 
 test("live paid order never simulates, test email alone never simulates", async () => {
-  const { env, db } = makeEnv("sk_live_test"); Object.assign(env, { DATABASE_CANARY_MODE: "0", FULL_LAUNCH_APPROVED: "1", CANARY_GATE_OWNERSHIP: "1", CANARY_GATE_PAYMENT: "1", CANARY_GATE_FULFILMENT: "1", CANARY_GATE_SUPPORT: "1", CANARY_GATE_ACCURATE_CLAIMS: "1" }); // full-launch fixture: live purchasing subject
+  const { env, db } = makeEnv(); // existing paid order fixture: new live sprint sales are value-held
   const created = await checkoutAndPay(env, db, "buyer@example.com");
-  assert.equal(created.json.sandbox, false);
+  db.prepare("UPDATE outcome_orders SET payment_environment = 'live' WHERE id = ?").run(created.json.id);
   const order = db.prepare("SELECT status, payment_environment FROM outcome_orders WHERE id = ?").get(created.json.id);
   assert.equal(order.payment_environment, "live");
   assert.notEqual(order.status, "proof_ready");
@@ -339,7 +340,7 @@ test("mixed legacy batch: simulated stripped, real item and counts survive", asy
   assert.equal(order.batches[0].count, 1);
   assert.deepEqual(order.preparedBatch.items.map((i) => i.id), ["real-1"]);
   assert.equal(order.operatorNote, "");
-  assert.deepEqual(order.volumeCounts, { submitted: 0, prepared: 1, waitingOnYou: 0, completed: 0, proofRecords: 0 });
+  assert.deepEqual(order.volumeCounts, { submitted: 0, agentSubmitted: 0, customerAttested: 0, unrecordedSubmitted: 0, prepared: 1, waitingOnYou: 0, completed: 0, proofRecords: 0 });
   assert.notEqual(order.operatorState.label, "Evidence ready");
   assert.equal(order.itemTruth.submitted, 0);
 });

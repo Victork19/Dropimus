@@ -19,7 +19,7 @@ function makeEnv() {
   } catch {}
   return { db, env: { DB: { prepare: (sql) => new Statement(sql), batch: async (ss) => { const o = []; for (const s of ss) o.push(await s.run()); return o; } },
     ADMIN_EMAIL: "admin@example.com", ADMIN_PASSWORD: "correct-horse-battery", SESSION_SECRET: "test-session-secret",
-    BACHS_API_KEY: "sk_sandbox_test", BACHS_WEBHOOK_SECRET: "test-webhook-secret",
+    BACHS_API_KEY: "sk_sandbox_test", VALUE_SEQUENCE_HOLDS: '0', BACHS_WEBHOOK_SECRET: "test-webhook-secret",
     FRONTEND_ORIGIN: "https://app.dropimus.com", PUBLIC_ORIGIN: "https://dropimus.com", DESK_ORIGIN: "https://desk.dropimus.com",
     ASSETS: { fetch: async () => new Response("asset", { status: 404 }) } } };
 }
@@ -31,7 +31,7 @@ async function call(env, path, { method = "GET", body, headers = {} } = {}) {
 const grantPack = { applicant_type: "Registered business", funding_purpose: "Equipment for studio", sector: "Media", operating_country: "Nigeria" };
 const jobPack = { target_role: "Remote support", target_location: "Remote", experience_context: "Three years support" };
 
-test("grant preparation is quote only at checkout, discovery purchasable", async () => {
+test("grant preparation is quote only at checkout, sprint purchasable", async () => {
   const { env } = makeEnv();
   const quote = await call(env, "/api/outcomes/checkout", { method: "POST", body: { slug: "grant-hunter-operator", scopeId: "grant-application-preparation", name: "Buyer One", email: "buyer@real.test", details: "Grant preparation for studio equipment.", consent: true, inputPack: grantPack } });
   assert.equal(quote.status, 409, quote.text);
@@ -57,15 +57,15 @@ test("waitlist dedupes, quote reason honest, Desk status moves", async () => {
 
 test("access mode validated, clock waits for payment plus complete brief", async () => {
   const { env, db } = makeEnv();
-  const bad = await call(env, "/api/outcomes/checkout", { method: "POST", body: { slug: "job-application-operator", scopeId: "job-search-shortlist", name: "Buyer One", email: "buyer@real.test", details: "Remote support roles.", consent: true, inputPack: { ...jobPack, access_mode: "share_password" } } });
+  const bad = await call(env, "/api/outcomes/checkout", { method: "POST", body: { slug: "job-application-operator", scopeId: "job-sprint-3d", name: "Buyer One", email: "buyer@real.test", details: "Remote support roles.", consent: true, inputPack: { ...jobPack, access_mode: "share_password" } } });
   assert.equal(bad.status, 400, bad.text);
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ checkout_url: "https://pay.example.test/clock", checkout_id: "chk_clock" });
   try {
-    const ok = await call(env, "/api/outcomes/checkout", { method: "POST", body: { slug: "job-application-operator", scopeId: "job-search-shortlist", name: "Buyer One", email: "buyer@real.test", details: "Remote support roles.", consent: true, inputPack: { ...jobPack, access_mode: "customer_account" } } });
+    const ok = await call(env, "/api/outcomes/checkout", { method: "POST", body: { slug: "job-application-operator", scopeId: "job-sprint-3d", name: "Buyer One", email: "buyer@real.test", details: "Remote support roles.", consent: true, inputPack: { ...jobPack, access_mode: "customer_account" } } });
     assert.equal(ok.status, 200, ok.text);
     const row = db.prepare("SELECT scope_id, access_mode, execution_started_at, due_at FROM outcome_orders WHERE id = ?").get(ok.json.id);
-    assert.equal(row.scope_id, "job-search-shortlist");
+    assert.equal(row.scope_id, "job-sprint-3d");
     assert.equal(row.access_mode, "customer_account");
     assert.equal(row.execution_started_at, null, "unpaid clock must not start");
     assert.equal(row.due_at, null);

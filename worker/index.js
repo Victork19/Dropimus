@@ -1,4 +1,4 @@
-import { handleExecutions, executionsPaymentEvent, checkRateLimit, readJsonBody, MCP_TOOL_NAMES, sendDailyEmailDigests, sendWaitlistNotifications, ensureLoop1Schema } from './executions.js'
+import { handleExecutions, executionsPaymentEvent, checkRateLimit, readJsonBody, MCP_TOOL_NAMES, sendDailyEmailDigests, sendWaitlistNotifications, ensureLoop1Schema, sweepWindowCloseRefunds } from './executions.js'
 import { resolveBachsConfig, bachsHealth } from './bachs.js'
 import { ensureMetricsSchema } from './metrics.js'
 import { runWatchdog } from './orchestration.js'
@@ -478,6 +478,7 @@ export default {
     const cronStep = (code, run) => run().catch((error) => {
       logStructuredError({ error, code, status: 500, method: 'POST', pathname: '/cron' }); return null
     })
+    await cronStep('cron_window_close_refund_sweep_failed', () => sweepWindowCloseRefunds(env))
     await cronStep('cron_watchdog_failed', () => runWatchdog(env))
     await cronStep('cron_waitlist_failed', () => sendWaitlistNotifications(env))
     await cronStep('cron_digest_failed', () => sendDailyEmailDigests(env))

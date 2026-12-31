@@ -34,7 +34,7 @@ test("work ledger: researched to replied funnel, dedupe, no backward stage", asy
   await recordWorkItem(env, { orderId: "drp_test1", item, stage: "replied" });
   const ledger = await workLedgerFor(env, "drp_test1");
   assert.equal(ledger.items.length, 1, "same destination and title deduplicate");
-  assert.deepEqual(ledger.funnel, { researched: 1, screened: 1, prepared: 1, approved: 1, submitted: 1, replied: 1 });
+  assert.deepEqual(ledger.funnel, { researched: 1, screened: 1, qualified: 0, eligibilityChecked: 0, monitoringBatches: 0, prepared: 1, approved: 1, submitted: 1, replied: 1 });
   assert.equal(ledger.items[0].submissionId, "SUB-123");
   assert.equal(dedupeKeyFor({ title: " X ", destination: "https://www.Example.org/a/" }), "example.org/a::x");
 });

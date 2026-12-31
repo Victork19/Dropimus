@@ -15,7 +15,7 @@ const orders = [
       { id: "a", title: "Role A", destination: "https://a.example/apply", item_status: "replied", access_scenario: "public_no_login", destination_terms_status: "permitted", outcome_at: "2026-12-30T10:00:00Z" },
     ]},
   ]},
-  { id: "o2", offerName: "Scholarship Pursuit", proof: [], batches: [
+  { id: "o2", offerName: "Scholarship Pursuit", proof: [{ id: "p2", batchId: "b3", itemIds: ["e"], submissionId: "grant-e-1", proofKind: "submission" }], batches: [
     { id: "b3", seq: 1, items: [
       { id: "e", title: "Grant E", destination: "https://e.example/apply", item_status: "submitted", access_scenario: "public_no_login", destination_terms_status: "permitted", outcome_at: "2026-12-29T10:00:00Z" },
     ]},
