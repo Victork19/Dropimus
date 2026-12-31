@@ -8167,7 +8167,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
     if (path === "/api/desk/metrics" && request.method === "GET") {
       if (!controlRoomAdmin) return json({ ok: false, error: "Desk metrics are Desk only." }, 403, cors);
       if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
-      return json(await deskMetrics(env), 200, cors);
+      return json(await cachedRead(env, "desk-metrics", 60000, () => deskMetrics(env)), 200, cors);
     }
     if (path === "/api/doctrine" && request.method === "GET") {
       if (!controlRoomAdmin) return json({ ok: false, error: "AI Agent Doctrine registry is Desk only." }, 403, cors);

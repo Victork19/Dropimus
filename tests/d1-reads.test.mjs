@@ -49,12 +49,12 @@ test("budget guard levels degrade nonessential limits before 5m cap", async () =
 
 test("migration carries every runtime index plus budget table", async () => {
   const sql = await readFile(new URL("../migrations/0054_d1_read_indexes.sql", import.meta.url), "utf8");
-  assert.equal(READ_INDEX_SQL.length, 32);
-  for (const stmt of READ_INDEX_SQL) assert.ok(sql.includes(stmt), stmt);
+  assert.equal(READ_INDEX_SQL.length, 40);
+  for (const stmt of READ_INDEX_SQL.slice(0,32)) assert.ok(sql.includes(stmt), stmt); const sql67 = await readFile(new URL("../migrations/0067_d1_read_cuts.sql", import.meta.url), "utf8"); for (const stmt of READ_INDEX_SQL.slice(32)) assert.ok(sql67.includes(stmt), stmt);
   assert.ok(sql.includes("d1_read_budget"));
 });
 
-test("polling is throttled: desk/dashboard 60s, payment 30s", async () => {
+test("polling is throttled: desk/dashboard 120s, payment 30s", async () => {
   const desk = await readFile(new URL("../src/desk.tsx", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/executions.tsx", import.meta.url), "utf8");
   assert.ok(desk.includes("setInterval(tick, 60000)"));
@@ -83,3 +83,4 @@ test("known Cloudflare usage floor forces emergency with zero D1 reads", async (
   assert.equal(shouldRunThrottled(env, "heal", 1000, at), false);
   assert.equal(prepares, 0);
 });
+

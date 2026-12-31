@@ -478,7 +478,7 @@ export default {
     const cronStep = (code, run) => run().catch((error) => {
       logStructuredError({ error, code, status: 500, method: 'POST', pathname: '/cron' }); return null
     })
-    await cronStep('cron_window_close_refund_sweep_failed', () => sweepWindowCloseRefunds(env))
+    // Refund sweep runs inside cleanup; duplicate call doubled ended-order reads.
     await cronStep('cron_execution_cleanup_failed', () => sweepExecutionCleanup(env))
     await cronStep('cron_watchdog_failed', () => runWatchdog(env))
     await cronStep('cron_waitlist_failed', () => sendWaitlistNotifications(env))

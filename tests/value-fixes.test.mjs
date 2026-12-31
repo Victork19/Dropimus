@@ -103,7 +103,7 @@ test("1 window-close sweep queues floor refund, recomputes idempotently, cancels
   assert.equal(db.prepare("SELECT amount_minor FROM refund_requests WHERE id = 'rfr_lock1'").get().amount_minor, 250000);
 
   const index = readFileSync(new URL("../worker/index.js", import.meta.url), "utf8");
-  assert.match(index, /sweepWindowCloseRefunds\(env\)/, "cron runs the sweep");
+  assert.match(index, /sweepExecutionCleanup\(env\)/, "cron cleanup runs refund sweep once"); assert.doesNotMatch(index, /cron_window_close_refund_sweep_failed/, "no duplicate refund sweep");
 });
 
 test("2 receipt invariant: bound proof or separate attestation, proof_kind, batch guard", () => {

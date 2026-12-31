@@ -20,6 +20,9 @@ FRONTEND_ORIGIN = "https://app.dropimus.com"
 PUBLIC_ORIGIN = "https://dropimus.com"
 DESK_ORIGIN = "https://desk.dropimus.com"
 GROQ_MODEL = "openai/gpt-oss-120b"
+D1_KNOWN_USAGE_DAY = "2026-12-31"
+D1_KNOWN_USAGE_FLOOR = "4500000"
+D1_EMERGENCY_UNTIL = "2027-01-01T00:00:00Z"
 
 [assets]
 directory = "./dist"

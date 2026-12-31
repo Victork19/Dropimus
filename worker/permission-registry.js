@@ -1,3 +1,4 @@
+import { cachedRead } from "./d1-reads.js";
 // Dropimus permission registry and submitted-supply engine.
 //
 // Victor explicit policy (30 Dec 2026): public no-login routes are
@@ -556,12 +557,12 @@ const jsonResponse = (data, status, cors) => Response.json(data, { status, heade
 
 export async function listPermissionRoutes(env) {
   if (!env?.DB) return SEED_ROUTES;
-  try {
-    const rows = await env.DB.prepare("SELECT * FROM permission_routes ORDER BY category, employer_name, id").all();
-    return rows.results?.length ? rows.results : SEED_ROUTES;
-  } catch {
-    return SEED_ROUTES;
-  }
+  return cachedRead(env, "permission-routes", 60000, async () => {
+    try {
+      const rows = await env.DB.prepare("SELECT * FROM permission_routes ORDER BY category, employer_name, id").all();
+      return rows.results?.length ? rows.results : SEED_ROUTES;
+    } catch { return SEED_ROUTES; }
+  });
 }
 
 export async function listSupplyLedger(env, limit = 200) {

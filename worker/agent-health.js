@@ -314,7 +314,7 @@ async function claimedRows(env, orderIds = null) {
       ORDER BY ob.seq DESC, ob.prepared_at DESC LIMIT 1)
     LEFT JOIN mcp_agents m ON m.id = o.assigned_agent_id
     WHERE o.assigned_agent_id IS NOT NULL AND o.assigned_agent_id != ''
-      AND o.payment_status IN ('Successful', 'Free')${idClause}
+      AND o.payment_status IN ('Successful', 'Free') AND o.status IN ('queued','agent_working','awaiting_approval','approved','in_delivery','needs_info','rejected_by_user','proof_ready')${idClause}
     ORDER BY o.assigned_agent_id ASC, o.claimed_at ASC, o.id ASC`)
     .bind(...(ids || [])).all().catch(() => ({ results: [] }));
   return rows.results || [];
