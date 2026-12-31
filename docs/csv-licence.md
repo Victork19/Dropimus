@@ -55,9 +55,8 @@ resolved by Victor and legal review before this licence is relied on.
 
 ## Refunds
 
-See docs/refund-policy.md. Draft position from audited terms: full refund
-if paid access cannot be activated, or a material access error is not
-corrected within 48 hours. No change-of-mind refund after download or use,
+See docs/refund-policy.md. If paid download access cannot be activated,
+the buyer contacts contact@dropimus.com and Dropimus sorts access out. No change-of-mind refund after download or use,
 subject to any non-excludable consumer rights. [LEGAL TO CONFIRM.]
 
 ## Scope access model (applies everywhere in these docs)

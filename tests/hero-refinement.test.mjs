@@ -9,8 +9,8 @@ const main = read('src/main.tsx')
 
 test('hero copy is Victor exact refinement copy', () => {
   assert.match(executions, /DROPIMUS_PROMISE_DETAIL/)
-  assert.match(executions, /Pay once\.<br \/>CSV emailed\./)
-  assert.match(executions, /href="\/scholarships">Get scholarship database<\/a>/)
+  assert.match(executions, /Your agent<br \/>gets to work\./)
+  assert.match(executions, /href="#executions">Start execution<\/a>/)
   assert.match(executions, /className="hero-text-link" href="#how">How it works<\/a>/)
   const hero = executions.slice(executions.indexOf('<section className="execution-hero">'), executions.indexOf('</section>', executions.indexOf('<section className="execution-hero">')))
   assert.doesNotMatch(hero, /works your pursuit daily|Nothing moves without your approval|Hire an AI agent/)

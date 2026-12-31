@@ -27,8 +27,8 @@ window while the dispute is open, per audited Terms. [LEGAL TO CONFIRM.]
 
 ## Scholarship database CSV
 
-- Full refund if paid access cannot be activated, or a material access
-  error is not corrected within 48 hours of buyer report.
+- If paid download access cannot be activated, the buyer contacts
+  contact@dropimus.com and Dropimus sorts access out for them.
 - No change-of-mind refund after download or use, subject to any
   non-excludable consumer rights. [LEGAL TO CONFIRM.]
 - Partner commission on a refunded order is clawed back.

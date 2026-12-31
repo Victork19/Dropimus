@@ -556,7 +556,7 @@ function LandingPursuits({ offers }: { offers: Offer[] }) {
           <h3>{offer.name}</h3>
           <p>{SIMPLE_RELIEF[offer.slug]}</p>
           {flagship ? <ScholarshipChoices offer={offer} /> : scope && <SimpleBullets slug={offer.slug} scope={scope} />}
-          <div className="landing-pursuit-foot"><span>{flagship ? `From ${(offer as any).scholarshipPrices?.database?.display || SCHOLARSHIP_PRICE_LABELS.database}` : `${scope?.display || offer.pilotDisplay}`}</span><a href={flagship ? '/scholarships' : canonicalExecutionUrl(offer)}>{flagship ? 'Get database' : 'Start execution'}</a></div>
+          <div className="landing-pursuit-foot"><span>{flagship ? `From ${(offer as any).scholarshipPrices?.database?.display || SCHOLARSHIP_PRICE_LABELS.database}` : `${scope?.display || offer.pilotDisplay}`}</span><a href={flagship ? '/scholarships' : canonicalExecutionUrl(offer)}>{flagship ? 'Start execution' : 'Start execution'}</a></div>
         </div>
       </article>
     })}
@@ -626,21 +626,22 @@ function LandingPage({ offers }: { offers: Offer[] }) {
         <h1><span className="hero-line-a">You buy execution.</span><span className="hero-line-b">We show the work.</span></h1>
         <p className="execution-lede"><span>{DROPIMUS_PROMISE_DETAIL}</span></p>
         <div className="execution-actions">
-          <a className="button button-dark" href="/scholarships">Get scholarship database</a>
+          <a className="button button-dark" href="#executions">Start execution</a>
           <a className="hero-text-link" href="#how">How it works</a>
         </div>
       </div>
       <m.aside className="hero-record" aria-label="How an operating window runs" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
+        <div className="hero-record-orb" aria-hidden="true"><Suspense fallback={null}><PlasmaOrb state="idle" size={0.8} background="#090A0D" center="#4055E8" glass="#FFFFFF" rim="#D7E64B" plasma="#4055E8" accent="#D7E64B" energy={0.54} swirl={0.4} glow={0.44} speed={0.72} detail="balanced" interactive={false} /></Suspense></div>
         <div className="hero-record-copy">
           <p>What happens next</p>
-          <h2>Pay once.<br />CSV emailed.</h2>
+          <h2>Your agent<br />gets to work.</h2>
         </div>
         <ol className="hero-record-rows">
-          <li><span>01</span><div><b>Enter your email</b><small>Continue to secure checkout</small></div></li>
-          <li><span>02</span><div><b>Download your CSV</b><small>Signed link emailed after payment</small></div></li>
-          <li><span>03</span><div><b>Refund if access fails</b><small>Full refund if download access cannot be activated</small></div></li>
+          <li><span>01</span><div><b>Brief once</b><small>Tell the agent what you need</small></div></li>
+          <li><span>02</span><div><b>Dashboard access</b><small>Watch the work and proof land</small></div></li>
+          <li><span>03</span><div><b>You confirm</b><small>The agent carries the work</small></div></li>
         </ol>
-        <p className="hero-record-note">Database only. No applications are prepared or submitted with the CSV.</p>
+        <p className="hero-record-note">Minimal work for you. Proof in your dashboard.</p>
       </m.aside>
     </section>
 
@@ -655,7 +656,7 @@ function LandingPage({ offers }: { offers: Offer[] }) {
       <HowItWorks />
 
       <section className="landing-section landing-proof"><SampleProof /></section>
-      <section className="landing-section landing-final" id="start"><div><h2>Get the database.</h2><p>Pay once. CSV emailed. Refund if access fails.</p><a className="button button-dark" href="/scholarships">Get scholarship database</a></div></section>
+      <section className="landing-section landing-final" id="start"><div><h2>Hand over the work.</h2><p>Brief once. Your agent works. Proof lands in your dashboard.</p><a className="button button-dark" href="#executions">Start execution</a></div></section>
 
     </div>
   </main>
@@ -811,7 +812,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
   return <Root className={`catalog-page catalog-v3 catalog-v4 simple-catalog${variant === 'app' ? ' catalog-app' : ' catalog-public'}`}>
     {offersError && <p className="catalog-note" role="alert">{offersError}</p>}
     <section className="catalog-intro simple-intro">
-      <h1>Start with the database.</h1>
+      <h1>Choose your execution.</h1>
       {capacityFull && <p className="capacity-state" role="status">Tell the agent what you need. Proof lands in your dashboard.</p>}
     </section>
     <section className="catalog-list simple-list" id="executions" aria-label="Dropimus executions">
@@ -868,6 +869,12 @@ function DetailPage({ offer, currencyNote, onNavigate, variant = 'public', accou
       <div><h1>{offer.name}</h1><p>{SIMPLE_RELIEF[offer.slug]}</p></div>
       <CategoryImage slug={offer.slug} />
     </header>
+    <section className="execution-dashboard-access" aria-label="Dashboard access after purchase">
+      <div><span>01</span><b>Buy execution</b><small>Brief once</small></div>
+      <div><span>02</span><b>Get dashboard access</b><small>Your private workspace</small></div>
+      <div><span>03</span><b>Agent does the work</b><small>Minimal work for you</small></div>
+      <div><span>04</span><b>Confirm proof</b><small>Receipts uploaded for you</small></div>
+    </section>
     <section className="execution-price simple-buybox" aria-label="Choose scope">
       <div className="execution-windows execution-scopes simple-scopes" role="radiogroup" aria-label="Choose scope">{scopes.map((scope) => <label key={scope.id} className={selectedScope?.id === scope.id ? 'selected' : ''}>
         <input type="radio" name={`scope-${offer.slug}`} value={scope.id} checked={selectedScope?.id === scope.id} onChange={() => setSelectedScopeId(scope.id)} />
@@ -1795,7 +1802,7 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       <div className="login-tabs" role="tablist" aria-label="Login method"><button type="button" role="tab" aria-selected={loginMode === 'password'} onClick={() => setLoginMode('password')}>Password</button><button type="button" role="tab" aria-selected={loginMode === 'code'} onClick={() => setLoginMode('code')}>Email code</button></div>
       {loginMode === 'password'
         ? <form className="buyer-auth" onSubmit={login}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />{error && <p role="alert" className="buyer-error">{error}</p>}
-    {page !== 'marketplace' && <DashboardPromise />}<button className="button button-dark" disabled={Boolean(authAction)}>{'Login to dashboard'}{authAction === 'password' && <BusySkeleton />}</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
+    <p className="login-form-note">Your agent does the work. Your dashboard shows the proof.</p><button className="button button-dark" disabled={Boolean(authAction)}>{'Login to dashboard'}{authAction === 'password' && <BusySkeleton />}</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
         : <form className="buyer-auth" onSubmit={verifyCode}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><button type="button" className="button button-quiet" disabled={!email || Boolean(authAction) || loginCodeCooldown > 0} aria-live="polite" onClick={requestCode}>{loginCodeCooldown > 0 ? `Send another code in ${loginCodeCooldown}s` : 'Email me a login code'}{authAction === 'code-request' && <BusySkeleton />}</button><p>Up to 3 login code requests per day, with a 60 second wait between requests. The response is the same whether or not the email has an account.</p>{codeSent && <p role="status">{codeSent}</p>}<label>6 digit code<input value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" required /></label>{error && <p role="alert" className="buyer-error">{error}</p>}
     <button className="button button-dark" disabled={code.length !== 6 || Boolean(authAction)}>{'Login with code'}{authAction === 'code-verify' && <BusySkeleton />}</button><p>Code expires in 10 minutes and works once.</p></form>}
     </section>

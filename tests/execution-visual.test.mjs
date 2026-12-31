@@ -43,7 +43,7 @@ test('catalog one action per outcome category, no supplied images, resource lang
   assert.equal((catalog.match(/catalog-hire/g) || []).length, 1)
   assert.doesNotMatch(catalog, /See details|op-supplied-visual|airdrop-wallet|career-application/)
   assert.doesNotMatch(catalog, /GridBackground/)
-  assert.match(catalog, /Start with the database\./)
+  assert.match(catalog, /Choose your execution\./)
   assert.doesNotMatch(catalog, /Flagship|floors first/)
   assert.doesNotMatch(executions, /masthead-cta|ledger-cta/)
   const v43 = readFileSync(new URL('../src/v48.css', import.meta.url), 'utf8')

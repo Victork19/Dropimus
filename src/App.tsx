@@ -390,7 +390,7 @@ const REFUND_SECTIONS: [string, string[]][] = [
     'If a floor stage is missed, refund equals the price you paid, in the currency charged, multiplied by the sum of each frozen stage refund weight times (floor minus delivered) divided by floor. No controllable work delivered means a full refund. Floors, caps and refund weights freeze at purchase and are shown in your dashboard.',
   ]],
   ['Scholarship database CSV', [
-    'Full refund if paid download access cannot be activated, or a material access error is not corrected within 48 hours of notice. No change-of-mind refund after the CSV has been downloaded: the file is personal, watermarked and already in your hands. See the CSV licence at dropimus.com/csv-licence.',
+    'If paid download access cannot be activated, contact contact@dropimus.com and we will sort it out for you. No change-of-mind refund after the CSV has been downloaded: the file is personal, watermarked and already in your hands. See the CSV licence at dropimus.com/csv-licence.',
   ]],
   ['Database plus Preparation and upgrades', [
     'Feasibility with hard gates is checked before payment. If fewer than 10 qualifying preparation workflows can be found after agreed widening, do not pay, or choose a reduced scope with a proportional refund or a full refund before application work starts.',

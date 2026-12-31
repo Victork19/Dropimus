@@ -23,7 +23,7 @@ SLA were open blockers.
 
 - Payment taken but no access, CSV not received, download failed:
   acknowledge same business day, resolve or escalate within 48 hours.
-  The 48-hour material access error refund clock in the refund policy
+  Download access activation support through contact@dropimus.com
   runs from buyer report, so timestamp the first report.
 - Refund request: acknowledge within 1 business day with the decision
   path and what is needed, normally order id only.

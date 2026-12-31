@@ -6,10 +6,10 @@ const executions = await readFile(new URL('../src/executions.tsx', import.meta.u
 const css = await readFile(new URL('../src/v34.css', import.meta.url), 'utf8')
 const engine = await readFile(new URL('../src/vendor/horizonx/plasma-orb.engine.js', import.meta.url), 'utf8')
 
-test('login orb flows internally at calm idle and landing has no orb', () => {
+test('login and landing orbs flow internally at calm idle', () => {
   const idleOrbs = executions.match(/<PlasmaOrb state="idle"[^>]+>/g) || []
-  assert.equal(idleOrbs.length, 1)
-  assert.doesNotMatch(executions, /hero-record-orb/)
+  assert.equal(idleOrbs.length, 2)
+  assert.match(executions, /hero-record-orb/)
   for (const orb of idleOrbs) {
     assert.match(orb, /energy=\{0\.54\}/)
     assert.match(orb, /swirl=\{0\.4\}/)

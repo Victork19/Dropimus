@@ -445,7 +445,7 @@ export function ScholarshipsPage() {
 
         {!entitled && (
           <section className="scholarships-panel scholarships-feasibility" id="database-checkout">
-            <div><h2>Get database</h2><p>{dbPrice}. Enter your email, continue to checkout, and the CSV is emailed to you after payment. Full refund if download access cannot be activated.</p>
+            <div><h2>Get database</h2><p>{dbPrice}. Enter your email, continue to checkout, and the CSV is emailed to you after payment. If download access cannot be activated, contact contact@dropimus.com and we will sort it out for you.</p>
             {paymentReturn === 'database-return' && <p className="scholarships-access">Payment received check: if Bachs confirmed it, one email with your CSV is on its way. Check spam if needed.</p>}
             </div>
             <form noValidate onSubmit={(event) => { event.preventDefault(); void checkout('database') }}>
@@ -560,7 +560,7 @@ export function ScholarshipsPage() {
         <details className="scholarships-terms terms-disclosure">
           <summary>Terms, clock and refunds</summary>
           <div>
-            <p><strong>Database only, {dbPrice}:</strong> email only, checkout, then watermarked CSV emailed once with a signed download link for 90 days. No dashboard search or preparation workflows. Full refund if download access cannot be activated or a material access error is not corrected within 48 hours. No change-of-mind refund after download. Personal watermark on every row.</p>
+            <p><strong>Database only, {dbPrice}:</strong> email only, checkout, then watermarked CSV emailed once with a signed download link for 90 days. No dashboard search or preparation workflows. If download access cannot be activated, contact contact@dropimus.com and we will sort it out for you. No change-of-mind refund after download. Personal watermark on every row.</p>
             <p><strong>Full Access + Preparation, {bundlePrice}:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. {`Database buyers can add preparation for ${upgradePrice} after a feasible screen.`}</p>
             {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
             <p><a href="/refunds">Refund policy</a> · <a href="/csv-licence">CSV licence</a> · <a href="/data-methodology">Data methodology</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/contact">Contact</a></p>

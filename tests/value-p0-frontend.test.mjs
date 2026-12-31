@@ -15,7 +15,7 @@ const start = executions.slice(executions.indexOf('function StartPage'), executi
 const overview = executions.slice(executions.indexOf('function OverviewValue'), executions.indexOf('function DashboardPage'))
 
 test('simple offers, legal truth in disclosure, submitted floor 0', () => {
-  assert.match(catalog, /Start with the database\./)
+  assert.match(catalog, /Choose your execution\./)
   assert.match(catalog, /SimpleBullets/)
   assert.match(catalog, /Tell the agent what you need\. Proof lands in your dashboard\./)
   assert.doesNotMatch(catalog, /Flagship|floors first|Queue overloaded|SampleProof|PromiseBand/)
