@@ -1,6 +1,6 @@
 # Dropimus Desk production handoff
 
-The `/desk` and `/invoice/{token}` surfaces are implemented in the Vite app and use the same design language as the existing Dropimus site. The repository now includes a minimal Workers Static Assets deployment configuration, but it does not yet contain the server-side Desk API, D1 binding, authentication system, or Bachs API documentation.
+The `/desk` and `/invoice/{token}` surfaces are implemented in the Vite app and use the same design language as the existing Dropimus site. The server side is implemented in the same repository: the Worker entrypoint (`worker/index.js`), the executions and scholarship handlers (`worker/executions.js`, `worker/scholarships.js`), the D1 binding in `wrangler.toml`, Desk session authentication, and the Bachs integration (checkout sessions, signed webhooks, reconciliation and refunds) are all in code and covered by the test suite. What remains is live verification, listed below, not implementation.
 
 ## GitHub → Cloudflare Workers deployment
 
@@ -16,20 +16,28 @@ The `assets` configuration deploys the Vite `dist` output as Worker Static Asset
 
 For the public website only, Cloudflare Pages is also valid: use `npm run build` and `dist` in the Pages Git setup. Do not create both a Pages project and a Worker for the same hostname unless you intentionally configure routing between them.
 
-## Required before live use
+## Implemented, and what still owes live verification
 
-1. Add a Cloudflare Pages Functions or Worker entrypoint and bind a D1 database. Apply the versioned SQL files in `migrations/` without dropping existing data. The deployment command applies `0001` first and then `0002`; do not run the repair migration by itself.
-2. Move invoice reads/writes, token generation, totals calculation, authentication and payment state into server-side functions. Public tokens should be stored as hashes; the raw token is only returned when issuing a link.
-3. Add the administrator session flow with a password hash, HttpOnly/Secure/SameSite cookie, CSRF protection and rate limiting.
-4. Obtain the actual Bachs API documentation and sandbox credentials. The integration must be implemented only from that contract: initiation URL, auth, verification endpoint, webhook event/signature format and supported currencies are currently unknown.
-5. Configure production secrets through Cloudflare, not the client bundle. The exact variable names should follow the Bachs contract once supplied.
+Implemented in code, with tests against SQLite and the real migrations:
+
+1. Worker entrypoint with D1 binding and versioned migrations in `migrations/`, applied in filename order. Runtime schema ensures mirror the newest columns for push-only deploys, guarded by PRAGMA checks so a migration never re-adds a column the runtime already created.
+2. Invoice reads and writes, token generation, totals, authentication and payment state are server-side. Public invoice tokens are stored as hashes; the raw token is returned once when a link is issued or rotated.
+3. Administrator session flow with password verification, HttpOnly Secure cookie, CSRF protection and rate limiting. Paid checkout paths fail closed when the rate-limit store is unavailable.
+4. Bachs integration: checkout sessions routed by key prefix (`sk_sandbox_` to the sandbox host, `sk_live_` to the live host), signed webhook verification, amount and currency checks before any paid transition, server-side reconciliation for lost webhooks, explicit-amount refunds with idempotency references, and scholarship order-token rotation on resume-email and payment so a pre-seeded pending checkout token cannot claim a paid order.
+5. Production secrets live in Cloudflare, never in the client bundle: `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`, `SESSION_SECRET`, admin credentials and email keys.
+
+Live verification still owed before public paid go-live (see docs/launch-checklist.md for the full gate list):
+
+- Bachs live key and webhook secret pair confirmed or rotated, then one controlled live transaction and refund or void path with exact Victor approval and amount cap. Presence of a secret is reported as `configured-unverified`, never as Bachs having accepted it.
+- The deployed Worker, D1 persistence and webhook delivery verified on the production hostnames after a push, including the scholarship CSV email and download on a real phone.
+- Victor phone eye on landing, How it works, scholarships, dashboard and the download complete page.
 
 ## Current UI behavior
 
-The Desk UI is functional as a local workspace: it creates drafts, issues invoices, calculates totals, creates non-sequential public tokens, filters the register and renders print-ready public invoice pages. It deliberately does not claim a payment succeeded; the payment action currently reports that provider configuration is required.
+The Desk UI is functional against the Worker API: it creates drafts, issues invoices, calculates totals, rotates public invoice links, filters the register, renders print-ready public invoice pages, and carries the refund queue including database-only scholarship refunds initiated from Desk with an explicit amount and confirmation. A payment is claimed only after a verified Bachs webhook or server-side reconciliation; provider configuration errors are surfaced exactly, never as a false saved success.
 
 ## Verification
 
-`npm run build` passes and `npm test` runs Worker tests (approval gate, batch sequence and overlap, webhook amount match, buyer token, MCP tools and presence expiry, login throttle, shaped public invoice, settings) against SQLite with the real migrations applied. Live payment, multi-user authorization, D1 persistence, webhook verification, reconciliation, and mobile browser rendering still require the server integration and Bachs contract above.
+`npm run build` passes and `npm test` runs the full Worker and source test suite (approval gate, batch sequence and overlap, webhook amount match, buyer and scholarship order tokens, refund accumulation and initiation, MCP tools and presence expiry, login throttle, shaped public invoice, settings, migration chain) against SQLite with the real migrations applied. Those tests prove the code paths; they do not prove the live Bachs account, the deployed D1 database, webhook delivery to the production hostname, or mobile browser rendering. That live verification is still owed and is listed above.
 
 After binding D1 and adding `BACHS_API_KEY`, verify the deployment at `/api/health`. Public callers get only `{ ok, version }` (HTTP 503 when a required binding is missing); the signed-in admin also gets `database: "connected"` and `bachs: "configured-unverified"` with `bachs_environment` (`sandbox` or `live`, routed by the `sk_sandbox_` / `sk_live_` key prefix) and `bachs_verified: false`, which the Desk Settings view shows. Presence of the secret is never reported as Bachs having accepted it. `/api/auth/status` likewise returns only whether admin auth is configured, never the admin email or which secrets are set.

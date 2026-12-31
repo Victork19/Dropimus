@@ -52,7 +52,8 @@ import { PUBLIC_FIRST_SLUGS, PUBLIC_FIRST_POLICY, sortPublicFirst, publicFirstSu
 import { scrubBuyerText, scrubBuyerValue } from "./buyer-copy.js";
 import { partitionBySiteApproval, listSiteApprovals, recordSiteApproval, deskSiteApprovalContract } from "./site-approval-registry.js";
 import { isSandboxOrder, isSimulatedItem, isSimulatedProof, isSimulatedText, SANDBOX_LABEL } from "./sandbox-simulation.js";
-import { BUNDLE as SCHOLARSHIP_BUNDLE, deadlineAlerts as scholarshipDeadlineAlerts, publicRecord as scholarshipPublicRecord, scholarshipRecords } from "./scholarships.js";
+import { BUNDLE as SCHOLARSHIP_BUNDLE, deadlineAlerts as scholarshipDeadlineAlerts, publicRecord as scholarshipPublicRecord, scholarshipRecords, scholarshipDataMetrics } from "./scholarships.js";
+import { poolAdmission as sharedPoolAdmission, poolDemandRows } from "./capacity-pool.js";
 import { AGENT_HEALTH_POLICY, enforceAgentHealthGates, agentHealthSummary, orderCooldown, healthGateForOrder, healthGatesForOrders, recordStaleTakeover, clearAgentHealthPenalty } from "./agent-health.js";
 import { cachedRead, invalidateCachedReads, shouldRunThrottled, ensureReadIndexes, placeholders, groupRowsBy, readBudget, chargeReadBudget, budgetLimit, isD1Emergency, d1EmergencyAlert } from "./d1-reads.js";
 
@@ -209,7 +210,7 @@ function validateOfferPrices(offer) {
 // supply and Desk settings never leave in a public or account payload.
 export function publicCapacity(capacity, admission = null, economicsPaused = false) {
   const cap = capacity || {};
-  const sprintPlaces = admission ? Math.max(0, Number(admission.maxActiveSprints || 0) - Number(admission.activeSprints || 0)) : null;
+  const sprintPlaces = admission ? Number(admission.placesOpen ?? Math.max(0, Number(admission.maxActiveSprints || 0) - Number(admission.activeSprints || 0))) : null;
   const purchasable = !economicsPaused && cap.purchasable !== false
     && (admission ? Boolean(admission.admitted) : true);
   return {
@@ -240,7 +241,7 @@ function executionAvailability(offer, capacity, admission = null, economicsPause
   return {
     state: purchasable ? (cap.state || "available") : economicsPaused ? "economics_paused" : admission && !admission.admitted ? "sprint_full" : "capacity_full",
     label, purchasable, waitlist: !purchasable,
-    placesOpen: purchasable && admission ? Math.max(0, admission.maxActiveSprints - admission.activeSprints) : purchasable ? null : 0,
+    placesOpen: purchasable && admission ? Number(admission.placesOpen ?? Math.max(0, admission.maxActiveSprints - admission.activeSprints)) : purchasable ? null : 0,
     queueEtaLabel: purchasable ? cap.queueEtaLabel || null : null,
   };
 }
@@ -251,27 +252,14 @@ function executionAvailability(offer, capacity, admission = null, economicsPause
 // waitlisted before any payment instead of after it.
 const SPRINT_SCOPE_IDS = ["job-sprint-3d", "scholarship-sprint-3d", "grant-sprint-3d", "client-sprint-3d", "airdrop-sprint-3d"];
 async function activeSprintRows(env, { forceFresh = false } = {}) {
-  if (!env?.DB) return [];
-  return cachedRead(env, "active-sprints", 30000, () => activeSprintRowsFresh(env), { forceFresh, budgetAware: true });
+  // One pool (capacity-pool.js): sprints, scholarship bundle, legacy
+  // windows, pending checkout sessions, pending bundle reservations
+  // and capacity reservations all count. Over-cap stays over-cap in
+  // every payload; nothing is cleared to manufacture a place.
+  return poolDemandRows(env, { forceFresh });
 }
-async function activeSprintRowsFresh(env) {
-  // One pool: legacy, bundle and sprint orders all consume the same
-  // agent minutes, so all of them count against sprint admission.
-  // Test and sandbox orders never block a real buyer. proof_ready is
-  // delivered work and frees its place.
-  const rows = await env.DB.prepare(`SELECT slug, scope_id FROM outcome_orders
-    WHERE COALESCE(is_test,0)=0 AND COALESCE(payment_environment,'live') != 'sandbox'
-      AND ((payment_status IN ('Successful','Free') AND status IN ('queued','agent_working','awaiting_approval','approved','in_delivery','needs_info','rejected_by_user')
-        AND ((scope_snapshot_json IS NOT NULL AND execution_started_at IS NULL)
-          OR COALESCE(execution_started_at, paid_at) IS NULL
-          OR datetime(replace(COALESCE(execution_started_at, paid_at),'T',' '), '+' || CASE WHEN window_days IN (3,7,14,30) THEN window_days ELSE 7 END || ' days') > datetime('now')))
-        OR (payment_status = 'Unpaid' AND status = 'awaiting_payment' AND EXISTS (SELECT 1 FROM outcome_checkout_sessions s WHERE s.order_id = outcome_orders.id AND s.status = 'Pending' AND (s.expires_at IS NULL OR s.expires_at > datetime('now')))))`).all().catch(() => ({ results: [] }));
-  return rows.results || [];
-}
-async function poolAdmission(env, slug = null, { forceFresh = false } = {}) {
-  const activeRows = await activeSprintRows(env, { forceFresh });
-  const activeWeight = activeRows.reduce((sum,row)=>sum+(WORKLOAD_WEIGHTS[row.slug]||1),0);
-  return { activeRows, admission: sprintAdmission(activeRows.length, activeWeight, slug) };
+async function poolAdmission(env, slug = null, { forceFresh = false, excludeOrderId = null } = {}) {
+  return sharedPoolAdmission(env, slug, { forceFresh, excludeOrderId });
 }
 async function economicsPausedFor(env, slug) {
   const settings = await capacitySettings(env).catch(() => null);
@@ -397,6 +385,8 @@ export async function ensureRefundSchema(env) {
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_refund_requests_one_live_per_order ON refund_requests(order_id) WHERE status IN ('queued','initiating','processing')",
         "CREATE INDEX IF NOT EXISTS idx_refund_requests_queue_read ON refund_requests(status, sla_due_at, created_at)",
         "CREATE INDEX IF NOT EXISTS idx_orders_refund_queue_read ON outcome_orders(refund_status, refund_sla_due_at) WHERE refund_status != 'none'",
+        "ALTER TABLE scholarship_orders ADD COLUMN refunded_minor INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE scholarship_orders ADD COLUMN bachs_charge_id TEXT",
       ]) await env.DB.prepare(sql).run().catch(() => {});
       return true;
     })().catch(() => false));
@@ -600,12 +590,14 @@ export async function initiateBachsRefund(env, orderId, { amountMinor = null, fe
   if (!chargeId) return fail(409, "charge-id-missing", "Bachs charge_id is not recorded for this order and could not be read from its checkout session. Refund not sent; Desk must reconcile the charge in Bachs first.", true);
   let response;
   try {
+    // Explicit amount always: a missing amount must never be read by
+    // the provider as a full-charge refund after a partial refund.
     response = await doFetch(`${bachs.baseUrl}/v1/refunds`, {
       method: "POST",
       headers: { Authorization: `Bearer ${bachs.apiKey}`, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(10000),
       body: JSON.stringify({ charge_id: chargeId, reference, idempotency_key: reference,
-        ...(amount < priceMinor - alreadyRefunded ? { amount: (amount / 100).toFixed(2) } : {}) }),
+        amount: (amount / 100).toFixed(2) }),
     });
   } catch {
     return fail(502, "bachs-refund-unknown-outcome", "Bachs refund request outcome is unknown. Do not retry blindly; reconcile by charge in Bachs first.", true);
@@ -819,15 +811,18 @@ async function authenticateOperator(request, env, controlRoomAdmin = false) {
 const isTop = (auth) => Boolean(auth) && auth.role === "top";
 
 // ---- Rate limiting (H4) ----
-// Fixed window counters in D1, keyed by SHA-256(bucket|identity). Falls
-// back to an in-memory map if the table is missing (pre-0013 deploy), so
-// limits degrade instead of disappearing or locking everyone out.
+// Fixed window counters in D1, keyed by SHA-256(bucket|identity).
+// Non-paid paths fall back to an in-memory map if the table is missing
+// (pre-0013 deploy), so limits degrade instead of disappearing. Paid
+// paths pass failClosed: a missing DB, a failed counter write or an
+// empty counter result refuses the request instead of letting checkout,
+// resume, renewal, promo or paid-access traffic run unlimited.
 const rateMemory = new Map();
 const clientIp = (request) =>
   request.headers.get("cf-connecting-ip")
   || (request.headers.get("x-forwarded-for") || "").split(",")[0].trim()
   || "unknown";
-export async function checkRateLimit(env, bucket, identity, limit, windowSeconds, amount = 1) {
+export async function checkRateLimit(env, bucket, identity, limit, windowSeconds, amount = 1, { failClosed = false } = {}) {
   const keyHash = await sha256Hex(`${bucket}|${identity}`);
   const now = Date.now();
   const windowMs = windowSeconds * 1000;
@@ -843,9 +838,11 @@ export async function checkRateLimit(env, bucket, identity, limit, windowSeconds
           updated_at = CURRENT_TIMESTAMP
         RETURNING count`)
         .bind(keyHash, new Date(now).toISOString(), Math.max(1, Math.floor(amount) || 1), cutoff, cutoff).first();
-      return Number(row?.count || 0) <= limit;
+      if (!row) return !failClosed;
+      return Number(row.count || 0) <= limit;
     }
-  } catch { /* table missing: memory fallback below */ }
+    if (failClosed) return false;
+  } catch { if (failClosed) return false; /* table missing: memory fallback below */ }
   const entry = rateMemory.get(keyHash);
   const inWindow = entry && now - entry.started < windowMs;
   const count = (inWindow ? entry.count : 0) + Math.max(1, Math.floor(amount) || 1);
@@ -3011,7 +3008,7 @@ async function createCheckout(env, order, origin, statusToken, returnTo = "publi
   }
   await env.DB.prepare("UPDATE outcome_checkout_sessions SET provider_reference = ?, checkout_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
     .bind(checkoutId || null, checkoutUrl, sessionId).run().catch(() => {});
-  await ensureMetricsSchema(env); const moved = await env.DB.prepare("UPDATE outcome_orders SET payment_reference = ?, provider_reference = ?, payment_environment = ?, is_test = ?, payment_status = 'Pending', status = 'awaiting_payment', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status NOT IN ('Successful', 'Free')")
+  await ensureMetricsSchema(env); const moved = await env.DB.prepare("UPDATE outcome_orders SET payment_reference = ?, provider_reference = ?, payment_environment = ?, is_test = ?, payment_status = 'Pending', status = 'awaiting_payment', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status NOT IN ('Successful', 'Free', 'Refunded')")
     .bind(reference, checkoutId || null, bachs.environment, (isTestEmail(order.email) || resolveBachsConfig(env).environment === 'sandbox') ? 1 : 0, order.id).run();
   if (!moved?.meta?.changes) return { error: "This order is already paid. Open your dashboard.", code: "already-paid", status: 409 };
   return { checkout_url: checkoutUrl, checkout_id: checkoutId };
@@ -3026,9 +3023,15 @@ async function markOrderPaid(env, order, { session = null, amountMinor = null, c
     await env.DB.prepare("UPDATE outcome_checkout_sessions SET status = 'Successful', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
       .bind(session.id).run().catch(() => {});
   }
-  const paid = await env.DB.prepare("UPDATE outcome_orders SET payment_status = 'Successful', status = 'queued', paid_at = COALESCE(paid_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status != 'Successful'")
+  // Refunded is terminal: a success replay after refund never
+  // resurrects the order or re-queues refunded work.
+  const paid = await env.DB.prepare("UPDATE outcome_orders SET payment_status = 'Successful', status = 'queued', paid_at = COALESCE(paid_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND payment_status NOT IN ('Successful','Free','Refunded')")
     .bind(order.id).run();
-  if (!paid?.meta?.changes) return { applied: false, alreadyPaid: true };
+  if (!paid?.meta?.changes) {
+    const current = await getOrder(env, order.id).catch(() => null);
+    return { applied: false, alreadyPaid: ["Successful", "Free"].includes(current?.payment_status || order.payment_status),
+      refunded: (current?.payment_status || order.payment_status) === "Refunded" };
+  }
   const paidOrder = await getOrder(env, order.id).catch(() => order);
   await deliveryEventForOrder(env, paidOrder, "payment_verified", { environment: environment || session?.environment || order.payment_environment || null, metadata: { slug: order.slug, currency: currency || order.checkout_currency, amountMinor: amountMinor ?? Number(order.deposit_minor || 0), parentOrderId: order.parent_order_id || null } });
   if (order.parent_order_id) await deliveryEventForOrder(env, { ...paidOrder, id: order.parent_order_id }, "renewal_paid", { environment: environment || session?.environment || order.payment_environment || null, idempotencyKey: `${order.parent_order_id}:renewal_paid:${order.id}`, metadata: { renewalOrderId: order.id }, measurement: { renewalOrderId: order.id } });
@@ -3075,6 +3078,11 @@ function paymentMatches(event, expectedMinor, expectedCurrency) {
 // of silently accepting a success event it could not apply.
 export async function executionsPaymentEvent(env, body, event) {
   if (!env.DB || !event) return { matched: false, applied: false, reason: "no_event" };
+  if (body?.id) {
+    const seen = await env.DB.prepare("SELECT id FROM payment_events WHERE provider_event_id = ?")
+      .bind(body.id).first().catch(() => null);
+    if (seen) return { matched: true, applied: true, duplicate: true, reason: "event_already_recorded" };
+  }
   const checkoutId = event.checkout_id || event.id || "";
   const reference = event.reference || "";
   const metadataOrderId = event.metadata?.execution_order_id || event.metadata?.outcome_order_id || "";
@@ -3120,6 +3128,7 @@ export async function executionsPaymentEvent(env, body, event) {
         .bind(String(chargeId).slice(0, 200), order.id).run().catch(() => {});
     }
     const result = await markOrderPaid(env, order, { session, amountMinor: expectedMinor, currency: expectedCurrency });
+    if (result.refunded) return { matched: true, applied: false, reason: "refunded_terminal" };
     return { matched: true, applied: result.applied || result.alreadyPaid, reason: result.applied ? "paid" : "already_paid" };
   }
   if (["refund.created", "refund.failed"].includes(body.type)) {
@@ -3182,10 +3191,16 @@ export async function executionsPaymentEvent(env, body, event) {
         updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
       .bind(full || totalRefunded >= Math.max(0, Number(order.refund_due_minor || 0)) ? "paid" : "partially_paid",
         totalRefunded, commission, clawback, clawback, totalRefunded, totalRefunded, clawback, order.id).run().catch(() => {});
-    if (clawback > 0) await env.DB.prepare(`UPDATE scholarship_orders SET
-        commission_status = CASE WHEN ? THEN 'clawed_back' ELSE 'clawback_pending' END,
+    // Keep the linked scholarship order in the same refund truth:
+    // partials accumulate in refunded_minor, cumulative full revokes.
+    await env.DB.prepare(`UPDATE scholarship_orders SET
+        refunded_minor = MAX(COALESCE(refunded_minor, 0), ?),
+        commission_status = CASE WHEN ? THEN 'clawed_back' WHEN ? > 0 THEN 'clawback_pending' ELSE commission_status END,
+        status = CASE WHEN ? THEN 'refunded' ELSE status END,
         refunded_at = COALESCE(refunded_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP
-      WHERE execution_order_id = ?`).bind(full ? 1 : 0, order.id).run().catch(() => {});
+      WHERE execution_order_id = ?`).bind(totalRefunded, full ? 1 : 0, clawback, full ? 1 : 0, order.id).run().catch(() => {});
+    if (full) await env.DB.prepare(`UPDATE scholarship_entitlements SET status = 'revoked', updated_at = CURRENT_TIMESTAMP
+      WHERE order_id IN (SELECT id FROM scholarship_orders WHERE execution_order_id = ?)`).bind(order.id).run().catch(() => {});
     await deliveryEventForOrder(env, order, "refund_recorded", { environment: session?.environment || order.payment_environment || null, idempotencyKey: `${order.id}:refund_recorded:${totalRefunded}`, metadata: { refundMinor: totalRefunded, currency: refundCurrency, full, clawbackMinor: clawback }, measurement: { refundMinor: totalRefunded, refundDueMinor: Math.max(totalRefunded, Number(order.refund_due_minor || 0)) } });
     await sendDashboardNotification(env, order, "refund", { dedupeKey: `refund:${order.id}:${totalRefunded}` }).catch(() => null);
     return { matched: true, applied: true, reason: full ? "refunded" : "partially_refunded" };
@@ -5430,7 +5445,8 @@ async function accountOrders(env, account) {
       let topIds = [];
       try { topIds = JSON.parse(bundleOrder?.top_match_ids_json || "[]"); } catch { topIds = []; }
       shaped.scholarshipBundle = {
-        scopeId: SCHOLARSHIP_BUNDLE.scopeId, recordCount: SCHOLARSHIP_BUNDLE.recordCount,
+        scopeId: SCHOLARSHIP_BUNDLE.scopeId, recordCount: records.length,
+        dataMetrics: scholarshipDataMetrics(records),
         accessDays: SCHOLARSHIP_BUNDLE.accessDays, databasePath: "/scholarships",
         accessStatus: entitlement?.status || (bundleOrder?.status === "paid" ? "activating" : "awaiting_payment"),
         accessExpiresAt: entitlement?.expires_at || null,
@@ -5625,7 +5641,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
 
     if (path === "/api/outcomes/promo/validate" && request.method === "POST") {
       if (!env.DB) return json({ ok: false, error: PROMO_GENERIC }, 503, cors);
-      if (!(await checkRateLimit(env, "promo-validate", clientIp(request), 20, 600))) return rateLimited(cors);
+      if (!(await checkRateLimit(env, "promo-validate", clientIp(request), 20, 600, 1, { failClosed: true }))) return rateLimited(cors);
       const parsedPromo = await readJsonBody(request, 16384);
       if (parsedPromo.error) return json({ ok: false, error: PROMO_GENERIC }, 400, cors);
       const body = parsedPromo.body;
@@ -5709,7 +5725,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
 
     if (path === "/api/outcomes/checkout" && request.method === "POST") {
       if (!env.DB) return json({ ok: false, error: "Database binding is missing. Nothing was stored." }, 503, cors);
-      if (!(await checkRateLimit(env, "checkout", clientIp(request), 10, 3600))) return rateLimited(cors);
+      if (!(await checkRateLimit(env, "checkout", clientIp(request), 10, 3600, 1, { failClosed: true }))) return rateLimited(cors);
       const parsedCheckout = await readJsonBody(request, 32768);
       if (parsedCheckout.error) return json({ ok: false, error: "Checkout details could not be read." }, 400, cors);
       const body = parsedCheckout.body;
@@ -5768,7 +5784,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
             return json({ ok: false, error: "This checkout session was already used for a different order. Refresh before buying again. Nothing new was stored." }, 409, cors);
           if (["Successful", "Free"].includes(existing.payment_status))
             return json({ ok: true, stored: true, id: existing.id, idempotentReplay: true, checkout_url: null, accountLinked: Boolean(existing.account_id), returnTo: existing.account_id || buyerAccount ? "app" : "public", next: existing.account_id || buyerAccount ? "Order already confirmed in your signed-in dashboard." : "Order already confirmed. Check your email for the create-password link, then log in at app.dropimus.com." }, 200, cors);
-          const replayReservation = await reserveCapacity(env, existing.id, existing.slug, 30, { poolLimit: SPRINT_SCOPE_IDS.includes(existing.scope_id) ? PRICING_CAPACITY.maxActiveSprints : null });
+          const replayReservation = await reserveCapacity(env, existing.id, existing.slug, 30, { poolLimit: PRICING_CAPACITY.maxActiveSprints });
           if (!replayReservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${replayReservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken.`, capacityFull: true, capacity: publicCapacity(replayReservation.capacity) }, 409, cors);
           const replayToken = randomToken(32);
           const replayCheckout = await createCheckout(env, existing, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), replayToken, existing.account_id || buyerAccount ? "app" : "public");
@@ -5794,7 +5810,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         : priced.depositDisplay;
       const id = "drp_" + randomHex(12);
       const statusToken = randomToken(32);
-      const capacityReservation = await reserveCapacity(env, id, body.slug, 30, { poolLimit: SPRINT_SCOPE_IDS.includes(selectedWindow.id) ? PRICING_CAPACITY.maxActiveSprints : null });
+      const capacityReservation = await reserveCapacity(env, id, body.slug, 30, { poolLimit: PRICING_CAPACITY.maxActiveSprints });
       if (!capacityReservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${capacityReservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken and no place is guaranteed.`, capacityFull: true, capacity: publicCapacity(capacityReservation.capacity) }, 409, cors);
       if (!(await consumeAdmissionCode(env, gate.admissionCodeRow))) {
         await releaseCapacity(env, id);
@@ -5887,7 +5903,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
     }
 
     if (path === "/api/outcomes/checkout/resume" && request.method === "POST") {
-      if (!(await checkRateLimit(env, "checkout-resume", clientIp(request), 20, 3600))) return rateLimited(cors);
+      if (!(await checkRateLimit(env, "checkout-resume", clientIp(request), 20, 3600, 1, { failClosed: true }))) return rateLimited(cors);
       const parsedResume = await readJsonBody(request, 16384);
       if (parsedResume.error) return json({ ok: false, error: "Order not found. Check your payment link." }, 404, cors);
       const body = parsedResume.body;
@@ -5925,7 +5941,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       }
       const buyerAccount = await buyerFromRequest(request, env).catch(() => null);
       const returnTo = row.account_id || (buyerAccount && String(row.email || "").toLowerCase() === String(buyerAccount.email || "").toLowerCase()) ? "app" : "public";
-      const reservation = await reserveCapacity(env, row.id, row.slug, 30, { poolLimit: SPRINT_SCOPE_IDS.includes(row.scope_id) ? PRICING_CAPACITY.maxActiveSprints : null });
+      const reservation = await reserveCapacity(env, row.id, row.slug, 30, { poolLimit: PRICING_CAPACITY.maxActiveSprints });
       if (!reservation.ok) return json({ ok: false, error: `AI agent queue is overloaded right now. ${reservation.capacity?.queueEtaLabel || "Join the waitlist"}. No payment was taken.`, capacityFull: true, capacity: publicCapacity(reservation.capacity) }, 409, cors);
       const checkout = await createCheckout(env, row, (env.PUBLIC_ORIGIN || url.origin).replace(/\/$/, ""), statusToken, returnTo);
       if (!checkout.checkout_url) { await releaseCapacity(env, row.id); return json({ ok: false, error: checkout.error, checkout_code: checkout.code || null }, checkout.status || 502, cors); }
@@ -6511,7 +6527,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       }
       if (path === "/api/outcomes/account/renew" && request.method === "POST") {
         if (!csrfOk) return json({ ok: false, error: "Missing buyer header." }, 403, cors);
-        if (!(await checkRateLimit(env, "buyer-renew", clientIp(request), 10, 3600))) return rateLimited(cors);
+        if (!(await checkRateLimit(env, "buyer-renew", clientIp(request), 10, 3600, 1, { failClosed: true }))) return rateLimited(cors);
         const account = await buyerFromRequest(request, env);
         if (!account) return json({ ok: false, error: "Login required." }, 401, cors);
         const parsed = await readJsonBody(request, 16384); if (parsed.error) return json({ ok: false, error: "Could not read renewal." }, 400, cors);
@@ -6539,7 +6555,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           WHERE parent_order_id = ? AND account_id = ? AND payment_status NOT IN ('Successful','Free')
           ORDER BY created_at DESC LIMIT 1`).bind(parent.id, account.id).first().catch(() => null);
         const childId = child?.id || ("drp_" + randomHex(12));
-        const renewalReservation = await reserveCapacity(env, childId, parent.slug, 30, { poolLimit: SPRINT_SCOPE_IDS.includes(price.scopeId) ? PRICING_CAPACITY.maxActiveSprints : null });
+        const renewalReservation = await reserveCapacity(env, childId, parent.slug, 30, { poolLimit: PRICING_CAPACITY.maxActiveSprints });
         if (!renewalReservation.ok) return json({ ok: false, error: "AI agent queue is overloaded right now. No payment was taken and nothing auto-renews.", capacityFull: true, capacity: null }, 409, cors);
         if (child) {
           await env.DB.prepare(`UPDATE outcome_orders SET deposit_minor = ?,
@@ -6576,7 +6592,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         }
         if (child.id !== childId) {
           await releaseCapacity(env, childId);
-          const actualReservation = await reserveCapacity(env, child.id, parent.slug, 30, { poolLimit: SPRINT_SCOPE_IDS.includes(price.scopeId) ? PRICING_CAPACITY.maxActiveSprints : null });
+          const actualReservation = await reserveCapacity(env, child.id, parent.slug, 30, { poolLimit: PRICING_CAPACITY.maxActiveSprints });
           if (!actualReservation.ok) return json({ ok: false, error: "AI agent queue is overloaded right now. No payment was taken and nothing auto-renews.", capacityFull: true, capacity: null }, 409, cors);
         }
         await env.DB.prepare(`UPDATE outcome_orders SET offer_name = ?, scope_id = ?, scope_name = ?, scope_snapshot_json = ?, access_mode = ?, brief_complete_at = NULL, execution_started_at = NULL, due_at = NULL WHERE id = ?`)

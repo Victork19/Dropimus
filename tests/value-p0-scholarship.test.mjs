@@ -32,11 +32,18 @@ test('data claim equals data: past exact deadlines leave the buyer count, metric
   const records = await scholarshipRecords()
   const metrics = scholarshipDataMetrics(records, NOW)
   assert.equal(metrics.shippedRecords, 15204)
-  assert.equal(metrics.pastExactDeadlinesExcluded, 31)
-  assert.equal(metrics.buyerRecordCount, 1434)
+  assert.equal(metrics.strictPastExactDeadlinesExcluded, 31)
+  assert.equal(metrics.buyerRecordCount, undefined, 'ambiguous buyerRecordCount is gone')
+  assert.equal(metrics.strictCoreCount, 1434)
+  assert.equal(metrics.strictCoreBuyerCount, 1434)
+  assert.equal(metrics.strictCoreShippedCount, 1465)
+  assert.equal(metrics.buyerRouteCount, buyerRecords(records, NOW).length)
+  assert.equal(metrics.pastExactDeadlinesExcluded, metrics.shippedRecords - metrics.buyerRouteCount)
   assert.equal(buyerRecords(records, NOW).filter((r) => r.strictCore).length, 1434)
-  assert.equal(BUNDLE.recordCount, 1434)
-  assert.equal(metrics.deadline.futureExact, 54)
+  assert.equal(BUNDLE.recordCount, 15204)
+  assert.equal(metrics.strictDeadline.futureExact, 54)
+  assert.equal(metrics.strictFutureExactDeadlineCount, 54)
+  assert.ok(metrics.futureExactDeadlineCount > 54, 'all-route future deadlines are a separate named count')
   assert.equal(metrics.deadline.noExactDate, 1380)
   assert.equal(metrics.level.empty, 413)
   assert.equal(metrics.field.empty, 1034)
@@ -78,7 +85,8 @@ test('offer API restates live metrics and buyer count; demo is masked prepayment
   assert.doesNotMatch(JSON.stringify(me), forbidden)
   const stmt = (sql) => ({ bind: () => stmt(sql), run: async () => ({}),
     all: async () => ({ results: [{ name: 'kind' }, { name: 'execution_order_id' }, { name: 'top_match_ids_json' }] }),
-    first: async () => sql.includes('scholarship_partner_codes')
+    first: async () => sql.includes('rate_limits') ? { count: 1 }
+      : sql.includes('scholarship_partner_codes')
       ? { code: 'PARTNER1', rate_bps: 4000 }
       : sql.includes('COUNT(*)') ? { count: 0 } : null })
   const env = { DB: { prepare: stmt, batch: async () => [] } }

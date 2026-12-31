@@ -49,6 +49,7 @@ export function ScholarshipsPage() {
   const paymentReturn = useMemo(() => new URLSearchParams(window.location.search).get('payment') || '', [])
   const returnProduct = useMemo(() => new URLSearchParams(window.location.search).get('product') || 'database', [])
   const returnOrder = useMemo(() => new URLSearchParams(window.location.search).get('order') || '', [])
+  const returnToken = useMemo(() => new URLSearchParams(window.location.search).get('token') || '', [])
   const [orderStatus, setOrderStatus] = useState<any>(null)
   const [resending, setResending] = useState(false)
   const [resendNote, setResendNote] = useState('')
@@ -123,7 +124,7 @@ export function ScholarshipsPage() {
       const response = await fetch(api('/api/scholarships/resend-csv'), {
         method: 'POST', credentials: 'include',
         headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' },
-        body: JSON.stringify({ order: returnOrder }),
+        body: JSON.stringify({ order: returnOrder, token: returnToken || undefined }),
       })
       const data = await response.json().catch(() => ({}))
       if (data.sent) {
@@ -143,7 +144,7 @@ export function ScholarshipsPage() {
     const poll = async () => {
       tries += 1
       try {
-        const response = await fetch(api(`/api/scholarships/order-status?order=${encodeURIComponent(returnOrder)}`), { credentials: 'include' })
+        const response = await fetch(api(`/api/scholarships/order-status?order=${encodeURIComponent(returnOrder)}${returnToken ? `&token=${encodeURIComponent(returnToken)}` : ''}`), { credentials: 'include' })
         const data = await response.json().catch(() => ({}))
         if (!cancelled && data.ok) {
           setOrderStatus(data)
@@ -218,8 +219,10 @@ export function ScholarshipsPage() {
       const data = await response.json().catch(() => ({}))
       if (data.code === 'login_required') throw new Error('Create your account with the email code below first. No payment was taken.')
       if (data.code === 'email_required') throw new Error('Enter the email where your CSV should be sent. No payment was taken.')
+      if (data.code === 'capacity_full') { setCheckoutNotice('Preparation capacity is full right now: the 10-place cohort and the shared execution pool across all categories bound every place. Join the waitlist and we will open places in order. Nothing was charged.'); return }
       if (!response.ok || !data.ok) throw new Error('Checkout could not start. Nothing was charged. Please retry shortly.')
       if (data.checkout_url) { setCheckoutUrl(data.checkout_url); window.location.assign(data.checkout_url) }
+      else if (data.code === 'check_email') setCheckoutNotice('Check that email inbox. If access or a checkout is already active for it, the secure link is sent there only. No new payment was taken.')
       else if (data.alreadyPaid) setCheckoutNotice(data.next || 'Access is already active for this email. No new payment was taken.')
       else throw new Error('Checkout link was not returned. Nothing was charged. Try again.')
     } catch (e) {
@@ -298,19 +301,23 @@ export function ScholarshipsPage() {
   const metrics = offer?.dataMetrics || offer?.metrics || offer?.bundle?.dataMetrics || null
   const buyerCount = Number(metrics?.totalRoutes || 15204)
   const verifiedCount = Number(metrics?.shippedVerifiedCount || metrics?.verifiedCount || 6004)
-  const strictCoreCount = Number(metrics?.strictCoreCount || 1434)
+  // Strict core: one display source, the live offer API value.
+  // No hardcoded fallback figure that can disagree with it.
+  const strictCoreRaw = Number(metrics?.strictCoreCount)
+  const strictCoreCount = Number.isFinite(strictCoreRaw) && strictCoreRaw > 0 ? strictCoreRaw : null
+  const strictCoreLabel = strictCoreCount ? strictCoreCount.toLocaleString() : 'Live'
   const shippedCount = Number(metrics?.shippedRecords || 15204)
   const claimRows: [string, string][] = metrics ? [
     ['Non-closed routes', `${buyerCount.toLocaleString()} from 16,498 inventory, 1,294 closed-flagged excluded`],
-    ['Verified and strict core', `${verifiedCount.toLocaleString()} verified · ${strictCoreCount.toLocaleString()} strict core`],
+    ['Verified and strict core', `${verifiedCount.toLocaleString()} verified · ${strictCoreLabel} strict core`],
     ['Strict core deadline', `${Number(metrics.deadline?.futureExact || 0).toLocaleString()} future exact · ${Number(metrics.deadline?.noExactDate || 0).toLocaleString()} with no exact date`],
     ['Nigerian eligibility', `${Number(metrics.nigerianCounts?.explicit_nigerian || 0).toLocaleString()} explicit Nigerian · ${Number(metrics.nigerianCounts?.open_international || 0).toLocaleString()} open international · ${Number(metrics.nigerianCounts?.unknown_check_official || 0).toLocaleString()} check official page`],
     ['Strict core sign-in', `${Number(metrics.dependency?.accountOrPortal || 0).toLocaleString()} account-or-portal dependent · ${Number(metrics.dependency?.noAccountStated || 0).toLocaleString()} stating no account`],
     ['Classified and ready', `${Number(metrics.qualifyingClassifiedReady || 0).toLocaleString()} classified routes passing the ready screen before your deciding facts`],
   ] : [
     ['Non-closed routes', '15,204 from 16,498 inventory, 1,294 closed-flagged excluded. Live recount not in this response.'],
-    ['Verified and strict core', '6,004 verified · 1,434 strict core'],
-    ['Strict core deadline', '54 future exact · 1,380 with no exact date'],
+    ['Verified and strict core', '6,004 verified · strict core count shown live in the offer, no second figure here'],
+    ['Strict core deadline', 'Exact-date breakdown shown live in the offer; most strict routes carry no exact date'],
     ['Nigerian eligibility', '7,871 explicit Nigerian · 2,120 open international · 5,196 check official page'],
     ['Labels', '1,315 conditional unverified · 537 partial unverified · 186 strict-signalled unverified'],
   ]
@@ -328,6 +335,11 @@ export function ScholarshipsPage() {
               <a href="/executions/scholarship-operator">Scholarship Pursuit</a>
               <a href="https://app.dropimus.com/#/dashboard/overview">Dashboard</a>
               <a href="/contact">Contact</a>
+              <a href="/refunds">Refunds</a>
+              <a href="/csv-licence">CSV licence</a>
+              <a href="/data-methodology">Data methodology</a>
+              <a href="/terms">Terms</a>
+              <a href="/privacy">Privacy</a>
             </nav>
           )}
         </div>
@@ -343,6 +355,10 @@ export function ScholarshipsPage() {
               <><p className="scholarships-kicker">Confirming payment</p>
               <h2 id="checkout-confirmation-heading" tabIndex={-1}>Waiting for payment confirmation...</h2>
               <p>Do not pay again. This page checks automatically. Order reference: <strong>{returnOrder || 'shown after confirmation'}</strong></p></>
+            ) : orderStatus.status === 'confirmed' && orderStatus.ownershipVerified === false ? (
+              <><p className="scholarships-kicker">Payment confirmed</p>
+              <h2 id="checkout-confirmation-heading" tabIndex={-1}>Open the delivery link in your email.</h2>
+              <p>Payment is confirmed for order <strong>{returnOrder}</strong>. For your security this browser link no longer proves ownership, because the checkout was resumed from your inbox. Open the delivery link in that email, or sign in with the buyer email, to see delivery detail and download. Do not pay again.</p></>
             ) : orderStatus.status === 'failed' ? (
               <><p className="scholarships-kicker">Payment not confirmed</p>
               <h2 id="checkout-confirmation-heading" tabIndex={-1}>Payment failed or expired.</h2>
@@ -375,7 +391,7 @@ export function ScholarshipsPage() {
           <div className="sch-spec-pills" aria-label="Database specifications">
             <span>{buyerCount.toLocaleString()} routes</span>
             <span>{verifiedCount.toLocaleString()} verified</span>
-            <span>{strictCoreCount.toLocaleString()} strict core</span>
+            <span>{strictCoreLabel} strict core</span>
             <span>Christmas price until 5 Jan 2027</span>
           </div>
           {indicativeNote && <p className="sch-product-note">{indicativeNote}</p>}
@@ -395,7 +411,7 @@ export function ScholarshipsPage() {
           <article className="sch-choice">
             <p className="scholarships-kicker">Database CSV</p>
             <h2>{dbPrice}</h2>
-            <ul><li>{buyerCount.toLocaleString()} non-closed routes, watermarked CSV emailed after payment</li><li>Email only. No account code before checkout</li><li>Signed download link for 90 days</li><li>{verifiedCount.toLocaleString()} verified · {strictCoreCount.toLocaleString()} strict core</li><li>Broader, partial, conditional labelled</li><li>No dashboard search or applications prepared</li></ul>
+            <ul><li>{buyerCount.toLocaleString()} non-closed routes, watermarked CSV emailed after payment</li><li>Email only. No account code before checkout</li><li>Signed download link for 90 days</li><li>{verifiedCount.toLocaleString()} verified · {strictCoreLabel} strict core</li><li>Broader, partial, conditional labelled</li><li>No dashboard search or applications prepared</li></ul>
             {entitled
               ? <p className="sch-choice-state">{upgradeAvailable ? 'Active. Download your CSV, or upgrade below.' : 'Included in your access.'}</p>
               : <a className="sch-primary" href="#database-checkout">Get database</a>}
@@ -407,7 +423,7 @@ export function ScholarshipsPage() {
             {productId === 'bundle' || productId === 'upgrade'
               ? <p className="sch-choice-state">Active.</p>
               : <button type="button" className="sch-cta" onClick={choosePreparation}>{upgradeAvailable ? `Upgrade for ${upgradePrice}` : 'Check my routes'}</button>}
-            {typeof remaining === 'number' && <p className="sch-choice-note">{remaining} of 10 preparation places left</p>}
+            {typeof remaining === 'number' && <p className="sch-choice-note">{remaining} preparation {remaining === 1 ? 'place' : 'places'} open now, from a 10-place cohort that shares one execution pool with every category (max 2 active at once)</p>}
           </article>
         </section>
 
@@ -531,8 +547,10 @@ export function ScholarshipsPage() {
             <p><strong>Database only, {dbPrice}:</strong> email only, checkout, then watermarked CSV emailed once with a signed download link for 90 days. No dashboard search or preparation workflows. Full refund if download access cannot be activated or a material access error is not corrected within 48 hours. No change-of-mind refund after download. Personal watermark on every row.</p>
             <p><strong>Full Access + Preparation, {bundlePrice}:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. Database buyers upgrade for {upgradePrice} during the Christmas window after a feasible screen.</p>
             {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
+            <p><a href="/refunds">Refund policy</a> · <a href="/csv-licence">CSV licence</a> · <a href="/data-methodology">Data methodology</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/contact">Contact</a></p>
           </div>
         </details>
+        <footer className="sch-footer"><span>Dropimus</span><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refunds">Refunds</a><a href="/csv-licence">CSV licence</a><a href="/data-methodology">Data methodology</a><a href="/contact">Contact</a><a href="mailto:contact@dropimus.com">contact@dropimus.com</a></footer>
       </main>
       {selected && (
         <div className="scholarship-detail-backdrop" role="presentation" onClick={() => setSelected(null)}>

@@ -105,7 +105,7 @@ test("fallback, legal and meta prices sync to the one sprint", () => {
   for (const [name, text] of [["fallback", ui], ["legal", legal], ["meta", meta]]) {
     assert.doesNotMatch(text, /₦(?:6,500|7,500|12,500|15,000|18,000|20,000|25,000|30,000)(?![0-9,])|NGN (?:6,500|7,500|12,500|15,000|18,000|20,000|25,000|30,000)(?![0-9,])/, name);
   }
-  assert.match(legal, /one 3-day sprint scope for ₦5,000/); assert.match(legal, /15,204 non-closed labelled scholarship routes \(6,004 verified, 1,434 strict clean core/); assert.match(legal, /guaranteed minimum of 10 preparation workflows/); assert.doesNotMatch(legal, /1,465 verified|up to 10 qualifying/); assert.doesNotMatch(ui, /partnerRateBps|1,465 verified/);
+  assert.match(legal, /one 3-day sprint scope for ₦5,000/); assert.match(legal, /15,204 non-closed labelled scholarship routes \(6,004 verified; the strict core count is shown once, from the live offer API/); assert.doesNotMatch(legal, /1,434 strict/); assert.match(legal, /guaranteed minimum of 10 preparation workflows/); assert.doesNotMatch(legal, /1,465 verified|up to 10 qualifying/); assert.doesNotMatch(ui, /partnerRateBps|1,465 verified/);
   assert.match(legal, /Submitted is a separate cap with minimum explicitly 0/);
   assert.match(legal, /Refund equals price multiplied by the sum of frozen stage weight times shortfall ratio/);
   for (const id of ["job-sprint-3d", "scholarship-sprint-3d", "grant-sprint-3d", "client-sprint-3d", "airdrop-sprint-3d"])

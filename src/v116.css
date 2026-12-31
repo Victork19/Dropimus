@@ -46,3 +46,11 @@
   .buyer-app .csv-download-tiles dt{font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){.buyer-app .csv-download-value .cmd-day-bar i{transition:none}}
+
+/* Lane C public proof pages: crosslinks and scholarships footer.
+   Overview feel preserved, no side strips, no text walls. */
+.legal-crosslinks{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.route-footer{flex-wrap:wrap}
+.scholarships-shell .sch-footer{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:center;padding:28px 20px 8px;color:rgba(9,10,13,.62);font-size:13px}
+.scholarships-shell .sch-footer a{color:#090A0D;font-weight:650;text-decoration:none}
+.scholarships-shell .sch-footer a:hover{color:#4055E8;text-decoration:underline}

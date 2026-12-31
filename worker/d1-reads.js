@@ -137,24 +137,34 @@ export function budgetLimit(level, normal, conserve, critical, emergency) {
   return level === "emergency" ? emergency : level === "critical" ? critical : level === "conserve" ? conserve : normal;
 }
 const budgetDay = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
-// Cloudflare reported 97% of 5m at 23:40 WAT 30 Dec 2026 while the
-// estimate-only guard still read normal in fresh isolates: only a few
-// paths charged, hundreds of prepares (MCP, Desk, metrics, doctrine,
-// sessions, rate limits, schema ensures) were uncounted. Seed the known
-// actual as a floor for that UTC day so every isolate starts emergency
-// until reset, with no D1 read needed to learn it.
-export const KNOWN_USAGE_FLOORS = Object.freeze({ "2026-12-30": 4850000 });
-export const knownUsageFloor = (now = Date.now()) => KNOWN_USAGE_FLOORS[budgetDay(now)] || 0;
+// Known-usage floor is operator config, never a date baked into the
+// worker: set D1_KNOWN_USAGE_DAY (UTC YYYY-MM-DD) and
+// D1_KNOWN_USAGE_FLOOR when Cloudflare reports actual rows_read near
+// the free cap, and D1_EMERGENCY_UNTIL for the degrade window. The
+// estimate guard cannot see uncounted prepares, so a reported actual
+// seeds every isolate for that UTC day with no D1 read needed.
+export function knownUsageFloor(env, now = Date.now()) {
+  if (typeof env === "number") { now = env; env = null; }
+  if (!env || String(env.D1_KNOWN_USAGE_DAY || "") !== budgetDay(now)) return 0;
+  const floor = Number(env.D1_KNOWN_USAGE_FLOOR || 0);
+  return Number.isFinite(floor) && floor > 0 ? Math.floor(floor) : 0;
+}
+export function d1EmergencyUntil(env, now = Date.now()) {
+  const until = Date.parse(env?.D1_EMERGENCY_UNTIL || "");
+  if (Number.isFinite(until) && now < until) return new Date(until).toISOString();
+  const next = new Date(now); next.setUTCHours(24, 0, 0, 0);
+  return next.toISOString();
+}
 export function isD1Emergency(env, now = Date.now()) {
   const until = Date.parse(env?.D1_EMERGENCY_UNTIL || "");
-  if (knownUsageFloor(now) >= 4500000 && Number.isFinite(until) && now < until) return true;
   if (Number.isFinite(until) && now < until) return true;
-  return false; // estimated emergency degrades limits; hard gate is known actual only
+  if (knownUsageFloor(env, now) >= 4500000) return true;
+  return false; // estimated emergency degrades limits; hard gate is known actual or explicit config only
 }
 const alertedDays = new Set();
 export function d1EmergencyAlert(env, now = Date.now()) {
   const day = budgetDay(now);
-  if (isD1Emergency(env, now) && !alertedDays.has(day)) { alertedDays.add(day); console.warn(JSON.stringify({ alert: "d1_emergency_degrade", day, knownFloor: knownUsageFloor(now), resetUtc: `${day}T24:00:00Z`, mode: "buyer_auth_payment_download_only" })); }
+  if (isD1Emergency(env, now) && !alertedDays.has(day)) { alertedDays.add(day); console.warn(JSON.stringify({ alert: "d1_emergency_degrade", day, knownFloor: knownUsageFloor(env, now), resetUtc: `${day}T24:00:00Z`, mode: "buyer_auth_payment_download_only" })); }
   return isD1Emergency(env, now);
 }
 const guardBudget = (env) => Math.min(D1_FREE_ROWS_PER_DAY, Math.max(100000, Number(env?.D1_READ_GUARD_BUDGET) || 2500000));
@@ -170,8 +180,8 @@ export async function readBudget(env) {
   const day = budgetDay();
   const cached = env?.DB ? budgetStateCache.get(env.DB) : null;
   if (cached && cached.day === day && cached.expiresAt > Date.now()) return cached.state;
-  let estimatedRows = Math.max(knownUsageFloor(), cached?.day === day ? cached.state.estimatedRows : 0);
-  if (isD1Emergency(env)) { const state = { day, estimatedRows, budget, freeCap: D1_FREE_ROWS_PER_DAY, level: "emergency", estimated: true, knownFloor: knownUsageFloor(), degraded: true }; if (env?.DB) budgetStateCache.set(env.DB, { day, expiresAt: Date.now() + 60000, state }); d1EmergencyAlert(env); return state; }
+  let estimatedRows = Math.max(knownUsageFloor(env), cached?.day === day ? cached.state.estimatedRows : 0);
+  if (isD1Emergency(env)) { const state = { day, estimatedRows, budget, freeCap: D1_FREE_ROWS_PER_DAY, level: "emergency", estimated: true, knownFloor: knownUsageFloor(env), degraded: true }; if (env?.DB) budgetStateCache.set(env.DB, { day, expiresAt: Date.now() + 60000, state }); d1EmergencyAlert(env); return state; }
   try {
     if (await ensureBudgetTable(env)) {
       const row = await env.DB.prepare("SELECT estimated_rows FROM d1_read_budget WHERE day = ?").bind(day).first();
@@ -186,7 +196,7 @@ export async function chargeReadBudget(env, estimatedRows) {
   // Conservative: uncounted prepares dominate, so charge 10x the nominal
   // estimate. Guard budget is 2.5m (50% of cap), not 3.8m.
   const rows = Math.max(0, Math.ceil((Number(estimatedRows) || 0) * 10));
-  if (isD1Emergency(env)) { const state = { day: budgetDay(), estimatedRows: knownUsageFloor() + rows, budget: guardBudget(env), freeCap: D1_FREE_ROWS_PER_DAY, level: "emergency", estimated: true, knownFloor: knownUsageFloor(), degraded: true }; d1EmergencyAlert(env); return state; }
+  if (isD1Emergency(env)) { const state = { day: budgetDay(), estimatedRows: knownUsageFloor(env) + rows, budget: guardBudget(env), freeCap: D1_FREE_ROWS_PER_DAY, level: "emergency", estimated: true, knownFloor: knownUsageFloor(env), degraded: true }; d1EmergencyAlert(env); return state; }
   const budget = guardBudget(env);
   const day = budgetDay();
   let total = null;

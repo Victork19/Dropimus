@@ -73,7 +73,7 @@ test("edge catalog delete/dispatch/claim/capacity/input pack guards remain wired
 });
 
 test("edge deep links/back/refresh: app public paths leave app, setup/status preserve query", () => {
-  assert.match(app, /\['\/terms', '\/privacy', '\/contact'\][\s\S]*path === '\/executions'[\s\S]*path === '\/executions'/); assert.match(app, /dropimus\.com\$\{path === '\/executions'[\s\S]*window\.location\.search/);
+  assert.match(app, /\['\/terms', '\/privacy', '\/contact'[^\]]*\][\s\S]*path === '\/executions'/); assert.match(app, /dropimus\.com\$\{path === '\/executions'[\s\S]*window\.location\.search/);
   assert.match(app, /#\/setup\$\{window\.location\.search\}/);
   assert.match(executions, /marketplaceRoute\.kind === 'start'/);
   assert.match(executions, /sessionStorage\.setItem\(draftKey/);

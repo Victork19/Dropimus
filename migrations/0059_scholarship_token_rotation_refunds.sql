@@ -1,0 +1,26 @@
+-- Scholarship order-token rotation and refund accumulation,
+-- 31 Dec 2026 loop 2.
+--
+-- New scholarship_orders columns:
+--   token_version          current ownership-token generation
+--   success_token_version  next generation, minted only into the
+--                          Bachs success redirect and resume-email
+--                          delivery link; payment promotes it
+--   refunded_minor         cumulative partial refunds; access and
+--                          commission clawback complete only when it
+--                          reaches amount_minor
+--   bachs_charge_id        stored at payment so Desk can initiate a
+--                          database-only refund with explicit amount
+--
+-- The columns are declared in the 0052 CREATE TABLE definition for
+-- fresh databases. Existing production databases get them from
+-- ensureScholarshipTables(), which checks PRAGMA table_info(...)
+-- before each ALTER TABLE, and from ensureRefundSchema() for the
+-- refund columns. Do not add bare ALTER TABLE ... ADD COLUMN
+-- statements here: SQLite has no ADD COLUMN IF NOT EXISTS, and a
+-- push-only deploy runs the runtime ensure before migrations, so
+-- re-adding a column fails with duplicate column name and blocks
+-- the deploy (the 0056 scar). This file therefore only adds an
+-- index on columns that already exist in every shape.
+CREATE INDEX IF NOT EXISTS idx_scholarship_orders_refund_read
+  ON scholarship_orders(status, refunded_at, paid_at);

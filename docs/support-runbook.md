@@ -1,0 +1,92 @@
+# Support runbook
+
+Status: internal draft. Response targets below are proposed internal
+targets pending Victor approval and proof that contact@dropimus.com is
+monitored. Do not publish them as a buyer SLA until both are true.
+31 December 2026 audit: support mailbox monitoring unproven, owner and
+SLA were open blockers.
+
+## Channel and ownership
+
+- Channel: contact@dropimus.com. Proof lives in the dashboard, email only
+  notifies, so support answers point back to the order or dashboard state
+  rather than creating a second record in email.
+- First owner role: Jacky ops. Escalation: Victor for refunds outside
+  policy, legal or regulator contact, press, chargeback strategy, pricing
+  exceptions and any incident in docs/incident-response.md.
+- Never ask a buyer for a password, one-time code, recovery code, seed
+  phrase, private key or full card details. Never route buyer documents,
+  salary, brief details or evidence into Victor chat or to an operator
+  outside the assigned order.
+
+## Proposed response targets, pending Victor approval
+
+- Payment taken but no access, CSV not received, download failed:
+  acknowledge same business day, resolve or escalate within 48 hours.
+  The 48-hour material access error refund clock in the refund policy
+  runs from buyer report, so timestamp the first report.
+- Refund request: acknowledge within 1 business day with the decision
+  path and what is needed, normally order id only.
+- Account access, wrong currency, feasibility rejection: acknowledge
+  within 1 business day.
+- Everything else: acknowledge within 2 business days.
+- [VICTOR TO CONFIRM: business days and hours, timezone for the clock,
+  and whether these targets become a published SLA.]
+
+## Triage scripts
+
+### CSV not received or download failed
+
+1. Confirm order id and buyer email from the order record, not from a
+   forwarded screenshot alone.
+2. Check payment state is verified successful, not merely redirected.
+   Redirect alone never counts as paid.
+3. Check delivery email state and signed link expiry. Use the resend
+   path once, then read back delivery state. Do not mint or send a
+   download link to a different email without ownership proof.
+   [VICTOR TO CONFIRM ownership proof standard for email change.]
+4. If access still fails, start the 48-hour clock note, escalate to
+   Jacky ops, and offer the refund path if not corrected in time.
+5. Record outcome on the order. A resend click is not proof of receipt.
+
+### Wrong currency or wrong amount
+
+1. Read back the order amount, currency and Bachs state. Do not rely on
+   the buyer screenshot alone.
+2. If charged wrongly or twice, follow docs/refund-policy.md double
+   charge and payment error path. Escalate to Victor before any manual
+   adjustment outside Bachs.
+
+### Refund request
+
+1. Identify product, order id, start state, download or use state, floor
+   locked before payment if any, and shortfall if any.
+2. Apply docs/refund-policy.md exactly. No ad hoc discount or partial
+   refund outside policy without Victor approval.
+3. Execute through Bachs where the original payment came through Bachs,
+   record refund state on the order in the same slice, and note partner
+   commission clawback where a partner code was used.
+4. Tell the buyer what was refunded, to which rail, and that bank or
+   processor timing is outside Dropimus control. [VICTOR TO CONFIRM any
+   processing-time wording before quoting days.]
+
+### Feasibility rejection, bundle
+
+1. Point to the exact hard gate that failed, in plain language, without
+   exposing masked match data or official URLs prepayment.
+2. Offer only real options: correct the deciding fact if it was wrong,
+   database only, waitlist, or refund if payment was taken and work
+   cannot start. Never override a hard eligibility gate to keep a sale.
+
+### Account access
+
+1. Use the existing email-code or create-password flow. Support never
+   sets or receives a buyer password.
+2. If the buyer email itself is wrong, apply the ownership proof standard
+   above. When in doubt, escalate to Victor and do not move access.
+
+## Close-out
+
+Every support case ends with: order id, issue category, action taken,
+read-back state, refund amount if any, and next owner if unresolved.
+Unresolved payment or access cases are reviewed daily until closed.

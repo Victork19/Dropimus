@@ -7,6 +7,8 @@ import { groqReviewerStatus } from "./groq-scar-reviewer.js";
 import { SKILL_BODIES } from "./skill-bodies.js";
 import { PUBLIC_FIRST_POLICY } from "./public-first.js";
 import { cachedRead, invalidateCachedReads } from "./d1-reads.js";
+import { poolDemandRows, poolDemandUnionSql } from "./capacity-pool.js";
+import { SPRINT_CAPACITY, WORKLOAD_WEIGHTS } from "./pricing.js";
 export { PUBLIC_FIRST_POLICY };
 export { SCAR_LAYER_VERSION };
 export { DOCTRINE_VERSION, DOCTRINE_HASH, CONFIDENTIALITY_NDA_VERSION, CONFIDENTIALITY_STATEMENT };
@@ -246,7 +248,8 @@ export async function activeClaim(env, orderId, agentId) {
     WHERE c.order_id = ? AND c.agent_id = ? AND c.state IN ('loaded','acknowledged')
     ORDER BY c.loaded_at DESC LIMIT 1`).bind(orderId, agentId).first();
 }
-const ACTIVE_ORDER_SQL = `payment_status IN ('Successful','Free')
+const ACTIVE_ORDER_SQL = `COALESCE(is_test,0)=0 AND COALESCE(payment_environment,'live') != 'sandbox'
+    AND payment_status IN ('Successful','Free')
     AND status IN ('queued','agent_working','awaiting_approval','approved','in_delivery','needs_info','rejected_by_user')
     AND ((scope_snapshot_json IS NOT NULL AND execution_started_at IS NULL)
       OR COALESCE(execution_started_at, paid_at) IS NULL
@@ -403,13 +406,11 @@ export async function capacityState(env, excludeOrderId = null, slug = null, { f
 async function capacityStateFresh(env, excludeOrderId = null, slug = null) {
   await ensureDoctrine(env);
   const settings = await capacitySettings(env);
-  const rows = await env.DB.prepare(`SELECT id, slug, status, input_pack_status, assigned_agent_id
-    FROM outcome_orders WHERE ${ACTIVE_ORDER_SQL}`).all().catch(() => ({ results: [] }));
-  const reservations = await env.DB.prepare(`SELECT r.order_id AS id, r.slug FROM capacity_reservations r
-    LEFT JOIN outcome_orders o ON o.id = r.order_id
-    WHERE datetime(r.expires_at) > datetime('now') AND (o.id IS NULL OR o.payment_status NOT IN ('Successful','Free'))`).all().catch(() => ({ results: [] }));
-  const activeRows = (rows.results || []).filter((r) => r.id !== excludeOrderId);
-  const reservationRows = (reservations.results || []).filter((r) => r.id !== excludeOrderId);
+  // One pool demand set: active sprint, bundle and legacy work plus
+  // pending checkout, bundle and capacity reservations, deduplicated.
+  const poolRows = await poolDemandRows(env, { forceFresh: true }).catch(() => []);
+  const activeRows = poolRows.filter((r) => r.kind === "active" && r.id !== excludeOrderId);
+  const reservationRows = poolRows.filter((r) => r.kind !== "active" && r.id !== excludeOrderId);
   const bySlug = {};
   for (const r of [...activeRows, ...reservationRows]) bySlug[r.slug] = (bySlug[r.slug] || 0) + 1;
   const active = activeRows.length;
@@ -503,18 +504,26 @@ export async function reserveCapacity(env, orderId, slug, minutes = 30, { poolLi
   if (!capacity.purchasableBySlug?.[slug] || capacity.poolDemand >= effectivePoolLimit)
     return { ok: false, capacityFull: true, capacity, preservedReservation: existing || null };
   if (existing) await env.DB.prepare("DELETE FROM capacity_reservations WHERE order_id = ?").bind(orderId).run();
-  const activeCount = `(SELECT COUNT(*) FROM outcome_orders WHERE ${ACTIVE_ORDER_SQL})`;
-  const reservationCount = `(SELECT COUNT(*) FROM capacity_reservations r LEFT JOIN outcome_orders o ON o.id = r.order_id
-    WHERE datetime(r.expires_at) > datetime('now') AND (o.id IS NULL OR o.payment_status NOT IN ('Successful','Free')))`;
-  // One pool: the conditional count is total demand across every
-  // slug and scope. There is no per-slug supply to oversell.
+  // One pool: the conditional insert counts deduplicated demand
+  // across sprints, bundle, legacy and every pending reservation,
+  // by places and by workload weight. No per-slug supply to oversell.
+  const weightCase = `CASE slug ${Object.entries(WORKLOAD_WEIGHTS).map(([k, w]) => `WHEN '${k}' THEN ${w}`).join(" ")} ELSE 1 END`;
+  const requestedWeight = WORKLOAD_WEIGHTS[slug] || 1;
+  const insertSql = (includeScholarship) => {
+    const union = poolDemandUnionSql({ includeScholarship });
+    return `INSERT INTO capacity_reservations (order_id, slug, expires_at)
+      SELECT ?, ?, ?
+      WHERE (SELECT COUNT(*) FROM (${union}) WHERE id != ?) < ?
+        AND (SELECT COALESCE(SUM(${weightCase}),0) FROM (${union}) WHERE id != ?) + ? <= ${SPRINT_CAPACITY.maxWorkloadWeight} + 0.000000001
+      ON CONFLICT(order_id) DO UPDATE SET expires_at = excluded.expires_at, updated_at = CURRENT_TIMESTAMP
+        WHERE capacity_reservations.slug = excluded.slug`;
+  };
   let inserted;
   try {
-    inserted = await env.DB.prepare(`INSERT INTO capacity_reservations (order_id, slug, expires_at)
-      SELECT ?, ?, ? WHERE ${activeCount} + ${reservationCount} < ?
-      ON CONFLICT(order_id) DO UPDATE SET expires_at = excluded.expires_at, updated_at = CURRENT_TIMESTAMP
-        WHERE capacity_reservations.slug = excluded.slug`)
-      .bind(orderId, slug, expires, effectivePoolLimit).run();
+    inserted = await env.DB.prepare(insertSql(true))
+      .bind(orderId, slug, expires, orderId, effectivePoolLimit, orderId, requestedWeight).run()
+      .catch(() => env.DB.prepare(insertSql(false))
+        .bind(orderId, slug, expires, orderId, effectivePoolLimit, orderId, requestedWeight).run());
   } catch (error) {
     if (!String(error?.message || error).includes("UNIQUE")) throw error;
     const readback = await env.DB.prepare("SELECT order_id, slug, expires_at FROM capacity_reservations WHERE order_id = ?").bind(orderId).first().catch(() => null);

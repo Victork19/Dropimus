@@ -1,6 +1,30 @@
 # Scholarship bundle operations
 
-Published buyer database: 1,434 records checked 30 December 2026.
+Current shipped database, snapshot 30 December 2026: 15,204 non-closed
+deduplicated routes, 6,004 verified. Source 16,498 records minus 1,294
+closed-flagged. Strict core: GENERATED COUNT RULE, generate from the
+shipped dataset by one source before quoting. Audit 31 December 2026
+found 1,434 in the shipped claim and 1,433 in one live payload field, so
+the strict figure is under reconciliation and the larger number must not
+be picked by hand. See docs/data-methodology.md. Never quote 15,278,
+6,008, 17,163 or 46,182 as a buyer-facing scholarship claim. Beans
+slices 52 and 53 are not in this snapshot.
+
+The database is delivered as a personal watermarked CSV with a signed
+download link under docs/csv-licence.md, draft pending Victor and legal.
+Any older text below denying CSV export, or presenting only the strict
+set as the buyer database, is superseded by this header and must not be
+used as buyer copy.
+
+Scope access: permitted public no-login routes submit under standing
+authorisation from paid scope plus accepted brief. Account-required
+routes stage one clear buyer step, then Done I submitted. Prepared is
+not submitted, submitted counts only with a receipt recorded in the same
+work slice, submitted minimum 0.
+
+---
+
+Historical strict-set note, superseded by header above: strict records checked 30 December 2026, generated count reconciliation owed.
 1,465 records ship in worker data; 31 past exact deadlines are excluded
 from the buyer count, search, demo, facets and feasibility, and the
 offer API restates live completeness counts on every request
@@ -65,9 +89,9 @@ minus any partner commission before raising capacity above 10.
 Saved routes with an exact deadline in the next 30 days appear as
 in-product deadline alerts (GET /api/scholarships/alerts) in the
 entitled database view. No email alert is promised. Records without
-an exact date show deadline text only, never a countdown. Entitled
-record views carry a personal-use watermark tied to the account
-email. There is no raw export.
+an exact date show deadline text only, never a countdown. Entitled record views and the delivered CSV carry a personal-use
+watermark tied to the buyer. CSV export is the shipped database product
+under docs/csv-licence.md, draft pending Victor and legal.
 
 ## Execution integration
 
@@ -89,7 +113,7 @@ The sold unit is 10 qualifying preparation workflows over 14 days:
 guaranteed minimum 10 researched, 10 screened, 10 prepared. Submitted
 cap 10, minimum explicitly 0, because no-account supply is not proven
 at qualifying scale. Submission happens only where permitted and counts
-only with a receipt; sign-in routes are prepared for the buyer to submit.
+only with a receipt; sign-in routes stage one clear buyer step, then Done I submitted.
 Refund weights sum to 1: researched 0.1, screened 0.1, prepared 0.8.
 Refund = NGN 14,900 x (0.1 x researched shortfall/10 + 0.1 x screened
 shortfall/10 + 0.8 x prepared shortfall/10). Terms in

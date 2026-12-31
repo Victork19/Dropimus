@@ -70,7 +70,10 @@ test("groupRowsBy groups bulk child rows", () => {
 
 test("known Cloudflare usage floor forces emergency with zero D1 reads", async () => {
   const at = Date.parse("2026-12-30T22:45:00Z");
-  assert.equal(knownUsageFloor(at), 4850000);
+  const floorEnv = { D1_KNOWN_USAGE_DAY: "2026-12-30", D1_KNOWN_USAGE_FLOOR: "4850000" };
+  assert.equal(knownUsageFloor(floorEnv, at), 4850000);
+  assert.equal(knownUsageFloor({}, at), 0, "no hardcoded emergency date in the worker");
+  assert.equal(isD1Emergency(floorEnv, at), true);
   assert.equal(isD1Emergency({ D1_EMERGENCY_UNTIL: "2026-12-31T00:00:00Z" }, at), true);
   assert.equal(isD1Emergency({}, Date.parse("2026-12-31T00:01:00Z")), false);
   let prepares = 0;

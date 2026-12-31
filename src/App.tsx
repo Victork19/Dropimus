@@ -22,12 +22,15 @@ function App() {
   if (host === 'app.dropimus.com') {
     document.title = 'Dropimus Dashboard'
     if (path === '/outcomes/status') window.history.replaceState(null, '', `/#/dashboard/marketplace/status${window.location.search}`)
-    else if (['/terms', '/privacy', '/contact'].includes(path) || path === '/executions' || path.startsWith('/executions/') || path === '/outcomes' || path.startsWith('/outcomes/')) window.location.replace(`https://dropimus.com${path === '/executions' || path === '/outcomes/' ? '/executions' : path.startsWith('/outcomes/') ? `/executions/${path.slice('/outcomes/'.length)}` : path}${window.location.search}`)
+    else if (['/terms', '/privacy', '/contact', '/refunds', '/refund-policy', '/csv-licence', '/csv-license', '/data-methodology'].includes(path) || path === '/executions' || path.startsWith('/executions/') || path === '/outcomes' || path.startsWith('/outcomes/')) window.location.replace(`https://dropimus.com${path === '/executions' || path === '/outcomes/' ? '/executions' : path.startsWith('/outcomes/') ? `/executions/${path.slice('/outcomes/'.length)}` : path}${window.location.search}`)
     else if (path === '/setup') window.history.replaceState(null, '', `/#/setup${window.location.search}`)
     return <ExecutionsPage mode="dashboard" />
   }
   if (path === '/desk' || path.startsWith('/invoice/')) return <DeskRouter />
   if (path === '/privacy' || path === '/terms') return <LegalPage type={path.slice(1) as 'privacy' | 'terms'} />
+  if (path === '/refunds' || path === '/refund-policy') return <LegalPage type="refunds" />
+  if (path === '/csv-licence' || path === '/csv-license') return <LegalPage type="csv-licence" />
+  if (path === '/data-methodology') return <LegalPage type="data-methodology" />
   if (path === '/contact') return <ContactPage />
   /* Landing does the landing job. Executions live at canonical
      /executions and /executions/<slug>. Legacy /outcomes redirects in
@@ -53,6 +56,7 @@ function CsvDownloadRecovery() {
   const [state, setState] = useState<'starting' | 'downloading' | 'complete' | 'ready-retry' | 'failed'>('starting')
   const [progress, setProgress] = useState(0)
   const [filename, setFilename] = useState('dropimus-scholarships-15204.csv')
+  const [strictCore, setStrictCore] = useState<number | null>(null)
   const inFlight = useRef(false)
   const autoStarted = useRef(false)
   const unlockTimer = useRef<number | undefined>(undefined)
@@ -112,6 +116,14 @@ function CsvDownloadRecovery() {
   }, [])
 
   useEffect(() => {
+    // Strict core has one display source: the live offer API
+    // (dataMetrics). No hardcoded second figure on this page.
+    fetch('https://www.dropimus.com/api/scholarships/offer').then((r) => r.json()).then((d) => {
+      const value = Number(d?.dataMetrics?.strictCoreCount)
+      if (Number.isFinite(value) && value > 0) setStrictCore(value)
+    }).catch(() => { /* tile stays on the live placeholder */ })
+  }, [])
+  useEffect(() => {
     document.title = 'Your scholarship database · Dropimus'
     if (autoStarted.current) return
     autoStarted.current = true
@@ -168,7 +180,7 @@ function CsvDownloadRecovery() {
             <dl className="cmd-count-tiles csv-download-tiles">
               <div><dd>15,204</dd><dt>Routes</dt></div>
               <div><dd>6,004</dd><dt>Verified</dt></div>
-              <div className="needs-you"><dd>1,434</dd><dt>Strict core</dt></div>
+              <div className="needs-you"><dd>{strictCore ? strictCore.toLocaleString() : 'Live'}</dd><dt>Strict core</dt></div>
             </dl>
             <div className="cmd-next-action csv-download-next">
               <div>
@@ -183,7 +195,7 @@ function CsvDownloadRecovery() {
             <p className="cmd-refund-line">{note}</p>
             <details className="cmd-terms">
               <summary>File and secure link</summary>
-              <p>{filename}. Personal watermarked CSV, signed link valid for 90 days while access is active. Confirm eligibility and deadlines on the official page.</p>
+              <p>{filename}. Personal watermarked CSV, signed link valid for 90 days while access is active. Confirm eligibility and deadlines on the official page. <a href="/csv-licence">CSV licence</a> · <a href="/data-methodology">Data methodology</a> · <a href="/refunds">Refunds</a></p>
             </details>
           </section>
         </section>
@@ -252,10 +264,12 @@ function RouteShell({ children }: { children: ReactNode }) {
           {item('/contact', '05', 'Contact')}
           {item('/privacy', '06', 'Privacy')}
           {item('/terms', '07', 'Terms')}
+          {item('/refunds', '08', 'Refunds')}
+          {item('/data-methodology', '09', 'Data methodology')}
         </nav>
       </header>
       {children}
-      <footer className="route-footer"><span>Dropimus</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:contact@dropimus.com">contact@dropimus.com</a></footer>
+      <footer className="route-footer"><span>Dropimus</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/refunds">Refunds</a><a href="/csv-licence">CSV licence</a><a href="/data-methodology">Data methodology</a><a href="/contact">Contact</a><a href="mailto:contact@dropimus.com">contact@dropimus.com</a></footer>
     </div>
   )
 }
@@ -276,6 +290,9 @@ function ContactPage() {
             <p><strong>Scopes:</strong> clear caps, shown before checkout.</p>
             <p>{PUBLIC_VOLUME_VALUE}</p>
             <p><strong>Never send:</strong> seed phrases, private keys, passwords, one-time codes or card details.</p>
+            <p><strong>Order help:</strong> email <a href="mailto:contact@dropimus.com">contact@dropimus.com</a> from the email you paid with, with your order reference and what went wrong. Refund requests need the order reference: see the <a href="/refunds">refund policy</a>.</p>
+            <p><strong>CSV not arrived:</strong> check spam first, then use the resend button on your checkout confirmation page. That is faster than email.</p>
+            <p><strong>Response time:</strong> Dropimus does not publish a response-time SLA yet, so do not rely on email for a same-day deadline. Proof and next actions stay in your dashboard while you wait.</p>
           </aside>
           <form className="contact-form" action="mailto:contact@dropimus.com" method="post" encType="text/plain">
             <label>Full name<input name="full_name" required autoComplete="name" /></label>
@@ -287,7 +304,7 @@ function ContactPage() {
             <button className="button button-dark" type="submit">Open email to send</button>
           </form>
         </div>
-        <p className="form-note">This opens your email app addressed to contact@dropimus.com with your answers filled in. Nothing is sent until you press send there. Read our <a href="/privacy">privacy policy</a> and <a href="/terms">terms</a>.</p>
+        <p className="form-note">This opens your email app addressed to contact@dropimus.com with your answers filled in. Nothing is sent until you press send there. Read our <a href="/privacy">privacy policy</a>, <a href="/terms">terms</a>, <a href="/refunds">refund policy</a> and <a href="/data-methodology">data methodology</a>.</p>
       </main>
     </RouteShell>
   )
@@ -295,7 +312,7 @@ function ContactPage() {
 
 const TERMS_SECTIONS: [string, string[]][] = [
   ['What Dropimus sells', [
-    'Dropimus sells execution by AI agents, not software access and not a guaranteed result. The five execution categories are Job Search & Applications, Scholarship Pursuit, Funding & Grant Pursuit, Client Acquisition and Airdrop Eligibility & Monitoring. Open while live capacity lasts: each category has one 3-day sprint scope for ₦5,000, no admission code required, with at most 2 active sprints and workload weight 2 across all categories. Scholarship Pursuit also offers Database only for ₦4,900 in Nigeria or USD 4.00 outside Nigeria (local figures elsewhere are indicative conversions, checkout charges USD): email only, checkout, then a personal watermarked CSV emailed once for 15,204 non-closed labelled scholarship routes (6,004 verified, 1,434 strict clean core; live counts in the offer API), signed download link for 90 days, no dashboard search or preparation. Full Access + Preparation Workflows for ₦14,900 in Nigeria or USD 12.00 outside Nigeria inside the same execution: the same database in the dashboard plus a guaranteed minimum of 10 preparation workflows (submitted minimum 0), feasibility with hard gates checked before payment, 10 places. Database buyers may upgrade for ₦10,000 or USD 8.00 more, in the currency they bought the database in, during the Christmas window after a feasible screen. Other scopes are hypotheses and are not sold until sprint validation passes.',
+    'Dropimus sells execution by AI agents, not software access and not a guaranteed result. The five execution categories are Job Search & Applications, Scholarship Pursuit, Funding & Grant Pursuit, Client Acquisition and Airdrop Eligibility & Monitoring. Open while live capacity lasts: each category has one 3-day sprint scope for ₦5,000, no admission code required, with at most 2 active sprints and workload weight 2 across all categories. Scholarship Pursuit also offers Database only for ₦4,900 in Nigeria or USD 4.00 outside Nigeria (local figures elsewhere are indicative conversions, checkout charges USD): email only, checkout, then a personal watermarked CSV emailed once for 15,204 non-closed labelled scholarship routes (6,004 verified; the strict core count is shown once, from the live offer API on the scholarships page, and defined at dropimus.com/data-methodology), signed download link for 90 days, no dashboard search or preparation. Full Access + Preparation Workflows for ₦14,900 in Nigeria or USD 12.00 outside Nigeria inside the same execution: the same database in the dashboard plus a guaranteed minimum of 10 preparation workflows (submitted minimum 0), feasibility with hard gates checked before payment, a 10-place cohort drawing on the one shared execution pool across all categories. Database buyers may upgrade for ₦10,000 or USD 8.00 more, in the currency they bought the database in, during the Christmas window after a feasible screen. Other scopes are hypotheses and are not sold until sprint validation passes.',
     'Scholarship Pursuit is personal education funding. Funding & Grant Pursuit is project, business or nonprofit funding, not personal study funding. Prepared work is not submitted work. Every application item is classified public no-login, account-based or restricted identity. Public no-login items inside the paid brief are permitted by default and are agent-submitted through the browser by any Dropimus AI agent under standing authorization, without per-site or per-batch approval. Only an explicit prohibition, a CAPTCHA, or a restricted step pauses that item. Account-based items pause for you to sign in, handle codes, review and submit. Restricted identity items pause for you or an authorised representative to complete identity, declaration or restricted steps. A batch may mix scenarios and item statuses.',
     'Every sprint is ₦5,000 for 3 days in Nigeria, charged in NGN. Outside Nigeria the sprint is charged at the USD 4.00 anchor; prices shown in another currency are indicative conversions only, and your bank converts the USD charge and may add fees. The exact charge currency and amount are shown before you pay. Floors bind work Dropimus controls, such as research, screening, preparation and monitoring, and are shown on the exact sprint before checkout. Submitted is a separate cap with minimum explicitly 0: only routes covered by your authorisation with a receipt count as submitted, prepared work is never counted as submitted, and restricted routes are not sold through ordinary checkout. Floors, caps, refund weights and the supply snapshot freeze at purchase. When capacity is full, checkout closes to a waitlist and no payment is taken. Renewal is a new sprint, manual, and unused time or cap does not roll over.',
   ]],
@@ -362,24 +379,86 @@ const PRIVACY_SECTIONS: [string, string[]][] = [
   ]],
 ]
 
-function LegalPage({ type }: { type: 'privacy' | 'terms' }) {
-  const privacy = type === 'privacy'
-  const sections = privacy ? PRIVACY_SECTIONS : TERMS_SECTIONS
+const REFUND_SECTIONS: [string, string[]][] = [
+  ['The short version', [
+    'Floors we control, or a refund. Submitted minimum is 0 in every sprint and bundle, with no refund allocation, so low public supply alone never triggers or blocks a refund. The controllable work does. No result is guaranteed: a disappointing outcome is not a refund reason when the agreed execution was delivered and shown.',
+  ]],
+  ['Execution sprints', [
+    'Full refund if we cannot start your sprint, if you were charged twice for the same order, or if a payment error took money for an order that never queued. Cancel before work starts and we refund the sprint.',
+    'If a floor stage is missed, refund equals the price you paid, in the currency charged, multiplied by the sum of each frozen stage refund weight times (floor minus delivered) divided by floor. No controllable work delivered means a full refund. Floors, caps and refund weights freeze at purchase and are shown in your dashboard.',
+  ]],
+  ['Scholarship database CSV', [
+    'Full refund if paid download access cannot be activated, or a material access error is not corrected within 48 hours of notice. No change-of-mind refund after the CSV has been downloaded: the file is personal, watermarked and already in your hands. See the CSV licence at dropimus.com/csv-licence.',
+  ]],
+  ['Database plus Preparation and upgrades', [
+    'Feasibility with hard gates is checked before payment. If fewer than 10 qualifying preparation workflows can be found after agreed widening, do not pay, or choose a reduced scope with a proportional refund or a full refund before application work starts.',
+    'Bundle refund equals the price paid multiplied by (0.1 times researched shortfall over 10, plus 0.1 times screened shortfall over 10, plus 0.8 times prepared shortfall over 10). One material hard error is corrected or replaced. Upgrades follow the same rule on the upgrade amount.',
+  ]],
+  ['How to ask', [
+    'Email contact@dropimus.com from the email you paid with, with your order reference. Approved refunds go back through Bachs to the original payment method, in the currency charged. Partner commission is clawed back on a refunded order. A chargeback pauses your window while it is resolved.',
+    'Dropimus does not publish a response-time SLA yet. Sending the order reference first time is the fastest route to a decision.',
+  ]],
+]
+
+const CSV_LICENCE_SECTIONS: [string, string[]][] = [
+  ['What you are buying', [
+    'A personal copy of the scholarship database snapshot dated 30 December 2026: 15,204 non-closed labelled routes, 6,004 verified, with the strict core count shown live on the scholarships page. The CSV is emailed once after payment, every row carries a personal watermark tied to your buyer email and order, and the signed download link stays valid for 90 days while access is active.',
+  ]],
+  ['Personal use only', [
+    'Use the file for your own scholarship search and applications. You may sort, filter and annotate your copy for yourself.',
+    'No resale, no redistribution, no public posting, no sharing the file or your download link, no login sharing, no scraping Dropimus to rebuild the dataset, and no republishing it as a competing list, free or paid. The watermark identifies the buyer copy if a file leaks.',
+  ]],
+  ['Updates and accuracy', [
+    'This is a dated snapshot, not a live feed. Routes close, deadlines move and funders change terms after the snapshot date. Confirm eligibility, funding and the deadline on the official programme page before you apply. How the counts and labels are built, and their limits, is set out at dropimus.com/data-methodology.',
+    'If a record is wrong, email contact@dropimus.com with the programme name and what is wrong. Corrections improve later snapshots; they do not create a refund on their own. Refund rules are at dropimus.com/refunds.',
+  ]],
+  ['Access ending', [
+    'When the 90 days end, the signed link stops working. Your downloaded copy stays yours for personal use under this licence. Buying again buys the then-current snapshot, not a promise that any route is still open.',
+  ]],
+]
+
+const METHODOLOGY_SECTIONS: [string, string[]][] = [
+  ['The snapshot, exactly', [
+    'Snapshot date 30 December 2026. Source inventory 16,498 scholarship records. Closed-flagged records excluded: 1,294. Shipped to buyers: 15,204 non-closed labelled routes. Of those, 6,004 are verified. The strict core count is displayed once, from the live offer API on the scholarships page, so there is never a second hardcoded figure to disagree with it.',
+    'Non-closed means not flagged closed in the snapshot. It does not mean every route is open today, accepting applications today, or right for you. Always confirm on the official page.',
+  ]],
+  ['What strict core means', [
+    'Strict core is the clean subset: routes that pass the strict screen on funding and classification in the snapshot, with conditional, partial and signal-only rows never labelled strict. It is a quality screen, not a promise of eligibility, a future deadline or an account-free application. Most strict core routes still need an account or portal, and most carry no exact deadline date in the snapshot: the live breakdown sits beside the count on the scholarships page.',
+  ]],
+  ['Tiers and labels', [
+    'Every route carries a funding tier and a verification label, and the two are never blended. Verified means checked against a source in the snapshot build. Unverified and signal-only rows are labelled as such and stay in the file because a labelled lead can still be worth checking, but they are not presented as verified or strict. Broader, conditional, partial and unclassified tiers are named plainly so you can filter down to the strict core or search wide, knowing which you are doing.',
+  ]],
+  ['Limits, stated plainly', [
+    'Deadlines: many routes state a window, a recurring cycle or no exact date. No countdown is shown without an exact date, and alerts only fire for saved routes with one. Eligibility: Nigerian, open-international and check-official labels come from the snapshot text, and your citizenship, level, field, grades, language proof and budget decide the real fit. That is what the feasibility screen checks before preparation payment.',
+    'Supply: public no-login application routes are a small slice of the database. That is why submitted minimum is 0 and preparation floors are the promise, not submission counts. Counts from other Dropimus inventory work are never blended into the shipped 15,204.',
+  ]],
+]
+
+const LEGAL_PAGES = {
+  privacy: { kicker: 'Privacy policy', title: <>Privacy, by<br /><em>design.</em></>, intro: 'What Dropimus collects when you hire an AI agent, why, who processes it, and the rights you keep. Last updated 30 December 2026.', sections: PRIVACY_SECTIONS },
+  terms: { kicker: 'Terms of service', title: <>Clear terms for<br /><em>clear work.</em></>, intro: 'The basis on which Dropimus runs scope-led execution: five execution categories, standing authorization for permitted public no-login work, restricted steps paused, evidence in your dashboard, no guaranteed results. Last updated 31 December 2026.', sections: TERMS_SECTIONS },
+  refunds: { kicker: 'Refund policy', title: <>Floors we control,<br /><em>or a refund.</em></>, intro: 'One refund rule for sprints, the scholarship CSV, preparation bundles and upgrades. Submitted minimum is 0, with no refund allocation. Last updated 31 December 2026.', sections: REFUND_SECTIONS },
+  'csv-licence': { kicker: 'CSV licence', title: <>Your copy.<br /><em>Personal use.</em></>, intro: 'What the scholarship database CSV licence allows, what it does not, and what a dated snapshot can and cannot promise. Last updated 31 December 2026.', sections: CSV_LICENCE_SECTIONS },
+  'data-methodology': { kicker: 'Data methodology', title: <>What the count<br /><em>means, exactly.</em></>, intro: '15,204 non-closed routes, 6,004 verified, one live strict core count. How the snapshot, tiers and labels are built, and their limits. Snapshot 30 December 2026.', sections: METHODOLOGY_SECTIONS },
+} as const
+
+type LegalPageType = keyof typeof LEGAL_PAGES
+
+function LegalPage({ type }: { type: LegalPageType }) {
+  const page = LEGAL_PAGES[type]
   return (
     <RouteShell>
-      <main className="route-main legal"><p className="route-kicker">{privacy ? 'Privacy policy' : 'Terms of service'}</p>
-        <h1>{privacy ? <>Privacy, by<br /><em>design.</em></> : <>Clear terms for<br /><em>clear work.</em></>}</h1>
-        <p className="route-intro">{privacy
-          ? 'What Dropimus collects when you hire an AI agent, why, who processes it, and the rights you keep. Last updated 30 December 2026.'
-          : 'The basis on which Dropimus runs scope-led execution: five execution categories, standing authorization for permitted public no-login work, restricted steps paused, evidence in your dashboard, no guaranteed results. Last updated 30 December 2026.'}</p>
+      <main className="route-main legal"><p className="route-kicker">{page.kicker}</p>
+        <h1>{page.title}</h1>
+        <p className="route-intro">{page.intro}</p>
         <div className="legal-copy">
-          {sections.map(([heading, paragraphs]) => (
+          {page.sections.map(([heading, paragraphs]) => (
             <section key={heading}>
               <h2>{heading}</h2>
               {paragraphs.map((paragraph) => <p key={paragraph.slice(0, 40)}>{paragraph}</p>)}
             </section>
           ))}
-          <p>See also our <a href={privacy ? '/terms' : '/privacy'}>{privacy ? 'terms' : 'privacy policy'}</a>.</p>
+          <p className="legal-crosslinks">See also: <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refunds">Refunds</a> · <a href="/csv-licence">CSV licence</a> · <a href="/data-methodology">Data methodology</a> · <a href="/contact">Contact</a></p>
         </div>
       </main>
     </RouteShell>

@@ -1,5 +1,10 @@
 # Dropimus Executions marketplace
 
+Scope access consistency note, 31 December 2026: five executions, 3-day
+sprints, scholarship database and bundle inside Scholarship Pursuit.
+Older longer-window, extra-outcome or per-batch-approval copy is stale.
+See docs/fulfilment-runbook.md for the scope access model.
+
 Marketing and checkout live on dropimus.com. The buyer dashboard is a
 separate app shell at app.dropimus.com (create password, login,
 approvals, evidence, files, tracking) with no landing masthead or
@@ -18,7 +23,7 @@ Marketplace buyers never get a desk invoice. Flow:
 
 1. Buyer picks an outcome, submits intake at `/api/outcomes/checkout`.
 2. Order is stored in D1 `outcome_orders` as `awaiting_payment`.
-3. A Bachs checkout session is created for the full 7-day window,
+3. A Bachs checkout session is created for the full 3-day sprint window,
    reusing the desk Bachs contract and `BACHS_API_KEY`. New order IDs
    and references use `drp_`; legacy `vo_` orders remain payable.
 4. Buyer pays on Bachs. The existing verified webhook
@@ -30,8 +35,11 @@ Marketplace buyers never get a desk invoice. Flow:
 6. After payment is verified, the order confirmation email is sent to
    the buyer email with a create-password link. The buyer creates a
    password, then logs in at app.dropimus.com. Work starts only after
-   verified payment, and nothing sends in the buyer name before batch
-   approval. Email only notifies; proof lives in the dashboard.
+   verified payment. Scope access: permitted public no-login routes
+   submit under standing authorisation from paid scope plus accepted
+   brief, account-required routes stage one clear buyer step then Done
+   I submitted, restricted steps stay with the buyer. Email only
+   notifies; proof lives in the dashboard.
 
 ## Routes
 
@@ -47,12 +55,17 @@ Marketplace buyers never get a desk invoice. Flow:
 - `GET /api/outcomes/catalog` and `POST /api/outcomes/catalog` authenticated catalog management for adding products and changing prices.
 - `POST /mcp` AI agent MCP, per-agent credential Bearer or .
 
-Approval gate is enforced in `worker/executions.js` shared by dashboard and
-MCP: no delivery or proof before buyer approval, no work before verified
-deposit, and batches never overlap. Each `prepare_batch` records an
-`outcome_batches` row with the next sequence number; the buyer approves or
-rejects that batch, proof closes it, and only then can the next batch be
-prepared. AI agent updates cannot set buyer decisions or payment states.
+Scope access model, buyer-facing: paid scope plus accepted brief is
+standing authorisation for permitted public no-login submission, so no
+per-item batch approval is promised for those routes. Account-required
+items stage one clear buyer step, then Done I submitted. Genuine personal
+confirmations are structured asks inside Dropimus. Prepared is not
+submitted, submitted counts only with a receipt recorded in the same
+work slice, submitted minimum 0 unless a personalised floor was locked
+before payment. Implementation must match this model and the live Terms;
+any code path still requiring per-batch approval for permitted public
+routes is a consistency defect to verify, not copy to repeat. AI agent
+updates cannot set buyer decisions or payment states.
 
 ## Unified Control Room
 

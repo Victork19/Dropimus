@@ -3,7 +3,8 @@ import { cachedRead, shouldRunThrottled, ensureReadIndexes, chargeReadBudget, la
 import { resolveBachsConfig } from './bachs.js'
 import { scopeSnapshot, validateInputPack, SCHOLARSHIP_BUNDLE_CONTRACT } from './pricing.js'
 import { priceForCountry, pricingContext } from './currency.js'
-import { sendTransactionalEmail } from './executions.js'
+import { sendTransactionalEmail, checkRateLimit, ensureRefundSchema } from './executions.js'
+import { poolAdmission, reservePoolCapacity, releasePoolCapacity } from './capacity-pool.js'
 
 // Scholarship Full Access + Preparation Workflows bundle MVP.
 // Compact row schema:
@@ -35,10 +36,12 @@ export const BUNDLE = Object.freeze({
   partnerRateBps: 4000,
   windowEndsAt: '2027-01-05T22:59:59.000Z',
   snapshot: SCHOLARSHIP_SNAPSHOT,
-  // Buyer count excludes past exact deadlines (31 at snapshot). The
-  // offer API recomputes recordCount and dataMetrics live from the
-  // shipped data, so the claim equals the data as deadlines pass.
-  recordCount: 1434,
+  // recordCount is the shipped CSV route count from the generated
+  // dataset module, the same number the offer API restates from the
+  // decoded records. Strict-core and verified counts are never frozen
+  // here: scholarshipDataMetrics generates them from the shipped data
+  // on every offer, so a passing deadline cannot leave two truths.
+  recordCount: SCHOLARSHIP_COUNT,
   shippedRecordCount: SCHOLARSHIP_COUNT,
   floors: SCHOLARSHIP_BUNDLE_CONTRACT.floors,
   caps: SCHOLARSHIP_BUNDLE_CONTRACT.caps,
@@ -56,9 +59,7 @@ export const DATABASE_ACCESS = Object.freeze({
   partnerRateBps: 4000,
   windowEndsAt: BUNDLE.windowEndsAt,
   savedRoutesCap: 100,
-  recordCount: 15204,
-  verifiedCount: 6004,
-  strictCoreCount: 1434,
+  recordCount: SCHOLARSHIP_COUNT,
   upgradePriceMinor: BUNDLE.priceMinor - 490000,
   upgradeUsdPriceMinor: BUNDLE.usdPriceMinor - 400,
 })
@@ -79,7 +80,7 @@ export function scholarshipPricing(request) {
   return { ...ctx, database: scholarshipPrice('database', ctx.country),
     bundle: scholarshipPrice('bundle', ctx.country), upgrade: scholarshipPrice('upgrade', ctx.country) }
 }
-export function publicDatabase(recordCount = DATABASE_ACCESS.recordCount, country = 'NG') {
+export function publicDatabase(recordCount = DATABASE_ACCESS.recordCount, country = 'NG', metrics = null) {
   const price = scholarshipPrice('database', country); const upgrade = scholarshipPrice('upgrade', country)
   return {
     slug: DATABASE_ACCESS.slug, productId: DATABASE_ACCESS.productId, name: DATABASE_ACCESS.name,
@@ -90,12 +91,13 @@ export function publicDatabase(recordCount = DATABASE_ACCESS.recordCount, countr
     recordCount, savedRoutesCap: DATABASE_ACCESS.savedRoutesCap,
     upgradePriceMinor: upgrade.amountMinor, upgradeDisplay: upgrade.display, upgradeChargeDisplay: upgrade.chargeDisplay,
     preparationWorkflows: 0, feasibilityRequired: false,
-    verifiedCount: DATABASE_ACCESS.verifiedCount, strictCoreCount: DATABASE_ACCESS.strictCoreCount,
+    verifiedCount: metrics?.verifiedCount ?? null, strictCoreCount: metrics?.strictCoreCount ?? null,
+    strictCoreShippedCount: metrics?.strictCoreShippedCount ?? null, buyerRouteCount: metrics?.buyerRouteCount ?? null,
   }
 }
 export function databaseTerms(metrics = null, country = 'NG') {
   const price = scholarshipPrice('database', country); const upgrade = scholarshipPrice('upgrade', country)
-  const buyerCount = metrics?.totalRoutes ?? DATABASE_ACCESS.recordCount
+  const buyerCount = metrics?.shippedRecords ?? DATABASE_ACCESS.recordCount
   return {
     headline: `Database only: watermarked CSV of ${buyerCount.toLocaleString('en-NG')} scholarship routes, labelled by funding tier and verification`,
     price: `${price.chargeDisplay} Christmas price until 5 January 2027.${price.indicative ? ` Shown as ${price.display} indicative; checkout charges ${price.chargeDisplay} USD.` : ''}`,
@@ -165,11 +167,61 @@ export function scholarshipCsv(records, { email = '', orderId = '', snapshot = S
 }
 const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
 const unb64url = (text) => Uint8Array.from(atob(text.replaceAll('-','+').replaceAll('_','/')), (c) => c.charCodeAt(0))
-async function downloadSignature(env, payload) {
+async function purposeSignature(env, purpose, payload) {
+  const secret = env?.SESSION_SECRET || env?.BACHS_WEBHOOK_SECRET
+  if (!secret) return null
+  const master = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const derived = await crypto.subtle.sign('HMAC', master, new TextEncoder().encode(`dropimus:${purpose}:v1`))
+  const key = await crypto.subtle.importKey('raw', derived, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return b64url(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload)))
+}
+async function legacyDownloadSignature(env, payload) {
   const secret = env?.SESSION_SECRET || env?.BACHS_WEBHOOK_SECRET
   if (!secret) return null
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   return b64url(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload)))
+}
+const downloadSignature = (env, payload) => purposeSignature(env, 'scholarship-download', payload)
+function signatureMatches(expected, signature) {
+  if (!expected || !signature || expected.length !== signature.length) return false
+  let diff = 0; for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i)
+  return diff === 0
+}
+async function verifyPurposeToken(env, token, purpose, now = Date.now()) {
+  const [payload, signature] = String(token || '').split('.')
+  if (!payload || !signature) return null
+  if (!signatureMatches(await purposeSignature(env, purpose, payload), signature)) return null
+  try { const data = JSON.parse(new TextDecoder().decode(unb64url(payload))); return data.exp > now ? data : null } catch { return null }
+}
+// Ownership proof for a scholarship order (go-live P0, token version
+// rotation 31 Dec 2026): a signed order token issued only to the
+// browser that created the checkout, to the buyer mailbox, or a
+// signed-in account matching the order. Knowing a buyer email, or an
+// order id alone, proves nothing and mints no download.
+//
+// Token generations live in the DB (token_version is the only version
+// accepted as ownership; success_token_version is the next generation,
+// minted only into the Bachs success redirect and the resume-email
+// delivery link, never returned to the checkout creator). Payment
+// promotes success_token_version to token_version, so the creator
+// token dies the moment money lands and only the payer success token
+// works. A resume email rotates both generations first and sends the
+// new ones to the mailbox only, so an attacker who pre-seeded a
+// pending checkout with a victim email holds a dead token before the
+// victim resumes or pays. Legacy tokens without a version read as
+// version 1, matching the column default, and die on first rotation.
+export async function signedOrderToken(env, { email, orderId, productId, expiresAt, tokenVersion = 1, tokenKind = 'order' }) {
+  const payload = b64url(new TextEncoder().encode(JSON.stringify({ purpose: 'scholarship-order', email: String(email || '').toLowerCase(), orderId, productId, v: Math.max(1, Math.floor(Number(tokenVersion) || 1)), kind: tokenKind, exp: expiresAt })))
+  const signature = await purposeSignature(env, 'scholarship-order', payload)
+  return signature ? `${payload}.${signature}` : null
+}
+export async function verifyOrderToken(env, token, now = Date.now()) {
+  const data = await verifyPurposeToken(env, token, 'scholarship-order', now)
+  return data?.purpose === 'scholarship-order' && data.orderId ? data : null
+}
+export const ORDER_TOKEN_COOKIE = 'dropimus_scholarship_order'
+export function orderTokenCookie(token, maxAgeSeconds = 7 * 86400) {
+  return `${ORDER_TOKEN_COOKIE}=${encodeURIComponent(token)}; Path=/api/scholarships; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`
 }
 export async function signedDownloadToken(env, { accountId, email, orderId, productId, expiresAt }) {
   const payload = b64url(new TextEncoder().encode(JSON.stringify({ accountId, email, orderId, productId, exp: expiresAt })))
@@ -177,12 +229,11 @@ export async function signedDownloadToken(env, { accountId, email, orderId, prod
   return signature ? `${payload}.${signature}` : null
 }
 export async function verifyDownloadToken(env, token, now = Date.now()) {
+  const current = await verifyPurposeToken(env, token, 'scholarship-download', now)
+  if (current) return current
+  // Links emailed before per-purpose keys keep verifying until expiry.
   const [payload, signature] = String(token || '').split('.')
-  if (!payload || !signature) return null
-  const expected = await downloadSignature(env, payload)
-  if (!expected || expected.length !== signature.length) return null
-  let diff = 0; for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i)
-  if (diff !== 0) return null
+  if (!payload || !signatureMatches(await legacyDownloadSignature(env, payload), signature)) return null
   try { const data = JSON.parse(new TextDecoder().decode(unb64url(payload))); return data.exp > now ? data : null } catch { return null }
 }
 export const accessExpiry = (activatedAt) => new Date(new Date(activatedAt).getTime() + BUNDLE.accessDays * 86400000).toISOString()
@@ -322,29 +373,51 @@ export function cachedFacets(records, now = new Date()) {
   return facetsCache.value
 }
 export function scholarshipDataMetrics(records, now = new Date()) {
+  // Single generated source for every scholarship count in the worker.
+  // Names state their set exactly, because the 31 Dec audit found
+  // 1,434 vs 1,433 and an ambiguous buyerRecordCount in one payload:
+  // shippedRecords = rows in the shipped CSV dataset;
+  // buyerRouteCount = shipped rows whose exact deadline has not passed
+  // (the searchable buyer set); strictCoreShippedCount = strict rows
+  // shipped; strictCoreCount = strict rows still in the buyer set.
+  // totalRoutes is kept only as a defined alias of shippedRecords for
+  // the current frontend, never a second count.
   const allBuyer = buyerRecords(records, now)
   const buyer = allBuyer.filter((r) => r.strictCore)
   const count = (list, fn) => list.filter(fn).length
   const byValue = (list, fn) => Object.fromEntries([...list.reduce((map, r) => { const v = fn(r); return v ? map.set(v, (map.get(v) || 0) + 1) : map }, new Map())].sort((a, b) => b[1] - a[1]))
   const inDays = (r, days) => { const at = deadlineAt(r); return at !== null && at >= now.getTime() && at <= now.getTime() + days * 86400000 }
   const atLeastDays = (r, days) => { const at = deadlineAt(r); return at !== null && at >= now.getTime() + days * 86400000 }
+  const strictDeadline = {
+    futureExact: count(buyer, (r) => r.deadlineDate),
+    noExactDate: count(buyer, (r) => !r.deadlineDate),
+    exactNext30Days: count(buyer, (r) => inDays(r, 30)),
+    exactAtLeast7DaysAway: count(buyer, (r) => atLeastDays(r, 7)),
+    states: byValue(buyer, (r) => r.applicationState),
+  }
   return {
     asOf: now.toISOString(), snapshot: SCHOLARSHIP_SNAPSHOT,
     shippedRecords: records.length,
-    buyerRecordCount: buyer.length,
     totalRoutes: records.length,
-    verifiedCount: records.filter((r) => r.verification === 'verified').length,
+    buyerRouteCount: allBuyer.length,
     strictCoreCount: buyer.length,
+    strictCoreBuyerCount: buyer.length,
+    strictCoreShippedCount: count(records, (r) => r.strictCore),
+    verifiedCount: count(records, (r) => r.verification === 'verified'),
+    shippedVerifiedCount: count(records, (r) => r.verification === 'verified'),
+    verifiedBuyerCount: count(allBuyer, (r) => r.verification === 'verified'),
     tierCounts: byValue(records, (r) => r.fundingTier),
     verifiedCounts: byValue(records, (r) => r.verification),
     nigerianCounts: byValue(records, (r) => r.eligibilityGate),
-    pastExactDeadlinesExcluded: records.filter((r) => r.strictCore).length - buyer.length,
-    deadline: {
-      futureExact: count(buyer, (r) => r.deadlineDate),
-      noExactDate: count(buyer, (r) => !r.deadlineDate),
-      exactNext30Days: count(buyer, (r) => inDays(r, 30)),
-      exactAtLeast7DaysAway: count(buyer, (r) => atLeastDays(r, 7)),
-      states: byValue(buyer, (r) => r.applicationState),
+    pastExactDeadlinesExcluded: records.length - allBuyer.length,
+    strictPastExactDeadlinesExcluded: count(records, (r) => r.strictCore) - buyer.length,
+    futureExactDeadlineCount: count(allBuyer, (r) => r.deadlineDate),
+    strictFutureExactDeadlineCount: strictDeadline.futureExact,
+    strictDeadline,
+    deadline: strictDeadline,
+    allRoutesDeadline: {
+      futureExact: count(allBuyer, (r) => r.deadlineDate),
+      noExactDate: count(allBuyer, (r) => !r.deadlineDate),
     },
     level: { classified: count(buyer, (r) => r.levels.length), empty: count(buyer, (r) => !r.levels.length) },
     field: { classified: count(buyer, (r) => r.fields.length), empty: count(buyer, (r) => !r.fields.length) },
@@ -374,11 +447,8 @@ export function scholarshipDataMetrics(records, now = new Date()) {
       && (!r.deadlineDate || atLeastDays(r, 7))),
     tiers: byValue(records, (r) => r.fundingTier),
     verification: byValue(records, (r) => r.verification),
-    strictCoreShipped: count(records, (r) => r.strictCore),
     closedExcluded: 1294,
     inventoryTotal: 16498,
-    totalRoutes: records.length,
-    shippedVerifiedCount: count(records, (r) => r.verification === 'verified'),
   }
 }
 // Deciding facts: feasibility cannot pass on level alone. Citizenship,
@@ -578,14 +648,14 @@ export function dependencyLabel(record) {
 }
 export function bundleTerms(metrics = null, country = 'NG') {
   const price = scholarshipPrice('bundle', country)
-  const buyerCount = metrics?.totalRoutes ?? DATABASE_ACCESS.recordCount
+  const buyerCount = metrics?.shippedRecords ?? DATABASE_ACCESS.recordCount
   const dataClaim = metrics
-    ? `${buyerCount.toLocaleString('en-NG')} buyer routes checked ${BUNDLE.snapshot} (${metrics.shippedRecords.toLocaleString('en-NG')} non-closed deduplicated routes shipped from 16,498 inventory, 1,294 closed-flagged excluded, minus ${metrics.pastExactDeadlinesExcluded} past exact deadlines): ${metrics.verifiedCount.toLocaleString('en-NG')} verified, ${metrics.strictCoreCount.toLocaleString('en-NG')} strict clean core, ${Number(metrics.tiers?.conditional_unverified || 0).toLocaleString('en-NG')} conditional unverified, ${Number(metrics.tiers?.partial_unverified || 0).toLocaleString('en-NG')} partial unverified, ${Number(metrics.tiers?.strict_signalled_unverified || 0).toLocaleString('en-NG')} strict-signalled unverified. Conditional, partial and signalled rows are never labelled strict. ${metrics.deadline.futureExact.toLocaleString('en-NG')} future exact deadlines, ${metrics.deadline.noExactDate.toLocaleString('en-NG')} no exact date. Counts restated live in the offer API.`
+    ? `${metrics.shippedRecords.toLocaleString('en-NG')} non-closed deduplicated routes shipped, checked ${BUNDLE.snapshot}, from ${metrics.inventoryTotal.toLocaleString('en-NG')} inventory with ${metrics.closedExcluded.toLocaleString('en-NG')} closed-flagged excluded; ${metrics.buyerRouteCount.toLocaleString('en-NG')} remain in the buyer set after ${metrics.pastExactDeadlinesExcluded.toLocaleString('en-NG')} past exact deadlines: ${metrics.verifiedCount.toLocaleString('en-NG')} verified in the shipped set, ${metrics.strictCoreCount.toLocaleString('en-NG')} strict clean core in the buyer set (${metrics.strictCoreShippedCount.toLocaleString('en-NG')} strict shipped), ${Number(metrics.tiers?.conditional_unverified || 0).toLocaleString('en-NG')} conditional unverified, ${Number(metrics.tiers?.partial_unverified || 0).toLocaleString('en-NG')} partial unverified, ${Number(metrics.tiers?.strict_signalled_unverified || 0).toLocaleString('en-NG')} strict-signalled unverified. Conditional, partial and signalled rows are never labelled strict. ${metrics.futureExactDeadlineCount.toLocaleString('en-NG')} buyer routes have a future exact deadline; ${metrics.strictFutureExactDeadlineCount.toLocaleString('en-NG')} strict core routes do. Counts are generated from the shipped dataset in the offer API.`
     : SCHOLARSHIP_BUNDLE_CONTRACT.dataClaim
   return {
-    headline: `Full access to ${buyerCount.toLocaleString('en-NG')} labelled scholarship routes checked ${BUNDLE.snapshot}, closed and past exact deadlines excluded`,
+    headline: `Full access to ${buyerCount.toLocaleString('en-NG')} labelled scholarship routes checked ${BUNDLE.snapshot}, closed routes excluded and past exact deadlines labelled in the data`,
     dataClaim,
-    price: `${price.chargeDisplay} Christmas launch test price until 5 January 2027 or 10 places fill.${price.indicative ? ` Shown as ${price.display} indicative; checkout charges ${price.chargeDisplay} USD.` : ''}`,
+    price: `${price.chargeDisplay} Christmas launch test price until 5 January 2027 or the 10-place preparation cohort fills. Cohort places also draw on the one shared execution pool (max 2 active sprints across all categories), so a place opens only when both the cohort and the shared pool have room.${price.indicative ? ` Shown as ${price.display} indicative; checkout charges ${price.chargeDisplay} USD.` : ''}`,
     access: '90 days individual database access from activation, search, filters, saved routes and record detail. Completed application proof remains available after access expires.',
     applications: SCHOLARSHIP_BUNDLE_CONTRACT.applicationsTerm,
     scope: 'Each preparation workflow includes eligibility and deadline recheck, requirements review, standard factual responses, one tailored statement draft where required, document checklist, one revision round, and submission where permitted or exact applicant steps.',
@@ -632,7 +702,9 @@ async function ensureScholarshipTablesInner(env) {
       commission_minor INTEGER NOT NULL DEFAULT 0, commission_status TEXT NOT NULL DEFAULT 'not_earned',
       commission_due_at TEXT, paid_at TEXT, refunded_at TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      reservation_expires_at TEXT, product_id TEXT NOT NULL DEFAULT 'bundle', base_order_id TEXT)`),
+      reservation_expires_at TEXT, product_id TEXT NOT NULL DEFAULT 'bundle', base_order_id TEXT,
+      token_version INTEGER NOT NULL DEFAULT 1, success_token_version INTEGER,
+      refunded_minor INTEGER NOT NULL DEFAULT 0, bachs_charge_id TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS scholarship_entitlements (
       id TEXT PRIMARY KEY, order_id TEXT NOT NULL UNIQUE, account_id TEXT, email TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'active', activated_at TEXT NOT NULL, expires_at TEXT NOT NULL,
@@ -669,6 +741,10 @@ async function ensureScholarshipTablesInner(env) {
     ['scholarship_orders', 'base_order_id', 'TEXT'],
     ['scholarship_entitlements', 'product_id', "TEXT NOT NULL DEFAULT 'bundle'"],
     ['scholarship_feasibility', 'top_match_ids_json', "TEXT NOT NULL DEFAULT '[]'"],
+    ['scholarship_orders', 'token_version', 'INTEGER NOT NULL DEFAULT 1'],
+    ['scholarship_orders', 'success_token_version', 'INTEGER'],
+    ['scholarship_orders', 'refunded_minor', 'INTEGER NOT NULL DEFAULT 0'],
+    ['scholarship_orders', 'bachs_charge_id', 'TEXT'],
   ]) {
     const cols = await env.DB.prepare(`PRAGMA table_info(${table})`).all().catch(() => ({ results: [] }))
     if ((cols.results || []).length && !(cols.results || []).some((c) => c.name === column)) {
@@ -730,9 +806,9 @@ async function partnerForCode(env, code) {
 async function capacity(env, { forceFresh = false } = {}) {
   if (isD1Emergency(env) && !forceFresh) return { capacity: BUNDLE.capacity, used: null, remaining: null, degraded: true }
   if (!env.DB) return { capacity: BUNDLE.capacity, used: 0, remaining: BUNDLE.capacity }
-  return cachedRead(env, 'scholarship-capacity', 30000, () => capacityFresh(env), { forceFresh, budgetAware: true })
+  return cachedRead(env, 'scholarship-capacity', 30000, () => capacityFresh(env, forceFresh), { forceFresh, budgetAware: true })
 }
-async function capacityFresh(env) {
+async function capacityFresh(env, forceFresh = false) {
   await ensureScholarshipTables(env)
   const environment = currentBachsEnvironment(env)
   const row = await env.DB.prepare(`SELECT COUNT(*) AS count FROM scholarship_orders
@@ -741,18 +817,94 @@ async function capacityFresh(env) {
       ${environment ? 'AND environment = ?' : ''}`)
     .bind(new Date().toISOString(), ...(environment ? [environment] : [])).first().catch(() => ({ count: 0 }))
   const used = Number(row?.count || 0)
-  return { capacity: BUNDLE.capacity, used, remaining: Math.max(0, BUNDLE.capacity - used) }
+  const cohortRemaining = Math.max(0, BUNDLE.capacity - used)
+  // One pool: bundle places are also bounded by live sprint, legacy
+  // and pending demand. Over-cap demand reads waitlist with zero
+  // places; it is never cleared on paper to look purchasable.
+  const { admission } = await poolAdmission(env, BUNDLE.executionSlug, { forceFresh }).catch(() => ({ admission: null }))
+  const poolPlaces = admission ? admission.placesOpen : cohortRemaining
+  const remaining = Math.min(cohortRemaining, poolPlaces)
+  return { capacity: BUNDLE.capacity, used, cohortRemaining, remaining,
+    purchasable: remaining > 0, waitlist: remaining <= 0,
+    pool: admission ? { demand: admission.demand, activeWorkloadWeight: admission.activeWorkloadWeight,
+      maxActiveSprints: admission.maxActiveSprints, maxWorkloadWeight: admission.maxWorkloadWeight,
+      placesOpen: admission.placesOpen, overCap: admission.overCap, waitlist: admission.waitlist } : null }
+}
+const clientIp = (request) => request.headers.get('cf-connecting-ip')
+  || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown'
+// Every scholarship rate-limited route is a paid or pre-payment path
+// (checkout, order status, resend, download, feasibility), so the
+// limiter fails closed: a counter error refuses instead of waving
+// traffic through unlimited.
+async function rateLimitOk(env, checks) {
+  for (const [bucket, identity, limit, windowSeconds] of checks) {
+    if (!(await checkRateLimit(env, bucket, identity, limit, windowSeconds, 1, { failClosed: true }).catch(() => false))) return false
+  }
+  return true
+}
+const tooMany = (cors) => json({ ok: false, error: 'Too many requests. Wait a little and try again. No payment was taken.', code: 'rate_limited' }, 429, { ...cors, 'Retry-After': '60' })
+const orderTokenVersion = (order) => Math.max(1, Math.floor(Number(order?.token_version) || 1))
+async function orderTokenCandidates(request, env, url, order, bodyToken = '') {
+  const cookieToken = (request.headers.get('cookie') || '').match(new RegExp(`(?:^|;\\s*)${ORDER_TOKEN_COOKIE}=([^;]+)`))?.[1]
+  const candidates = [bodyToken, url?.searchParams?.get('token'), request.headers.get('x-dropimus-order-token'),
+    cookieToken ? decodeURIComponent(cookieToken) : '']
+  const verified = []
+  for (const candidate of candidates) {
+    if (!candidate) continue
+    const data = await verifyOrderToken(env, candidate).catch(() => null)
+    if (data && data.orderId === order.id
+      && String(data.email || '').toLowerCase() === String(order.email || '').toLowerCase()
+      && (!data.productId || !order.product_id || data.productId === order.product_id)) verified.push(data)
+  }
+  return verified
+}
+async function orderOwnership(request, env, url, order, bodyToken = '') {
+  if (!order) return false
+  // Only the current DB generation is ownership. A pre-seed creator
+  // token, a pre-rotation mailbox token and a pre-payment creator
+  // token all carry older versions and fail here.
+  const current = orderTokenVersion(order)
+  const tokens = await orderTokenCandidates(request, env, url, order, bodyToken)
+  if (tokens.some((data) => Math.max(1, Math.floor(Number(data.v) || 1)) === current)) return true
+  const account = await buyerFromRequest(request, env).catch(() => null)
+  return Boolean(account && (order.account_id === account.id
+    || String(account.email || '').toLowerCase() === String(order.email || '').toLowerCase()))
+}
+// The payer success token carries the next generation before payment
+// promotes it. It is not ownership while pending, but it may trigger
+// lost-webhook reconciliation on the success page; after promotion it
+// is the current generation and orderOwnership accepts it.
+async function hasSuccessToken(request, env, url, order, bodyToken = '') {
+  if (!order?.success_token_version) return false
+  const tokens = await orderTokenCandidates(request, env, url, order, bodyToken)
+  return tokens.some((data) => data.kind === 'success'
+    && Math.floor(Number(data.v) || 0) === Math.floor(Number(order.success_token_version)))
+}
+// Rotate both generations for a mailbox reissue. The new current
+// version is one past the old success generation, so every token
+// minted before this moment (creator, cookie, old success redirect,
+// older mailbox link) is dead. Returns the fresh order row.
+async function rotateOrderTokens(env, order) {
+  await ensureScholarshipTables(env)
+  const moved = await env.DB.prepare(`UPDATE scholarship_orders SET
+      token_version = COALESCE(success_token_version, COALESCE(token_version, 1)) + 1,
+      success_token_version = COALESCE(success_token_version, COALESCE(token_version, 1)) + 2,
+      updated_at = CURRENT_TIMESTAMP
+    WHERE id = ? AND status = 'awaiting_payment'`).bind(order.id).run()
+  if (!moved?.meta?.changes) return null
+  return env.DB.prepare('SELECT * FROM scholarship_orders WHERE id = ?').bind(order.id).first().catch(() => null)
 }
 
 export async function handleScholarships(request, env, url, cors, isAdmin = false) {
   const path = url.pathname
   if (request.method === 'POST' && (request.headers.get('cookie') || '').includes('dropimus_buyer=')) {
     const origin = request.headers.get('Origin') || ''
-    const allowed = new Set(['https://dropimus.com','https://www.dropimus.com','https://app.dropimus.com', url.origin])
+    const allowed = new Set(['https://dropimus.com','https://www.dropimus.com','https://app.dropimus.com','https://desk.dropimus.com', url.origin])
     if (!allowed.has(origin) || request.headers.get('x-dropimus-buyer') !== '1') return json({ ok: false, error: 'Request origin could not be verified.' }, 403, cors)
   }
   const records = await scholarshipRecords()
   if (path === '/api/scholarships/download.csv' && request.method === 'GET') {
+    if (!(await rateLimitOk(env, [['scholarship-download', clientIp(request), 30, 3600]]))) return tooMany(cors)
     const tokenData = await verifyDownloadToken(env, url.searchParams.get('token'))
     if (!tokenData) return json({ ok: false, error: 'Download link expired or invalid. Open Dropimus and request a fresh link.' }, 401, cors)
     await chargeReadBudget(env, 3).catch(() => {}) // one indexed entitlement/order recheck; CSV built from static edge dataset, 0 search rows
@@ -769,8 +921,8 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     return json({ ok: true, country: pricing.country, detectedCountry: pricing.detectedCountry,
       chargeCurrency: pricing.chargeCurrency, displayCurrency: pricing.displayCurrency, indicative: pricing.indicative,
       pricing: { database: pricing.database, bundle: pricing.bundle, upgrade: pricing.upgrade },
-      database: publicDatabase(dataMetrics.totalRoutes, pricing.country), bundle: publicBundle(dataMetrics.totalRoutes, pricing.country),
-      offers: [publicDatabase(dataMetrics.totalRoutes, pricing.country), publicBundle(dataMetrics.totalRoutes, pricing.country)],
+      database: publicDatabase(dataMetrics.shippedRecords, pricing.country, dataMetrics), bundle: publicBundle(dataMetrics.shippedRecords, pricing.country),
+      offers: [publicDatabase(dataMetrics.shippedRecords, pricing.country, dataMetrics), publicBundle(dataMetrics.shippedRecords, pricing.country)],
       dataMetrics, terms: bundleTerms(dataMetrics, pricing.country), databaseTerms: databaseTerms(dataMetrics, pricing.country), capacity: await capacity(env), facets: ['critical', 'emergency'].includes(lastBudgetLevel(env)) ? {} : cachedFacets(records), readBudgetLevel: lastBudgetLevel(env) }, 200, cors)
   }
   if (path === '/api/scholarships/demo' && request.method === 'GET') {
@@ -781,6 +933,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     const body = await readBody(request)
     const email = clean(body.email, 200).toLowerCase(); const name = clean(body.name, 120)
     if (!emailOk(email) || !name) return json({ ok: false, error: 'Name and a valid email are required for the feasibility screen.' }, 400, cors)
+    if (!(await rateLimitOk(env, [['scholarship-feasibility', clientIp(request), 20, 3600], ['scholarship-feasibility-email', email, 10, 3600]]))) return tooMany(cors)
     const profile = {
       level: clean(body.level, 40), field: clean(body.field, 60),
       countries: Array.isArray(body.countries) ? body.countries.map((v) => clean(v, 80)).filter(Boolean).slice(0, 12) : [],
@@ -818,6 +971,12 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       return json({ ok: false, error: 'Enter the email where your CSV should be sent. No payment was taken.', code: 'email_required' }, 400, cors)
     }
     if (product !== 'database' && !account) return json({ ok: false, error: 'Create your account with the email code on this page first, then pay. No payment was taken.', code: 'login_required' }, 401, cors)
+    if (!(await rateLimitOk(env, [['scholarship-checkout', clientIp(request), 10, 3600],
+      ['scholarship-checkout-email', databaseEmail || String(account?.email || '').toLowerCase(), 10, 3600]]))) return tooMany(cors)
+    const ownsEmail = Boolean(account && (!databaseEmail
+      || String(account.email || '').toLowerCase() === databaseEmail))
+    const neutralCheckEmail = () => json({ ok: true, code: 'check_email', product,
+      next: 'No new payment was taken. If this email already has Dropimus scholarship access or an open checkout, the link has been sent to that inbox. Check your email, or sign in with that email.' }, 200, cors)
     if (!env.DB) return json({ ok: false, error: 'Database is not configured. Nothing was charged.' }, 503, cors)
     await ensureScholarshipTables(env)
     if (new Date() > new Date(BUNDLE.windowEndsAt)) return json({ ok: false, error: 'The Christmas window has closed. No payment was taken.' }, 400, cors)
@@ -830,6 +989,11 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     const activeProduct = activeEntitlement?.product_id || (activeEntitlement ? 'bundle' : null)
     if (product === 'database' && activeEntitlement) {
       const paidOrder = await env.DB.prepare('SELECT * FROM scholarship_orders WHERE id = ?').bind(activeEntitlement.order_id).first().catch(() => null)
+      if (!ownsEmail) {
+        if (paidOrder && (paidOrder.product_id || 'bundle') === 'database' && paidOrder.status === 'paid')
+          await sendDatabaseRecoveryEmail(env, paidOrder).catch(() => null)
+        return neutralCheckEmail()
+      }
       let csvEmail = null
       if (paidOrder && (paidOrder.product_id || 'bundle') === 'database' && paidOrder.status === 'paid') {
         csvEmail = await resendDatabaseCsv(env, paidOrder).catch((error) => ({ sent: false, csvEmailStatus: 'failed', csvEmailReason: error?.name || 'database-email-failed' }))
@@ -894,7 +1058,12 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
         AND COALESCE(product_id,'bundle') IN ('bundle','upgrade')
         AND (status = 'paid' OR (status = 'awaiting_payment' AND reservation_expires_at > ?)) ORDER BY created_at DESC LIMIT 1`)
         .bind(feasibility.id, new Date().toISOString()).first().catch(() => null)
-      if (!existingPrep && cap.remaining <= 0) return json({ ok: false, error: 'All 10 Christmas preparation places are reserved or paid. Database only is still open. No payment was taken.' }, 409, cors)
+      const ownPending = existingPrep || await env.DB.prepare(`SELECT id FROM scholarship_orders
+        WHERE COALESCE(product_id,'bundle') IN ('bundle','upgrade') AND status = 'awaiting_payment'
+          AND reservation_expires_at > ? AND (account_id = ? OR lower(email) = ?) LIMIT 1`)
+        .bind(new Date().toISOString(), account.id, String(account.email).toLowerCase()).first().catch(() => null)
+      if (!ownPending && cap.remaining <= 0) return json({ ok: false, code: 'capacity_full', waitlist: true, capacity: cap,
+        error: 'Preparation capacity is full right now across all executions, so this is waitlist only. Database only is still open. No payment was taken and no place is guaranteed.' }, 409, cors)
     }
     const existing = await env.DB.prepare(`SELECT * FROM scholarship_orders
       WHERE COALESCE(product_id,'bundle') = ? AND (account_id = ? OR lower(email) = ?)
@@ -913,8 +1082,17 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       reusableExisting = null
     }
     if (existing?.status === 'paid') {
+      if (!ownsEmail && !(await orderOwnership(request, env, url, existing, clean(body.orderToken, 500)))) {
+        if (product === 'database') await sendDatabaseRecoveryEmail(env, existing).catch(() => null)
+        return neutralCheckEmail()
+      }
       return json({ ok: true, alreadyPaid: true, product, orderId: existing.id, executionOrderId: existing.execution_order_id || null,
         next: product === 'database' ? 'Database access is active.' : 'Open your Scholarship Pursuit execution in the Dropimus dashboard.' }, 200, cors)
+    }
+    if (reusableExisting?.status === 'awaiting_payment' && reusableExisting.checkout_url
+      && !ownsEmail && !(await orderOwnership(request, env, url, reusableExisting, clean(body.orderToken, 500)))) {
+      await sendCheckoutResumeEmail(env, reusableExisting).catch(() => null)
+      return neutralCheckEmail()
     }
     const partnerCode = clean(body.partnerCode, 40) || feasibility.partner_code || baseOrder?.partner_code || ''
     const partner = partnerCode ? await partnerForCode(env, partnerCode) : null
@@ -928,7 +1106,11 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
         const profile = JSON.parse(feasibility.profile_json || '{}')
         const intake = bundleIntakePack(profile, { id: feasibility.id, email: feasibility.email, topMatchIds: JSON.parse(feasibility.top_match_ids_json || '[]') })
         const inputPack = intake.pack
-        inputPack.scholarship_bundle.recordCount = scholarshipDataMetrics(records).buyerRecordCount
+        const liveMetrics = scholarshipDataMetrics(records)
+        inputPack.scholarship_bundle.recordCount = liveMetrics.shippedRecords
+        inputPack.scholarship_bundle.buyerRouteCount = liveMetrics.buyerRouteCount
+        inputPack.scholarship_bundle.strictCoreCount = liveMetrics.strictCoreCount
+        inputPack.scholarship_bundle.verifiedCount = liveMetrics.verifiedCount
         inputPack.scholarship_bundle.missingIntakeFacts = intake.missing
         inputPack.scholarship_bundle.purchaseProduct = product
         if (baseOrder) inputPack.scholarship_bundle.baseDatabaseOrderId = baseOrder.id
@@ -940,20 +1122,49 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'awaiting_payment','Unpaid',?,14,?,?,?,?,?,?,'customer_account',?,?)`)
           .bind(executionOrderId, BUNDLE.executionSlug, BUNDLE.executionName, feasibility.name, feasibility.email,
             `${feasibility.name} pursuit`,
-            `Scholarship Pursuit Full Access + Preparation Workflows (${product === 'upgrade' ? `database upgrade, ${priceLabel} difference` : priceLabel}): ${inputPack.scholarship_bundle.recordCount} buyer records for 90 days, guaranteed minimum 10 preparation workflows, submitted minimum 0. Feasibility ${feasibility.id}, ${feasibility.ready_count} qualifying routes after hard gates. Intake ${intake.complete ? 'complete from feasibility answers' : `missing ${intake.missing.join(', ')}`}.`,
+            `Scholarship Pursuit Full Access + Preparation Workflows (${product === 'upgrade' ? `database upgrade, ${priceLabel} difference` : priceLabel}): ${inputPack.scholarship_bundle.recordCount} shipped routes for 90 days (${inputPack.scholarship_bundle.strictCoreCount} strict core in the buyer set), guaranteed minimum 10 preparation workflows, submitted minimum 0. Feasibility ${feasibility.id}, ${feasibility.ready_count} qualifying routes after hard gates. Intake ${intake.complete ? 'complete from feasibility answers' : `missing ${intake.missing.join(', ')}`}.`,
             price.currency, priceLabel, priceLabel, amountMinor, price.currency,
             await sha256Hex(crypto.randomUUID()), JSON.stringify(inputPack), intake.complete ? 'complete' : 'missing', account.id,
             BUNDLE.scopeId, BUNDLE.scopeName, JSON.stringify(scopeSnapshot(BUNDLE.executionSlug, BUNDLE.scopeId)),
             partner?.code || null, partner ? 'scholarship_partner' : null).run()
       }
       await env.DB.prepare(`INSERT INTO scholarship_orders
-        (id,feasibility_id,email,name,amount_minor,currency,status,account_id,environment,payment_reference,partner_code,commission_minor,commission_status,reservation_expires_at,execution_order_id,top_match_ids_json,product_id,base_order_id)
-        VALUES (?,?,?,?,?,?,'awaiting_payment',?,?,?,?,?,?,?,?,?,?,?)`)
+        (id,feasibility_id,email,name,amount_minor,currency,status,account_id,environment,payment_reference,partner_code,commission_minor,commission_status,reservation_expires_at,execution_order_id,top_match_ids_json,product_id,base_order_id,token_version,success_token_version)
+        VALUES (?,?,?,?,?,?,'awaiting_payment',?,?,?,?,?,?,?,?,?,?,?,1,2)`)
         .bind(orderId, feasibility.id, buyerEmail, buyerName, amountMinor, price.currency,
           account?.id || null, bachs.environment, reference, partner?.code || null, commission, partner ? 'pending_payment' : 'not_earned',
           new Date(Date.now() + 30 * 60000).toISOString(), executionOrderId, feasibility.top_match_ids_json || '[]', product, baseOrder?.id || null).run()
-    } else if (reusableExisting.checkout_url) {
-      return json({ ok: true, product, orderId, amountMinor, currency: price.currency, display: price.display, chargeDisplay: price.chargeDisplay, checkout_url: reusableExisting.checkout_url, reusedPendingSession: true, environment: reusableExisting.environment || bachs.environment }, 200, cors)
+    }
+    // Creator token is the current generation. The success token is
+    // the next generation and is minted only into the Bachs success
+    // redirect below: it is never in this response or the cookie, so
+    // a pre-seed creator cannot replay it after the victim pays.
+    let tokenRow = reusableExisting || { token_version: 1, success_token_version: 2 }
+    if (reusableExisting && !reusableExisting.success_token_version) {
+      await env.DB.prepare(`UPDATE scholarship_orders
+        SET success_token_version = COALESCE(token_version, 1) + 1, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND success_token_version IS NULL`).bind(orderId).run().catch(() => {})
+      tokenRow = await env.DB.prepare('SELECT token_version, success_token_version FROM scholarship_orders WHERE id = ?')
+        .bind(orderId).first().catch(() => tokenRow) || tokenRow
+    }
+    const orderToken = await signedOrderToken(env, { email: buyerEmail, orderId, productId: product, expiresAt: Date.now() + 7 * 86400000, tokenVersion: orderTokenVersion(tokenRow), tokenKind: 'order' })
+    const successToken = await signedOrderToken(env, { email: buyerEmail, orderId, productId: product, expiresAt: Date.now() + 7 * 86400000, tokenVersion: Math.floor(Number(tokenRow.success_token_version) || orderTokenVersion(tokenRow) + 1), tokenKind: 'success' })
+    const tokenHeaders = orderToken ? { ...cors, 'Set-Cookie': orderTokenCookie(orderToken) } : cors
+    if (product !== 'database') {
+      const linked = reusableExisting?.execution_order_id
+        || (await env.DB.prepare('SELECT execution_order_id FROM scholarship_orders WHERE id = ?').bind(orderId).first().catch(() => null))?.execution_order_id
+      const reservation = await reservePoolCapacity(env, linked, BUNDLE.executionSlug, 30).catch(() => ({ ok: false }))
+      if (!reservation.ok) {
+        if (!reusableExisting) {
+          await env.DB.prepare("UPDATE scholarship_orders SET status='expired', checkout_url=NULL, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='awaiting_payment'").bind(orderId).run().catch(() => {})
+          if (linked) await env.DB.prepare("UPDATE outcome_orders SET status='expired', payment_status='Expired', updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status='Unpaid'").bind(linked).run().catch(() => {})
+        }
+        return json({ ok: false, code: 'capacity_full', waitlist: true, capacity: await capacity(env, { forceFresh: true }),
+          error: 'Preparation capacity is full right now across all executions, so this is waitlist only. Database only is still open. No payment was taken and no place is guaranteed.' }, 409, cors)
+      }
+    }
+    if (reusableExisting?.checkout_url) {
+      return json({ ok: true, product, orderId, orderToken, amountMinor, currency: price.currency, display: price.display, chargeDisplay: price.chargeDisplay, checkout_url: reusableExisting.checkout_url, reusedPendingSession: true, environment: reusableExisting.environment || bachs.environment }, 200, tokenHeaders)
     }
     let response
     try {
@@ -966,7 +1177,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
           metadata: { scholarship_order_id: orderId, feasibility_id: feasibility.id, partner_code: partner?.code || '',
             product_id: product, base_order_id: baseOrder?.id || '', execution_slug: BUNDLE.executionSlug,
             scope_id: product === 'database' ? DATABASE_ACCESS.slug : BUNDLE.scopeId },
-          success_url: `https://dropimus.com/scholarships?payment=success&product=${product}&order=${orderId}`,
+          success_url: `https://dropimus.com/scholarships?payment=success&product=${product}&order=${orderId}${successToken ? `&token=${encodeURIComponent(successToken)}` : ''}`,
           cancel_url: `https://dropimus.com/scholarships?payment=cancelled&product=${product}&order=${orderId}`,
         }),
       })
@@ -980,7 +1191,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if (!response.ok || !checkoutUrl) return json({ ok: false, error: `Bachs refused checkout (HTTP ${response.status}). Nothing was charged.` }, 502, cors)
     await env.DB.prepare('UPDATE scholarship_orders SET provider_reference = ?, checkout_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
       .bind(checkoutId || null, checkoutUrl, orderId).run()
-    return json({ ok: true, product, orderId, amountMinor, currency: price.currency, display: price.display, chargeDisplay: price.chargeDisplay, indicative: price.indicative, checkout_url: checkoutUrl, environment: bachs.environment }, 200, cors)
+    return json({ ok: true, product, orderId, orderToken, amountMinor, currency: price.currency, display: price.display, chargeDisplay: price.chargeDisplay, indicative: price.indicative, checkout_url: checkoutUrl, environment: bachs.environment }, 200, tokenHeaders)
   }
   if (path === '/api/scholarships/partner-codes' && request.method === 'POST') {
     if (!isAdmin) return json({ ok: false, error: 'Unauthorized' }, 401, cors)
@@ -1044,19 +1255,72 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     return json({ ok: true, fulfilment: rows.results || [] }, 200, cors)
   }
 
+  if (path === '/api/scholarships/admin/database-refunds' && request.method === 'GET') {
+    if (!isAdmin) return json({ ok: false, error: 'Unauthorized' }, 401, cors)
+    if (!env.DB) return json({ ok: false, error: 'Database is not configured.' }, 503, cors)
+    await ensureScholarshipTables(env)
+    await ensureRefundSchema(env).catch(() => false)
+    const rows = ((await env.DB.prepare(`SELECT o.id, o.email, o.amount_minor, o.currency, o.status, o.environment,
+        o.paid_at, o.refunded_minor, o.bachs_charge_id, o.partner_code, o.commission_status,
+        r.id AS request_id, r.status AS request_status, r.amount_minor AS request_amount_minor,
+        r.error_code AS request_error_code, r.provider_refund_id
+      FROM scholarship_orders o
+      LEFT JOIN refund_requests r ON r.id = (
+        SELECT id FROM refund_requests WHERE order_id = o.id ORDER BY created_at DESC LIMIT 1)
+      WHERE COALESCE(o.product_id,'bundle') = 'database' AND o.status IN ('paid','refunded')
+      ORDER BY o.paid_at DESC LIMIT 50`).all().catch(() => ({ results: [] }))).results || [])
+    return json({ ok: true, orders: rows.map((row) => ({
+      orderId: row.id, maskedEmail: String(row.email || '').replace(/^(.).*(@.*)$/, '$1***$2'),
+      amountMinor: Number(row.amount_minor || 0), refundedMinor: Number(row.refunded_minor || 0),
+      remainingMinor: Math.max(0, Number(row.amount_minor || 0) - Number(row.refunded_minor || 0)),
+      currency: row.currency, status: row.status, environment: row.environment || null,
+      paidAt: row.paid_at || null, chargeIdPresent: Boolean(row.bachs_charge_id),
+      partnerCode: row.partner_code || null, commissionStatus: row.commission_status || null,
+      request: row.request_id ? { id: row.request_id, status: row.request_status,
+        amountMinor: Number(row.request_amount_minor || 0), errorCode: row.request_error_code || null,
+        providerRefundId: row.provider_refund_id || null } : null,
+    })) }, 200, cors)
+  }
+  if (path === '/api/scholarships/admin/refund' && request.method === 'POST') {
+    if (!isAdmin) return json({ ok: false, error: 'Unauthorized' }, 401, cors)
+    const body = await readBody(request)
+    if (body.confirm !== true)
+      return json({ ok: false, error: 'Confirm the exact refund before initiation. Nothing was sent to Bachs.' }, 400, cors)
+    const result = await initiateScholarshipRefund(env, clean(body.orderId, 80), {
+      amountMinor: body.amountMinor, reason: clean(body.reason, 200) || 'desk_database_refund' })
+    return json(result, result.status || (result.ok ? 200 : 400), cors)
+  }
+
   if (path === '/api/scholarships/order-status' && request.method === 'GET') {
-    // Checkout success page (Victor, 31 Dec 2026): honest pending,
-    // confirmed and failed states. Order id is the unguessable
-    // reference from the Bachs success redirect; email is masked.
+    // Checkout success page: honest pending, confirmed and failed
+    // states. Full detail and any download minting require ownership
+    // proof (success-redirect order token, checkout cookie, or a
+    // signed-in account matching the order). An order id alone gets
+    // only the coarse state, never a signed URL or buyer detail.
+    if (!(await rateLimitOk(env, [['scholarship-order-status', clientIp(request), 60, 3600]]))) return tooMany(cors)
     if (!env.DB) return json({ ok: false, error: 'Database is not configured.' }, 503, cors)
     await ensureScholarshipTables(env)
     const orderId = clean(url.searchParams.get('order'), 80)
     if (!orderId) return json({ ok: false, error: 'Order reference is required.', code: 'order_required' }, 400, cors)
-    const order = await env.DB.prepare('SELECT id, email, product_id, status, amount_minor, currency, paid_at, execution_order_id, environment FROM scholarship_orders WHERE id = ?').bind(orderId).first().catch(() => null)
+    let order = await env.DB.prepare('SELECT * FROM scholarship_orders WHERE id = ?').bind(orderId).first().catch(() => null)
     if (!order) return json({ ok: false, error: 'Order not found.', code: 'order_not_found' }, 404, cors)
+    let owned = await orderOwnership(request, env, url, order)
+    if ((owned || await hasSuccessToken(request, env, url, order))
+      && ['awaiting_payment', 'payment_failed'].includes(order.status)) {
+      // Lost-webhook healing, same pattern as executions: ask Bachs
+      // directly before telling a paying buyer they are still pending.
+      // The payer success token may trigger this before payment
+      // promotes its generation; ownership is rechecked after, so a
+      // still-pending order mints nothing for the success token alone.
+      order = await reconcileScholarshipOrder(env, order).catch(() => order) || order
+      owned = await orderOwnership(request, env, url, order)
+    }
     const product = order.product_id || 'bundle'
     const paid = order.status === 'paid'
     const failed = ['payment_failed', 'expired', 'refunded'].includes(order.status)
+    const coarse = { ok: true, product, status: paid ? 'confirmed' : failed ? 'failed' : 'pending', ownershipVerified: owned }
+    if (!owned) return json({ ...coarse, downloadUrl: null,
+      next: 'Open the success link from checkout or your email, or sign in with the buyer email, to see delivery detail and download.' }, 200, cors)
     const maskedEmail = String(order.email || '').replace(/^(.).*(@.*)$/, '$1***$2')
     let csvEmailSent = false
     let csvEmailStatus = product === 'database' && paid ? 'not_sent' : null
@@ -1069,27 +1333,29 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       csvEmailSent = log?.status === 'sent'
       if (product === 'database') { csvEmailStatus = log?.status || 'not_sent'; csvEmailReason = log?.status === 'sent' ? null : (log?.detail || null); csvEmailAttempts = log?.attempts ?? null; csvEmailMessageId = log?.status === 'sent' ? (log?.detail || null) : null }
       const expiresAt = Date.now() + 15 * 60000
-      const token = await signedDownloadToken(env, { accountId: null, email: order.email, orderId: order.id, productId: product, expiresAt }).catch(() => null)
+      const token = await signedDownloadToken(env, { accountId: order.account_id || null, email: order.email, orderId: order.id, productId: product, expiresAt }).catch(() => null)
       if (token) downloadUrl = csvDownloadUrl(token)
     }
-    return json({ ok: true, orderRef: order.id, product, status: paid ? 'confirmed' : failed ? 'failed' : 'pending',
+    return json({ ...coarse, orderRef: order.id,
       orderStatus: order.status, maskedEmail, amountMinor: order.amount_minor, currency: order.currency,
       paidAt: order.paid_at || null, executionOrderId: order.execution_order_id || null,
       csvEmailSent, csvEmailStatus, csvEmailReason, csvEmailAttempts, csvEmailMessageId, downloadUrl, recordCount: records.length }, 200, cors)
   }
 
-
   if (path === '/api/scholarships/resend-csv' && request.method === 'POST') {
-    // Safe resend (Victor, 31 Dec 2026): paid database order only,
-    // dedupe log prevents a second copy once sent, failed attempts
-    // reclaim. Order id is the unguessable checkout reference.
     if (!env.DB) return json({ ok: false, error: 'Checkout could not be confirmed. Please retry shortly.' }, 503, cors)
     await ensureScholarshipTables(env)
     const body = await readBody(request)
     const orderId = clean(body.order, 80)
     if (!orderId) return json({ ok: false, error: 'Order reference is required.', code: 'order_required' }, 400, cors)
+    if (!(await rateLimitOk(env, [['scholarship-resend', clientIp(request), 10, 3600],
+      ['scholarship-resend-order', orderId, 10, 3600]]))) return tooMany(cors)
     const order = await env.DB.prepare('SELECT * FROM scholarship_orders WHERE id = ?').bind(orderId).first().catch(() => null)
     if (!order) return json({ ok: false, error: 'Order not found.', code: 'order_not_found' }, 404, cors)
+    if (!(await orderOwnership(request, env, url, order, clean(body.token || body.orderToken, 500)))) {
+      return json({ ok: false, code: 'ownership_required',
+        error: 'Open the success link from checkout or your email, or sign in with the buyer email, before resending.' }, 403, cors)
+    }
     if ((order.product_id || 'bundle') !== 'database' || order.status !== 'paid') {
       return json({ ok: false, error: 'CSV email is available after a confirmed database payment.', code: 'not_paid_database' }, 409, cors)
     }
@@ -1111,14 +1377,15 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       pricing: { database: pricing.database, bundle: pricing.bundle, upgrade: pricing.upgrade },
       entitlement: entitlement ? { status: entitlement.status, productId: entitlement.product_id || 'bundle', activatedAt: entitlement.activated_at, expiresAt: entitlement.expires_at, executionOrderId: entitlement.execution_order_id || null,
         upgradeAvailable: (entitlement.product_id || 'bundle') === 'database', upgradePriceMinor: upgrade.amountMinor, upgradeCurrency: upgrade.currency, upgradeDisplay: upgrade.display, upgradeChargeDisplay: upgrade.chargeDisplay } : null,
-      database: publicDatabase(cachedScholarshipMetrics(records).totalRoutes, pricing.country),
-      bundle: publicBundle(cachedScholarshipMetrics(records).totalRoutes, pricing.country),
-      offers: [publicDatabase(cachedScholarshipMetrics(records).totalRoutes, pricing.country), publicBundle(cachedScholarshipMetrics(records).totalRoutes, pricing.country)],
+      database: publicDatabase(cachedScholarshipMetrics(records).shippedRecords, pricing.country, cachedScholarshipMetrics(records)),
+      bundle: publicBundle(cachedScholarshipMetrics(records).shippedRecords, pricing.country),
+      offers: [publicDatabase(cachedScholarshipMetrics(records).shippedRecords, pricing.country, cachedScholarshipMetrics(records)), publicBundle(cachedScholarshipMetrics(records).shippedRecords, pricing.country)],
       dataMetrics: cachedScholarshipMetrics(records), terms: bundleTerms(cachedScholarshipMetrics(records), pricing.country), databaseTerms: databaseTerms(cachedScholarshipMetrics(records), pricing.country), capacity: await capacity(env) }, 200, cors)
   }
   if (!account) return json({ ok: false, error: 'Log in to Dropimus to open scholarship access.' }, 401, cors)
   if (!entitlement) return json({ ok: false, error: 'No active scholarship database access on this account.', code: 'no_entitlement' }, 403, cors)
   if (path === '/api/scholarships/download-link' && request.method === 'GET') {
+    if (!(await rateLimitOk(env, [['scholarship-download-link', account.id, 20, 3600], ['scholarship-download-link-ip', clientIp(request), 30, 3600]]))) return tooMany(cors)
     await chargeReadBudget(env, 3).catch(() => {})
     const expiresAt = Date.now() + 15 * 60000
     const token = await signedDownloadToken(env, { accountId: account.id, email: account.email, orderId: entitlement.order_id, productId: entitlement.product_id || 'bundle', expiresAt })
@@ -1205,14 +1472,14 @@ export async function resendDatabaseCsv(env, order) {
     messageId: email.messageId || (after?.status === 'sent' ? after.detail : null) || null }
 }
 
-export async function databaseCsvEmail(env, order) {
-  try { return await databaseCsvEmailInner(env, order) } catch (error) {
+export async function databaseCsvEmail(env, order, { dedupeKey = null } = {}) {
+  try { return await databaseCsvEmailInner(env, order, dedupeKey || databaseCsvDedupeKey(order.id)) } catch (error) {
     const reason = `csv-build-${error?.name || 'failed'}:${String(error?.message || '').slice(0,160)}`
-    await env.DB?.prepare(`INSERT INTO email_send_log (dedupe_key,email,kind,status,detail,attempts,updated_at) VALUES (?,?, 'payment','failed',?,1,CURRENT_TIMESTAMP) ON CONFLICT(dedupe_key) DO UPDATE SET status=CASE WHEN email_send_log.status='sent' THEN 'sent' ELSE 'failed' END, detail=CASE WHEN email_send_log.status='sent' THEN email_send_log.detail ELSE excluded.detail END, attempts=COALESCE(email_send_log.attempts,0)+1, updated_at=CURRENT_TIMESTAMP`).bind(databaseCsvDedupeKey(order.id), String(order.email||'').toLowerCase(), reason).run().catch(() => {})
+    await env.DB?.prepare(`INSERT INTO email_send_log (dedupe_key,email,kind,status,detail,attempts,updated_at) VALUES (?,?, 'payment','failed',?,1,CURRENT_TIMESTAMP) ON CONFLICT(dedupe_key) DO UPDATE SET status=CASE WHEN email_send_log.status='sent' THEN 'sent' ELSE 'failed' END, detail=CASE WHEN email_send_log.status='sent' THEN email_send_log.detail ELSE excluded.detail END, attempts=COALESCE(email_send_log.attempts,0)+1, updated_at=CURRENT_TIMESTAMP`).bind(dedupeKey || databaseCsvDedupeKey(order.id), String(order.email||'').toLowerCase(), reason).run().catch(() => {})
     return { sent: false, reason }
   }
 }
-async function databaseCsvEmailInner(env, order) {
+async function databaseCsvEmailInner(env, order, dedupeKey) {
   const records = await scholarshipRecords()
   const csv = scholarshipCsv(records, { email: order.email, orderId: order.id })
   const expiresAt = Date.now() + DATABASE_ACCESS.accessDays * 86400000
@@ -1238,7 +1505,7 @@ async function databaseCsvEmailInner(env, order) {
   let result = await sendTransactionalEmail(env, {
     toEmail: order.email, toName: order.name,
     subject: `Dropimus: your ${count} scholarship routes CSV`,
-    text, html, kind: 'payment', dedupeKey: databaseCsvDedupeKey(order.id), attachment,
+    text, html, kind: 'payment', dedupeKey, attachment,
   })
   let usedAttachment = Boolean(attachment)
   if (!result.sent && attachment && /^brevo-4/.test(result.reason || '')) {
@@ -1249,33 +1516,239 @@ async function databaseCsvEmailInner(env, order) {
     result = await sendTransactionalEmail(env, {
       toEmail: order.email, toName: order.name,
       subject: `Dropimus: your ${count} scholarship routes CSV`,
-      text: linkText, html: linkHtml, kind: 'payment', dedupeKey: databaseCsvDedupeKey(order.id), attachment: null,
+      text: linkText, html: linkHtml, kind: 'payment', dedupeKey, attachment: null,
     })
     usedAttachment = false
   }
   return { ...result, attachment: usedAttachment, downloadLink: Boolean(downloadUrl), recordCount: records.length }
 }
+// Mailbox-only recovery: an unauthenticated caller who typed a paid
+// buyer email learns nothing; the buyer mailbox gets a fresh signed
+// link, deduped to once per UTC day per order on top of checkout
+// rate limits, so this cannot become an email cannon.
+export async function sendDatabaseRecoveryEmail(env, order) {
+  if (!order || order.status !== 'paid' || (order.product_id || 'bundle') !== 'database') return { sent: false }
+  const day = new Date().toISOString().slice(0, 10)
+  return databaseCsvEmail(env, order, { dedupeKey: `database-csv-recovery:${order.id}:${day}` })
+}
+export async function sendCheckoutResumeEmail(env, order) {
+  if (!order?.checkout_url || order.status !== 'awaiting_payment') return { sent: false }
+  const hour = new Date().toISOString().slice(0, 13)
+  const dedupeKey = `scholarship-checkout-resume:${order.id}:${hour}`
+  // Rotate before minting, but never rotate into a suppressed email:
+  // if this hour's resume email already sent (or is freshly claimed),
+  // the mailbox token from that email stays current and a repeat
+  // trigger, including by the pre-seed attacker, cannot lock the
+  // mailbox out or keep killing its link.
+  const prior = await env.DB?.prepare('SELECT status, updated_at, created_at FROM email_send_log WHERE dedupe_key = ?')
+    .bind(dedupeKey).first().catch(() => null)
+  const priorFresh = prior && (prior.status === 'sent'
+    || (prior.status === 'claimed' && Date.now() - Date.parse(prior.updated_at || prior.created_at || '') < 120000))
+  if (priorFresh) return { sent: false, duplicate: true, reason: 'email-duplicate-suppressed' }
+  const rotated = await rotateOrderTokens(env, order).catch(() => null)
+  if (!rotated) return { sent: false, reason: 'token-rotation-failed' }
+  const productId = rotated.product_id || 'database'
+  const mailboxToken = await signedOrderToken(env, { email: rotated.email, orderId: rotated.id,
+    productId, expiresAt: Date.now() + 7 * 86400000,
+    tokenVersion: orderTokenVersion(rotated), tokenKind: 'order' }).catch(() => null)
+  const successToken = await signedOrderToken(env, { email: rotated.email, orderId: rotated.id,
+    productId, expiresAt: Date.now() + 7 * 86400000,
+    tokenVersion: Math.floor(Number(rotated.success_token_version) || orderTokenVersion(rotated) + 1),
+    tokenKind: 'success' }).catch(() => null)
+  const success = `https://dropimus.com/scholarships?payment=success&product=${productId}&order=${rotated.id}${successToken ? `&token=${successToken}` : ''}`
+  const resume = `https://dropimus.com/scholarships?payment=success&product=${productId}&order=${rotated.id}${mailboxToken ? `&token=${mailboxToken}` : ''}`
+  const text = ['Your Dropimus scholarship checkout is still open.', '',
+    `Finish checkout: ${rotated.checkout_url}`, '',
+    `After payment, your delivery page is: ${success}`, '',
+    `Before payment, your order page is: ${resume}`, '',
+    'This email replaced every earlier checkout link for this order. If you did not start this checkout, ignore this email. No payment was taken.', '', 'Dropimus'].join('\n')
+  return sendTransactionalEmail(env, { toEmail: rotated.email, toName: rotated.name,
+    subject: 'Dropimus: finish your scholarship checkout', text,
+    html: `<div style="font-family:Arial,sans-serif;padding:32px"><p>Your Dropimus scholarship checkout is still open.</p><p><a href="${rotated.checkout_url}">Finish checkout</a></p><p>After payment, your delivery page is <a href="${success}">here</a>.</p><p>This email replaced every earlier checkout link for this order. If you did not start this checkout, ignore this email. No payment was taken.</p></div>`,
+    kind: 'payment', dedupeKey })
+}
+const minorOf = (value) => {
+  if (value === undefined || value === null || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) ? Math.round(n * 100) : null
+}
+function scholarshipPaymentMatches(event, order) {
+  const amount = minorOf(event?.amount)
+  if (amount !== null && event.currency === order.currency && amount >= Number(order.amount_minor)) return true
+  const settlement = minorOf(event?.settlement_amount)
+  return settlement !== null && event.settlement_currency === order.currency && settlement >= Number(order.amount_minor)
+}
+// Desk-initiated refund for a database-only scholarship order. The
+// bundle path refunds through its execution order queue; database
+// orders have no execution order, so Desk initiates here with the
+// same Bachs contract: explicit amount always, one live attempt per
+// order in refund_requests, a unique reference reused as the
+// idempotency key, and no blind retry after an unknown outcome.
+// refunded_minor only moves when the refund.paid webhook lands.
+export async function initiateScholarshipRefund(env, orderId, { amountMinor = null, reason = '', fetchImpl = null } = {}) {
+  if (!env?.DB) return { ok: false, status: 503, error: 'Database is not configured. Nothing was sent to Bachs.' }
+  await ensureScholarshipTables(env)
+  await ensureRefundSchema(env).catch(() => false)
+  const order = await env.DB.prepare('SELECT * FROM scholarship_orders WHERE id = ?').bind(orderId).first().catch(() => null)
+  if (!order) return { ok: false, status: 404, error: 'Scholarship order not found. Nothing was sent to Bachs.' }
+  if ((order.product_id || 'bundle') !== 'database')
+    return { ok: false, status: 409, error: 'Bundle and upgrade refunds run through the execution refund queue in Desk. Nothing was sent to Bachs.' }
+  if (order.status !== 'paid')
+    return { ok: false, status: 409, error: 'Only a paid database order can be refunded. Nothing was sent to Bachs.' }
+  const amount = Math.round(Number(amountMinor) || 0)
+  if (!(amount > 0))
+    return { ok: false, status: 400, error: 'An explicit refund amount in minor units is required. Nothing was sent to Bachs.' }
+  const alreadyRefunded = Math.max(0, Number(order.refunded_minor || 0))
+  if (amount > Number(order.amount_minor) - alreadyRefunded)
+    return { ok: false, status: 400, error: 'Refund amount exceeds the amount still refundable on this order. Nothing was sent to Bachs.' }
+  const live = await env.DB.prepare(`SELECT * FROM refund_requests WHERE order_id = ?
+    AND status IN ('initiating','processing') ORDER BY created_at DESC LIMIT 1`).bind(order.id).first().catch(() => null)
+  if (live) {
+    if (Number(live.amount_minor) !== amount)
+      return { ok: false, status: 409, error: 'A different refund amount is already processing for this order. Nothing new was sent to Bachs.' }
+    return { ok: true, idempotentReplay: true, status: 200, refund: { requestId: live.id, status: live.status,
+      amountMinor: Number(live.amount_minor), currency: live.currency,
+      providerRefundId: live.provider_refund_id || null, reference: live.provider_reference || null } }
+  }
+  const requestId = 'rfr_' + crypto.randomUUID().replaceAll('-', '').slice(0, 20)
+  const reference = `drp_sch_refund_${order.id}_${amount}_${requestId.slice(4, 12)}`.slice(0, 128)
+  const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO refund_requests
+      (id, order_id, amount_minor, currency, status, reason, provider_reference, environment, is_test)
+      VALUES (?, ?, ?, ?, 'initiating', ?, ?, ?, ?)`)
+    .bind(requestId, order.id, amount, order.currency, clean(reason, 200) || 'desk_database_refund',
+      reference, order.environment || null, order.environment === 'sandbox' ? 1 : 0).run().catch(() => null)
+  if (!inserted?.meta?.changes)
+    return { ok: false, status: 409, error: 'A live refund attempt already exists for this order. Nothing new was sent to Bachs.' }
+  const fail = async (status, code, error, manual = false) => {
+    await env.DB.prepare('UPDATE refund_requests SET status = ?, error_code = ?, error_detail = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+      .bind(manual ? 'manual_required' : 'failed', code, String(error).slice(0, 500), requestId).run().catch(() => {})
+    return { ok: false, status, code, error, refund: { requestId, status: manual ? 'manual_required' : 'failed', amountMinor: amount, currency: order.currency, reference } }
+  }
+  const bachs = resolveBachsConfig(env)
+  if (!bachs.ok) return fail(503, bachs.code, `${bachs.error} Refund not sent.`, true)
+  if (order.environment && order.environment !== bachs.environment)
+    return fail(409, 'bachs-environment-mismatch', `Order was paid in Bachs ${order.environment} but the configured key is ${bachs.environment}. Refund not sent.`, true)
+  const doFetch = fetchImpl || fetch
+  let chargeId = order.bachs_charge_id || null
+  if (!chargeId && order.provider_reference) {
+    try {
+      const lookup = await doFetch(`${bachs.baseUrl}/v1/checkout-sessions/${encodeURIComponent(order.provider_reference)}`, {
+        headers: { Authorization: `Bearer ${bachs.apiKey}` }, signal: AbortSignal.timeout(8000) })
+      if (lookup.ok) {
+        const result = await lookup.json().catch(() => ({}))
+        const payload = result && typeof result.data === 'object' && result.data ? result.data : result
+        chargeId = payload.charge_id || payload.charge?.id || payload.payment_id || payload.payment?.id || null
+        if (chargeId) await env.DB.prepare('UPDATE scholarship_orders SET bachs_charge_id = COALESCE(bachs_charge_id, ?) WHERE id = ?')
+          .bind(String(chargeId).slice(0, 200), order.id).run().catch(() => {})
+      }
+    } catch { /* charge id stays missing and the refund refuses below */ }
+  }
+  if (!chargeId)
+    return fail(409, 'charge-id-missing', 'Bachs charge_id is not recorded for this order and could not be read from its checkout session. Refund not sent; Desk must reconcile the charge in Bachs first.', true)
+  let response
+  try {
+    response = await doFetch(`${bachs.baseUrl}/v1/refunds`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${bachs.apiKey}`, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ charge_id: chargeId, reference, idempotency_key: reference,
+        amount: (amount / 100).toFixed(2) }),
+    })
+  } catch {
+    return fail(502, 'bachs-refund-unknown-outcome', 'Bachs refund request outcome is unknown. Do not retry blindly; reconcile by charge in Bachs first.', true)
+  }
+  const result = await response.json().catch(() => ({}))
+  const payload = result && typeof result.data === 'object' && result.data ? result.data : result
+  if (!response.ok) {
+    const rawMessage = String((result && (result.message || result.error?.message || result.error)) || payload.message || '').slice(0, 200)
+    const safeMessage = rawMessage.replace(/Bearer\s+\S+/gi, 'Bearer [redacted]').replace(/sk_[A-Za-z0-9_-]+/g, '[redacted]')
+    const providerCode = String((result && (result.error_code || result.code || result.error?.code)) || payload.error_code || payload.code || '').slice(0, 60)
+    return fail(502, providerCode || `bachs-${response.status}`,
+      `Bachs refused the refund (HTTP ${response.status}${providerCode ? ', ' + providerCode : ''})${safeMessage ? ': ' + safeMessage : ''}.`,
+      response.status >= 500)
+  }
+  const providerRefundId = payload.id || payload.refund_id || null
+  await env.DB.prepare(`UPDATE refund_requests SET status = 'processing', charge_id = ?,
+      provider_refund_id = ?, environment = ?, initiated_at = ?, error_code = NULL, error_detail = NULL,
+      updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+    .bind(chargeId, providerRefundId, bachs.environment, new Date().toISOString(), requestId).run().catch(() => {})
+  if (order.partner_code) await env.DB.prepare(`UPDATE scholarship_orders SET commission_status = 'clawback_pending', updated_at = CURRENT_TIMESTAMP
+    WHERE id = ? AND commission_status NOT IN ('clawed_back','paid')`).bind(order.id).run().catch(() => {})
+  return { ok: true, status: 200, refund: { requestId, status: 'processing', amountMinor: amount,
+    currency: order.currency, providerRefundId, reference, environment: bachs.environment,
+    refundedMinor: alreadyRefunded, remainingMinor: Number(order.amount_minor) - alreadyRefunded - amount } }
+}
+// Ledger row for an applied provider refund event, so a webhook
+// replay after a crash between apply and event recording cannot
+// accumulate the same partial twice.
+async function recordAppliedScholarshipRefund(env, order, refundEventKey, refundMinor) {
+  if (!refundEventKey) return
+  const existing = await env.DB.prepare('SELECT id FROM refund_requests WHERE order_id = ? AND provider_refund_id = ? LIMIT 1')
+    .bind(order.id, refundEventKey).first().catch(() => null)
+  if (existing) return
+  await env.DB.prepare(`INSERT OR IGNORE INTO refund_requests
+      (id, order_id, amount_minor, currency, status, reason, provider_reference, provider_refund_id, environment, is_test, completed_at)
+      VALUES (?, ?, ?, ?, 'paid', 'provider_refund_event', ?, ?, ?, ?, CURRENT_TIMESTAMP)`)
+    .bind('rfr_' + crypto.randomUUID().replaceAll('-', '').slice(0, 20), order.id, refundMinor,
+      order.currency, `evt_${refundEventKey}`.slice(0, 128), refundEventKey,
+      order.environment || null, order.environment === 'sandbox' ? 1 : 0).run().catch(() => {})
+}
 export async function scholarshipPaymentEvent(env, body, event) {
   if (!env.DB) return { matched: false, applied: false }
   await ensureScholarshipTables(env)
+  // Webhook dedupe before applying anything: a redelivered event id
+  // that was already recorded never moves money state twice. The
+  // webhook handler records after successful processing, so a failed
+  // first attempt stays retryable.
+  if (body?.id) {
+    const seen = await env.DB.prepare('SELECT id FROM payment_events WHERE provider_event_id = ?')
+      .bind(body.id).first().catch(() => null)
+    if (seen) return { matched: true, applied: true, duplicate: true, reason: 'event_already_recorded' }
+  }
   const metadata = event?.metadata || body?.metadata || {}
   const orderId = metadata.scholarship_order_id || ''
   const reference = event?.reference || ''
   const checkoutId = event?.checkout_id || event?.id || ''
-  const order = await env.DB.prepare('SELECT * FROM scholarship_orders WHERE id = ? OR payment_reference = ? OR provider_reference = ?')
+  let order = await env.DB.prepare('SELECT * FROM scholarship_orders WHERE id = ? OR payment_reference = ? OR provider_reference = ?')
     .bind(orderId, reference, checkoutId).first().catch(() => null)
+  if (!order && String(body.type || '').startsWith('refund.')) {
+    // Desk-initiated database refunds carry our refund reference, not
+    // the checkout reference. Resolve through refund_requests.
+    await ensureRefundSchema(env).catch(() => false)
+    const refundRow = await env.DB.prepare(`SELECT order_id FROM refund_requests
+      WHERE provider_refund_id = ? OR provider_reference = ? OR charge_id = ?
+      ORDER BY created_at DESC LIMIT 1`)
+      .bind(event?.id || '', reference, event?.charge_id || event?.charge?.id || '').first().catch(() => null)
+    if (refundRow?.order_id) order = await env.DB.prepare('SELECT * FROM scholarship_orders WHERE id = ?')
+      .bind(refundRow.order_id).first().catch(() => null)
+  }
   if (!order) return { matched: false, applied: false }
   const success = (body.type === 'collection.succeeded' && ['SUCCEEDED', 'ACCEPTED', 'OVERPAID'].includes(event.status))
     || (body.type === 'checkout.completed' && event.payment_status === 'paid')
   if (success) {
-    if (Math.round(Number(event.amount) * 100) < Number(order.amount_minor) || event.currency !== order.currency) {
-      return { matched: true, applied: false, reason: 'amount_or_currency_mismatch' }
+    // Refunded is terminal: a success replay after refund must never
+    // resurrect the order, entitlement or execution window.
+    if (order.status === 'refunded') return { matched: true, applied: false, reason: 'refunded_terminal' }
+    // Amount is required. A missing amount used to pass because
+    // NaN comparisons are false; currency alone never proves payment.
+    if (!scholarshipPaymentMatches(event, order)) {
+      return { matched: true, applied: false, reason: minorOf(event?.amount) === null && minorOf(event?.settlement_amount) === null
+        ? 'amount_missing' : 'amount_or_currency_mismatch' }
     }
     const now = new Date().toISOString()
+    const chargeId = event.charge_id || event.charge?.id || event.payment_id || event.payment?.id || null
+    // Payment promotes the success generation and kills every earlier
+    // token, including a pre-seed creator token. A replay on an
+    // already-paid order keeps the promoted generation, so the
+    // legitimate success token survives webhook redelivery.
     const moved = await env.DB.prepare(`UPDATE scholarship_orders SET status='paid', paid_at=COALESCE(paid_at,?),
       commission_status=CASE WHEN partner_code IS NULL THEN 'not_earned' ELSE 'pending_delivery_refund_window' END,
-      commission_due_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status!='paid'`)
-      .bind(now, new Date(Date.now() + 28 * 86400000).toISOString(), order.id).run()
+      commission_due_at=?, bachs_charge_id=COALESCE(bachs_charge_id, ?),
+      token_version=CASE WHEN status='paid' THEN COALESCE(token_version, 1)
+        ELSE COALESCE(success_token_version, COALESCE(token_version, 1) + 1) END,
+      updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('awaiting_payment','payment_failed','expired','paid')`)
+      .bind(now, new Date(Date.now() + 28 * 86400000).toISOString(), chargeId ? String(chargeId).slice(0, 200) : null, order.id).run()
+    if (!moved?.meta?.changes) return { matched: true, applied: false, reason: 'transition_refused' }
     const account = order.account_id ? { id: order.account_id } : await env.DB.prepare('SELECT id FROM buyer_accounts WHERE lower(email) = ?').bind(order.email.toLowerCase()).first().catch(() => null)
     await env.DB.prepare(`INSERT INTO scholarship_entitlements
       (id,order_id,account_id,email,status,activated_at,expires_at,execution_order_id,product_id) VALUES (?,?,?,?, 'active',?,?,?,?)
@@ -1285,25 +1758,119 @@ export async function scholarshipPaymentEvent(env, body, event) {
       .bind(crypto.randomUUID(), order.id, account?.id || null, order.email, now, accessExpiry(now), order.execution_order_id || null, order.product_id || 'bundle').run()
     if (order.execution_order_id) {
       await env.DB.prepare(`UPDATE outcome_orders SET payment_status='Successful', status='queued',
-        paid_at=COALESCE(paid_at,?), account_id=COALESCE(account_id,?), updated_at=CURRENT_TIMESTAMP WHERE id=?`)
+        paid_at=COALESCE(paid_at,?), account_id=COALESCE(account_id,?), updated_at=CURRENT_TIMESTAMP
+        WHERE id=? AND payment_status NOT IN ('Refunded')`)
         .bind(now, account?.id || null, order.execution_order_id).run().catch(() => {})
+      await releasePoolCapacity(env, order.execution_order_id).catch(() => {})
     }
     const email = (order.product_id || 'bundle') === 'database'
       ? await databaseCsvEmail(env, order).catch((error) => ({ sent: false, reason: error?.name || 'database-email-failed' }))
       : null
-    return { matched: true, applied: true, changed: Boolean(moved?.meta?.changes), ...(email ? { email } : {}) }
+    return { matched: true, applied: true, changed: order.status !== 'paid', ...(email ? { email } : {}) }
   }
-  if (['collection.refunded', 'refund.succeeded', 'collection.refund_succeeded'].includes(body.type) || event.status === 'REFUNDED') {
+  if (['refund.created', 'refund.failed'].includes(body.type)) {
+    await ensureRefundSchema(env).catch(() => false)
+    const failed = body.type === 'refund.failed'
+    await env.DB.prepare(`UPDATE refund_requests SET status = ?, provider_refund_id = COALESCE(provider_refund_id, ?),
+        completed_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE completed_at END, updated_at = CURRENT_TIMESTAMP
+      WHERE order_id = ? AND status IN ('queued','initiating','processing')
+        AND (provider_refund_id = ? OR provider_reference = ? OR provider_refund_id IS NULL)`)
+      .bind(failed ? 'failed' : 'processing', event.id || null, failed ? 1 : 0, order.id, event.id || '', reference).run().catch(() => {})
+    return { matched: true, applied: true, reason: failed ? 'refund_failed' : 'refund_processing' }
+  }
+  if (['collection.refunded', 'refund.succeeded', 'collection.refund_succeeded', 'refund.paid'].includes(body.type) || event.status === 'REFUNDED') {
+    if (order.status === 'refunded') return { matched: true, applied: true, refunded: true, duplicate: true }
+    if (order.status !== 'paid') return { matched: true, applied: false, reason: 'refund_order_not_paid' }
+    let refundMinor = minorOf(event?.amount) ?? minorOf(event?.settlement_amount)
+    if (refundMinor === null || refundMinor <= 0) {
+      // Desk-initiated refunds always send an explicit amount; if the
+      // provider event omits it, the live request row is the amount.
+      await ensureRefundSchema(env).catch(() => false)
+      const liveRequest = await env.DB.prepare(`SELECT amount_minor FROM refund_requests WHERE order_id = ?
+        AND status IN ('initiating','processing') ORDER BY created_at DESC LIMIT 1`).bind(order.id).first().catch(() => null)
+      refundMinor = Number(liveRequest?.amount_minor || 0) || null
+    }
+    if (refundMinor === null || refundMinor <= 0) return { matched: true, applied: false, reason: 'refund_amount_missing' }
+    const refundCurrency = event.currency || event.settlement_currency
+    if (refundCurrency && refundCurrency !== order.currency)
+      return { matched: true, applied: false, reason: 'refund_currency_mismatch' }
+    // Partial refunds accumulate in refunded_minor. Access stays and
+    // commission clawback stays pending until the cumulative total
+    // reaches the amount paid; only then is access revoked and the
+    // commission clawed back. Webhook event-id dedupe above stops a
+    // redelivery counting the same partial twice.
+    await ensureRefundSchema(env).catch(() => false)
+    const refundEventKey = event.id || body.id || null
+    if (refundEventKey) {
+      const appliedRefund = await env.DB.prepare(`SELECT id FROM refund_requests
+        WHERE order_id = ? AND provider_refund_id = ? AND status = 'paid' AND amount_minor = ? LIMIT 1`)
+        .bind(order.id, refundEventKey, refundMinor).first().catch(() => null)
+      if (appliedRefund) return { matched: true, applied: true, duplicate: true,
+        refunded: false, partial: true, refundMinor, refundedMinor: Math.max(0, Number(order.refunded_minor || 0)) }
+    }
+    const alreadyRefunded = Math.max(0, Number(order.refunded_minor || 0))
+    const totalRefunded = Math.min(Number(order.amount_minor), alreadyRefunded + refundMinor)
+    const full = totalRefunded >= Number(order.amount_minor) && Number(order.amount_minor) > 0
+    await env.DB.prepare(`UPDATE refund_requests SET status = 'paid', provider_refund_id = COALESCE(provider_refund_id, ?),
+        completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+      WHERE order_id = ? AND status IN ('queued','initiating','processing')`)
+      .bind(event.id || null, order.id).run().catch(() => {})
+    if (!full) {
+      await env.DB.prepare(`UPDATE scholarship_orders SET refunded_minor = ?,
+          refunded_at = COALESCE(refunded_at, CURRENT_TIMESTAMP),
+          commission_status = CASE WHEN partner_code IS NULL THEN commission_status ELSE 'clawback_pending' END,
+          updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'paid'`)
+        .bind(totalRefunded, order.id).run()
+      await recordAppliedScholarshipRefund(env, order, refundEventKey, refundMinor)
+      return { matched: true, applied: true, refunded: false, partial: true, refundMinor, refundedMinor: totalRefunded }
+    }
     await env.DB.batch([
-      env.DB.prepare("UPDATE scholarship_orders SET status='refunded', refunded_at=CURRENT_TIMESTAMP, commission_status='clawed_back', updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(order.id),
+      env.DB.prepare(`UPDATE scholarship_orders SET status='refunded', refunded_minor = ?,
+        refunded_at=CURRENT_TIMESTAMP, commission_status='clawed_back', updated_at=CURRENT_TIMESTAMP
+        WHERE id=? AND status='paid'`).bind(totalRefunded, order.id),
       env.DB.prepare("UPDATE scholarship_entitlements SET status='revoked', updated_at=CURRENT_TIMESTAMP WHERE order_id=?").bind(order.id),
-      ...(order.execution_order_id ? [env.DB.prepare("UPDATE outcome_orders SET payment_status='Refunded', status='refunded', updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(order.execution_order_id)] : []),
+      ...(order.execution_order_id ? [env.DB.prepare("UPDATE outcome_orders SET payment_status='Refunded', status='refunded', refunded_minor = MAX(COALESCE(refunded_minor, 0), ?), updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status IN ('Successful','Free')").bind(totalRefunded, order.execution_order_id)] : []),
     ])
-    return { matched: true, applied: true, refunded: true }
+    if (order.execution_order_id) await releasePoolCapacity(env, order.execution_order_id).catch(() => {})
+    await recordAppliedScholarshipRefund(env, order, refundEventKey, refundMinor)
+    return { matched: true, applied: true, refunded: true, refundMinor, refundedMinor: totalRefunded }
   }
   if (body.type === 'collection.failed') {
     await env.DB.prepare("UPDATE scholarship_orders SET status='payment_failed', updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='awaiting_payment'").bind(order.id).run()
     return { matched: true, applied: true }
   }
   return { matched: true, applied: false }
+}
+// Lost-webhook reconciliation for scholarship orders: ask Bachs
+// directly about the checkout session, verify amount, currency,
+// reference and metadata, then apply the same guarded transition.
+export async function reconcileScholarshipOrder(env, order, fetchImpl = null) {
+  if (!env?.DB || !order || !['awaiting_payment', 'payment_failed'].includes(order.status)) return order
+  if (!order.provider_reference) return order
+  const bachs = resolveBachsConfig(env)
+  if (!bachs.ok || (order.environment && order.environment !== bachs.environment)) return order
+  let payload = null
+  try {
+    const response = await (fetchImpl || fetch)(`${bachs.baseUrl}/v1/checkout-sessions/${encodeURIComponent(order.provider_reference)}`, {
+      headers: { Authorization: `Bearer ${bachs.apiKey}` }, signal: AbortSignal.timeout(8000),
+    })
+    if (!response.ok) return order
+    const result = await response.json().catch(() => ({}))
+    payload = result && typeof result.data === 'object' && result.data ? result.data : result
+  } catch { return order }
+  const completed = payload?.status === 'completed'
+  const paidStatus = ['succeeded', 'paid'].includes(String(payload?.payment_status || '').toLowerCase())
+  if (!completed || !paidStatus) return order
+  if (payload.reference && order.payment_reference && payload.reference !== order.payment_reference) return order
+  const metadataOrderId = payload.metadata?.scholarship_order_id || ''
+  if (metadataOrderId && metadataOrderId !== order.id) return order
+  const amountMinor = minorOf(payload.amount)
+  if (amountMinor === null || amountMinor < Number(order.amount_minor)
+    || (payload.currency && payload.currency !== order.currency)) return order
+  await scholarshipPaymentEvent(env,
+    { type: 'checkout.completed' },
+    { payment_status: 'paid', amount: payload.amount, currency: payload.currency || order.currency,
+      reference: order.payment_reference, checkout_id: order.provider_reference,
+      metadata: { scholarship_order_id: order.id } })
+  return env.DB.prepare('SELECT * FROM scholarship_orders WHERE id = ?').bind(order.id).first().catch(() => order)
 }

@@ -71,4 +71,9 @@ Manual settlement is recorded in Desk with amount, currency, method, reference a
 - Associate only agents controlled by that operator.
 - Do not promise commission publicly or in share copy.
 - Settlement is manual through Desk after completion and agreement.
-- Buyer approval and evidence rules do not change: nothing sends or submits before buyer approval, proof lives in the dashboard, email only notifies.
+- Scope access and evidence rules do not change: permitted public
+  no-login routes submit under standing authorisation from paid scope
+  plus accepted brief, account-required routes stage one clear buyer
+  step then Done I submitted, proof lives in the dashboard, email only
+  notifies. Operator terms remain draft pending legal review, see
+  docs/operator-data-handling-terms.md.

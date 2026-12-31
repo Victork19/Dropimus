@@ -1,0 +1,20 @@
+/* v117: legal and route pages share one left edge. The masthead brand,
+   route kicker, title, intro, legal cards, crosslinks and footer all
+   start on the same gutter at every width. Imported last so the older
+   masthead (24px), centred main column and footer (72px) paddings
+   cannot drift apart again. No side strips, no new colours. */
+.route-shell{--route-gutter:clamp(20px,5vw,72px)}
+.route-shell .route-masthead{padding-inline:var(--route-gutter)!important}
+.route-shell .route-main{
+  box-sizing:border-box;width:100%;max-width:1180px;margin-inline:0;
+  padding-inline:var(--route-gutter);
+}
+.route-shell .route-main .route-kicker,
+.route-shell .route-main h1,
+.route-shell .route-main .route-intro,
+.route-shell .route-main .legal-copy,
+.route-shell .route-main .legal-crosslinks{margin-left:0}
+.route-shell .route-footer{padding-inline:var(--route-gutter)}
+@media(max-width:760px){
+  .route-shell{--route-gutter:20px}
+}

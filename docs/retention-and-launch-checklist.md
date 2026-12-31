@@ -14,6 +14,10 @@
   Automated object deletion is not enabled until deletion proof is tested.
 
 ## Launch checklist
+
+Superseded where overlapping by docs/launch-checklist.md, reconciled
+31 December 2026 with owners and proof gates. Boxes below remain open
+until evidence is linked; do not tick from memory.
 - [ ] Migration 0034 applied before Worker deploy; health shows phase0.
 - [ ] Catalog unchanged: five pursuits, names, prices, scopes, slugs.
 - [ ] Customer A cannot read customer B order or document.

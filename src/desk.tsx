@@ -320,6 +320,26 @@ function Overview({ invoices, totals, executions, agents, doctrine, opsAlerts, m
     } catch (error) { onNotice(error instanceof Error ? error.message : 'Refund could not be assessed') }
     finally { setRefundBusy('') }
   }
+  const [databaseRefunds, setDatabaseRefunds] = useState<any[]>([])
+  const loadDatabaseRefunds = async () => {
+    try { const data = await deskApi('/api/scholarships/admin/database-refunds'); setDatabaseRefunds(Array.isArray(data.orders) ? data.orders : []) }
+    catch { setDatabaseRefunds([]) }
+  }
+  useEffect(() => { void loadDatabaseRefunds() }, [])
+  const initiateDatabaseRefund = async (row: any) => {
+    const remaining = Math.max(0, Number(row.remainingMinor || 0)) / 100
+    if (!(remaining > 0)) { onNotice('Nothing remains refundable on that database order.'); return }
+    const entered = window.prompt(`Exact refund amount for database order ${row.orderId} (${row.maskedEmail || ''}) in ${row.currency}. Remaining refundable: ${remaining.toFixed(2)}.`, remaining.toFixed(2))
+    if (entered === null) return
+    const amountMinor = Math.round(Number(entered) * 100)
+    if (!(amountMinor > 0) || amountMinor > Number(row.remainingMinor || 0)) { onNotice('Enter an explicit amount no larger than the remaining refundable balance. Nothing was sent.'); return }
+    if (!window.confirm(`Initiate a Bachs refund of ${(amountMinor / 100).toFixed(2)} ${row.currency} for database order ${row.orderId} in ${row.environment || 'the configured'} environment?`)) return
+    try {
+      const data = await deskApi('/api/scholarships/admin/refund', { method: 'POST', body: JSON.stringify({ orderId: row.orderId, amountMinor, confirm: true, reason: 'desk_database_refund' }) })
+      onNotice(data.idempotentReplay ? 'That database refund is already processing; nothing new was sent to Bachs.' : 'Database refund is processing with Bachs. Access and commission complete when the refund webhook lands.')
+    } catch (error) { onNotice(error instanceof Error ? error.message : 'Database refund initiation failed. Nothing was retried blindly.') }
+    await loadDatabaseRefunds(); await onRefreshDelivery()
+  }
   const clearEconomicsGate = async () => {
     if (!window.confirm('Clear the economics stop gate? Sales resume for paused categories and only later completed windows can re-trip the gate.')) return
     try {
@@ -370,6 +390,10 @@ function Overview({ invoices, totals, executions, agents, doctrine, opsAlerts, m
       {delivery?.refunds?.queue?.length ? <div className="invoice-table-wrap"><table className="invoice-table"><thead><tr><th>Order</th><th>Execution</th><th>Due</th><th>Status</th><th>SLA</th><th>Clawback</th><th>Action</th></tr></thead><tbody>
         {delivery.refunds.queue.map((item: any) => <tr key={item.orderId}><td>{item.orderId}{item.isTest ? ' (test)' : ''}<br /><small>{item.environment || 'environment unknown'}{item.chargeIdPresent ? '' : ' · charge id missing'}</small></td><td>{item.offerName || item.slug}</td><td>{moneyMinor(item.refund.outstandingMinor, item.currency || 'NGN')}<br /><small>due {moneyMinor(item.refund.dueMinor, item.currency || 'NGN')}, refunded {moneyMinor(item.refund.refundedMinor, item.currency || 'NGN')}</small></td><td>{item.refund.status.replaceAll('_', ' ')}{item.request?.errorCode ? <><br /><small>{item.request.errorCode}</small></> : null}</td><td>{item.refund.sla.initiateBy ? new Date(item.refund.sla.initiateBy).toLocaleString() : 'not set'}{item.refund.sla.breached ? <><br /><small>SLA breached</small></> : null}</td><td>{moneyMinor(item.refund.clawback.clawbackMinor, item.currency || 'NGN')}<br /><small>{item.refund.clawback.status.replaceAll('_', ' ')}</small></td><td>{['queued','failed','manual_required'].includes(item.refund.status) && item.refund.outstandingMinor > 0 ? <><button className="desk-primary" disabled={Boolean(refundBusy)} onClick={() => void initiateRefund(item)}>{refundBusy === item.orderId ? 'Initiating' : 'Initiate refund'}</button>{' '}<button className="desk-secondary" disabled={Boolean(refundBusy)} onClick={() => void assessRefund(item)}>Reassess</button></> : <small>{item.refund.status === 'processing' ? 'Waiting for Bachs refund.paid' : 'No action'}</small>}</td></tr>)}
       </tbody></table></div> : <div className="desk-empty compact"><h4>No refund due.</h4><p>Completed windows with a floor shortfall queue here automatically with buyer status, SLA and clawback.</p></div>}
+      <div className="desk-panel-head"><div><h3>Database CSV refunds</h3><p>Database-only orders have no execution order, so Desk initiates their refund here with an explicit amount and one live attempt per order. Bundle and upgrade refunds run through the execution queue above.</p></div></div>
+      {databaseRefunds.length ? <div className="invoice-table-wrap"><table className="invoice-table"><thead><tr><th>Order</th><th>Remaining</th><th>Status</th><th>Action</th></tr></thead><tbody>
+        {databaseRefunds.map((row: any) => <tr key={row.orderId}><td>{row.maskedEmail || row.orderId}<br /><small>{row.orderId} · {row.environment || 'environment unknown'}{row.chargeIdPresent ? '' : ' · charge id missing'}</small></td><td>{money(Number(row.remainingMinor || 0) / 100, row.currency)}<br /><small>paid {money(Number(row.amountMinor || 0) / 100, row.currency)}, refunded {money(Number(row.refundedMinor || 0) / 100, row.currency)}</small></td><td>{row.status}{row.request ? <><br /><small>refund {row.request.status}{row.request.errorCode ? ` · ${row.request.errorCode}` : ''}</small></> : null}</td><td>{row.status === 'paid' && Number(row.remainingMinor || 0) > 0 && !['initiating','processing'].includes(row.request?.status) ? <button className="desk-primary" onClick={() => void initiateDatabaseRefund(row)}>Initiate refund</button> : <small>{['initiating','processing'].includes(row.request?.status) ? 'Waiting for Bachs refund.paid' : 'No action'}</small>}</td></tr>)}
+      </tbody></table></div> : <div className="desk-empty compact"><h4>No paid database orders.</h4><p>Paid scholarship database orders appear here for explicit-amount refund initiation.</p></div>}
       {delivery?.refunds?.exposureMinorByCurrency && Object.keys(delivery.refunds.exposureMinorByCurrency).length > 0 && <p className="metrics-source">Refund exposure: {Object.entries(delivery.refunds.exposureMinorByCurrency).map(([currency, minor]: any) => moneyMinor(minor, currency)).join(' · ')}. SLA breached: {delivery.refunds.slaBreached}.</p>}
     </section>
     <section className="desk-panel" aria-label="Execution attribution analytics">

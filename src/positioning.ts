@@ -47,8 +47,8 @@ export const CATEGORY_POSITIONING: Record<string, CategoryPositioning> = {
     intro: '3-day sprint. Scholarships matched to you.',
     handle: ['Minimum 8 researched', 'Minimum 4 screened, 2 packs prepared', 'Submitted cap 4, minimum 0'],
     receive: 'A live shortlist, prepared or submitted.',
-    know: 'Programme terms may require you to submit.',
-    independent: 'Discover, screen and prepare applications',
+    know: 'Public no-login routes are agent-submitted. Programme terms may require you to submit account routes yourself.',
+    independent: 'Discover, screen, prepare and submit permitted public applications',
     customerNeeded: 'Transcripts, references, declarations and verification',
   },
   'grant-hunter-operator': {

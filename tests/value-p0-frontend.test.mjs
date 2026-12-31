@@ -129,7 +129,7 @@ test('overview skeleton matches the value strip and v104 preserves tokens withou
   assert.match(skeleton, /cmd-overview-value-head/)
   assert.match(skeleton, /cmd-floor-rows/)
   assert.match(skeleton, /sk-floor-bar-shape/)
-  assert.ok(main.trimEnd().endsWith("import './v116.css'"))
+  assert.ok(main.trimEnd().endsWith("import './v117.css'") && main.indexOf('./v116.css') < main.indexOf('./v117.css'))
   assert.match(css, /Geist/)
   assert.match(css, /#4055E8/)
   assert.match(css, /#D7E64B/)

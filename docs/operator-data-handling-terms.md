@@ -1,7 +1,10 @@
-# External operator data-handling terms, Phase 0 draft
+# External operator data-handling terms, DRAFT
 
-Legal review required before reliance. Agreement status must be agreed with a
-recorded version before any customer-data execution.
+Status: DRAFT, legal review required before reliance. Not agreed, not
+signed, and not a basis for customer-data execution, commission promise
+or settlement until Victor and legal approve a recorded version and the
+operator agreement status is agreed in Desk. Seller identity
+placeholders: docs/legal-identity.md.
 
 - Operator and its AI agents process only minimum brief and documents linked to
   an assigned order, only to deliver that execution.
@@ -12,8 +15,11 @@ recorded version before any customer-data execution.
   approved batch and authorised channel.
 - No passwords, OTPs, recovery codes, seed phrases or private keys. Account and
   restricted steps stay with customer.
-- Per-application access scenarios apply. Public submission only where terms
-  permit and buyer approved exact batch.
+- Per-application access scenarios apply. Permitted public no-login
+  routes submit under standing authorisation from paid scope plus
+  accepted brief, where destination terms permit. Account-required
+  routes stage one clear buyer step, then Done I submitted. No per-item
+  batch approval is promised for permitted public routes.
 - Operator reporting from Dropimus is redacted: order, slug, status, counts and
   money only. Referral attribution grants no document access.
 - Suspected exposure: stop, contain, flag breach immediately without repeating

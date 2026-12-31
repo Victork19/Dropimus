@@ -5,7 +5,7 @@ import { runWatchdog } from './orchestration.js'
 import { handlePermissionRegistry } from './permission-registry.js'
 import { handleSiteApprovals } from './site-approval-registry.js'
 import { handleScholarships, scholarshipPaymentEvent } from './scholarships.js'
-import { isD1Emergency, d1EmergencyAlert, knownUsageFloor } from './d1-reads.js'
+import { isD1Emergency, d1EmergencyAlert, d1EmergencyUntil } from './d1-reads.js'
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...extra } })
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.r2.cloudflarestorage.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' mailto:",
@@ -205,7 +205,7 @@ async function checkout(request, env, origin, cors) {
   if (!env.DB) return json({ error: 'Payment provider is not configured' }, 503, cors)
   if (!bachs.ok) return json({ error: `${bachs.error} Nothing was charged.`, code: bachs.code }, bachs.status, cors)
   const ip = request.headers.get('cf-connecting-ip') || 'unknown'
-  if (!(await checkRateLimit(env, 'invoice-checkout', ip, 20, 3600))) return json({ error: 'Too many checkout attempts. Wait a little and try again.' }, 429, { ...cors, 'Retry-After': '60' })
+  if (!(await checkRateLimit(env, 'invoice-checkout', ip, 20, 3600, 1, { failClosed: true }))) return json({ error: 'Too many checkout attempts. Wait a little and try again.' }, 429, { ...cors, 'Retry-After': '60' })
   const parsed = await readJsonBody(request, 16384)
   const body = parsed.error ? null : parsed.body
   const invoice = await getPublicInvoice(env, body?.token)
@@ -271,12 +271,15 @@ async function bachsWebhook(request, env) {
   // and idempotent, so a Bachs retry after a 500 safely replays. The old
   // order (record, swallow insert errors) could silently lose a payment.
   try {
+    const seen = await env.DB.prepare('SELECT id FROM payment_events WHERE provider_event_id = ?').bind(body.id).first().catch(() => null)
+    if (seen) return new Response('Accepted', { status: 200 })
     const scholarshipResult = await scholarshipPaymentEvent(env, body, event)
     const executionResult = await executionsPaymentEvent(env, body, event)
     const checkoutId = event.checkout_id || event.id || ''
     const payment = await env.DB.prepare('SELECT * FROM payments WHERE provider_reference = ? OR payment_reference = ?').bind(checkoutId, event.reference || '').first()
     if (payment) {
-      if (((body.type === 'collection.succeeded' && ['SUCCEEDED','ACCEPTED','OVERPAID'].includes(event.status)) || (body.type === 'checkout.completed' && event.payment_status === 'paid')) && Math.round(Number(event.amount) * 100) >= Number(payment.amount_minor) && event.currency === payment.currency) {
+      const eventAmountMinor = event.amount === undefined || event.amount === null || event.amount === '' || !Number.isFinite(Number(event.amount)) ? null : Math.round(Number(event.amount) * 100)
+      if (((body.type === 'collection.succeeded' && ['SUCCEEDED','ACCEPTED','OVERPAID'].includes(event.status)) || (body.type === 'checkout.completed' && event.payment_status === 'paid')) && eventAmountMinor !== null && eventAmountMinor >= Number(payment.amount_minor) && event.currency === payment.currency) {
         const moved = await env.DB.prepare("UPDATE payments SET status = 'Successful', successful_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Pending'").bind(payment.id).run()
         if (moved?.meta?.changes) {
           const inv = await env.DB.prepare('SELECT total_minor FROM invoices WHERE id = ?').bind(payment.invoice_id).first()
@@ -287,7 +290,7 @@ async function bachsWebhook(request, env) {
         }
       }
       if (body.type === 'collection.failed') await env.DB.prepare("UPDATE payments SET status = 'Failed', failed_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Pending'").bind(payment.id).run()
-      if (['collection.refunded','refund.succeeded','collection.refund_succeeded'].includes(body.type) || event.status === 'REFUNDED') { await ensureMetricsSchema(env); await env.DB.prepare("UPDATE payments SET status = 'Refunded', refunded_minor = ? WHERE id = ?").bind(Math.round(Number(event.amount || 0) * 100) || Number(payment.amount_minor), payment.id).run() }
+      if ((['collection.refunded','refund.succeeded','collection.refund_succeeded','refund.paid'].includes(body.type) || event.status === 'REFUNDED') && eventAmountMinor !== null && eventAmountMinor > 0 && (!event.currency || event.currency === payment.currency)) { await ensureMetricsSchema(env); await env.DB.prepare("UPDATE payments SET status = CASE WHEN ? >= amount_minor THEN 'Refunded' ELSE status END, refunded_minor = MIN(amount_minor, COALESCE(refunded_minor,0) + ?) WHERE id = ? AND status IN ('Successful','Partially Paid')").bind(eventAmountMinor, eventAmountMinor, payment.id).run() }
     }
     await env.DB.prepare('INSERT OR IGNORE INTO payment_events (id, provider_event_id, event_type, payload_json, verified) VALUES (?, ?, ?, ?, 1)').bind(id(), body.id, body.type || 'unknown', JSON.stringify(body)).run()
     // A success event we could not apply must not be silently accepted:
@@ -405,9 +408,9 @@ export default {
 
 async function handleRequest(request, env) {
     const url = new URL(request.url)
-    // Wrangler vars may not apply under keep_vars; production host plus
-    // Cloudflare ray header is the reliable emergency signal.
-    if (url.hostname.endsWith('dropimus.com') && (request.cf?.colo || request.headers.get('cf-ray')) && knownUsageFloor() >= 4500000) env = { ...env, D1_EMERGENCY_UNTIL: '2026-12-31T00:00:00Z' }
+    // D1 emergency is config-driven only (D1_EMERGENCY_UNTIL and the
+    // known-usage floor vars in worker/d1-reads.js). No date is baked
+    // into the worker, so the next emergency day needs no code change.
     // Desk lives at desk.dropimus.com root (Victor, 28 Dec 2026).
     // Main-host /desk and desk-host /desk both land on that root login.
     // Preview and worker hosts keep /desk so the login path stays testable.
@@ -432,7 +435,7 @@ async function handleRequest(request, env) {
     if (url.hostname === 'app.dropimus.com' && (url.pathname === '/executions' || url.pathname.startsWith('/executions/'))) {
       return Response.redirect(`https://dropimus.com${url.pathname}${url.search}`, 302)
     }
-    if (url.hostname === 'app.dropimus.com' && ['/privacy', '/terms', '/contact', '/desk', '/desk/'].includes(url.pathname)) {
+    if (url.hostname === 'app.dropimus.com' && ['/privacy', '/terms', '/contact', '/refunds', '/refund-policy', '/csv-licence', '/csv-license', '/data-methodology', '/desk', '/desk/'].includes(url.pathname)) {
       return Response.redirect(`${url.origin}/`, 302)
     }
     // Canonical executions. Legacy outcomes URLs redirect with the full
@@ -477,9 +480,9 @@ async function handleRequest(request, env) {
         || ['/api/executions/offers','/api/executions/locale','/api/executions/health','/api/executions/checkout','/api/executions/checkout/resume','/api/executions/status','/api/executions/approve','/api/executions/account/setup','/api/executions/account/setup-from-status','/api/executions/account/login','/api/executions/account/code/request','/api/executions/account/code/verify','/api/executions/account/logout','/api/executions/account/me','/api/executions/account/decide','/api/executions/account/document-download','/api/outcomes/offers','/api/outcomes/locale','/api/outcomes/health','/api/outcomes/checkout','/api/outcomes/checkout/resume','/api/outcomes/status','/api/outcomes/approve','/api/outcomes/account/setup','/api/outcomes/account/setup-from-status','/api/outcomes/account/login','/api/outcomes/account/code/request','/api/outcomes/account/code/verify','/api/outcomes/account/logout','/api/outcomes/account/me','/api/outcomes/account/decide','/api/outcomes/account/document-download'].includes(p)
         || p.startsWith('/api/executions/executions/') || p.startsWith('/api/outcomes/executions/')
         || ['/api/scholarships/offer','/api/scholarships/demo','/api/scholarships/feasibility','/api/scholarships/checkout','/api/scholarships/me','/api/scholarships/download-link','/api/scholarships/download.csv','/api/scholarships/search','/api/scholarships/order-status','/api/scholarships/resend-csv'].includes(p)
-      if (!allowed) return json({ ok: false, error: 'Dropimus is in D1 emergency degrade until the daily reset. Buyer sign-in, payment and downloads stay open; operator and agent reads are paused.', code: 'd1_emergency_degrade', degraded: true, retryAfterUtc: '2026-12-31T00:00:00Z' }, 503, { ...cors, 'Retry-After': '1200', 'X-Dropimus-Degraded': 'd1-emergency' })
+      if (!allowed) return json({ ok: false, error: 'Dropimus is in D1 emergency degrade until the daily reset. Buyer sign-in, payment and downloads stay open; operator and agent reads are paused.', code: 'd1_emergency_degrade', degraded: true, retryAfterUtc: d1EmergencyUntil(env) }, 503, { ...cors, 'Retry-After': '1200', 'X-Dropimus-Degraded': 'd1-emergency' })
     }
-    if (url.pathname === '/api/health' && request.method === 'GET') { const detail = { worker: 'ok', version: buildVersion, database: 'missing', ...bachsHealth(env) }; if (env.DB && !isD1Emergency(env)) { try { const result = await env.DB.prepare("SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('invoices','payments','payment_events')").first(); detail.database = Number(result?.count || 0) === 3 ? 'connected' : 'incomplete' } catch { detail.database = 'error' } } const healthy = detail.database === 'connected' || detail.database === 'degraded-static' && detail.bachs === 'configured-unverified'; const isAdmin = Boolean(await sessionFor(request, env)); return json(isAdmin ? { ok: healthy, ...detail } : { ok: healthy, version: buildVersion }, healthy ? 200 : 503, cors) }
+    if (url.pathname === '/api/health' && request.method === 'GET') { const detail = { worker: 'ok', version: buildVersion, database: 'missing', ...bachsHealth(env) }; if (env.DB && isD1Emergency(env)) detail.database = 'degraded-static'; else if (env.DB) { try { const result = await env.DB.prepare("SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('invoices','payments','payment_events')").first(); detail.database = Number(result?.count || 0) === 3 ? 'connected' : 'incomplete' } catch { detail.database = 'error' } } const healthy = detail.database === 'connected' || (detail.database === 'degraded-static' && detail.bachs === 'configured-unverified'); const isAdmin = Boolean(await sessionFor(request, env)); return json(isAdmin ? { ok: healthy, ...detail } : { ok: healthy, version: buildVersion }, healthy ? 200 : 503, cors) }
     if (url.pathname === '/api/auth/status' && request.method === 'GET') return json({ ok: true, configured: Boolean(configuredValue(env.ADMIN_EMAIL) && configuredValue(env.SESSION_SECRET) && adminPasswordConfigured(env)) }, 200, cors)
     if (url.pathname === '/api/auth/login' && request.method === 'POST') {
       const body = await request.json().catch(() => ({}))

@@ -99,7 +99,8 @@ test("audit P0 regressions: 3-day clock, sandbox isolation, refund idempotency",
   assert.match(worker, /\[3,7,14,30\]/);
   assert.match(doctrine, /window_days IN \(3,7,14,30\)/);
   assert.match(metrics, /\[3, 7, 14, 30\]/);
-  assert.match(worker, /COALESCE\(payment_environment,'live'\) != 'sandbox'/);
+  const pool = readFileSync(new URL("../worker/capacity-pool.js", import.meta.url), "utf8");
+  assert.match(pool, /COALESCE\(payment_environment,'live'\) != 'sandbox'/);
   assert.match(worker, /refund_already_recorded/);
   assert.match(worker, /refund_amount_missing/);
   assert.match(worker, /refund_order_not_paid/);

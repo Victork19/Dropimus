@@ -19,7 +19,9 @@ CREATE TABLE IF NOT EXISTS scholarship_orders (
   commission_minor INTEGER NOT NULL DEFAULT 0, commission_status TEXT NOT NULL DEFAULT 'not_earned',
   commission_due_at TEXT, paid_at TEXT, refunded_at TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  reservation_expires_at TEXT, product_id TEXT NOT NULL DEFAULT 'bundle', base_order_id TEXT
+  reservation_expires_at TEXT, product_id TEXT NOT NULL DEFAULT 'bundle', base_order_id TEXT,
+  token_version INTEGER NOT NULL DEFAULT 1, success_token_version INTEGER,
+  refunded_minor INTEGER NOT NULL DEFAULT 0, bachs_charge_id TEXT
 );
 CREATE TABLE IF NOT EXISTS scholarship_entitlements (
   id TEXT PRIMARY KEY, order_id TEXT NOT NULL UNIQUE, account_id TEXT, email TEXT NOT NULL,

@@ -16,10 +16,10 @@ test('bundle maths and 90 day access', () => {
   assert.equal(isAccessActive({ status: 'active', expires_at: '2027-03-30T00:00:00.000Z' }, new Date('2027-03-31T00:00:00Z')), false)
 })
 
-test('embedded database ships 15204 non-closed routes, strict core 1434, with facets', async () => {
+test('embedded database ships 15204 non-closed routes, generated strict counts, with facets', async () => {
   const records = await scholarshipRecords()
   assert.equal(records.length, 15204)
-  assert.equal(BUNDLE.recordCount, 1434)
+  assert.equal(BUNDLE.recordCount, 15204, 'recordCount is the shipped route count')
   assert.equal(BUNDLE.shippedRecordCount, 15204)
   assert.equal(new Set(records.map((r) => r.id)).size, 15204)
   const heldStrengths = ['official_source_gathered_url_check_stopped', 'listing_seen_not_individually_checked', 'historical_closed_flag']
@@ -143,6 +143,7 @@ function fakeDb(seed = {}) {
       if (/FROM buyer_accounts/.test(sql)) return tables.account
       if (/FROM scholarship_entitlements/.test(sql)) return tables.entitlements.find((e) => e.status === 'active' && (!/JOIN scholarship_orders o/.test(sql) || tables.orders.some((o) => o.id === e.order_id && o.environment === a[0]))) || null
       if (/UPDATE email_quota_counters/.test(sql)) return { count: 1 }
+      if (/INSERT INTO rate_limits/.test(sql)) return { count: 1 }
       if (/COUNT\(\*\).*scholarship_saved_routes/s.test(sql)) return { count: tables.saved.length }
       return null
     },
@@ -160,18 +161,20 @@ function fakeDb(seed = {}) {
         : { id: a[0], email: a[1], name: a[2], profile_json: a[3], feasible: a[4], ready_count: a[5], partner_code: a[6], expires_at: a[7], top_match_ids_json: a[8] })
       else if (/INSERT INTO outcome_orders/.test(sql)) tables.executionOrders.push({ id: a[0], slug: a[1], offer_name: a[2], email: a[4], deposit_minor: a[10], status: 'awaiting_payment', payment_status: 'Unpaid', account_id: a[15], scope_id: a[16], attribution_ref: a[19] })
       else if (/UPDATE outcome_orders SET payment_status='Successful'/.test(sql)) { const o = tables.executionOrders.find((x) => x.id === a[2]); if (o) { o.payment_status = 'Successful'; o.status = 'queued' } }
-      else if (/UPDATE outcome_orders SET payment_status='Refunded'/.test(sql)) { const o = tables.executionOrders.find((x) => x.id === a[0]); if (o) { o.payment_status = 'Refunded'; o.status = 'refunded' } }
+      else if (/UPDATE outcome_orders SET payment_status='Refunded'/.test(sql)) { const o = tables.executionOrders.find((x) => x.id === a[a.length - 1]); if (o) { o.payment_status = 'Refunded'; o.status = 'refunded'; o.refunded_minor = a[0] } }
       else if (/INSERT INTO scholarship_partner_codes/.test(sql)) {
         const existing = tables.partners.find((r) => r.code === a[0])
         const row = { code: a[0], partner_name: a[1], partner_email: a[2], rate_bps: a[3], active: 1, kind: a[4] }
         if (existing) Object.assign(existing, row); else tables.partners.push(row)
       }
       else if (/UPDATE scholarship_partner_codes SET active = 0/.test(sql)) { const r = tables.partners.find((x) => x.code === a[0]); if (r) r.active = 0; return { meta: { changes: r ? 1 : 0 } } }
-      else if (/INSERT INTO scholarship_orders/.test(sql)) tables.orders.push({ id: a[0], feasibility_id: a[1], email: a[2], name: a[3], amount_minor: a[4], currency: a[5], status: 'awaiting_payment', account_id: a[6], environment: a[7], payment_reference: a[8], partner_code: a[9], commission_minor: a[10], commission_status: a[11], execution_order_id: a[13], top_match_ids_json: a[14], product_id: a[15], base_order_id: a[16] })
+      else if (/INSERT INTO scholarship_orders/.test(sql)) tables.orders.push({ id: a[0], feasibility_id: a[1], email: a[2], name: a[3], amount_minor: a[4], currency: a[5], status: 'awaiting_payment', account_id: a[6], environment: a[7], payment_reference: a[8], partner_code: a[9], commission_minor: a[10], commission_status: a[11], execution_order_id: a[13], top_match_ids_json: a[14], product_id: a[15], base_order_id: a[16], token_version: 1, success_token_version: 2, refunded_minor: 0, bachs_charge_id: null })
       else if (/UPDATE scholarship_orders SET provider_reference/.test(sql)) { const o = tables.orders.find((x) => x.id === a[2]); o.provider_reference = a[0]; o.checkout_url = a[1] }
-      else if (/UPDATE scholarship_orders SET status='paid'/.test(sql)) { const o = tables.orders.find((x) => x.id === a[2]); o.status = 'paid'; o.commission_status = o.partner_code ? 'pending_delivery_refund_window' : 'not_earned'; o.commission_due_at = a[1]; return { meta: { changes: 1 } } }
+      else if (/UPDATE scholarship_orders SET status='paid'/.test(sql)) { const o = tables.orders.find((x) => x.id === a[3]); if (o.status !== 'paid') o.token_version = o.success_token_version ?? ((o.token_version || 1) + 1); o.status = 'paid'; o.bachs_charge_id = o.bachs_charge_id || a[2]; o.commission_status = o.partner_code ? 'pending_delivery_refund_window' : 'not_earned'; o.commission_due_at = a[1]; return { meta: { changes: 1 } } }
+      else if (/UPDATE scholarship_orders SET\s+token_version/.test(sql)) { const o = tables.orders.find((x) => x.id === a[0] && x.status === 'awaiting_payment'); if (!o) return { meta: { changes: 0 } }; const base = o.success_token_version ?? (o.token_version || 1); o.token_version = base + 1; o.success_token_version = base + 2; return { meta: { changes: 1 } } }
+      else if (/UPDATE scholarship_orders SET refunded_minor/.test(sql)) { const o = tables.orders.find((x) => x.id === a[1]); if (o) { o.refunded_minor = a[0]; if (o.partner_code) o.commission_status = 'clawback_pending' } }
       else if (/INSERT INTO scholarship_entitlements/.test(sql)) tables.entitlements.push({ id: a[0], order_id: a[1], account_id: a[2], email: a[3], status: 'active', activated_at: a[4], expires_at: a[5], execution_order_id: a[6], product_id: a[7] })
-      else if (/UPDATE scholarship_orders SET status='refunded'/.test(sql)) { const o = tables.orders.find((x) => x.id === a[0]); o.status = 'refunded'; o.commission_status = 'clawed_back' }
+      else if (/UPDATE scholarship_orders SET status='refunded'/.test(sql)) { const o = tables.orders.find((x) => x.id === a[a.length - 1]); o.status = 'refunded'; o.refunded_minor = a[0]; o.commission_status = 'clawed_back' }
       else if (/UPDATE scholarship_entitlements SET status='revoked'/.test(sql)) { const e = tables.entitlements.find((x) => x.order_id === a[0]); if (e) e.status = 'revoked' }
       else if (/INSERT INTO scholarship_fulfilment_minutes/.test(sql)) tables.fulfilment.push({ order_id: a[0], total_minutes: a[9] })
       else if (/INSERT OR IGNORE INTO email_send_log/.test(sql)) { if (tables.emailLog.has(a[0])) return { meta: { changes: 0 } }; tables.emailLog.set(a[0], { status: 'claimed', attempts: 1, detail: null, updated_at: new Date(Date.now()-60000).toISOString() }) }
@@ -250,7 +253,7 @@ test('buyer journey: internal test partner, sandbox checkout, webhook entitlemen
     })).json()
     assert.equal(fulfilment.totalMinutes, 390)
 
-    const refunded = await scholarshipPaymentEvent(env, { type: 'collection.refunded' }, { status: 'REFUNDED', reference: order.payment_reference, metadata: { scholarship_order_id: order.id } })
+    const refunded = await scholarshipPaymentEvent(env, { type: 'collection.refunded' }, { status: 'REFUNDED', amount: '14900.00', currency: 'NGN', reference: order.payment_reference, metadata: { scholarship_order_id: order.id } })
     assert.equal(refunded.refunded, true)
     assert.equal(order.commission_status, 'clawed_back')
     assert.equal(db.tables.entitlements[0].status, 'revoked')
@@ -472,8 +475,10 @@ test('database email-only checkout, no code, CSV emailed once with signed link',
     const againSandbox = await (await callScholarships(env, '/api/scholarships/checkout', {
       method: 'POST', body: { product: 'database', email: 'buyer@example.com' },
     })).json()
-    assert.equal(againSandbox.alreadyPaid, true, 'same-environment active access is explicit, not silent')
-    assert.match(againSandbox.next, /already active/)
+    assert.equal(againSandbox.code, 'check_email', 'unauthenticated email caller learns no paid state')
+    assert.equal(againSandbox.alreadyPaid, undefined)
+    assert.equal(againSandbox.orderId, undefined)
+    assert.match(againSandbox.next, /Check your email/)
     assert.doesNotMatch(page, /alreadyPaid.*location\.reload/)
     assert.match(page, /checkoutNotice/)
     const liveEnv = { ...env, BACHS_API_KEY: 'sk_live_unit_test' }
@@ -524,38 +529,42 @@ test('success confirmation first, CSV email link-only resend deduped', async () 
   const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test', SESSION_SECRET: 'unit-test-secret', BREVO_API_KEY: 'brevo-test', BREVO_SENDER_EMAIL: 'hello@dropimus.com' }
   const realFetch = globalThis.fetch
   const brevoBodies = []
+  const bachsBodies = []
   let brevoCalls = 0
   globalThis.fetch = async (url, init) => {
     if (String(url).includes('brevo.com')) {
       brevoCalls += 1; brevoBodies.push(JSON.parse(init.body))
       return Response.json({ messageId: 'msg_link_only' })
     }
+    bachsBodies.push(JSON.parse(init.body))
     return Response.json({ data: { checkout_id: 'chk_resend', checkout_url: 'https://sandbox.bachs.io/checkout/chk_resend' } })
   }
   try {
-    await callScholarships(env, '/api/scholarships/checkout', { method: 'POST', body: { product: 'database', email: 'resend@example.com' } })
+    const resendCheckout = await (await callScholarships(env, '/api/scholarships/checkout', { method: 'POST', body: { product: 'database', email: 'resend@example.com' } })).json()
     const order = db.tables.orders[0]
+    const successToken = new URL(bachsBodies[0].success_url).searchParams.get('token')
+    assert.ok(successToken && successToken !== resendCheckout.orderToken, 'success token is a separate generation never returned to the creator')
     const paid = await scholarshipPaymentEvent(env, { type: 'collection.succeeded' },
       { status: 'SUCCEEDED', amount: '4900.00', currency: 'NGN', reference: order.payment_reference, metadata: { scholarship_order_id: order.id } })
     assert.equal(paid.email.sent, true, 'link-only delivers first time')
     assert.equal(paid.email.attachment, false)
     assert.equal(brevoBodies.length, 1, 'one Brevo call per buyer')
     assert.equal(brevoBodies[0].attachment, undefined)
-    const status = await (await callScholarships(env, `/api/scholarships/order-status?order=${order.id}`)).json()
+    const status = await (await callScholarships(env, `/api/scholarships/order-status?order=${order.id}&token=${successToken}`)).json()
     assert.equal(status.csvEmailSent, true)
     assert.equal(status.csvEmailStatus, 'sent')
-    const resend = await (await callScholarships(env, '/api/scholarships/resend-csv', { method: 'POST', body: { order: order.id } })).json()
+    const resend = await (await callScholarships(env, '/api/scholarships/resend-csv', { method: 'POST', body: { order: order.id, token: successToken } })).json()
     assert.equal(resend.duplicate, true, 'corrected direct email never duplicated by resend')
     assert.equal(brevoBodies.length, 1)
     // Legacy app-host email already sent must not block one corrected
     // direct-host resend (Victor landed on dashboard, 31 Dec 2026).
     db.tables.emailLog.delete(`database-csv-complete-page:${order.id}`)
     db.tables.emailLog.set(`database-csv-download-page:${order.id}`, { status: 'sent', detail: 'legacy-msg', attempts: 2 })
-    const corrected = await (await callScholarships(env, '/api/scholarships/resend-csv', { method: 'POST', body: { order: order.id } })).json()
+    const corrected = await (await callScholarships(env, '/api/scholarships/resend-csv', { method: 'POST', body: { order: order.id, token: successToken } })).json()
     assert.equal(corrected.sent, true, 'one corrected downloads-host email after legacy send')
     assert.equal(brevoBodies.length, 2)
     assert.match(brevoBodies[1].textContent, /https:\/\/www\.dropimus\.com\/api\/scholarships\/download\.csv\?token=/)
-    const correctedAgain = await (await callScholarships(env, '/api/scholarships/resend-csv', { method: 'POST', body: { order: order.id } })).json()
+    const correctedAgain = await (await callScholarships(env, '/api/scholarships/resend-csv', { method: 'POST', body: { order: order.id, token: successToken } })).json()
     assert.equal(correctedAgain.duplicate, true)
     assert.equal(brevoBodies.length, 2, 'corrected email sent once only')
   } finally { globalThis.fetch = realFetch }
