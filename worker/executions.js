@@ -8762,7 +8762,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         inputDocumentsMap(env, visibleRows).catch(() => new Map()),
         doctrineAckMap(env, visibleRows).catch(() => new Map()),
         allocationSettings(env).catch(() => []),
-        agentsPresence(env).catch(() => ({ connected: 0, total: 0, windowMinutes: 12, agents: [], opsAlerts: [] })),
+        agentsPresence(env).catch(() => ({ connected: 0, total: 0, windowMinutes: 12, agents: [], opsAlerts: [], error: true })),
         chargeReadBudget(env, 600 + (rows.results || []).length * 40).catch(() => budget),
       ]);
       const allocationByAgent = new Map(allocationRows.map((row) => [row.agentId, row]));
@@ -8780,7 +8780,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         else entries.push({ id: row.id, slug: row.slug, offerName: orderDisplayName(row), scopeId: row.scope_id || null, scopeName: row.scope_name || null, scopeSnapshot: orderScopeSnapshot(row), accessMode: row.access_mode || null, briefCompleteAt: parseOrderDate(row.brief_complete_at), executionStartedAt: parseOrderDate(row.execution_started_at), dueAt: parseOrderDate(row.due_at), status: row.status, statusLabel: STATUS_LABELS[row.status] || row.status, paymentStatus: row.payment_status, windowDays: Number(row.window_days || 7), inputPackStatus: briefCompleteness(row).complete ? "complete" : "missing", assignment: assignmentOf(row), createdAt: row.created_at, redactedUntilClaim: true });
       }
       const presence = isTop(auth) ? presenceRaw : { ...presenceRaw, agents: (presenceRaw.agents || []).filter((a) => a.id === auth.agentId) };
-      return json({ ok: true, count: entries.length, entries, agents: presence, opsAlerts: isTop(auth) ? presence.opsAlerts : [], agentHealthPolicy: AGENT_HEALTH_POLICY, healthGateReleases: enforced.released, readBudget: { level: charged.level, estimatedRows: charged.estimatedRows, budget: charged.budget, degraded: charged.level !== "normal" } }, 200, cors);
+      return json({ ok: true, count: entries.length, entries, agents: presence, agentsError: Boolean(presenceRaw.error), opsAlerts: isTop(auth) ? presence.opsAlerts : [], agentHealthPolicy: AGENT_HEALTH_POLICY, healthGateReleases: enforced.released, readBudget: { level: charged.level, estimatedRows: charged.estimatedRows, budget: charged.budget, degraded: charged.level !== "normal" } }, 200, cors);
     }
 
     if (path === "/api/outcomes/operator/update" && request.method === "POST") {

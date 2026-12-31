@@ -176,10 +176,25 @@ function DeskApp() {
         const payload = await deskApi('/api/executions/operator/queue')
         setExecutions(Array.isArray(payload.entries) ? payload.entries : [])
         const presence = payload.agents || {}
-        if (Array.isArray(presence.agents)) setAgents(presence.agents)
         if (Array.isArray(payload.opsAlerts)) setOpsAlerts(payload.opsAlerts)
-        setControlRoomError('')
         setDeskPausedUntil('')
+        // Presence failure must never read as zero agents. The queue
+        // flags it (agentsError); fall back to the lighter agents read,
+        // and if that also fails keep last good agents with a truthful
+        // error instead of an empty registry.
+        if (payload.agentsError || presence.error || !Array.isArray(presence.agents)) {
+          try {
+            const direct = await deskApi('/api/agents')
+            if (Array.isArray(direct.agents)) setAgents(direct.agents)
+            if (Array.isArray(direct.opsAlerts)) setOpsAlerts(direct.opsAlerts)
+            setControlRoomError('')
+          } catch {
+            setControlRoomError('Agents could not be loaded just now. Requests below are current. Tap Retry in Agents.')
+          }
+        } else {
+          setAgents(presence.agents)
+          setControlRoomError('')
+        }
       } catch (error) {
         const reason = error instanceof Error ? error : new Error('The execution queue could not be loaded.')
         if (reason instanceof DeskApiError && reason.code === 'd1_emergency_degrade') setDeskPausedUntil(reason.retryAfterUtc || 'paused')
@@ -236,9 +251,9 @@ function DeskApp() {
     <aside className="desk-sidebar">
       <a className="desk-brand" href={DESK_HOME}><Mark tone="dark" /><span>Dropimus <small>Desk</small></span></a>
       <nav className="desk-nav" aria-label="Desk navigation">
-        <button className={view === 'executions' ? 'active' : ''} aria-current={view === 'executions' ? 'page' : undefined} onClick={() => setView('executions')}><span><Icon name="queue" /></span>Requests <b>{deskPausedUntil && !executions.length ? 'Paused' : executions.length}</b></button>
+        <button className={view === 'executions' ? 'active' : ''} aria-current={view === 'executions' ? 'page' : undefined} onClick={() => { setView('executions'); void loadControlRoom() }}><span><Icon name="queue" /></span>Requests <b>{deskPausedUntil && !executions.length ? 'Paused' : executions.length}</b></button>
         <button className={view === 'operator-live' ? 'active' : ''} aria-current={view === 'operator-live' ? 'page' : undefined} onClick={() => setView('operator-live')}><span><Icon name="network" /></span>Needs you</button>
-        <button className={view === 'agents' ? 'active' : ''} aria-current={view === 'agents' ? 'page' : undefined} onClick={() => setView('agents')}><span><Icon name="network" /></span>Agents <b>{deskPausedUntil && !agents.length ? 'Paused' : `${liveAgents}/${agents.length}`}</b></button>
+        <button className={view === 'agents' ? 'active' : ''} aria-current={view === 'agents' ? 'page' : undefined} onClick={() => { setView('agents'); void loadControlRoom() }}><span><Icon name="network" /></span>Agents <b>{deskPausedUntil && !agents.length ? 'Paused' : `${liveAgents}/${agents.length}`}</b></button>
         <button className={view === 'overview' ? 'active' : ''} aria-current={view === 'overview' ? 'page' : undefined} onClick={() => { setView('overview'); loadInvoices(); void loadMetrics(); void loadDelivery() }}><span><Icon name="grid" /></span>Overview</button>
         <details className="desk-nav-more">
           <summary>More{supportUnread > 0 ? ` (${supportUnread})` : ''}</summary>
@@ -258,7 +273,7 @@ function DeskApp() {
       {deskPausedUntil && <div className="desk-alert" role="alert">{deskPausedMessage(deskPausedUntil === 'paused' ? undefined : deskPausedUntil)}</div>}
       {loadError && <div className="desk-alert">{loadError} <button onClick={loadInvoices}>Retry</button></div>}
       {stepUpNeeded && <div className="desk-stepup-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeStepUp() }}><form className="desk-stepup-sheet" onSubmit={submitStepUp} role="dialog" aria-modal="true" aria-labelledby="desk-stepup-title"><header><div><h3 id="desk-stepup-title">Confirm password</h3><p>Sensitive Desk actions need a fresh password confirmation.</p></div><button className="desk-stepup-close" type="button" onClick={closeStepUp} aria-label="Close password confirmation">×</button></header><label>Desk password<input type="password" value={stepUpPassword} onChange={(e) => setStepUpPassword(e.target.value)} autoComplete="current-password" required autoFocus /></label>{stepUpError && <p className="desk-stepup-error" role="alert">{stepUpError}</p>}<div className="desk-stepup-actions"><button className="desk-secondary" type="button" onClick={closeStepUp}>Cancel</button><button className="desk-primary" type="submit">Confirm and continue</button></div></form></div>}
-      {view === 'overview' && <Overview invoices={invoices} totals={totals} executions={executions} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} delivery={delivery} deliveryError={deliveryError} onRefreshDelivery={loadDelivery} onNotice={setNotice} issuedAdmissionCode={issuedAdmissionCode} onIssueAdmissionCode={issueAdmissionCode} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={() => setView('executions')} onOpenAgents={() => setView('agents')} onOpenDoctrine={openDoctrine} />}
+      {view === 'overview' && <Overview invoices={invoices} totals={totals} executions={executions} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} delivery={delivery} deliveryError={deliveryError} onRefreshDelivery={loadDelivery} onNotice={setNotice} issuedAdmissionCode={issuedAdmissionCode} onIssueAdmissionCode={issueAdmissionCode} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={() => setView('executions')} onOpenAgents={() => { setView('agents'); void loadControlRoom() }} onOpenDoctrine={openDoctrine} />}
       {view === 'invoices' && <InvoiceRegister invoices={visible} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} onIssue={issue} onCopy={copyLink} onView={openInvoice} invoiceAction={invoiceAction} onCreate={() => setShowCreate(true)} />}
       {view === 'executions' && <ExecutionsQueue entries={executions} agents={agents} opsAlerts={opsAlerts} allocations={allocations} capacity={capacity} capacitySettings={capacitySettings} onAllocations={setAllocations} onCapacity={(nextCapacity, nextSettings) => { setCapacity(nextCapacity); setCapacitySettings(nextSettings) }} error={controlRoomError} paused={Boolean(deskPausedUntil)} onRefresh={loadControlRoom} onUpdate={updateExecution} onLoadSettings={loadAllocations} onNotice={setNotice} />}
       {view === 'agents' && <AgentsView agents={agents} opsAlerts={opsAlerts} error={controlRoomError} paused={Boolean(deskPausedUntil)} onRefresh={loadControlRoom} />}
@@ -925,9 +940,7 @@ function AgentsView({ agents, opsAlerts, error, paused, onRefresh }: { agents: A
     return `seen ${dateLabel(String(agent.lastSeenAt).slice(0, 10))}`
   }
   return <div className="desk-content">
-    <div className="page-lead"><p>Agents check and work every 8 minutes. Generating keys does not connect an agent. Pending means keys exist but no MCP call yet. Connected means seen in the last 12 minutes, idle up to 45 minutes, then offline. Disconnected is blocked until you rotate keys and allow reconnect, which shows a new pack once and leaves the old credential dead. Heartbeat immediately sweeps claimable work.</p></div>
-    <OpsAlertsPanel alerts={opsAlerts} />
-    <ConnectAgentPanel onRefresh={onRefresh} />
+    <div className="page-lead"><p>Generating keys does not connect an agent. Connected means seen in the last 12 minutes, pending means no call yet.</p></div>
     {reconnectPack && <section className="desk-panel connect-agent" aria-label="Reconnect connection pack">
       <div className="desk-panel-head"><div><h3>Reconnect pack for {reconnectPack.name}</h3></div><StatusPill tone="action" size="compact">Shown once</StatusPill></div>
       <div className="connect-agent-body">
@@ -941,7 +954,6 @@ function AgentsView({ agents, opsAlerts, error, paused, onRefresh }: { agents: A
         <details className="connect-details" open><summary>New pack for {reconnectPack.name}, shown once</summary><pre>{reconnectPack.pack}</pre></details>
       </div>
     </section>}
-    <ApprovalsPanel />
     <section className="summary-strip" aria-label="Agent presence summary">
       <div><span>Connected</span><strong>{paused && !agents.length ? 'Paused' : live}</strong><small>{paused && !agents.length ? 'not zero, agent data paused. ' : ''}{pending} pending first call, {idle} idle, {agents.length - live - idle - pending - disconnectedCount} offline, {disconnectedCount} disconnected</small></div>
       <div><span>Batches prepared</span><strong>{agents.reduce((sum, agent) => sum + (agent.batchesPrepared || 0), 0)}</strong><small>across all agents</small></div>
@@ -988,6 +1000,9 @@ function AgentsView({ agents, opsAlerts, error, paused, onRefresh }: { agents: A
           : <div className="agent-control"><button className="agent-disconnect quiet" disabled={Boolean(acting)} onClick={() => setControl({ id: agent.id, action: 'disconnect' })}>{presence === 'pending_connection' ? 'Revoke generated keys' : 'Disconnect agent'}</button></div>}
     </article> })}</section>
     : <section className="desk-panel"><div className="desk-empty"><h4>No agents registered.</h4><p>When an agent connects over MCP and heartbeats, it will appear here with its presence, current batch, and proof count.</p></div></section>}
+    <OpsAlertsPanel alerts={opsAlerts} />
+    <ConnectAgentPanel onRefresh={onRefresh} />
+    <ApprovalsPanel />
     {toast && <div className={`dropimus-toast ${toast.type}`} role={toast.type === 'error' ? 'alert' : 'status'} aria-live="polite">{toast.type === 'loading' ? <ToastSkeleton /> : <><span className="dropimus-toast-mark" aria-hidden="true">{toast.type === 'success' ? '✓' : '!'}</span><div><strong>{toast.title}</strong><p>{toast.detail}</p></div></>}{toast.type !== 'loading' && <button onClick={() => setToast(null)} aria-label="Dismiss">×</button>}</div>}
   </div>
 }
