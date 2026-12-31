@@ -188,154 +188,307 @@ const moneyBucket = (map, currency) => {
   if (!map.has(key)) map.set(key, { currency: key, grossMinor: 0, refundsMinor: 0, netMinor: 0, paidOrders: 0, invoicePayments: 0 });
   return map.get(key);
 };
+// SQL twin of isTestEmail above. Keep the two in lockstep: the seeded
+// equivalence test in tests/d1-reads-slice-d.test.mjs fails if they drift.
+const testEmailSql = (col) => {
+  const e = `lower(trim(coalesce(${col}, ''), char(9, 10, 13, 32)))`;
+  const internal = [...INTERNAL_EMAILS].map((email) => `'${email}'`).join(", ");
+  return `(CASE WHEN ${e} = '' OR ${e} IN (${internal})
+    OR substr(${e}, -12) IN ('@example.com', '@example.org')
+    OR instr(${e}, '+test@') > 0 OR substr(${e}, 1, 5) = 'test@' THEN 1 ELSE 0 END)`;
+};
+const currencyKeySql = (col) => `upper(coalesce(nullif(${col}, ''), 'NGN'))`;
+
+// Slice D (31 Dec 2026): Desk metrics used to SELECT * five tables and
+// aggregate in JS, so every uncached call returned every order, account,
+// scholarship order, invoice payment and execution event row. The same
+// five queries now aggregate in SQL (COUNT/SUM/GROUP BY) and return only
+// group rows: currencies, slug/ref buckets and distinct live buyers.
+// Segment semantics are preserved exactly (live/sandbox/test/unpaid/free/
+// legacy, linked scholarship execution orders, orders taken, revenue
+// live only) and proven against the old JS aggregation on seeded data in
+// tests/d1-reads-slice-d.test.mjs. Note the honest limit: an aggregate
+// still scans its table, so this cuts rows returned, transfer and CPU,
+// not the scan itself. The 60s Desk cache remains the scan throttle.
 export async function deskMetrics(env, now = new Date()) {
   await ensureMetricsSchema(env);
-  const orders = ((await env.DB.prepare("SELECT * FROM outcome_orders").all()).results || []);
-  let accounts = [];
-  try { accounts = ((await env.DB.prepare("SELECT id, email, created_at FROM buyer_accounts").all()).results || []); } catch { accounts = []; }
-  let scholarshipOrders = [];
-  try { scholarshipOrders = ((await env.DB.prepare("SELECT * FROM scholarship_orders").all()).results || []); } catch { scholarshipOrders = []; }
-  let invoicePayments = [];
-  try {
-    invoicePayments = ((await env.DB.prepare(`SELECT p.*, c.email AS client_email
-      FROM payments p JOIN invoices i ON i.id = p.invoice_id JOIN clients c ON c.id = i.client_id`).all()).results || []);
-  } catch { invoicePayments = []; }
-  const realAccounts = accounts.filter((account) => !isTestEmail(account.email));
-  const testInternalAccounts = accounts.length - realAccounts.length;
-  const linkedExecutionIds = new Set(scholarshipOrders.map((o) => o.execution_order_id).filter(Boolean));
+  const nowIso = now.toISOString();
+  // One grouped scan of outcome_orders. Every counter the old per-row
+  // loop produced is a SUM(CASE ...) here; grouping by slug/ref/currency/
+  // live-buyer keeps activeBySlug, execution buckets, money by currency
+  // and distinct paid buyers derivable in JS from group rows only.
+  const ordersSql = (linkedExpr) => `
+    WITH o AS (
+      SELECT slug, attribution_ref,
+        ${currencyKeySql("checkout_currency")} AS currency_key,
+        ${linkedExpr} AS linked,
+        (CASE WHEN ${testEmailSql("email")} = 1 OR coalesce(is_test, 0) <> 0 THEN 1 ELSE 0 END) AS is_test_row,
+        (CASE WHEN payment_status IN ('Successful', 'Refunded') AND paid_at IS NOT NULL AND paid_at <> '' THEN 1 ELSE 0 END) AS paid_row,
+        (CASE WHEN payment_status = 'Free' THEN 1 ELSE 0 END) AS free_row,
+        payment_status, payment_environment, status, paid_at, window_days, email,
+        coalesce(deposit_minor, 0) AS gross_minor,
+        (CASE WHEN coalesce(refunded_minor, 0) <> 0 THEN refunded_minor
+              WHEN payment_status = 'Refunded' THEN coalesce(deposit_minor, 0) ELSE 0 END) AS refunds_minor,
+        (CASE WHEN (payment_reference IS NOT NULL AND payment_reference <> '')
+                OR (provider_reference IS NOT NULL AND provider_reference <> '')
+                OR payment_status IN ('Successful', 'Refunded') THEN 1 ELSE 0 END) AS checkout_row
+      FROM outcome_orders
+    ), c AS (
+      SELECT *,
+        (CASE WHEN is_test_row = 0 AND free_row = 0 AND paid_row = 1 THEN 1 ELSE 0 END) AS paid_real
+      FROM o
+    ), f AS (
+      SELECT *,
+        (CASE WHEN is_test_row = 1 AND linked = 0 AND paid_row = 1 THEN 1 ELSE 0 END) AS test_paid,
+        (CASE WHEN paid_real = 1 AND linked = 0 AND payment_environment = 'sandbox' THEN 1 ELSE 0 END) AS sandbox_paid,
+        (CASE WHEN paid_real = 1 AND linked = 0 AND coalesce(payment_environment, '') NOT IN ('live', 'sandbox') THEN 1 ELSE 0 END) AS legacy_paid,
+        (CASE WHEN paid_real = 1 AND linked = 0 AND payment_environment = 'live' THEN 1 ELSE 0 END) AS live_paid,
+        (CASE WHEN is_test_row = 0 AND paid_row = 1 AND payment_environment = 'live' THEN 1 ELSE 0 END) AS exec_purchase
+      FROM c
+    )
+    SELECT slug, attribution_ref, currency_key,
+      (CASE WHEN live_paid = 1 THEN lower(coalesce(email, '')) END) AS buyer_key,
+      COUNT(*) AS n,
+      SUM(1 - linked) AS seg_total_taken,
+      SUM(CASE WHEN payment_status = 'Refunded' AND linked = 0 THEN 1 ELSE 0 END) AS seg_refunded,
+      SUM(is_test_row) AS excl_test,
+      SUM(test_paid) AS seg_test_paid,
+      SUM(CASE WHEN is_test_row = 0 AND free_row = 1 THEN 1 ELSE 0 END) AS excl_free,
+      SUM(CASE WHEN is_test_row = 0 AND free_row = 1 AND linked = 0 THEN 1 ELSE 0 END) AS seg_free,
+      SUM(CASE WHEN is_test_row = 0 AND free_row = 0 AND paid_row = 0 THEN 1 ELSE 0 END) AS excl_unpaid,
+      SUM(CASE WHEN is_test_row = 0 AND free_row = 0 AND paid_row = 0 AND linked = 0 THEN 1 ELSE 0 END) AS seg_unpaid,
+      SUM(sandbox_paid) AS seg_sandbox_paid,
+      SUM(legacy_paid) AS seg_legacy_paid,
+      SUM(live_paid) AS seg_live_paid,
+      SUM(CASE WHEN is_test_row = 0 AND coalesce(payment_status, '') <> 'Free' AND checkout_row = 1 THEN 1 ELSE 0 END) AS checkout_started,
+      SUM(CASE WHEN payment_status = 'Successful' AND is_test_row = 0
+                AND (linked = 1 OR payment_environment = 'live')
+                AND lower(coalesce(status, '')) NOT IN ('cancelled', 'completed', 'refunded')
+                AND julianday(paid_at) IS NOT NULL
+                AND julianday(paid_at) <= julianday(?)
+                AND julianday(?) < julianday(paid_at)
+                  + (CASE WHEN window_days IN (3, 7, 14, 30) THEN window_days ELSE 7 END)
+               THEN 1 ELSE 0 END) AS active_windows,
+      SUM(CASE WHEN live_paid = 1 THEN gross_minor ELSE 0 END) AS live_gross,
+      SUM(CASE WHEN live_paid = 1 THEN refunds_minor ELSE 0 END) AS live_refunds,
+      SUM(test_paid + sandbox_paid) AS sandbox_test_count,
+      SUM(CASE WHEN test_paid = 1 OR sandbox_paid = 1 THEN gross_minor ELSE 0 END) AS sandbox_test_gross,
+      SUM(CASE WHEN test_paid = 1 OR sandbox_paid = 1 THEN refunds_minor ELSE 0 END) AS sandbox_test_refunds,
+      SUM(exec_purchase) AS exec_purchases,
+      SUM(CASE WHEN exec_purchase = 1 THEN gross_minor ELSE 0 END) AS exec_gross,
+      SUM(CASE WHEN exec_purchase = 1 THEN refunds_minor ELSE 0 END) AS exec_refunds
+    FROM f
+    GROUP BY slug, attribution_ref, currency_key, buyer_key
+    ORDER BY slug, attribution_ref, currency_key`;
+  const scholarshipSql = (amountExpr) => `
+    WITH s AS (
+      SELECT ${currencyKeySql("currency")} AS currency_key, email, status, environment,
+        ${testEmailSql("email")} AS is_test_row,
+        (CASE WHEN lower(coalesce(status, '')) IN ('paid', 'refunded')
+                AND paid_at IS NOT NULL AND paid_at <> '' THEN 1 ELSE 0 END) AS paid_row,
+        ${amountExpr} AS amount_minor,
+        refunded_minor
+      FROM scholarship_orders
+    ), f AS (
+      SELECT *,
+        (CASE WHEN coalesce(refunded_minor, 0) <> 0 THEN refunded_minor
+              WHEN status = 'refunded' THEN amount_minor ELSE 0 END) AS refunds_minor,
+        (CASE WHEN paid_row = 1 AND is_test_row = 1 THEN 1 ELSE 0 END) AS test_paid,
+        (CASE WHEN paid_row = 1 AND is_test_row = 0 AND environment = 'sandbox' THEN 1 ELSE 0 END) AS sandbox_paid,
+        (CASE WHEN paid_row = 1 AND is_test_row = 0 AND coalesce(environment, '') NOT IN ('live', 'sandbox') THEN 1 ELSE 0 END) AS legacy_paid,
+        (CASE WHEN paid_row = 1 AND is_test_row = 0 AND environment = 'live' THEN 1 ELSE 0 END) AS live_paid
+      FROM s
+    )
+    SELECT currency_key,
+      (CASE WHEN live_paid = 1 THEN lower(coalesce(email, '')) END) AS buyer_key,
+      COUNT(*) AS n,
+      SUM(CASE WHEN lower(coalesce(status, '')) = 'refunded' THEN 1 ELSE 0 END) AS seg_refunded,
+      SUM(1 - paid_row) AS seg_unpaid,
+      SUM(test_paid) AS seg_test_paid,
+      SUM(sandbox_paid) AS seg_sandbox_paid,
+      SUM(legacy_paid) AS seg_legacy_paid,
+      SUM(live_paid) AS seg_live_paid,
+      SUM(CASE WHEN live_paid = 1 THEN amount_minor ELSE 0 END) AS live_gross,
+      SUM(CASE WHEN live_paid = 1 THEN refunds_minor ELSE 0 END) AS live_refunds,
+      SUM(test_paid + sandbox_paid) AS sandbox_test_count,
+      SUM(CASE WHEN test_paid = 1 OR sandbox_paid = 1 THEN amount_minor ELSE 0 END) AS sandbox_test_gross,
+      SUM(CASE WHEN test_paid = 1 OR sandbox_paid = 1 THEN refunds_minor ELSE 0 END) AS sandbox_test_refunds
+    FROM f
+    GROUP BY currency_key, buyer_key
+    ORDER BY currency_key`;
+  const rowsOf = async (promise) => ((await promise).results || []);
+  const [orderGroups, accountRow, scholarshipGroups, invoiceGroups, eventGroups] = await Promise.all([
+    // Linked execution orders are the fulfilment half of a scholarship
+    // bundle/upgrade; the scholarship order is its payment record. If the
+    // link column or table is absent (pre-migration database), the old
+    // code saw an empty link set, so retry with linked = 0.
+    rowsOf(env.DB.prepare(ordersSql(
+      "(CASE WHEN EXISTS (SELECT 1 FROM scholarship_orders so WHERE so.execution_order_id = outcome_orders.id) THEN 1 ELSE 0 END)"
+    )).bind(nowIso, nowIso).all()).catch(() =>
+      rowsOf(env.DB.prepare(ordersSql("0")).bind(nowIso, nowIso).all())),
+    env.DB.prepare(`SELECT COUNT(*) AS total, coalesce(SUM(${testEmailSql("email")}), 0) AS test_count FROM buyer_accounts`)
+      .first().catch(() => null),
+    // collected_minor is a runtime-ensured column; fall back to the
+    // recorded amount on a database that does not carry it yet, and to
+    // no scholarship rows when the table itself is absent (old behaviour).
+    rowsOf(env.DB.prepare(scholarshipSql(
+      "(CASE WHEN coalesce(collected_minor, 0) <> 0 THEN collected_minor ELSE coalesce(amount_minor, 0) END)"
+    )).all()).catch(() =>
+      rowsOf(env.DB.prepare(scholarshipSql("coalesce(amount_minor, 0)")).all()).catch(() => [])),
+    rowsOf(env.DB.prepare(`
+      SELECT ${currencyKeySql("p.currency")} AS currency_key, COUNT(*) AS n,
+        SUM(coalesce(p.amount_minor, 0)) AS gross_minor,
+        SUM(CASE WHEN coalesce(p.refunded_minor, 0) <> 0 THEN p.refunded_minor
+                 WHEN p.status = 'Refunded' THEN coalesce(p.amount_minor, 0) ELSE 0 END) AS refunds_minor
+      FROM payments p JOIN invoices i ON i.id = p.invoice_id JOIN clients c ON c.id = i.client_id
+      WHERE ${testEmailSql("c.email")} = 0
+        AND p.status IN ('Successful', 'Refunded') AND p.environment = 'live'
+      GROUP BY currency_key ORDER BY currency_key`).all()).catch(() => []),
+    rowsOf(env.DB.prepare(`
+      SELECT slug, attribution_ref,
+        SUM(CASE WHEN event_type = 'share' THEN 1 ELSE 0 END) AS shares,
+        SUM(CASE WHEN event_type = 'view' THEN 1 ELSE 0 END) AS views
+      FROM execution_events WHERE coalesce(is_test, 0) = 0
+      GROUP BY slug, attribution_ref ORDER BY slug, attribution_ref`).all()).catch(() => []),
+  ]);
+  const num = (value) => Number(value || 0);
   const segments = { totalTaken: 0, livePaid: 0, sandboxPaid: 0, testPaid: 0, unpaid: 0, free: 0, refunded: 0, legacyUnknownPaid: 0 };
-  const sandboxTestMoney = new Map();
-  const segMoney = (currency, minor, refunded) => { const b = moneyBucket(sandboxTestMoney, currency); b.grossMinor += Number(minor || 0); b.refundsMinor += Number(refunded || 0); b.paidOrders += 1; };
   const excluded = { sandbox: 0, test: 0, unpaid: 0, free: 0, legacyUnknownEnvironment: 0 };
   const revenue = new Map();
+  const sandboxTestMoney = new Map();
+  const paidBuyers = new Set();
+  const activeBySlug = {};
   let paidOrders = 0;
   let activeWindows = 0;
   let checkoutStarted = 0;
-  const paidBuyers = new Set();
-  const activeBySlug = {};
-  for (const order of orders) {
-    const linked = linkedExecutionIds.has(order.id);
-    if (!linked) segments.totalTaken += 1;
-    const isTest = isTestEmail(order.email) || Number(order.is_test || 0);
-    if (order.payment_status === "Refunded") segments.refunded += linked ? 0 : 1;
-    if (isTest) {
-      excluded.test += 1;
-      if (!linked && ["Successful", "Refunded"].includes(order.payment_status) && order.paid_at) { segments.testPaid += 1; segMoney(order.checkout_currency, order.deposit_minor, order.refunded_minor || (order.payment_status === "Refunded" ? order.deposit_minor : 0)); }
-      continue;
-    }
-    if (order.payment_status === "Free") { excluded.free += 1; if (!linked) segments.free += 1; continue; }
-    if (!["Successful", "Refunded"].includes(order.payment_status) || !order.paid_at) { excluded.unpaid += 1; if (!linked) segments.unpaid += 1; continue; }
-    checkoutStarted += 1;
-    if (linked) {
-      // Scholarship order is the payment record for bundle/upgrade; the
-      // linked execution order carries fulfilment and the active window.
-      const paidAt = Date.parse(order.paid_at);
-      const days = [3, 7, 14, 30].includes(Number(order.window_days)) ? Number(order.window_days) : 7;
-      if (order.payment_status === "Successful" && Number.isFinite(paidAt) && paidAt <= now.getTime() && now.getTime() < paidAt + days * 86400000 && !["cancelled", "completed", "refunded"].includes(String(order.status || "").toLowerCase())) { activeWindows += 1; activeBySlug[order.slug] = (activeBySlug[order.slug] || 0) + 1; }
-      continue;
-    }
-    if (order.payment_environment === "sandbox") { excluded.sandbox += 1; segments.sandboxPaid += 1; segMoney(order.checkout_currency, order.deposit_minor, order.refunded_minor || (order.payment_status === "Refunded" ? order.deposit_minor : 0)); continue; }
-    if (order.payment_environment !== "live") { excluded.legacyUnknownEnvironment += 1; segments.legacyUnknownPaid += 1; continue; }
-    segments.livePaid += 1;
-    const bucket = moneyBucket(revenue, order.checkout_currency);
-    bucket.grossMinor += Number(order.deposit_minor || 0);
-    bucket.refundsMinor += Number(order.refunded_minor || (order.payment_status === "Refunded" ? order.deposit_minor : 0));
-    bucket.paidOrders += 1;
-    paidOrders += 1;
-    paidBuyers.add(String(order.email || "").toLowerCase());
-    const paidAt = Date.parse(order.paid_at);
-    const days = [3, 7, 14, 30].includes(Number(order.window_days)) ? Number(order.window_days) : 7;
-    if (order.payment_status === "Successful" && Number.isFinite(paidAt)
-      && paidAt <= now.getTime() && now.getTime() < paidAt + days * 86400000
-      && !["cancelled", "completed", "refunded"].includes(String(order.status || "").toLowerCase())) {
-      activeWindows += 1;
-      activeBySlug[order.slug] = (activeBySlug[order.slug] || 0) + 1;
-    }
-  }
-  for (const order of scholarshipOrders) {
-    segments.totalTaken += 1;
-    const paid = ["paid", "refunded"].includes(String(order.status || "").toLowerCase()) && order.paid_at;
-    if (String(order.status || "").toLowerCase() === "refunded") segments.refunded += 1;
-    if (!paid) { segments.unpaid += 1; excluded.unpaid += 1; continue; }
-    const amount = Number(order.collected_minor || order.amount_minor || 0);
-    const refunded = Number(order.refunded_minor || (order.status === "refunded" ? amount : 0));
-    if (isTestEmail(order.email)) { excluded.test += 1; segments.testPaid += 1; segMoney(order.currency, amount, refunded); continue; }
-    if (order.environment === "sandbox") { excluded.sandbox += 1; segments.sandboxPaid += 1; segMoney(order.currency, amount, refunded); continue; }
-    if (order.environment !== "live") { excluded.legacyUnknownEnvironment += 1; segments.legacyUnknownPaid += 1; continue; }
-    segments.livePaid += 1;
-    const bucket = moneyBucket(revenue, order.currency);
-    bucket.grossMinor += amount; bucket.refundsMinor += refunded; bucket.paidOrders += 1;
-    paidOrders += 1; paidBuyers.add(String(order.email || "").toLowerCase());
-  }
-  const sandboxTestByCurrency = [...sandboxTestMoney.values()].sort((a, b) => a.currency.localeCompare(b.currency));
-  for (const bucket of sandboxTestByCurrency) bucket.netMinor = bucket.grossMinor - bucket.refundsMinor;
-  // Checkout conversion denominator: real orders that reached a checkout
-  // reference or a verified payment, excluding test and free rows.
-  const checkoutOrders = orders.filter((order) => !isTestEmail(order.email) && !Number(order.is_test || 0)
-    && order.payment_status !== "Free"
-    && (order.payment_reference || order.provider_reference || ["Successful", "Refunded"].includes(order.payment_status)));
-  checkoutStarted = checkoutOrders.length;
-  let paidInvoicePayments = 0;
-  for (const payment of invoicePayments) {
-    if (isTestEmail(payment.client_email)) continue;
-    if (!["Successful", "Refunded"].includes(payment.status)) continue;
-    if (payment.environment !== "live") continue;
-    const bucket = moneyBucket(revenue, payment.currency);
-    bucket.grossMinor += Number(payment.amount_minor || 0);
-    bucket.refundsMinor += Number(payment.refunded_minor || (payment.status === "Refunded" ? payment.amount_minor : 0));
-    bucket.invoicePayments += 1;
-    paidInvoicePayments += 1;
-  }
-  const byCurrency = [...revenue.values()].sort((a, b) => a.currency.localeCompare(b.currency));
-  for (const bucket of byCurrency) bucket.netMinor = bucket.grossMinor - bucket.refundsMinor;
-  let executionEvents = [];
-  try { executionEvents = ((await env.DB.prepare("SELECT * FROM execution_events WHERE COALESCE(is_test,0)=0 ORDER BY created_at ASC").all()).results || []); } catch { executionEvents = []; }
+  let executionOrders = 0;
   const executionMap = new Map();
   const executionBucket = (slug, ref) => {
     const key = `${slug || "unknown"}|${ref || "direct"}`;
     if (!executionMap.has(key)) executionMap.set(key, { slug: slug || "unknown", ref: ref || "direct", shares: 0, views: 0, checkoutStarts: 0, purchases: 0, viewConversion: null, checkoutConversion: null, revenueByCurrency: [] });
     return executionMap.get(key);
   };
-  for (const event of executionEvents) {
+  for (const event of eventGroups) {
     const bucket = executionBucket(event.slug, event.attribution_ref);
-    if (event.event_type === "share") bucket.shares += 1;
-    if (event.event_type === "view") bucket.views += 1;
+    bucket.shares += num(event.shares);
+    bucket.views += num(event.views);
   }
-  for (const order of orders) {
-    if (isTestEmail(order.email) || Number(order.is_test || 0)) continue;
-    const bucket = executionBucket(order.slug, order.attribution_ref);
-    if (order.payment_status !== "Free" && (order.payment_reference || order.provider_reference || ["Successful", "Refunded"].includes(order.payment_status))) bucket.checkoutStarts += 1;
-    if (["Successful", "Refunded"].includes(order.payment_status) && order.paid_at && order.payment_environment === "live") {
-      bucket.purchases += 1;
-      const currency = String(order.checkout_currency || "NGN").toUpperCase();
-      let money = bucket.revenueByCurrency.find((row) => row.currency === currency);
-      if (!money) { money = { currency, grossMinor: 0, refundsMinor: 0, netMinor: 0 }; bucket.revenueByCurrency.push(money); }
-      money.grossMinor += Number(order.deposit_minor || 0);
-      money.refundsMinor += Number(order.refunded_minor || (order.payment_status === "Refunded" ? order.deposit_minor : 0));
-      money.netMinor = money.grossMinor - money.refundsMinor;
+  for (const group of orderGroups) {
+    executionOrders += num(group.n);
+    segments.totalTaken += num(group.seg_total_taken);
+    segments.refunded += num(group.seg_refunded);
+    segments.testPaid += num(group.seg_test_paid);
+    segments.free += num(group.seg_free);
+    segments.unpaid += num(group.seg_unpaid);
+    segments.sandboxPaid += num(group.seg_sandbox_paid);
+    segments.legacyUnknownPaid += num(group.seg_legacy_paid);
+    segments.livePaid += num(group.seg_live_paid);
+    excluded.test += num(group.excl_test);
+    excluded.free += num(group.excl_free);
+    excluded.unpaid += num(group.excl_unpaid);
+    excluded.sandbox += num(group.seg_sandbox_paid);
+    excluded.legacyUnknownEnvironment += num(group.seg_legacy_paid);
+    checkoutStarted += num(group.checkout_started);
+    paidOrders += num(group.seg_live_paid);
+    if (group.buyer_key !== null && group.buyer_key !== undefined) paidBuyers.add(group.buyer_key);
+    const active = num(group.active_windows);
+    if (active > 0) {
+      activeWindows += active;
+      const slugKey = group.slug ?? "null";
+      activeBySlug[slugKey] = (activeBySlug[slugKey] || 0) + active;
+    }
+    if (num(group.seg_live_paid) > 0) {
+      const bucket = moneyBucket(revenue, group.currency_key);
+      bucket.grossMinor += num(group.live_gross);
+      bucket.refundsMinor += num(group.live_refunds);
+      bucket.paidOrders += num(group.seg_live_paid);
+    }
+    if (num(group.sandbox_test_count) > 0) {
+      const bucket = moneyBucket(sandboxTestMoney, group.currency_key);
+      bucket.grossMinor += num(group.sandbox_test_gross);
+      bucket.refundsMinor += num(group.sandbox_test_refunds);
+      bucket.paidOrders += num(group.sandbox_test_count);
+    }
+    // Execution attribution buckets exist for every non-test order row in
+    // the old loop. A group is all-test only when excl_test covers it.
+    if (num(group.excl_test) < num(group.n)) {
+      const bucket = executionBucket(group.slug, group.attribution_ref);
+      bucket.checkoutStarts += num(group.checkout_started);
+      bucket.purchases += num(group.exec_purchases);
+      if (num(group.exec_purchases) > 0) {
+        let money = bucket.revenueByCurrency.find((row) => row.currency === group.currency_key);
+        if (!money) { money = { currency: group.currency_key, grossMinor: 0, refundsMinor: 0, netMinor: 0 }; bucket.revenueByCurrency.push(money); }
+        money.grossMinor += num(group.exec_gross);
+        money.refundsMinor += num(group.exec_refunds);
+        money.netMinor = money.grossMinor - money.refundsMinor;
+      }
     }
   }
+  let scholarshipOrders = 0;
+  for (const group of scholarshipGroups) {
+    scholarshipOrders += num(group.n);
+    segments.totalTaken += num(group.n);
+    segments.refunded += num(group.seg_refunded);
+    segments.unpaid += num(group.seg_unpaid);
+    segments.testPaid += num(group.seg_test_paid);
+    segments.sandboxPaid += num(group.seg_sandbox_paid);
+    segments.legacyUnknownPaid += num(group.seg_legacy_paid);
+    segments.livePaid += num(group.seg_live_paid);
+    excluded.unpaid += num(group.seg_unpaid);
+    excluded.test += num(group.seg_test_paid);
+    excluded.sandbox += num(group.seg_sandbox_paid);
+    excluded.legacyUnknownEnvironment += num(group.seg_legacy_paid);
+    paidOrders += num(group.seg_live_paid);
+    if (group.buyer_key !== null && group.buyer_key !== undefined) paidBuyers.add(group.buyer_key);
+    if (num(group.seg_live_paid) > 0) {
+      const bucket = moneyBucket(revenue, group.currency_key);
+      bucket.grossMinor += num(group.live_gross);
+      bucket.refundsMinor += num(group.live_refunds);
+      bucket.paidOrders += num(group.seg_live_paid);
+    }
+    if (num(group.sandbox_test_count) > 0) {
+      const bucket = moneyBucket(sandboxTestMoney, group.currency_key);
+      bucket.grossMinor += num(group.sandbox_test_gross);
+      bucket.refundsMinor += num(group.sandbox_test_refunds);
+      bucket.paidOrders += num(group.sandbox_test_count);
+    }
+  }
+  const sandboxTestByCurrency = [...sandboxTestMoney.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+  for (const bucket of sandboxTestByCurrency) bucket.netMinor = bucket.grossMinor - bucket.refundsMinor;
+  let paidInvoicePayments = 0;
+  for (const group of invoiceGroups) {
+    const bucket = moneyBucket(revenue, group.currency_key);
+    bucket.grossMinor += num(group.gross_minor);
+    bucket.refundsMinor += num(group.refunds_minor);
+    bucket.invoicePayments += num(group.n);
+    paidInvoicePayments += num(group.n);
+  }
+  const byCurrency = [...revenue.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+  for (const bucket of byCurrency) bucket.netMinor = bucket.grossMinor - bucket.refundsMinor;
+  const totalAccounts = num(accountRow?.total);
+  const testInternalAccounts = num(accountRow?.test_count);
+  const realAccounts = totalAccounts - testInternalAccounts;
   const executions = [...executionMap.values()].map((bucket) => ({ ...bucket,
     viewConversion: bucket.views ? bucket.purchases / bucket.views : null,
     checkoutConversion: bucket.checkoutStarts ? bucket.purchases / bucket.checkoutStarts : null,
-  })).sort((a, b) => b.purchases - a.purchases || b.views - a.views || a.slug.localeCompare(b.slug));
+  })).sort((a, b) => b.purchases - a.purchases || b.views - a.views || a.slug.localeCompare(b.slug) || a.ref.localeCompare(b.ref));
   return {
     ok: true,
     generatedAt: now.toISOString(),
-    source: "D1 buyer_accounts, outcome_orders, scholarship_orders and invoice payments; revenue only from live Bachs signed-webhook payments",
+    source: "Verified buyer accounts, execution orders, scholarship orders and invoice payments; revenue only from live Bachs signed-webhook payments",
     users: {
-      totalBuyerAccounts: accounts.length,
-      totalAccounts: accounts.length,
-      realBuyerAccounts: realAccounts.length,
+      totalBuyerAccounts: totalAccounts,
+      totalAccounts,
+      realBuyerAccounts: realAccounts,
       testInternalAccounts,
       paidBuyers: paidBuyers.size,
-      accountToPaidConversion: realAccounts.length ? paidBuyers.size / realAccounts.length : null,
+      accountToPaidConversion: realAccounts ? paidBuyers.size / realAccounts : null,
     },
     orders: {
       totalTaken: segments.totalTaken,
       segments,
-      scholarshipOrders: scholarshipOrders.length,
-      executionOrders: orders.length,
+      scholarshipOrders,
+      executionOrders,
       paidOrders,
       paidInvoicePayments,
       checkoutStarted,

@@ -1824,12 +1824,32 @@ export function shapeAgent(row, now = Date.now()) {
 async function agentsPresence(env, { forceFresh = false } = {}) {
   if (!env.DB) return { connected: 0, total: 0, windowMinutes: 12, agents: [] };
   const budget = await readBudget(env).catch(() => ({ level: "normal" }));
-  const ttl = budgetLimit(budget.level, 0, 30000, 60000, 120000);
-  // In-flight dedupe in normal mode (31 Dec 2026): budgetAware bypassed
-  // dedupe entirely, so parallel Desk agents, queue and operator-live
-  // each re-ran full presence and took 8 to 13 seconds. Normal presence
-  // stays fresh; only conserve/critical budget levels cache briefly.
-  return cachedRead(env, "agents-presence", ttl, async () => { const fresh = await agentsPresenceFresh(env); await chargeReadBudget(env, 400).catch(() => {}); return fresh; }, { forceFresh });
+  const ttl = budgetLimit(budget.level, 5000, 30000, 60000, 120000);
+  // Brief presence cache (slice D, 31 Dec 2026): parallel Desk agents,
+  // queue and operator-live polls inside one page load share one presence
+  // read instead of each re-running the full enrichment. Five seconds in
+  // normal operation, longer under budget pressure; heartbeat and Desk
+  // mutations invalidate agents-presence immediately, so connected state
+  // never lags a real heartbeat by more than the invalidation path.
+  const result = await cachedRead(env, "agents-presence", ttl, async () => { const fresh = await agentsPresenceFresh(env); await chargeReadBudget(env, 400).catch(() => {}); return fresh; }, { forceFresh });
+  // Presence is time-derived: recompute it on every read so a cached
+  // enrichment can never hold an agent connected past its window, even
+  // at the longer budget-pressure TTLs. Heartbeat state itself is
+  // invalidated on write, so lastSeenAt is never stale by a real beat.
+  const now = Date.now();
+  for (const agent of result.agents || []) {
+    if (agent.pendingConnection || agent.presence === "disconnected" || agent.presence === "pending_connection") continue;
+    const seenMs = parseSeenAt(agent.lastSeenAt);
+    if (seenMs === null) continue;
+    const ageMs = Math.max(0, now - seenMs);
+    agent.presence = ageMs <= CONNECTED_WINDOW_MS ? "connected" : ageMs <= IDLE_WINDOW_MS ? "idle" : "offline";
+    agent.status = agent.presence;
+    agent.connectionState = agent.presence;
+    agent.connected = agent.presence === "connected";
+    agent.secondsAgo = Math.round(ageMs / 1000);
+  }
+  result.connected = (result.agents || []).filter((agent) => agent.connected).length;
+  return result;
 }
 async function agentsPresenceFresh(env) {
   await Promise.all([ensureAgentRegistry(env), ensureAgentCredentialSchema(env).catch(() => {})]);
@@ -1909,7 +1929,10 @@ async function agentsPresenceFresh(env) {
 // assignment, execution state, blockers, approval waits, CAPTCHA encounters and proof. Buyer
 // identity and brief contents stay out; Desk sees order and work state only.
 export async function operatorLive(env) {
-  const presence = await agentsPresence(env, { forceFresh: true });
+  // Cached presence (slice D): force-fresh here re-ran the full presence
+  // enrichment on every Desk poll and defeated the shared cache the
+  // agents and queue endpoints already used.
+  const presence = await agentsPresence(env);
   const agents = presence.agents || [];
   const agentIds = agents.map((a) => a.id).filter(Boolean);
   const currentIds = agents.map((a) => a.currentOrderId).filter(Boolean);
@@ -5022,15 +5045,45 @@ async function catalogReferenceCounts(env, slug) {
   const doctrineClaims = await count("doctrine_claims", "SELECT COUNT(*) AS count FROM doctrine_claims WHERE operator_slug = ?");
   return { orders, paidOrders, openOrders, promoCodes, activePromoCodes, doctrineClaims };
 }
+// Batched reference counts for the Desk catalog list (slice D): the old
+// per-offer path ran six counts plus six table-exists probes per offer
+// (12 queries x offers on every catalog GET). Three grouped queries now
+// cover every offer; a missing optional table reads as zero, exactly as
+// catalogReferenceCounts treated it. The single-slug counter above stays
+// for the delete guard, where exactness beats batching.
+async function catalogReferenceCountsBySlug(env) {
+  const grouped = async (sql) => ((await env.DB.prepare(sql).all().catch(() => ({ results: [] }))).results || []);
+  const [orderRows, promoRows, claimRows] = await Promise.all([
+    grouped(`SELECT slug, COUNT(*) AS orders,
+        SUM(CASE WHEN payment_status = 'Successful' THEN 1 ELSE 0 END) AS paid_orders,
+        SUM(CASE WHEN status IN ('queued','agent_working','awaiting_approval','approved','in_delivery','needs_info') THEN 1 ELSE 0 END) AS open_orders
+      FROM outcome_orders GROUP BY slug`),
+    grouped(`SELECT applies_slug AS slug, COUNT(*) AS promo_codes,
+        SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) AS active_promo_codes
+      FROM promo_codes GROUP BY applies_slug`),
+    grouped("SELECT operator_slug AS slug, COUNT(*) AS doctrine_claims FROM doctrine_claims GROUP BY operator_slug"),
+  ]);
+  const bySlug = new Map();
+  const bucket = (slug) => {
+    if (!bySlug.has(slug)) bySlug.set(slug, { orders: 0, paidOrders: 0, openOrders: 0, promoCodes: 0, activePromoCodes: 0, doctrineClaims: 0 });
+    return bySlug.get(slug);
+  };
+  for (const row of orderRows) { const b = bucket(row.slug); b.orders = Number(row.orders || 0); b.paidOrders = Number(row.paid_orders || 0); b.openOrders = Number(row.open_orders || 0); }
+  for (const row of promoRows) { const b = bucket(row.slug); b.promoCodes = Number(row.promo_codes || 0); b.activePromoCodes = Number(row.active_promo_codes || 0); }
+  for (const row of claimRows) { bucket(row.slug).doctrineClaims = Number(row.doctrine_claims || 0); }
+  return bySlug;
+}
 async function catalogOffersForDesk(env) {
   const offers = await catalogOffers(env, true);
-  return Promise.all(offers.map(async (offer) => {
-    const references = await catalogReferenceCounts(env, offer.slug);
+  const referencesBySlug = await catalogReferenceCountsBySlug(env);
+  return offers.map((offer) => {
+    const references = referencesBySlug.get(offer.slug)
+      || { orders: 0, paidOrders: 0, openOrders: 0, promoCodes: 0, activePromoCodes: 0, doctrineClaims: 0 };
     const protectedFinalFive = MARKETED_SLUGS.includes(offer.slug);
     return { ...offer, references, protectedFinalFive,
       deletable: !offer.active,
       deleteBlockReason: offer.active ? "Live executions cannot be deleted. Hide it first, then delete the hidden entry." : null };
-  }));
+  });
 }
 function catalogDeleteGuard(current, references, confirmations = {}) {
   if (!current) return { status: 404, error: "Catalog entry not found. Nothing was changed." };
@@ -6559,13 +6612,28 @@ async function sendApprovalCodeEmail(env, email, code) {
 // Support thread (loop 2): buyer-visible replies on the case, Desk badge
 // from unread buyer replies, email to the buyer on Desk reply and on
 // resolution. Email only notifies; the thread in the dashboard is proof.
-export async function supportRepliesFor(env, caseIds) {
+// limitPerCase (slice D): Desk passes a cap so one long thread cannot
+// drag every reply into every catalog poll; the latest replies win and
+// map.counts carries each case's true reply total so callers can flag
+// truncation. The buyer thread passes no cap and keeps full history.
+export async function supportRepliesFor(env, caseIds, { limitPerCase = 0 } = {}) {
   const map = new Map();
+  map.counts = new Map();
   if (!caseIds.length) return map;
   const marks = caseIds.map(() => "?").join(",");
-  const rows = ((await env.DB.prepare(`SELECT id, case_id, author, message, buyer_visible, email_status, created_at
-    FROM support_case_replies WHERE case_id IN (${marks}) ORDER BY created_at ASC, id ASC`)
-    .bind(...caseIds).all().catch(() => ({ results: [] }))).results || []);
+  const cap = Math.floor(Number(limitPerCase)) || 0;
+  const sql = cap > 0
+    ? `SELECT id, case_id, author, message, buyer_visible, email_status, created_at, reply_total FROM (
+        SELECT *, ROW_NUMBER() OVER (PARTITION BY case_id ORDER BY created_at DESC, id DESC) AS reply_rank,
+          COUNT(*) OVER (PARTITION BY case_id) AS reply_total
+        FROM support_case_replies WHERE case_id IN (${marks}))
+      WHERE reply_rank <= ? ORDER BY created_at ASC, id ASC`
+    : `SELECT id, case_id, author, message, buyer_visible, email_status, created_at,
+        COUNT(*) OVER (PARTITION BY case_id) AS reply_total
+      FROM support_case_replies WHERE case_id IN (${marks}) ORDER BY created_at ASC, id ASC`;
+  const rows = ((await env.DB.prepare(sql)
+    .bind(...(cap > 0 ? [...caseIds, cap] : caseIds)).all().catch(() => ({ results: [] }))).results || []);
+  for (const row of rows) map.counts.set(row.case_id, Number(row.reply_total || 0));
   for (const row of rows) {
     if (!map.has(row.case_id)) map.set(row.case_id, []);
     map.get(row.case_id).push({ id: row.id, author: row.author, message: row.message,
@@ -7883,23 +7951,74 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       if (request.method === "GET") {
         await ensureMetricsSchema(env).catch(() => {});
         await ensureLoop1Schema(env).catch(() => false);
-        const waitlist = ((await env.DB.prepare(`SELECT id, slug, scope_id, scope_name, name, email, reason, attribution_ref, status, created_at, notified_at
-          FROM execution_waitlist WHERE status != 'closed' ORDER BY created_at ASC LIMIT 200`).all().catch(() => ({ results: [] }))).results || [])
+        // Slice D pagination: waitlist and support used to return 200
+        // rows each plus every reply on every Desk catalog poll. Pages
+        // default to 50 (oldest waitlist first, open support first, as
+        // before), cap at 200, and carry totals; replies cap at the
+        // latest 20 per case with replyCount/repliesTruncated so Desk
+        // can show that older replies exist. Desk contract fields
+        // (offers, waitlist, supportCases, supportUnread) are unchanged;
+        // totals and page fields are additive.
+        const pageParam = (name, fallback) => {
+          const value = Math.floor(Number(url.searchParams.get(name)));
+          return Number.isFinite(value) && value > 0 ? Math.min(200, value) : fallback;
+        };
+        const offsetParam = (name) => Math.max(0, Math.floor(Number(url.searchParams.get(name))) || 0);
+        const waitlistLimit = pageParam("waitlistLimit", 50);
+        const waitlistOffset = offsetParam("waitlistOffset");
+        const supportLimit = pageParam("supportLimit", 50);
+        const supportOffset = offsetParam("supportOffset");
+        const waitlistRows = ((await env.DB.prepare(`SELECT id, slug, scope_id, scope_name, name, email, reason, attribution_ref, status, created_at, notified_at,
+            COUNT(*) OVER () AS total_count
+          FROM execution_waitlist WHERE status != 'closed' ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?`)
+          .bind(waitlistLimit, waitlistOffset).all().catch(() => ({ results: [] }))).results || []);
+        const waitlist = waitlistRows
           .map((row) => ({ id: row.id, slug: row.slug, scopeId: row.scope_id, scopeName: row.scope_name, name: row.name, email: row.email, reason: row.reason, attributionRef: row.attribution_ref, status: row.status, createdAt: row.created_at, notifiedAt: row.notified_at || null }));
-        const supportRows = ((await env.DB.prepare(`SELECT id, account_id, order_id, scholarship_order_id, email, category, message, status, created_at, updated_at, resolved_at, desk_last_read_at
-          FROM support_cases ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, created_at ASC LIMIT 200`).all().catch(() => ({ results: [] }))).results || []);
-        const supportReplies = await supportRepliesFor(env, supportRows.map((row) => row.id));
+        let waitlistTotal = waitlistRows.length ? Number(waitlistRows[0].total_count || 0) : 0;
+        if (!waitlistRows.length && waitlistOffset > 0) {
+          const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM execution_waitlist WHERE status != 'closed'").first().catch(() => null);
+          waitlistTotal = Number(count?.total || 0);
+        }
+        // Unread and reply counts are computed in SQL so capping the
+        // returned thread can never undercount the Desk badge.
+        const supportRows = ((await env.DB.prepare(`SELECT id, account_id, order_id, scholarship_order_id, email, category, message, status, created_at, updated_at, resolved_at, desk_last_read_at,
+            COUNT(*) OVER () AS total_count,
+            (SELECT COUNT(*) FROM support_case_replies r WHERE r.case_id = support_cases.id) AS reply_count,
+            (SELECT COUNT(*) FROM support_case_replies r WHERE r.case_id = support_cases.id AND r.author = 'buyer'
+              AND julianday(r.created_at) > julianday(coalesce(support_cases.desk_last_read_at, '1970-01-01T00:00:00Z'))) AS unread_count
+          FROM support_cases ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, created_at ASC, id ASC LIMIT ? OFFSET ?`)
+          .bind(supportLimit, supportOffset).all().catch(() => ({ results: [] }))).results || []);
+        let supportTotal = supportRows.length ? Number(supportRows[0].total_count || 0) : 0;
+        if (!supportRows.length && supportOffset > 0) {
+          const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM support_cases").first().catch(() => null);
+          supportTotal = Number(count?.total || 0);
+        }
+        const supportReplies = await supportRepliesFor(env, supportRows.map((row) => row.id), { limitPerCase: 20 });
         const supportCases = supportRows.map((row) => {
           const thread = supportReplies.get(row.id) || [];
+          const replyCount = Number(row.reply_count ?? supportReplies.counts?.get(row.id) ?? thread.length);
           return { id: row.id, accountId: row.account_id || null, orderId: row.order_id || null,
             scholarshipOrderId: row.scholarship_order_id || null, email: row.email, category: row.category,
             message: row.message, status: row.status, createdAt: row.created_at, updatedAt: row.updated_at,
-            resolvedAt: row.resolved_at || null, replies: thread,
-            unread: supportUnread(thread, row.desk_last_read_at, "buyer") };
+            resolvedAt: row.resolved_at || null, replies: thread, replyCount,
+            repliesTruncated: replyCount > thread.length,
+            unread: Number(row.unread_count || 0) };
         });
-        const supportUnreadTotal = supportCases.reduce((sum, item) => sum + item.unread, 0)
-          + supportCases.filter((item) => item.status === "open" && !(item.replies || []).length).length;
-        return json({ ok: true, offers: await catalogOffersForDesk(env), waitlist, supportCases, supportUnread: supportUnreadTotal }, 200, cors);
+        // Exact badge across every case, not just the returned page:
+        // unread buyer replies plus open cases with no reply yet.
+        const badgeRow = await env.DB.prepare(`SELECT
+            coalesce(SUM(unread_count), 0) + coalesce(SUM(open_no_reply), 0) AS total FROM (
+            SELECT
+              (SELECT COUNT(*) FROM support_case_replies r WHERE r.case_id = support_cases.id AND r.author = 'buyer'
+                AND julianday(r.created_at) > julianday(coalesce(support_cases.desk_last_read_at, '1970-01-01T00:00:00Z'))) AS unread_count,
+              (CASE WHEN status = 'open' AND NOT EXISTS (SELECT 1 FROM support_case_replies r WHERE r.case_id = support_cases.id) THEN 1 ELSE 0 END) AS open_no_reply
+            FROM support_cases)`).first().catch(() => null);
+        const supportUnreadTotal = badgeRow
+          ? Number(badgeRow.total || 0)
+          : supportCases.reduce((sum, item) => sum + item.unread, 0)
+            + supportCases.filter((item) => item.status === "open" && !item.replyCount).length;
+        return json({ ok: true, offers: await catalogOffersForDesk(env), waitlist, waitlistTotal, waitlistLimit, waitlistOffset,
+          supportCases, supportTotal, supportLimit, supportOffset, supportUnread: supportUnreadTotal }, 200, cors);
       }
       const parsedCatalog = await readJsonBody(request, 65536);
       if (parsedCatalog.error) return json({ ok: false, error: "Catalog payload could not be read." }, 400, cors);
@@ -8238,6 +8357,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         await env.DB.prepare("UPDATE outcome_orders SET assigned_agent_id = NULL, assigned_agent_name = NULL, claimed_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE assigned_agent_id = ?").bind(agentId).run().catch(() => {});
         await env.DB.prepare("UPDATE doctrine_claims SET state='revoked', released_at=?, release_reason=? WHERE agent_id=? AND state IN ('loaded','acknowledged')").bind(new Date().toISOString(), String(body.reason || "Agent revoked").slice(0, 300), agentId).run();
         await recordDecision(env, { agentId: "victor-desk", gate: "authority", result: "agent_revoked", reason: `${agentId}: ${body.reason || "Revoked in Doctrine Desk"}` });
+        invalidateCachedReads(env, "agents-presence");
         return json({ ok: true, action: "revoke_agent", agentId, registry: await doctrineRegistry(env) }, 200, cors);
       }
       return json({ ok: false, error: "Unknown Doctrine control action." }, 400, cors);
@@ -8246,7 +8366,13 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
     if (path === "/api/desk/operator-live" && request.method === "GET") {
       if (!controlRoomAdmin) return json({ ok: false, error: "Operator live page is Desk only." }, 403, cors);
       if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
-      await enforceAgentHealthGates(env, { source: "desk_operator_live" }).catch(() => ({ released: [] }));
+      // Health enforcement is an idempotent sweep, throttled like the
+      // queue endpoint (slice D): one run per minute per isolate across
+      // all Desk polls, not one per operator-live/agents/queue poll.
+      // Claim and heartbeat paths still enforce unthrottled.
+      if (shouldRunThrottled(env, "desk-health-enforce", 60000)) {
+        await enforceAgentHealthGates(env, { source: "desk_operator_live" }).catch(() => ({ released: [] }));
+      }
       return json(await operatorLive(env), 200, cors);
     }
 
@@ -8254,7 +8380,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const auth = await authenticateOperator(request, env, controlRoomAdmin);
       if (!auth) return json({ ok: false, error: "Unauthorized." }, 401, cors);
       if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
-      const enforced = await enforceAgentHealthGates(env, { source: "desk_agents" }).catch(() => ({ released: [] }));
+      const enforced = shouldRunThrottled(env, "desk-health-enforce", 60000)
+        ? await enforceAgentHealthGates(env, { source: "desk_agents" }).catch(() => ({ released: [] })) : { released: [] };
       const presence = await agentsPresence(env);
       const visible = isTop(auth) ? presence.agents : presence.agents.filter((a) => a.id === auth.agentId);
       return json({ ok: true, connectedAgents: presence.connected, totalAgents: presence.total, windowMinutes: presence.windowMinutes, expectedCheckIntervalMinutes: 8, agents: visible, opsAlerts: isTop(auth) ? presence.opsAlerts : [], agentHealthPolicy: AGENT_HEALTH_POLICY, healthGateReleases: enforced.released }, 200, cors);
@@ -8608,7 +8735,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
     if (path === "/api/outcomes/operator/queue" && request.method === "GET") {
       const auth = await authenticateOperator(request, env, controlRoomAdmin);
       if (!auth) return json({ ok: false, error: "Unauthorized. Send your per-agent credential or sign in to the Desk." }, 401, cors);
-      const enforced = shouldRunThrottled(env, "desk-queue-health-enforce", 60000)
+      const enforced = shouldRunThrottled(env, "desk-health-enforce", 60000)
         ? await enforceAgentHealthGates(env, { source: "desk_queue" }).catch(() => ({ released: [] })) : { released: [] };
       if (shouldRunThrottled(env, "desk-queue-public-default-heal", 60000)) await healPublicDefaultItems(env).catch(() => 0);
       const status = url.searchParams.get("status") || "";

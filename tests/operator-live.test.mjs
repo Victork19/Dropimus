@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -75,7 +75,13 @@ test("operator live is Desk only and shows exact approval wait, CAPTCHA encounte
   const cookie = { Cookie: login.headers.get("set-cookie").split(";")[0] };
   await call(env, "/api/agents", { headers: cookie });
   db.prepare(`UPDATE mcp_agents SET current_action = 'Waiting approval', last_method = 'tools/call:prepare_batch', last_work_action = 'prepare_batch', last_work_order_id = 'drp_live000001', last_work_at = ?, current_order_id = 'drp_live000001', current_batch_title = 'Restricted roles', current_batch_status = 'awaiting_approval' WHERE id = 'agent-live'`).run(prepared);
+  // Slice D: presence is cached briefly (5s); heartbeat and Desk
+  // mutations invalidate it, but this direct DB seed bypasses both, so
+  // advance the clock past the TTL before reading operator live.
+  mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  mock.timers.tick(6000);
   const live = await call(env, "/api/desk/operator-live", { headers: cookie });
+  mock.timers.reset();
   assert.equal(live.status, 200, live.text);
   assert.equal(live.json.summary.waitingApproval, 1);
   const agent = live.json.agents.find((a) => a.id === "agent-live");

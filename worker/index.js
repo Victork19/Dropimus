@@ -365,14 +365,49 @@ async function bachsWebhook(request, env) {
   }
   return new Response('Accepted', { status: 200 })
 }
-async function listInvoices(env) {
-  const rows = await env.DB.prepare("SELECT i.*, c.name AS client_name, c.email AS client_email, COALESCE((SELECT SUM(amount_minor) FROM payments p WHERE p.invoice_id = i.id AND p.status = 'Successful'), 0) AS paid_minor FROM invoices i JOIN clients c ON c.id = i.client_id ORDER BY i.created_at DESC").all()
-  return Promise.all(rows.results.map(async (row) => {
-    // M1: token plaintext and hash never leave in the admin list. The Desk
-    // copies a link through public-link, which rotates and returns it once.
-    const { public_token, public_token_hash, ...safe } = row
-    return { ...safe, items: (await env.DB.prepare('SELECT name, description, quantity, unit_price_minor, line_total_minor FROM invoice_items WHERE invoice_id = ? ORDER BY position').bind(row.id).all()).results }
-  }))
+// Slice D (31 Dec 2026): the invoice list was unbounded with one items
+// query per invoice (1 + N queries, every row returned). It is now one
+// grouped query over a bounded page: items ride json_group_array in
+// position order, paid_minor is computed only for page rows, and a
+// window count carries totalCount. Desk still receives a plain array
+// (newest 100 by default) with X-Total-Count; ?format=paged returns
+// { rows, totalCount, limit, offset } and ?limit/&offset page through.
+export const INVOICE_PAGE_DEFAULT = 100
+export const INVOICE_PAGE_MAX = 200
+async function listInvoices(env, { limit = INVOICE_PAGE_DEFAULT, offset = 0 } = {}) {
+  const pageLimit = Math.min(INVOICE_PAGE_MAX, Math.max(1, Math.floor(Number(limit)) || INVOICE_PAGE_DEFAULT))
+  const pageOffset = Math.max(0, Math.floor(Number(offset)) || 0)
+  const rows = await env.DB.prepare(`WITH page AS (
+      SELECT i.*, c.name AS client_name, c.email AS client_email,
+        COALESCE((SELECT SUM(amount_minor) FROM payments p WHERE p.invoice_id = i.id AND p.status = 'Successful'), 0) AS paid_minor,
+        COUNT(*) OVER () AS total_count
+      FROM invoices i JOIN clients c ON c.id = i.client_id
+      ORDER BY i.created_at DESC, i.id DESC LIMIT ? OFFSET ?)
+    SELECT page.*,
+      COALESCE((SELECT json_group_array(json_object(
+          'name', name, 'description', description, 'quantity', quantity,
+          'unit_price_minor', unit_price_minor, 'line_total_minor', line_total_minor)
+        ORDER BY position) FROM invoice_items WHERE invoice_id = page.id), '[]') AS items_json
+    FROM page`).bind(pageLimit, pageOffset).all()
+  const results = rows.results || []
+  let totalCount = results.length ? Number(results[0].total_count || 0) : 0
+  if (!results.length && pageOffset > 0) {
+    // An empty page past the end carries no window count; one count
+    // query on that rare path keeps totalCount truthful.
+    const count = await env.DB.prepare('SELECT COUNT(*) AS total FROM invoices i JOIN clients c ON c.id = i.client_id').first().catch(() => null)
+    totalCount = Number(count?.total || 0)
+  }
+  return {
+    rows: results.map((row) => {
+      // M1: token plaintext and hash never leave in the admin list. The Desk
+      // copies a link through public-link, which rotates and returns it once.
+      const { public_token, public_token_hash, total_count, items_json, ...safe } = row
+      let items = []
+      try { items = JSON.parse(items_json || '[]') } catch { items = [] }
+      return { ...safe, items: Array.isArray(items) ? items : [] }
+    }),
+    totalCount, limit: pageLimit, offset: pageOffset,
+  }
 }
 async function createInvoice(request, env) {
   const parsedBody = await readJsonBody(request, 65536); const body = parsedBody.error ? null : parsedBody.body; if (!body?.client || !Array.isArray(body.items) || !body.items.length) return json({ error: 'Client and line items are required' }, 400)
@@ -661,7 +696,7 @@ async function handleRequest(request, env) {
     if (url.pathname === '/api/mcp-connection' && request.method === 'GET') return mcpConnection(request, env, cors)
     if (url.pathname === '/api/settings' && request.method === 'GET') return getSettings(request, env, cors)
     if (url.pathname === '/api/settings' && request.method === 'PUT') return saveSettings(request, env, cors)
-    if (url.pathname === '/api/invoices' && request.method === 'GET') { const error = await adminOnly(request, env); return error || json(await listInvoices(env), 200, cors) }
+    if (url.pathname === '/api/invoices' && request.method === 'GET') { const error = await adminOnly(request, env); if (error) return error; const page = await listInvoices(env, { limit: url.searchParams.get('limit') ?? undefined, offset: url.searchParams.get('offset') ?? undefined }); const headers = { ...cors, 'X-Total-Count': String(page.totalCount) }; return url.searchParams.get('format') === 'paged' ? json(page, 200, headers) : json(page.rows, 200, headers) }
     if (url.pathname === '/api/invoices' && request.method === 'POST') { const error = await adminOnly(request, env); return error || createInvoice(request, env) }
     if (url.pathname.match(/^\/api\/invoices\/[^/]+\/public-link$/) && request.method === 'POST') return publicLink(request, env, url.pathname.split('/')[3])
     if (url.pathname.match(/^\/api\/invoices\/[^/]+\/issue$/) && request.method === 'POST') { const error = await adminOnly(request, env); if (error) return error; const invoiceId = url.pathname.split('/')[3]; await env.DB.prepare("UPDATE invoices SET status = 'Issued', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'Draft'").bind(invoiceId).run(); return json({ ok: true }, 200, cors) }

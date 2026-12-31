@@ -1,7 +1,7 @@
 // Worker tests against a real SQLite database (node:sqlite) behind a
 // minimal D1 shim, with the actual migrations applied in order.
 // Run: npm test   (Node 22.5+ for node:sqlite; developed on Node 24)
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -507,6 +507,11 @@ test("presence expires: connected to idle to offline, legacy timestamps read as 
   assert.equal(agent.connected, false);
 
   backdate(50);
+  // Slice D: presence enrichment is cached briefly (5s) and heartbeat
+  // invalidates it; this direct DB backdate bypasses invalidation, so
+  // advance the clock past the TTL before re-reading.
+  mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  mock.timers.tick(6000);
   agent = await listAgents();
   assert.equal(agent.presence, "offline");
   assert.equal(agent.currentBatchTitle, "Batch one");
@@ -515,11 +520,13 @@ test("presence expires: connected to idle to offline, legacy timestamps read as 
   const legacy = new Date(Date.now() - 2 * 60000).toISOString().slice(0, 19).replace("T", " ");
   db.prepare("INSERT INTO mcp_agents (id, name, status, last_seen_at, first_seen_at) VALUES ('legacy-agent', 'Legacy', 'connected', ?, ?)")
     .run(legacy, legacy);
+  mock.timers.tick(6000); // past the brief presence cache, as above
   const res = await call(env, "/api/agents", { headers: await agentHeaders(env) });
   const legacyAgent = res.json.agents.find((a) => a.id === "legacy-agent");
   assert.equal(legacyAgent.presence, "connected");
   assert.ok(legacyAgent.lastSeenAt.endsWith("Z"));
   assert.equal(res.json.connectedAgents, 2); // seeded capacity agent plus legacy agent
+  mock.timers.reset();
 });
 
 test("multi-agent claiming: claim_next splits work, conflicts 409, non-owner blocked, release frees", async () => {

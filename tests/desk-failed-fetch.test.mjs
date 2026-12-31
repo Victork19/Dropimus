@@ -22,7 +22,7 @@ test('control room loads once, deduped, queue carries agents, refresh keeps last
 })
 
 test('presence dedupes in-flight and enrichment reads run in parallel', () => {
-  assert.ok(executions.includes('return cachedRead(env, "agents-presence", ttl'))
+  assert.ok(executions.includes('cachedRead(env, "agents-presence", ttl')) // slice D: result recomputes time-derived presence
   assert.ok(!executions.includes('"agents-presence", ttl, async () => { const fresh = await agentsPresenceFresh(env); await chargeReadBudget(env, 400).catch(() => {}); return fresh; }, { forceFresh, budgetAware: true }'))
   assert.ok(executions.includes('const [claimedRows, statsRows, actualRows, health, opsAlerts] = await Promise.all(['))
 })
