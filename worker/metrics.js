@@ -193,12 +193,19 @@ export async function deskMetrics(env, now = new Date()) {
   const orders = ((await env.DB.prepare("SELECT * FROM outcome_orders").all()).results || []);
   let accounts = [];
   try { accounts = ((await env.DB.prepare("SELECT id, email, created_at FROM buyer_accounts").all()).results || []); } catch { accounts = []; }
+  let scholarshipOrders = [];
+  try { scholarshipOrders = ((await env.DB.prepare("SELECT * FROM scholarship_orders").all()).results || []); } catch { scholarshipOrders = []; }
   let invoicePayments = [];
   try {
     invoicePayments = ((await env.DB.prepare(`SELECT p.*, c.email AS client_email
       FROM payments p JOIN invoices i ON i.id = p.invoice_id JOIN clients c ON c.id = i.client_id`).all()).results || []);
   } catch { invoicePayments = []; }
   const realAccounts = accounts.filter((account) => !isTestEmail(account.email));
+  const testInternalAccounts = accounts.length - realAccounts.length;
+  const linkedExecutionIds = new Set(scholarshipOrders.map((o) => o.execution_order_id).filter(Boolean));
+  const segments = { totalTaken: 0, livePaid: 0, sandboxPaid: 0, testPaid: 0, unpaid: 0, free: 0, refunded: 0, legacyUnknownPaid: 0 };
+  const sandboxTestMoney = new Map();
+  const segMoney = (currency, minor, refunded) => { const b = moneyBucket(sandboxTestMoney, currency); b.grossMinor += Number(minor || 0); b.refundsMinor += Number(refunded || 0); b.paidOrders += 1; };
   const excluded = { sandbox: 0, test: 0, unpaid: 0, free: 0, legacyUnknownEnvironment: 0 };
   const revenue = new Map();
   let paidOrders = 0;
@@ -207,12 +214,29 @@ export async function deskMetrics(env, now = new Date()) {
   const paidBuyers = new Set();
   const activeBySlug = {};
   for (const order of orders) {
-    if (isTestEmail(order.email) || Number(order.is_test || 0)) { excluded.test += 1; continue; }
-    if (order.payment_status === "Free") { excluded.free += 1; continue; }
-    if (!["Successful", "Refunded"].includes(order.payment_status) || !order.paid_at) { excluded.unpaid += 1; continue; }
+    const linked = linkedExecutionIds.has(order.id);
+    if (!linked) segments.totalTaken += 1;
+    const isTest = isTestEmail(order.email) || Number(order.is_test || 0);
+    if (order.payment_status === "Refunded") segments.refunded += linked ? 0 : 1;
+    if (isTest) {
+      excluded.test += 1;
+      if (!linked && ["Successful", "Refunded"].includes(order.payment_status) && order.paid_at) { segments.testPaid += 1; segMoney(order.checkout_currency, order.deposit_minor, order.refunded_minor || (order.payment_status === "Refunded" ? order.deposit_minor : 0)); }
+      continue;
+    }
+    if (order.payment_status === "Free") { excluded.free += 1; if (!linked) segments.free += 1; continue; }
+    if (!["Successful", "Refunded"].includes(order.payment_status) || !order.paid_at) { excluded.unpaid += 1; if (!linked) segments.unpaid += 1; continue; }
     checkoutStarted += 1;
-    if (order.payment_environment === "sandbox") { excluded.sandbox += 1; continue; }
-    if (order.payment_environment !== "live") { excluded.legacyUnknownEnvironment += 1; continue; }
+    if (linked) {
+      // Scholarship order is the payment record for bundle/upgrade; the
+      // linked execution order carries fulfilment and the active window.
+      const paidAt = Date.parse(order.paid_at);
+      const days = [3, 7, 14, 30].includes(Number(order.window_days)) ? Number(order.window_days) : 7;
+      if (order.payment_status === "Successful" && Number.isFinite(paidAt) && paidAt <= now.getTime() && now.getTime() < paidAt + days * 86400000 && !["cancelled", "completed", "refunded"].includes(String(order.status || "").toLowerCase())) { activeWindows += 1; activeBySlug[order.slug] = (activeBySlug[order.slug] || 0) + 1; }
+      continue;
+    }
+    if (order.payment_environment === "sandbox") { excluded.sandbox += 1; segments.sandboxPaid += 1; segMoney(order.checkout_currency, order.deposit_minor, order.refunded_minor || (order.payment_status === "Refunded" ? order.deposit_minor : 0)); continue; }
+    if (order.payment_environment !== "live") { excluded.legacyUnknownEnvironment += 1; segments.legacyUnknownPaid += 1; continue; }
+    segments.livePaid += 1;
     const bucket = moneyBucket(revenue, order.checkout_currency);
     bucket.grossMinor += Number(order.deposit_minor || 0);
     bucket.refundsMinor += Number(order.refunded_minor || (order.payment_status === "Refunded" ? order.deposit_minor : 0));
@@ -228,6 +252,23 @@ export async function deskMetrics(env, now = new Date()) {
       activeBySlug[order.slug] = (activeBySlug[order.slug] || 0) + 1;
     }
   }
+  for (const order of scholarshipOrders) {
+    segments.totalTaken += 1;
+    const paid = ["paid", "refunded"].includes(String(order.status || "").toLowerCase()) && order.paid_at;
+    if (String(order.status || "").toLowerCase() === "refunded") segments.refunded += 1;
+    if (!paid) { segments.unpaid += 1; excluded.unpaid += 1; continue; }
+    const amount = Number(order.collected_minor || order.amount_minor || 0);
+    const refunded = Number(order.refunded_minor || (order.status === "refunded" ? amount : 0));
+    if (isTestEmail(order.email)) { excluded.test += 1; segments.testPaid += 1; segMoney(order.currency, amount, refunded); continue; }
+    if (order.environment === "sandbox") { excluded.sandbox += 1; segments.sandboxPaid += 1; segMoney(order.currency, amount, refunded); continue; }
+    if (order.environment !== "live") { excluded.legacyUnknownEnvironment += 1; segments.legacyUnknownPaid += 1; continue; }
+    segments.livePaid += 1;
+    const bucket = moneyBucket(revenue, order.currency);
+    bucket.grossMinor += amount; bucket.refundsMinor += refunded; bucket.paidOrders += 1;
+    paidOrders += 1; paidBuyers.add(String(order.email || "").toLowerCase());
+  }
+  const sandboxTestByCurrency = [...sandboxTestMoney.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+  for (const bucket of sandboxTestByCurrency) bucket.netMinor = bucket.grossMinor - bucket.refundsMinor;
   // Checkout conversion denominator: real orders that reached a checkout
   // reference or a verified payment, excluding test and free rows.
   const checkoutOrders = orders.filter((order) => !isTestEmail(order.email) && !Number(order.is_test || 0)
@@ -281,13 +322,20 @@ export async function deskMetrics(env, now = new Date()) {
   return {
     ok: true,
     generatedAt: now.toISOString(),
-    source: "D1 buyer_accounts, outcome_orders and invoice payments; revenue only from live Bachs signed-webhook payments",
+    source: "D1 buyer_accounts, outcome_orders, scholarship_orders and invoice payments; revenue only from live Bachs signed-webhook payments",
     users: {
-      totalBuyerAccounts: realAccounts.length,
+      totalBuyerAccounts: accounts.length,
+      totalAccounts: accounts.length,
+      realBuyerAccounts: realAccounts.length,
+      testInternalAccounts,
       paidBuyers: paidBuyers.size,
       accountToPaidConversion: realAccounts.length ? paidBuyers.size / realAccounts.length : null,
     },
     orders: {
+      totalTaken: segments.totalTaken,
+      segments,
+      scholarshipOrders: scholarshipOrders.length,
+      executionOrders: orders.length,
       paidOrders,
       paidInvoicePayments,
       checkoutStarted,
@@ -296,7 +344,7 @@ export async function deskMetrics(env, now = new Date()) {
       activeBySlug,
       capacity: { activeWindows: 5, clientPipeline: 2, scholarshipGrant: 2 },
     },
-    revenue: { byCurrency },
+    revenue: { byCurrency, sandboxTestByCurrency, sandboxTestNote: "Sandbox and test/internal paid amounts are shown for reconciliation only and are never revenue." },
     executions: { rows: executions, totals: {
       shares: executions.reduce((n, r) => n + r.shares, 0),
       views: executions.reduce((n, r) => n + r.views, 0),

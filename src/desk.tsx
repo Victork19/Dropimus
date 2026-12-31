@@ -372,18 +372,19 @@ function Overview({ invoices, totals, executions, agents, doctrine, opsAlerts, m
   return <div className="desk-content desk-overview">
     <FlowMap executions={executions} agents={agents} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={onOpenExecutions} onOpenAgents={onOpenAgents} onOpenDoctrine={onOpenDoctrine} />
     <section className="desk-panel metrics-panel" aria-label="Verified users and revenue">
-      <div className="desk-panel-head"><div><h3>Total users and generated revenue</h3><p>Verified live payments only. Sandbox, test, unpaid, free and legacy unknown-environment rows are excluded.</p></div></div>
+      <div className="desk-panel-head"><div><h3>Total users, orders taken and revenue</h3><p>Every account and order is counted and labelled. Revenue is verified live payments only; sandbox and test amounts are reconciliation, never revenue.</p></div></div>
       {metricsError ? <div className="desk-empty compact"><h4>Metrics unavailable.</h4><p>{metricsError}</p></div> : !metrics ? <MetricsSkeleton /> : <>
         <div className="metrics-grid">
-          <div><span>Total users</span><strong>{metrics.users.totalBuyerAccounts}</strong><small>real buyer accounts</small></div>
-          <div><span>Paid buyers</span><strong>{metrics.users.paidBuyers}</strong><small>{pct(metrics.users.accountToPaidConversion)} account conversion</small></div>
-          <div><span>Paid orders</span><strong>{metrics.orders.paidOrders}</strong><small>{pct(metrics.orders.checkoutConversion)} checkout conversion</small></div>
+          <div><span>Total users</span><strong>{metrics.users.totalAccounts ?? metrics.users.totalBuyerAccounts}</strong><small>{metrics.users.realBuyerAccounts ?? 0} real · {metrics.users.testInternalAccounts ?? 0} test/internal</small></div>
+          <div><span>Orders taken</span><strong>{metrics.orders.totalTaken ?? metrics.orders.paidOrders}</strong><small>{metrics.orders.segments?.livePaid ?? metrics.orders.paidOrders} live paid · {metrics.orders.segments?.sandboxPaid ?? 0} sandbox paid · {metrics.orders.segments?.testPaid ?? 0} test paid · {metrics.orders.segments?.unpaid ?? 0} unpaid</small></div>
+          <div><span>Live paid buyers</span><strong>{metrics.users.paidBuyers}</strong><small>{pct(metrics.users.accountToPaidConversion)} real account conversion</small></div>
           <div><span>Active scopes</span><strong>{metrics.orders.activeWindows}</strong><small>dynamic agent capacity</small></div>
         </div>
         <div className="metrics-revenue">
           {metrics.revenue.byCurrency.length ? metrics.revenue.byCurrency.map((row: any) => <div key={row.currency}><span>{row.currency} gross generated</span><strong>{moneyMinor(row.grossMinor, row.currency)}</strong><small>Refunds {moneyMinor(row.refundsMinor, row.currency)} · Net {moneyMinor(row.netMinor, row.currency)} · {row.paidOrders} scope orders · {row.invoicePayments} invoice payments</small></div>) : <div><span>Gross generated revenue</span><strong>No verified live revenue yet</strong><small>Revenue appears only after a live Bachs payment is verified by signed webhook.</small></div>}
         </div>
-        <p className="metrics-source">Source: {metrics.source}. Excluded: {metrics.excluded.sandbox} sandbox, {metrics.excluded.test} test, {metrics.excluded.unpaid} unpaid, {metrics.excluded.free} free, {metrics.excluded.legacyUnknownEnvironment} legacy unknown environment. Currencies are never blended.</p>
+        {metrics.revenue.sandboxTestByCurrency?.length ? <p className="metrics-source">Sandbox/test paid, not revenue: {metrics.revenue.sandboxTestByCurrency.map((row: any) => `${moneyMinor(row.grossMinor, row.currency)} gross across ${row.paidOrders} orders`).join(' · ')}.</p> : null}
+        <p className="metrics-source">Source: {metrics.source}. Orders taken counts execution orders plus scholarship database, bundle and upgrade orders once. Excluded from live revenue: {metrics.excluded.sandbox} sandbox, {metrics.excluded.test} test/internal, {metrics.excluded.unpaid} unpaid, {metrics.excluded.free} free, {metrics.excluded.legacyUnknownEnvironment} legacy unknown environment. Currencies are never blended.</p>
       </>}
     </section>
     <section className="desk-panel" aria-label="Controlled release delivery truth">
