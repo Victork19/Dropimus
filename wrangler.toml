@@ -20,10 +20,12 @@ FRONTEND_ORIGIN = "https://app.dropimus.com"
 PUBLIC_ORIGIN = "https://dropimus.com"
 DESK_ORIGIN = "https://desk.dropimus.com"
 GROQ_MODEL = "openai/gpt-oss-120b"
-D1_KNOWN_USAGE_DAY = "2026-12-31"
-D1_KNOWN_USAGE_FLOOR = "4500000"
-D1_EMERGENCY_UNTIL = "2027-01-01T00:00:00Z"
-D1_DESK_UNPAUSE_UNTIL = "2027-01-01T00:00:00Z"
+# Victor removed the pause guard 31 Dec 2026: explicit off values so
+# keep_vars cannot resurrect the old emergency window on deploy.
+D1_KNOWN_USAGE_DAY = ""
+D1_KNOWN_USAGE_FLOOR = "0"
+D1_EMERGENCY_UNTIL = ""
+D1_DESK_UNPAUSE_UNTIL = ""
 
 [assets]
 directory = "./dist"

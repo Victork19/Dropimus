@@ -22,13 +22,13 @@ test('D1 degrade is Desk data paused, never backend disconnected or false zero',
   assert.ok(desk.includes("deskPausedUntil && !agents.length ? 'Paused'"))
 })
 
-test('emergency guard config is dated and buyer paths stay allowed', () => {
-  assert.ok(wrangler.includes('D1_KNOWN_USAGE_FLOOR = "4500000"'))
-  assert.ok(wrangler.includes('D1_EMERGENCY_UNTIL = "2027-01-01T00:00:00Z"'))
-  assert.ok(wrangler.includes('D1_DESK_UNPAUSE_UNTIL = "2027-01-01T00:00:00Z"'))
-  assert.ok(index.includes("p === '/api/executions/operator/queue'"))
+test('pause guard removed in config, authenticated Desk never paused', () => {
+  assert.ok(wrangler.includes('D1_KNOWN_USAGE_FLOOR = "0"'))
+  assert.ok(wrangler.includes('D1_EMERGENCY_UNTIL = ""'))
+  assert.ok(!wrangler.includes('2027-01-01T00:00:00Z'))
+  assert.ok(index.includes('an authenticated Desk session is never paused'))
   assert.ok(index.includes('Boolean(await sessionFor(request, env))'))
-  assert.ok(index.includes('Cron, MCP'))
+  assert.ok(index.includes('Unauthenticated and agent reads keep the guard'))
   for (const path of ['/api/auth/login', '/api/webhooks/bachs', '/api/scholarships/download.csv']) {
     assert.ok(index.includes(path), path)
   }
@@ -55,7 +55,7 @@ test('authenticated Desk unpause returns requests and agents, unauthenticated st
     ADMIN_EMAIL: 'admin@example.com', ADMIN_PASSWORD: 'correct-horse-battery',
     SESSION_SECRET: 'test-session-secret-at-least-32-chars-long',
     FRONTEND_ORIGIN: 'https://desk.dropimus.com', DESK_ORIGIN: 'https://desk.dropimus.com',
-    D1_EMERGENCY_UNTIL: future, D1_DESK_UNPAUSE_UNTIL: future,
+    D1_EMERGENCY_UNTIL: future,
     D1_KNOWN_USAGE_DAY: new Date().toISOString().slice(0, 10), D1_KNOWN_USAGE_FLOOR: '4500000',
     ASSETS: { fetch: async () => new Response('asset', { status: 404 }) },
   }
