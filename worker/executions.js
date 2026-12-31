@@ -57,6 +57,7 @@ import { partitionBySiteApproval, listSiteApprovals, recordSiteApproval, deskSit
 import { isSandboxOrder, isSimulatedItem, isSimulatedProof, isSimulatedText, SANDBOX_LABEL } from "./sandbox-simulation.js";
 import { BUNDLE as SCHOLARSHIP_BUNDLE, SCHOLARSHIP_PRICES, deadlineAlerts as scholarshipDeadlineAlerts, publicRecord as scholarshipPublicRecord, scholarshipRecords, scholarshipDataMetrics } from "./scholarships.js";
 import { poolAdmission as sharedPoolAdmission, poolDemandRows } from "./capacity-pool.js";
+import { classifyCapacityRow, briefAsksFromMissing, preparedReplacementPlan, heartbeatRecovery, receiptRefundProof } from "./execution-cleanup.js";
 import { AGENT_HEALTH_POLICY, enforceAgentHealthGates, agentHealthSummary, orderCooldown, healthGateForOrder, healthGatesForOrders, recordStaleTakeover, clearAgentHealthPenalty } from "./agent-health.js";
 import { cachedRead, invalidateCachedReads, shouldRunThrottled, ensureReadIndexes, placeholders, groupRowsBy, readBudget, chargeReadBudget, budgetLimit, isD1Emergency, d1EmergencyAlert } from "./d1-reads.js";
 
@@ -667,6 +668,70 @@ export async function sweepWindowCloseRefunds(env, { now = Date.now(), limit = 1
     cancelled: results.filter((r) => r.cancelled).length,
     locked: results.filter((r) => r.locked).length,
     results };
+}
+// Execution cleanup sweep: honest capacity clearing, brief asks inside
+// Dropimus only, assignment retry, idle-prepared replacement plan,
+// heartbeat health enforcement, receipt/refund proof instruments.
+// It never completes paid work, never clears a live obligation, and
+// never asks a buyer anything outside Dropimus.
+export async function sweepExecutionCleanup(env, { now = Date.now(), limit = 100 } = {}) {
+  if (!env?.DB) return { ok: false, reason: "no_database" };
+  const nowIso = new Date(now).toISOString();
+  const refunds = await sweepWindowCloseRefunds(env, { now, limit }).catch(() => null);
+  const expiredSessions = await env.DB.prepare(`UPDATE outcome_checkout_sessions SET status = 'Expired'
+    WHERE status = 'Pending' AND expires_at IS NOT NULL AND datetime(expires_at) <= datetime(?)`)
+    .bind(nowIso).run().catch(() => null);
+  const expiredReservations = await env.DB.prepare(`DELETE FROM capacity_reservations WHERE datetime(expires_at) <= datetime(?)`)
+    .bind(nowIso).run().catch(() => null);
+  await ensureDoctrine(env).catch(() => {});
+  const rows = ((await env.DB.prepare(`SELECT * FROM outcome_orders
+    WHERE payment_status IN ('Successful','Free')
+      AND status IN ('queued','agent_working','awaiting_approval','approved','in_delivery','needs_info','rejected_by_user','proof_ready')
+    ORDER BY created_at ASC LIMIT ?`).bind(Math.max(1, Math.min(200, limit))).all().catch(() => ({ results: [] }))).results || []);
+  const capacity = rows.map((row) => ({ orderId: row.id, slug: row.slug, status: row.status,
+    assignedAgentId: row.assigned_agent_id || null, ...classifyCapacityRow(row, now) }));
+  let briefAsks = 0, assigned = 0;
+  for (const row of rows) {
+    const brief = pricingFor(row.slug) ? briefCompleteness(row) : { complete: true, missing: [] };
+    if (!brief.complete) {
+      const fields = briefAsksFromMissing(brief.missing, row.slug);
+      const open = await env.DB.prepare("SELECT id, fields_json FROM needs_info_history WHERE order_id = ? AND status = 'open' ORDER BY created_at DESC LIMIT 1")
+        .bind(row.id).first().catch(() => null);
+      const same = open && JSON.stringify(JSON.parse(open.fields_json || "[]")) === JSON.stringify(fields);
+      if (!same) {
+        await recordNeedsInfoAsk(env, row, { note: structuredNeedsInfoNote(fields), needsInfoFields: fields }, { id: "system-brief-cleanup" }).catch(() => null);
+        briefAsks += 1;
+      }
+      await env.DB.prepare("UPDATE outcome_orders SET assignment_fallback_reason = 'brief_completion_inside_dropimus' WHERE id = ? AND (assigned_agent_id IS NULL OR assigned_agent_id = '')")
+        .bind(row.id).run().catch(() => {});
+      await sendDashboardNotification(env, row, "buyer_action", { dedupeKey: `brief-action:${row.id}:${brief.missing.join(",")}` }).catch(() => null);
+      continue;
+    }
+    if (!row.assigned_agent_id && row.status !== "proof_ready") {
+      const agentId = await autoAssign(env, row.id).catch(() => null);
+      if (agentId) assigned += 1;
+    }
+  }
+  const batches = ((await env.DB.prepare(`SELECT order_id, items_json, prepared_at FROM outcome_batches
+    WHERE status IN ('approved','in_delivery','awaiting_approval') ORDER BY prepared_at ASC LIMIT 100`)
+    .all().catch(() => ({ results: [] }))).results || []);
+  const preparedItems = batches.flatMap((batch) => {
+    let items = []; try { items = JSON.parse(batch.items_json || "[]"); } catch {}
+    return items.map((item) => ({ ...item, orderId: batch.order_id, preparedAt: item.prepared_at || batch.prepared_at }));
+  });
+  const replacementPlan = preparedReplacementPlan(preparedItems, now)
+    .filter((item) => item.idleState !== "fresh");
+  const health = await enforceAgentHealthGates(env, { now: new Date(now), source: "execution_cleanup_sweep" }).catch(() => ({ released: [] }));
+  const agents = ((await env.DB.prepare("SELECT id, name, last_seen_at, last_work_at FROM mcp_agents WHERE revoked_at IS NULL LIMIT 50")
+    .all().catch(() => ({ results: [] }))).results || []);
+  return { ok: true, at: nowIso, refunds,
+    expiredPendingSessions: Number(expiredSessions?.meta?.changes || 0),
+    expiredReservations: Number(expiredReservations?.meta?.changes || 0),
+    capacity, consuming: capacity.filter((row) => row.consuming).length,
+    briefAsksRecorded: briefAsks, assigned, replacementPlan,
+    healthReleased: health.released || [],
+    heartbeat: agents.map((agent) => ({ agentId: agent.id, name: agent.name, ...heartbeatRecovery(agent, now) })),
+    receiptRefund: rows.slice(0, 20).map((row) => ({ orderId: row.id, ...receiptRefundProof(row, [], null) })) };
 }
 export async function refundQueue(env, { limit = 50 } = {}) {
   await ensureRefundSchema(env);
@@ -2575,6 +2640,7 @@ async function shapedEntry(env, row, identity = null) {
     ? await allocationForAgent(env, healed.assigned_agent_id).catch(() => ({ ...ALLOCATION_DEFAULTS })) : { ...ALLOCATION_DEFAULTS };
   attachActualWork(shaped, { minutes: actual.orderMinutes, events: actual.orderEvents, byAgent: actual.byAgent }, healed.assigned_agent_id || null);
   shaped.needsInfoHistory = await needsInfoHistoryFor(env, healed.id);
+  shaped.openNeedsInfo = shaped.needsInfoHistory.find((row) => row.status === "open") || null;
   shaped.plannedDailyMinutes = allocation.dailyMinutesPerExecution;
   shaped.plannedSliceMinutes = allocation.sliceMinutes;
   shaped.healthGate = healed.assigned_agent_id
@@ -2644,6 +2710,7 @@ async function shapedEntriesBulk(env, rows, identity = null) {
     attachActualWork(shaped, actualByOrder.get(row.id), row.assigned_agent_id || null);
     const allocation = allocationByAgent.get(row.assigned_agent_id) || ALLOCATION_DEFAULTS;
     shaped.needsInfoHistory = needsByOrder.get(row.id) || [];
+    shaped.openNeedsInfo = shaped.needsInfoHistory.find((entry) => entry.status === "open") || null;
     shaped.plannedDailyMinutes = allocation.dailyMinutesPerExecution;
     shaped.plannedSliceMinutes = allocation.sliceMinutes;
     shaped.healthGate = healthByOrder.get(row.id) || null;
@@ -5782,6 +5849,7 @@ async function accountOrders(env, account) {
     if ((shaped.proof || []).length && shouldRunThrottled(env, `evidence-viewed:${row.id}`, 300000))
       await deliveryEventForOrder(env, row, "evidence_viewed", { metadata: { proofCount: shaped.proof.length } }).catch(() => {});
     shaped.needsInfoHistory = needsByOrder.get(row.id) || [];
+    shaped.openNeedsInfo = shaped.needsInfoHistory.find((entry) => entry.status === "open") || null;
     shaped.inboxEvents = (inboxByOrder.get(row.id) || []).slice(0, 50).map((e) => ({ id: e.id, channel: e.channel, sender: e.sender, subject: e.subject, classification: e.classification, status: e.status, receivedAt: e.received_at }));
     shaped.profileFacts = (factsByOrder.get(row.id) || []).slice(0, 100).map((f) => ({ id: f.id, factKey: f.fact_key, factValue: f.fact_value, source: f.source, status: f.status, confidence: f.confidence }));
     const offer = offers.find((o) => o.slug === row.slug);
@@ -7050,20 +7118,25 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         if (["awaiting_approval", "approved", "in_delivery"].includes(row.status) && briefCompleteness(row).complete)
           return json({ ok: false, error: "Your brief is locked while a batch is awaiting approval or being delivered. Reject the batch or send a dashboard message with the change." }, 409, cors);
         const inputPack = validateInputPack(row.slug, parsed.body.inputPack, row.details || "");
-        if (!inputPack.ok) return json({ ok: false, error: inputPack.error, missingInputPack: inputPack.missing }, 400, cors);
+        const partialOnly = !inputPack.ok && inputPack.missing.length > 0
+          && String(inputPack.error || "").startsWith("Answer these to unlock research:");
+        if (!inputPack.ok && !partialOnly) return json({ ok: false, error: inputPack.error, missingInputPack: inputPack.missing }, 400, cors);
         const restoredStatus = await restoredStatusAfterBuyerReply(env, row);
-        await env.DB.prepare(`UPDATE outcome_orders SET input_pack_json = ?, input_pack_status = 'complete',
+        await env.DB.prepare(`UPDATE outcome_orders SET input_pack_json = ?, input_pack_status = ?,
           input_pack_version = COALESCE(input_pack_version, 1) + 1,
-          status = CASE WHEN status = 'needs_info' THEN ? ELSE status END, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
-          .bind(JSON.stringify(inputPack.clean), restoredStatus, row.id).run();
-        if (row.status === "needs_info") await resolveNeedsInfoHistory(env, row.id, "buyer_input_pack");
+          status = CASE WHEN status = 'needs_info' AND ? = 'complete' THEN ? ELSE status END, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+          .bind(JSON.stringify(inputPack.clean), inputPack.ok ? "complete" : "missing",
+            inputPack.ok ? "complete" : "missing", restoredStatus, row.id).run();
+        if (inputPack.ok && row.status === "needs_info") await resolveNeedsInfoHistory(env, row.id, "buyer_input_pack");
         await reconcileOrderPayment(env, await getOrder(env, row.id)).catch(() => null);
-        await startExecutionClock(env, await getOrder(env, row.id)).catch(() => null);
-        await autoAssign(env, row.id);
+        if (inputPack.ok) {
+          await startExecutionClock(env, await getOrder(env, row.id)).catch(() => null);
+          await autoAssign(env, row.id);
+        }
         const savedRow = await getOrder(env, row.id);
         const paid = ["Successful", "Free"].includes(savedRow?.payment_status);
         return json({ ok: true,
-          saved: { id: row.id, inputPackStatus: savedRow && briefCompleteness(savedRow).complete ? "complete" : "missing", paymentStatus: savedRow?.payment_status || row.payment_status, status: savedRow?.status || row.status, states: savedRow ? orderStates(savedRow) : null, workCanStart: paid, nextState: paid ? "work_can_start" : "payment_required" },
+          saved: { id: row.id, inputPackStatus: savedRow && briefCompleteness(savedRow).complete ? "complete" : "missing", paymentStatus: savedRow?.payment_status || row.payment_status, status: savedRow?.status || row.status, states: savedRow ? orderStates(savedRow) : null, workCanStart: paid && inputPack.ok, missingInputPack: inputPack.missing, partial: partialOnly, nextState: !inputPack.ok ? "brief_incomplete_inside_dropimus" : paid ? "work_can_start" : "payment_required" },
           orders: await accountOrders(env, account) }, 200, cors);
       }
       if (path === "/api/outcomes/account/renew" && request.method === "POST") {

@@ -43,7 +43,17 @@ export function genuineNeedsInfo(entry) {
   if (!entry || entry.status !== 'needs_info') return { genuine: false, fields: [], reasons: ['not_needs_info'] }
   const attached = attachedDocumentNames(entry.inputDocuments)
   const assessment = assessNeedsInfoAsk(entry.operatorNote || '', { attachedDocumentNames: attached })
-  const parsed = parseNeedsInfo(entry.operatorNote || '', attached)
+  const open = entry.openNeedsInfo || (Array.isArray(entry.needsInfoHistory) ? entry.needsInfoHistory.find((row) => row.status === 'open') : null)
+  const structured = Array.isArray(open?.fields) && open.fields.length ? open.fields.map((field, index) => ({
+    key: field.item_id || field.key || `structured-${index}`,
+    label: field.label || 'Missing detail',
+    question: field.question || field.label || 'Send the missing detail.',
+    kind: field.kind || 'text',
+    category: field.category || null,
+    itemId: field.item_id || null,
+    satisfiedBy: [],
+  })) : null
+  const parsed = structured ? { why: '', outro: '', fields: structured, attached } : parseNeedsInfo(entry.operatorNote || '', attached)
   const context = {
     hasDocuments: attached.length > 0,
     hasProfile: Boolean(entry.profileFacts?.some((fact) => fact.status === 'confirmed')),

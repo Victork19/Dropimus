@@ -2049,7 +2049,10 @@ test("edge: one-pool capacity blocks sixth scope, overload blocks checkout; inpu
   r = await call(env, "/api/outcomes/account/input-pack", { method: "POST", headers: { "x-dropimus-buyer": "1", Cookie: cookie }, body: { id: "vo_capacity00000001", inputPack: INPUT_PACKS["job-application-operator"] } });
   assert.equal(r.status, 404);
   r = await call(env, "/api/outcomes/account/input-pack", { method: "POST", headers: { "x-dropimus-buyer": "1", Cookie: cookie }, body: { id: "vo_capacity00000000", inputPack: { cv_or_profile: "x" } } });
-  assert.equal(r.status, 400);
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.saved.partial, true, "partial brief saves server-side inside Dropimus");
+  assert.equal(r.json.saved.inputPackStatus, "missing");
+  assert.equal(r.json.saved.workCanStart, false, "partial brief never unlocks work");
   r = await call(env, "/api/outcomes/account/input-pack", { method: "POST", headers: { "x-dropimus-buyer": "1", Cookie: cookie }, body: { id: "vo_capacity00000000", inputPack: INPUT_PACKS["job-application-operator"] } });
   assert.equal(r.status, 200, r.text);
   assert.equal(db.prepare("SELECT input_pack_status FROM outcome_orders WHERE id = 'vo_capacity00000000'").get().input_pack_status, "complete");

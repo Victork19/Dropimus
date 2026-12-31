@@ -208,6 +208,7 @@ export function evidenceSummary(orders = [], { now = Date.now() } = {}) {
                 : "AI agent moves this prepared item to submission or returns the exact blocker."),
           owner: ["account_based", "restricted_identity"].includes(clean(item?.access_scenario || item?.accessScenario))
             && WAITING_STATUSES.has(status) ? "You" : "AI agent",
+          replacesItemId: clean(item?.replaces_item_id || item?.replacesItemId) || null,
         });
       }
     }
@@ -221,7 +222,14 @@ export function evidenceSummary(orders = [], { now = Date.now() } = {}) {
     const at = item.preparedAt ? Date.parse(String(item.preparedAt).includes("T") ? item.preparedAt : `${String(item.preparedAt).replace(" ", "T")}Z`) : NaN;
     item.ageMs = Number.isFinite(at) ? Math.max(0, now - at) : null;
     item.ageHours = item.ageMs === null ? null : Math.round((item.ageMs / 3600000) * 10) / 10;
+    item.idleState = item.destinationTermsStatus === "prohibited" ? "replace_now"
+      : item.ageHours === null ? "age_unrecorded"
+      : item.ageHours >= 24 ? "replace_or_submit"
+      : item.ageHours >= 8 ? "stale" : "fresh";
   }
+  const replacedCount = realItems.filter((item) => item.status === "replaced").length;
+  const replacementCount = realItems.filter((item) => item.replacesItemId).length;
+  const replacementDeficit = Math.max(0, replacedCount - replacementCount);
   const submitted = realItems
     .filter((item) => item.submitted)
     .sort((a, b) => String(b.submittedAt || "").localeCompare(String(a.submittedAt || "")));
@@ -271,6 +279,8 @@ export function evidenceSummary(orders = [], { now = Date.now() } = {}) {
       customerAttestedCount: ownSubmitted.filter((item) => item.submissionSource === "customer_attested").length,
       unrecordedSubmittedCount: unrecordedSubmitted.filter((item) => item.orderId === order.id).length,
       waitingOnYouCount: own.filter((item) => WAITING_STATUSES.has(item.status) && !item.submitted).length,
+      stalePreparedCount: prepared.filter((item) => item.orderId === order.id && ["stale", "replace_or_submit", "replace_now", "age_unrecorded"].includes(item.idleState)).length,
+      replacementDeficit: Math.max(0, own.filter((item) => item.status === "replaced").length - own.filter((item) => item.replacesItemId).length),
       completedCount: own.filter((item) => item.completed).length,
       proofRecordCount: Array.isArray(order?.proof)
         ? order.proof.filter((proof) => proof?.verificationState !== "sandbox_simulated"
@@ -293,6 +303,8 @@ export function evidenceSummary(orders = [], { now = Date.now() } = {}) {
     simulatedSubmittedCount: 0,
     prepared,
     preparedCount: prepared.length,
+    stalePreparedCount: prepared.filter((item) => ["stale", "replace_or_submit", "replace_now", "age_unrecorded"].includes(item.idleState)).length,
+    replacementDeficit,
     waitingOnYouCount: waitingOnYou.length,
     completedCount: completed.length,
     proofRecordCount: Object.values(byOrder).reduce((count, own) => count + own.proofRecordCount, 0),
