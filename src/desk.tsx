@@ -54,7 +54,8 @@ const token = () => {
 }
 const readInvoices = (): Invoice[] => [] // legacy local invoices retired: public invoices load from the API only
 const fromApiInvoice = (row: any): Invoice => ({ id: row.id, number: row.invoice_number || row.number, client: row.client_name || row.client || '', email: row.client_email || row.email || '', title: row.title || '', description: row.description || '', issueDate: row.issue_date || row.issueDate, dueDate: row.due_date || row.dueDate, currency: row.currency || 'NGN', items: (row.items || []).map((item: any) => ({ name: item.name, description: item.description || '', quantity: Number(item.quantity), unitPrice: Number(item.unit_price_minor || 0) / 100 })), discount: Number(row.discount_minor || 0) / 100, tax: Number(row.tax_minor || 0) / 100, charges: Number(row.charges_minor || 0) / 100, paid: Number(row.paid_minor || 0) / 100, status: row.status, token: row.token || row.public_token || '', createdAt: row.created_at || new Date().toISOString() })
-class DeskApiError extends Error { status: number; code?: string; constructor(message: string, status: number, code?: string) { super(message); this.status = status; this.code = code } }
+class DeskApiError extends Error { status: number; code?: string; retryAfterUtc?: string; constructor(message: string, status: number, code?: string, retryAfterUtc?: string) { super(message); this.status = status; this.code = code; this.retryAfterUtc = retryAfterUtc } }
+export const deskPausedMessage = (retryAfterUtc?: string) => { const when = retryAfterUtc ? new Date(retryAfterUtc) : null; const label = when && !Number.isNaN(when.getTime()) ? when.toLocaleString('en-GB', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }) : 'the daily reset'; return `Desk data is paused until ${label} to protect buyer sign-in, payment and downloads. Backend is connected, requests and agents are not deleted, and data returns automatically. Counts below are paused, not zero.` }
 async function deskApi(path: string, options?: RequestInit) {
   // Network failures surface as a raw browser "Failed to fetch". Retry
   // idempotent GETs once and translate the error into an action Victor
@@ -66,7 +67,7 @@ async function deskApi(path: string, options?: RequestInit) {
     try {
       const response = await fetch(`${API_BASE_URL}${path}`, { ...options, credentials: 'include', headers: { 'Content-Type': 'application/json', 'x-dropimus-desk': '1', ...(options?.headers || {}) } })
       const payload = await response.json().catch(() => ({}))
-      if (!response.ok) { if (payload.code === 'step_up_required') window.dispatchEvent(new CustomEvent('dropimus:step-up')); throw new DeskApiError(payload.error || `Request failed (${response.status})`, response.status, payload.code) }
+      if (!response.ok) { if (payload.code === 'step_up_required') window.dispatchEvent(new CustomEvent('dropimus:step-up')); const message = payload.code === 'd1_emergency_degrade' ? deskPausedMessage(payload.retryAfterUtc) : payload.error || `Request failed (${response.status})`; throw new DeskApiError(message, response.status, payload.code, payload.retryAfterUtc) }
       return payload
     } catch (error) {
       if (error instanceof DeskApiError) throw error
@@ -128,6 +129,7 @@ function DeskApp() {
   const [opsAlerts, setOpsAlerts] = useState<OpsAlert[]>([])
   const [executions, setExecutions] = useState<ExecutionEntry[]>([])
   const [controlRoomError, setControlRoomError] = useState('')
+  const [deskPausedUntil, setDeskPausedUntil] = useState('')
   const controlRoomLoad = useRef<Promise<void> | null>(null)
   const [catalog, setCatalog] = useState<CatalogOffer[]>([])
   const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([])
@@ -177,8 +179,10 @@ function DeskApp() {
         if (Array.isArray(presence.agents)) setAgents(presence.agents)
         if (Array.isArray(payload.opsAlerts)) setOpsAlerts(payload.opsAlerts)
         setControlRoomError('')
+        setDeskPausedUntil('')
       } catch (error) {
         const reason = error instanceof Error ? error : new Error('The execution queue could not be loaded.')
+        if (reason instanceof DeskApiError && reason.code === 'd1_emergency_degrade') setDeskPausedUntil(reason.retryAfterUtc || 'paused')
         if (!handleDeskError(reason)) setControlRoomError(reason.message)
         // Fallback: agents alone are lighter than the full queue.
         try {
@@ -232,9 +236,9 @@ function DeskApp() {
     <aside className="desk-sidebar">
       <a className="desk-brand" href={DESK_HOME}><Mark tone="dark" /><span>Dropimus <small>Desk</small></span></a>
       <nav className="desk-nav" aria-label="Desk navigation">
-        <button className={view === 'executions' ? 'active' : ''} aria-current={view === 'executions' ? 'page' : undefined} onClick={() => setView('executions')}><span><Icon name="queue" /></span>Requests <b>{executions.length}</b></button>
+        <button className={view === 'executions' ? 'active' : ''} aria-current={view === 'executions' ? 'page' : undefined} onClick={() => setView('executions')}><span><Icon name="queue" /></span>Requests <b>{deskPausedUntil && !executions.length ? 'Paused' : executions.length}</b></button>
         <button className={view === 'operator-live' ? 'active' : ''} aria-current={view === 'operator-live' ? 'page' : undefined} onClick={() => setView('operator-live')}><span><Icon name="network" /></span>Needs you</button>
-        <button className={view === 'agents' ? 'active' : ''} aria-current={view === 'agents' ? 'page' : undefined} onClick={() => setView('agents')}><span><Icon name="network" /></span>Agents <b>{liveAgents}/{agents.length}</b></button>
+        <button className={view === 'agents' ? 'active' : ''} aria-current={view === 'agents' ? 'page' : undefined} onClick={() => setView('agents')}><span><Icon name="network" /></span>Agents <b>{deskPausedUntil && !agents.length ? 'Paused' : `${liveAgents}/${agents.length}`}</b></button>
         <button className={view === 'overview' ? 'active' : ''} aria-current={view === 'overview' ? 'page' : undefined} onClick={() => { setView('overview'); loadInvoices(); void loadMetrics(); void loadDelivery() }}><span><Icon name="grid" /></span>Overview</button>
         <details className="desk-nav-more">
           <summary>More{supportUnread > 0 ? ` (${supportUnread})` : ''}</summary>
@@ -249,14 +253,15 @@ function DeskApp() {
       <div className="desk-side-bottom"><div className="desk-admin"><span>VK</span><div><strong>Dropimus Admin</strong><small>Administrator</small></div></div><a href={SITE_HOME}>Back to Dropimus</a></div>
     </aside>
     <main className="desk-main">
-      <header className="desk-header"><div><h1>{viewTitle}</h1></div><div className="desk-header-actions"><StatusPill tone={liveAgents ? 'ok' : 'muted'} size="compact">{agents.length ? `${liveAgents} of ${agents.length} agents connected` : 'No agents connected'}</StatusPill>{(view === 'overview' || view === 'invoices') && <button className="desk-primary" onClick={() => setShowCreate(true)}>New invoice</button>}</div></header>
+      <header className="desk-header"><div><h1>{viewTitle}</h1></div><div className="desk-header-actions"><StatusPill tone={liveAgents ? 'ok' : 'muted'} size="compact">{agents.length ? `${liveAgents} of ${agents.length} agents connected` : deskPausedUntil ? 'Desk data paused, backend connected' : 'No agents connected'}</StatusPill>{(view === 'overview' || view === 'invoices') && <button className="desk-primary" onClick={() => setShowCreate(true)}>New invoice</button>}</div></header>
       {notice === '__skeleton__' ? <div className="desk-toast" aria-busy="true" aria-label="Invoice"><ToastSkeleton /></div> : notice && <div className="desk-toast">{notice}</div>}
+      {deskPausedUntil && <div className="desk-alert" role="alert">{deskPausedMessage(deskPausedUntil === 'paused' ? undefined : deskPausedUntil)}</div>}
       {loadError && <div className="desk-alert">{loadError} <button onClick={loadInvoices}>Retry</button></div>}
       {stepUpNeeded && <div className="desk-stepup-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeStepUp() }}><form className="desk-stepup-sheet" onSubmit={submitStepUp} role="dialog" aria-modal="true" aria-labelledby="desk-stepup-title"><header><div><h3 id="desk-stepup-title">Confirm password</h3><p>Sensitive Desk actions need a fresh password confirmation.</p></div><button className="desk-stepup-close" type="button" onClick={closeStepUp} aria-label="Close password confirmation">×</button></header><label>Desk password<input type="password" value={stepUpPassword} onChange={(e) => setStepUpPassword(e.target.value)} autoComplete="current-password" required autoFocus /></label>{stepUpError && <p className="desk-stepup-error" role="alert">{stepUpError}</p>}<div className="desk-stepup-actions"><button className="desk-secondary" type="button" onClick={closeStepUp}>Cancel</button><button className="desk-primary" type="submit">Confirm and continue</button></div></form></div>}
       {view === 'overview' && <Overview invoices={invoices} totals={totals} executions={executions} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} delivery={delivery} deliveryError={deliveryError} onRefreshDelivery={loadDelivery} onNotice={setNotice} issuedAdmissionCode={issuedAdmissionCode} onIssueAdmissionCode={issueAdmissionCode} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={() => setView('executions')} onOpenAgents={() => setView('agents')} onOpenDoctrine={openDoctrine} />}
       {view === 'invoices' && <InvoiceRegister invoices={visible} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} onIssue={issue} onCopy={copyLink} onView={openInvoice} invoiceAction={invoiceAction} onCreate={() => setShowCreate(true)} />}
-      {view === 'executions' && <ExecutionsQueue entries={executions} agents={agents} opsAlerts={opsAlerts} allocations={allocations} capacity={capacity} capacitySettings={capacitySettings} onAllocations={setAllocations} onCapacity={(nextCapacity, nextSettings) => { setCapacity(nextCapacity); setCapacitySettings(nextSettings) }} error={controlRoomError} onRefresh={loadControlRoom} onUpdate={updateExecution} onLoadSettings={loadAllocations} onNotice={setNotice} />}
-      {view === 'agents' && <AgentsView agents={agents} opsAlerts={opsAlerts} error={controlRoomError} onRefresh={loadControlRoom} />}
+      {view === 'executions' && <ExecutionsQueue entries={executions} agents={agents} opsAlerts={opsAlerts} allocations={allocations} capacity={capacity} capacitySettings={capacitySettings} onAllocations={setAllocations} onCapacity={(nextCapacity, nextSettings) => { setCapacity(nextCapacity); setCapacitySettings(nextSettings) }} error={controlRoomError} paused={Boolean(deskPausedUntil)} onRefresh={loadControlRoom} onUpdate={updateExecution} onLoadSettings={loadAllocations} onNotice={setNotice} />}
+      {view === 'agents' && <AgentsView agents={agents} opsAlerts={opsAlerts} error={controlRoomError} paused={Boolean(deskPausedUntil)} onRefresh={loadControlRoom} />}
       {view === 'operator-live' && <OperatorLiveView onOpenExecutions={() => setView('executions')} />}
       {view === 'doctrine' && <DoctrineView registry={doctrine} error={doctrineError} loading={doctrineLoading} onRefresh={loadDoctrine} onRegistry={setDoctrine} />}
       {view === 'catalog' && <CatalogView offers={catalog} waitlist={waitlist} onSaved={loadCatalog} onNotice={setNotice} />}
@@ -491,7 +496,7 @@ function Overview({ invoices, totals, executions, agents, doctrine, opsAlerts, m
   </div>
 }
 
-function ExecutionsQueue({ entries, agents, opsAlerts, allocations, capacity, capacitySettings, onAllocations, onCapacity, error, onRefresh, onUpdate, onLoadSettings, onNotice }: { entries: ExecutionEntry[]; agents: Agent[]; opsAlerts: OpsAlert[]; allocations: Allocation[]; capacity: any; capacitySettings: CapacitySettings | null; onAllocations: (a: Allocation[]) => void; onCapacity: (capacity: any, settings: CapacitySettings | null) => void; error: string; onRefresh: () => Promise<unknown>; onUpdate: (id: string, payload: Record<string, unknown>) => Promise<void>; onLoadSettings: () => Promise<unknown>; onNotice: (notice: string) => void }) {
+function ExecutionsQueue({ entries, agents, opsAlerts, allocations, capacity, capacitySettings, onAllocations, onCapacity, error, paused, onRefresh, onUpdate, onLoadSettings, onNotice }: { entries: ExecutionEntry[]; agents: Agent[]; opsAlerts: OpsAlert[]; allocations: Allocation[]; capacity: any; capacitySettings: CapacitySettings | null; paused?: boolean; onAllocations: (a: Allocation[]) => void; onCapacity: (capacity: any, settings: CapacitySettings | null) => void; error: string; onRefresh: () => Promise<unknown>; onUpdate: (id: string, payload: Record<string, unknown>) => Promise<void>; onLoadSettings: () => Promise<unknown>; onNotice: (notice: string) => void }) {
   const [queueAction, setQueueAction] = useState(''); const [queueQuery, setQueueQuery] = useState(''); const [overrideReasons, setOverrideReasons] = useState<Record<string,string>>({}); const [overrideOpen, setOverrideOpen] = useState('')
   const runQueue = async (key: string, action: () => Promise<unknown>) => { if (queueAction) return; setQueueAction(key); try { await action() } finally { setQueueAction('') } }
   const count = (status: string) => entries.filter((entry) => entry.status === status).length
@@ -588,16 +593,16 @@ function ExecutionsQueue({ entries, agents, opsAlerts, allocations, capacity, ca
   return <div className="desk-content desk-executions-view desk-requests-simple">
     <div className="page-lead queue-lead"><p>Buyer requests land here. Choose the agent. Clear only what needs you. Proof lands in the buyer dashboard, refreshes about every 2 minutes.</p></div>
     <section className="summary-strip" aria-label="Requests by state">
-      <div><span>Queued</span><strong>{count('queued')}</strong><small>waiting to start</small></div>
-      <div><span>Working</span><strong>{workingCount}</strong><small>agent active now</small></div>
-      <div><span>Needs you</span><strong>{needsCount}</strong><small>CAPTCHA, buyer wait or no agent</small></div>
-      <div><span>Proof ready</span><strong>{count('proof_ready')}</strong><small>{entries.reduce((sum, entry) => sum + (entry.proof?.length || 0), 0)} proof items</small></div>
+      <div><span>Queued</span><strong>{paused && !entries.length ? 'Paused' : count('queued')}</strong><small>{paused && !entries.length ? 'not zero, data paused' : 'waiting to start'}</small></div>
+      <div><span>Working</span><strong>{paused && !entries.length ? 'Paused' : workingCount}</strong><small>{paused && !entries.length ? 'not zero, data paused' : 'agent active now'}</small></div>
+      <div><span>Needs you</span><strong>{paused && !entries.length ? 'Paused' : needsCount}</strong><small>{paused && !entries.length ? 'not zero, data paused' : 'CAPTCHA, buyer wait or no agent'}</small></div>
+      <div><span>Proof ready</span><strong>{paused && !entries.length ? 'Paused' : count('proof_ready')}</strong><small>{entries.reduce((sum, entry) => sum + (entry.proof?.length || 0), 0)} proof items</small></div>
     </section>
     <OpsAlertsPanel alerts={opsAlerts} />
     {error && <div className="desk-alert inline" role="alert">{error}<button onClick={() => void onRefresh()}>Retry</button></div>}
     <section className="desk-toolbar desk-sticky-tools"><label className="desk-search">⌕<input value={queueQuery} onChange={(e) => setQueueQuery(e.target.value)} placeholder="Search requests" aria-label="Search requests" />{queueQuery && <button type="button" className="desk-search-clear" onClick={() => setQueueQuery('')} aria-label="Clear search">×</button>}</label><span className="desk-table-note">{sorted.length} of {entries.length}</span></section>
     <section className="desk-panel queue-records-panel">
-      {error ? <div className="desk-empty"><h4>Requests unavailable.</h4><p>Retry once the service is back. Last good data stays where possible.</p></div>
+      {error ? <div className="desk-empty"><h4>{paused ? 'Requests paused, not empty.' : 'Requests unavailable.'}</h4><p>{paused ? 'Backend is connected. Desk reads return automatically after the daily reset. Buyer sign-in, payment and downloads stay open.' : 'Retry once the service is back. Last good data stays where possible.'}</p></div>
       : sorted.length ? <div className="execution-queue-list">{sorted.map((entry) => {
         const need = needsYou(entry)
         const act = activityOf(entry)
@@ -806,7 +811,7 @@ function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }
     <div className="page-lead"><p>Only what needs you: CAPTCHA takeover, approval waits and blockers. Agents keep working everything else. Refreshes every 2 minutes.</p><button className="desk-secondary" onClick={() => void load()}>Refresh now</button></div>
     {error && <div className="desk-alert inline" role="alert">{error}<button onClick={() => void load()}>Retry</button></div>}
     <section className="summary-strip" aria-label="Operator live summary">
-      <div><span>Agents connected</span><strong>{summary.connected ?? 0}/{summary.agents ?? 0}</strong><small>{summary.pending ?? 0} pending first call, {summary.idle ?? 0} idle, {summary.offline ?? 0} offline, {summary.disconnected ?? 0} disconnected</small></div>
+      <div><span>Agents connected</span><strong>{error && !data ? 'Paused' : `${summary.connected ?? 0}/${summary.agents ?? 0}`}</strong><small>{summary.pending ?? 0} pending first call, {summary.idle ?? 0} idle, {summary.offline ?? 0} offline, {summary.disconnected ?? 0} disconnected</small></div>
       <div><span>Assigned orders</span><strong>{summary.assignedOrders ?? 0}</strong><small>currently claimed</small></div>
       <div><span>Waiting approval</span><strong>{summary.waitingApproval ?? 0}</strong><small>exact approval below</small></div>
       <div><span>CAPTCHA encounters</span><strong>{summary.captchaEncounters ?? 0}</strong><small>{summary.agentsWithCaptcha ?? 0} agent{(summary.agentsWithCaptcha ?? 0) === 1 ? '' : 's'} affected, other work continues</small></div>
@@ -853,12 +858,12 @@ function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }
       </dl></details>
       {agent.assignments?.length > 1 && <p className="operator-live-more">{agent.assignments.length} assignments claimed. Primary shown above; all claimed order IDs: {agent.claimedOrderIds.join(', ')}</p>}
     </article>)}</section>
-    : <section className="desk-panel"><div className="desk-empty"><h4>No agents registered.</h4><p>Connect an agent in Agents. After first heartbeat, live work appears here.</p></div></section>}
+    : error ? <section className="desk-panel"><div className="desk-empty"><h4>Needs you paused, not empty.</h4><p>Backend is connected. This view returns automatically after the daily reset.</p></div></section> : <section className="desk-panel"><div className="desk-empty"><h4>No agents registered.</h4><p>Connect an agent in Agents. After first heartbeat, live work appears here.</p></div></section>}
     {data?.generatedAt && <p className="operator-live-generated">Generated {when(data.generatedAt)} · expected agent check every {data.expectedCheckIntervalMinutes || 8} minutes</p>}
   </div>
 }
 
-function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; opsAlerts: OpsAlert[]; error: string; onRefresh: () => Promise<unknown> }) {
+function AgentsView({ agents, opsAlerts, error, paused, onRefresh }: { agents: Agent[]; opsAlerts: OpsAlert[]; error: string; paused?: boolean; onRefresh: () => Promise<unknown> }) {
   const [control, setControl] = useState<{ id: string; action: 'disconnect' | 'reconnect' | 'delete' } | null>(null)
   const [editingScope, setEditingScope] = useState('')
   const [scopeDrafts, setScopeDrafts] = useState<Record<string, string>>({})
@@ -938,14 +943,14 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
     </section>}
     <ApprovalsPanel />
     <section className="summary-strip" aria-label="Agent presence summary">
-      <div><span>Connected</span><strong>{live}</strong><small>{pending} pending first call, {idle} idle, {agents.length - live - idle - pending - disconnectedCount} offline, {disconnectedCount} disconnected</small></div>
+      <div><span>Connected</span><strong>{paused && !agents.length ? 'Paused' : live}</strong><small>{paused && !agents.length ? 'not zero, agent data paused. ' : ''}{pending} pending first call, {idle} idle, {agents.length - live - idle - pending - disconnectedCount} offline, {disconnectedCount} disconnected</small></div>
       <div><span>Batches prepared</span><strong>{agents.reduce((sum, agent) => sum + (agent.batchesPrepared || 0), 0)}</strong><small>across all agents</small></div>
       <div><span>Proof uploaded</span><strong>{agents.reduce((sum, agent) => sum + (agent.proofsUploaded || 0), 0)}</strong><small>across all agents</small></div>
       <div><span>Tokens spent</span><strong>{agents.some((agent) => agent.tokensReportedAt) ? agents.reduce((sum, agent) => sum + (agent.tokensReportedAt ? (agent.tokensSpent || 0) : 0), 0).toLocaleString('en-NG') : 'Not reported'}</strong><small>cumulative reported by agents, unknown excluded, never estimated</small></div>
     </section>
     <section className="desk-toolbar desk-sticky-tools"><label className="desk-search">⌕<input value={agentQuery} onChange={(e) => setAgentQuery(e.target.value)} placeholder="Search agents or presence" aria-label="Search agents" />{agentQuery && <button type="button" className="desk-search-clear" onClick={() => setAgentQuery('')} aria-label="Clear search">×</button>}</label><span className="desk-table-note">{sorted.length} of {agents.length} agents</span></section>
     {error && <div className="desk-alert inline" role="alert">{error}<button onClick={() => void onRefresh()}>Retry</button></div>}
-    {error ? <section className="desk-panel"><div className="desk-empty"><h4>Agent registry unavailable.</h4><p>This is a Worker or database issue, not an empty agent network.</p></div></section>
+    {error ? <section className="desk-panel"><div className="desk-empty"><h4>{paused ? 'Agents paused, not disconnected.' : 'Agent registry unavailable.'}</h4><p>{paused ? 'Backend is connected and agent records are safe. Desk agent reads return automatically after the daily reset.' : 'This is a Worker or database issue, not an empty agent network.'}</p></div></section>
     : sorted.length ? <section className="agent-grid" aria-label="Agents">{sorted.map((agent) => { const presence = presenceOf(agent); return <article className="agent-card" key={agent.id}>
       <div className="agent-card-head"><span className={`agent-dot ${presence}`} /><div><h4>{agent.name}</h4><p>{agent.role === 'top' ? 'Top agent · ' : 'Worker · '}{agent.version ? `Version ${agent.version} · ` : ''}{seenLabel(agent)}</p></div><StatusPill tone={presence === 'connected' ? 'dark' : presence === 'idle' || presence === 'pending_connection' ? 'action' : 'muted'} size="compact">{presence === 'connected' ? 'Connected' : presence === 'idle' ? 'Idle' : presence === 'pending_connection' ? 'Pending first call' : presence === 'disconnected' ? 'Disconnected' : 'Offline'}</StatusPill></div>
       <div className="agent-current">
