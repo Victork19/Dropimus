@@ -34,8 +34,8 @@ test('Desk connect agent has no manual agent ID field', () => {
   assert.ok(panel.includes('AI agent scope'))
   assert.ok(panel.includes('Copy MCP config JSON'))
   assert.ok(panel.includes('Rotate credential'))
-  assert.ok(panel.includes('Revoke agent'))
-  assert.ok(panel.includes('Generated agent ID'))
+  assert.ok(panel.includes('Disconnect agent'))
+  assert.ok(panel.includes('Pending first call · generated agent ID'))
 })
 
 test('worker auto-generates unique agent ID and drp_agent credential, hash only, audit', () => {

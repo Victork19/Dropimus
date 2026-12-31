@@ -1410,6 +1410,9 @@ async function ensureAgentCredentialSchema(env) {
   if (cols.size && !cols.has("operator_scope")) {
     await env.DB.prepare("ALTER TABLE agent_credentials ADD COLUMN operator_scope TEXT NOT NULL DEFAULT 'all'").run().catch(() => {});
   }
+  if (cols.size && !cols.has("issued_at")) {
+    await env.DB.prepare("ALTER TABLE agent_credentials ADD COLUMN issued_at TEXT").run().catch(() => {});
+  }
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS agent_credential_audit (
     id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, action TEXT NOT NULL,
     role TEXT, operator_scope TEXT, actor TEXT NOT NULL DEFAULT 'victor-desk',
@@ -1717,20 +1720,38 @@ async function agentRevoked(env, id) {
     return row && row.revoked_at ? row : null;
   } catch { return null; }
 }
-function shapeAgent(row, now = Date.now()) {
+export function shapeAgent(row, now = Date.now()) {
   const seenMs = parseSeenAt(row.last_seen_at);
   const firstMs = parseSeenAt(row.first_seen_at);
   const ageMs = seenMs === null ? null : Math.max(0, now - seenMs);
-  const presence = row.revoked_at ? "disconnected" : ageMs === null ? "unknown" : ageMs <= CONNECTED_WINDOW_MS ? "connected" : ageMs <= IDLE_WINDOW_MS ? "idle" : "offline";
+  // Lifecycle truth: generating keys is NOT connecting. An agent is
+  // pending_connection until this exact credential makes its first
+  // authenticated MCP call (heartbeat records last_method/calls and
+  // auth stamps credential last_used_at). Only then can presence be
+  // connected/idle/offline. Revoked is disconnected, whatever age says.
+  const credentialRevoked = Boolean(row.credential_revoked_at);
+  const issuedMs = parseSeenAt(row.credential_issued_at);
+  const usedMs = parseSeenAt(row.credential_last_used_at);
+  const neverCalled = !row.last_method && Number(row.calls || 0) === 0;
+  const credentialUnused = issuedMs !== null && usedMs === null; // issue/rotate/reconnect reset last_used_at, so any stamp is this credential epoch
+  const pendingConnection = !row.revoked_at && !credentialRevoked
+    && (credentialUnused || (neverCalled && (ageMs === null || seenMs <= 0)));
+  const presence = row.revoked_at || credentialRevoked ? "disconnected"
+    : pendingConnection ? "pending_connection"
+    : ageMs === null ? "unknown" : ageMs <= CONNECTED_WINDOW_MS ? "connected" : ageMs <= IDLE_WINDOW_MS ? "idle" : "offline";
   return {
     id: row.id, name: row.name || row.id, version: row.version || "",
     role: row.role === "top" ? "top" : "worker",
     // status carries the expired presence, never a stale stored 'connected'.
     status: presence, presence, connected: presence === "connected",
-    secondsAgo: ageMs === null ? null : Math.round(ageMs / 1000),
+    connectionState: presence,
+    pendingConnection,
+    credentialIssuedAt: row.credential_issued_at || null,
+    credentialLastUsedAt: row.credential_last_used_at || null,
+    secondsAgo: pendingConnection || ageMs === null ? null : Math.round(ageMs / 1000),
     currentAction: row.current_action || "", lastMethod: row.last_method || "", lastWorkAction: row.last_work_action || "", lastWorkOrderId: row.last_work_order_id || null, lastWorkAt: row.last_work_at || null,
     lastError: row.last_error || "",
-    lastSeenAt: seenMs === null ? row.last_seen_at : new Date(seenMs).toISOString(),
+    lastSeenAt: pendingConnection || seenMs === null || seenMs <= 0 ? null : new Date(seenMs).toISOString(),
     firstSeenAt: firstMs === null ? row.first_seen_at : new Date(firstMs).toISOString(),
     currentOrderId: row.current_order_id || null,
     currentBatchTitle: row.current_batch_title || null,
@@ -1767,6 +1788,8 @@ async function agentsPresenceFresh(env) {
   let rows;
   try {
     rows = await env.DB.prepare(`SELECT m.*, COALESCE(c.operator_scope, 'all') AS operator_scope,
+      c.issued_at AS credential_issued_at, c.last_used_at AS credential_last_used_at,
+      c.revoked_at AS credential_revoked_at,
       CASE WHEN c.agent_id IS NULL THEN 0 ELSE 1 END AS has_credential
       FROM mcp_agents m LEFT JOIN agent_credentials c ON c.agent_id = m.id
       ORDER BY m.last_seen_at DESC LIMIT 100`).all();
@@ -1959,7 +1982,8 @@ export async function operatorLive(env) {
     const captchaEncounters = [...new Map(assignments.flatMap((a) => a.captchaEncounters || [])
       .map((encounter) => [`${encounter.orderId}:${encounter.batchId || ""}:${encounter.itemId || encounter.title}`, encounter])).values()]
       .sort((a, b) => (b.ageSeconds ?? -1) - (a.ageSeconds ?? -1));
-    const currentlyDoing = agent.revokedAt ? "Disconnected. Heartbeat, claiming and tools blocked."
+    const currentlyDoing = agent.presence === "pending_connection" ? "Keys generated. Waiting for first MCP call. Not connected yet."
+      : agent.revokedAt || agent.presence === "disconnected" ? "Disconnected. Heartbeat, claiming and tools blocked."
       : waitingApproval ? `Waiting approval: ${waitingApproval.batchTitle || primary?.execution || "restricted batch"}`
       : captchaEncounters[0] && !agent.currentAction ? `CAPTCHA paused: ${captchaEncounters[0].title}. Continuing other permitted work.`
       : agent.currentAction || primary?.currentBatch?.title || primary?.execution
@@ -1968,13 +1992,15 @@ export async function operatorLive(env) {
       id: agent.id, name: agent.name, role: agent.role, version: agent.version || null,
       operatorScope: agent.operatorScope || "all", operatorScopes: agent.operatorScopes || parseOperatorScope(agent.operatorScope).categories,
       scopeAll: agent.scopeAll ?? parseOperatorScope(agent.operatorScope).all, hasCredential: agent.hasCredential ?? null,
-      presence: agent.presence, connected: agent.connected, heartbeatAt: agent.lastSeenAt,
+      presence: agent.presence, connectionState: agent.connectionState || agent.presence,
+      pendingConnection: Boolean(agent.pendingConnection),
+      connected: agent.connected, heartbeatAt: agent.lastSeenAt,
       heartbeatAgeSeconds: agent.secondsAgo, health: agent.health || null,
       currentlyDoing, assignment: primary, assignments,
       claimedOrderIds: agent.claimedOrderIds || assignments.map((a) => a.orderId),
       claimedCount: agent.claimedCount ?? assignments.length,
       lastAction: { action: agent.lastWorkAction || agent.lastMethod || null, orderId: agent.lastWorkOrderId || null, at: agent.lastWorkAt || agent.lastSeenAt || null, ageSeconds: ageSeconds(agent.lastWorkAt || agent.lastSeenAt), error: agent.lastError || null },
-      nextAction: primary?.nextAction || (agent.presence === "connected" ? "Sweep claimable work on heartbeat." : "Reconnect and heartbeat, then sweep claimable work."),
+      nextAction: primary?.nextAction || (agent.presence === "pending_connection" ? "Paste the pack into the agent connector, then it heartbeats and sweeps claimable work." : agent.presence === "connected" ? "Sweep claimable work on heartbeat." : "Reconnect and heartbeat, then sweep claimable work."),
       blockers, captchaEncounters, waitingApproval,
       proof: { batchesPrepared: agent.batchesPrepared || 0, proofsUploaded: agent.proofsUploaded || 0, calls: agent.calls || 0, actualWorkMinutesToday: agent.actualWorkMinutesToday || 0, actualWorkEventsToday: agent.actualWorkEventsToday || 0 },
     };
@@ -1984,7 +2010,9 @@ export async function operatorLive(env) {
     summary: {
       agents: liveAgents.length, connected: liveAgents.filter((a) => a.presence === "connected").length,
       idle: liveAgents.filter((a) => a.presence === "idle").length,
-      offline: liveAgents.filter((a) => !["connected", "idle"].includes(a.presence)).length,
+      pending: liveAgents.filter((a) => a.presence === "pending_connection").length,
+      disconnected: liveAgents.filter((a) => a.presence === "disconnected").length,
+      offline: liveAgents.filter((a) => a.presence === "offline" || a.presence === "unknown").length,
       assignedOrders: rows.length, waitingApproval: liveAgents.filter((a) => a.waitingApproval).length,
       captchaEncounters: liveAgents.reduce((sum, a) => sum + a.captchaEncounters.length, 0),
       agentsWithCaptcha: liveAgents.filter((a) => a.captchaEncounters.length).length,
@@ -8270,30 +8298,45 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         }
         if (!agentId) return json({ ok: false, error: "Could not generate a unique agent ID. Try again." }, 503, cors);
       }
-      const existingCredential = await env.DB.prepare("SELECT agent_id FROM agent_credentials WHERE agent_id = ?").bind(agentId).first().catch(() => null);
+      const existingCredential = await env.DB.prepare("SELECT agent_id, revoked_at FROM agent_credentials WHERE agent_id = ?").bind(agentId).first().catch(() => null);
+      const existingAgent = await env.DB.prepare("SELECT revoked_at FROM mcp_agents WHERE id = ?").bind(agentId).first().catch(() => null);
+      const wasDisconnected = Boolean(existingCredential?.revoked_at || existingAgent?.revoked_at);
       const token = "drp_agent_" + randomToken(32);
       const tokenHash = await sha256Hex(token);
       await ensureAgentRegistry(env);
       const now = new Date().toISOString();
+      // Generating keys creates a PENDING agent, never a connected one,
+      // and rotating a disconnected agent never silently reconnects it:
+      // revoked state survives until Desk explicitly allows reconnect.
       await env.DB.prepare(`INSERT INTO mcp_agents (id, name, status, last_seen_at, first_seen_at, updated_at)
-        VALUES (?, ?, 'offline', '1970-01-01T00:00:00.000Z', ?, ?)
-        ON CONFLICT(id) DO UPDATE SET name = excluded.name, revoked_at = NULL, revoke_reason = NULL, updated_at = excluded.updated_at`)
+        VALUES (?, ?, 'pending_connection', '1970-01-01T00:00:00.000Z', ?, ?)
+        ON CONFLICT(id) DO UPDATE SET name = excluded.name,
+          status = CASE WHEN mcp_agents.revoked_at IS NOT NULL THEN 'disconnected' ELSE 'pending_connection' END,
+          updated_at = excluded.updated_at`)
         .bind(agentId, name, now, now).run().catch(async () => {
           await env.DB.prepare(`INSERT INTO mcp_agents (id, name, status, last_seen_at, first_seen_at, updated_at)
-            VALUES (?, ?, 'offline', '1970-01-01T00:00:00.000Z', ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at`)
+            VALUES (?, ?, 'pending_connection', '1970-01-01T00:00:00.000Z', ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at`)
             .bind(agentId, name, now, now).run();
         });
       try { await env.DB.prepare("UPDATE mcp_agents SET role = ? WHERE id = ?").bind(role, agentId).run(); } catch { /* pre-0013 */ }
-      await env.DB.prepare(`INSERT INTO agent_credentials (id, agent_id, name, role, token_hash, operator_scope)
-        VALUES (?, ?, ?, ?, ?, ?)
+      await env.DB.prepare(`INSERT INTO agent_credentials (id, agent_id, name, role, token_hash, operator_scope, issued_at, last_used_at, revoked_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
         ON CONFLICT(agent_id) DO UPDATE SET name = excluded.name, role = excluded.role,
-          token_hash = excluded.token_hash, operator_scope = excluded.operator_scope, revoked_at = NULL`)
-        .bind("cred_" + randomHex(10), agentId, name, role, tokenHash, operatorScope).run();
+          token_hash = excluded.token_hash, operator_scope = excluded.operator_scope,
+          issued_at = excluded.issued_at, last_used_at = NULL,
+          revoked_at = CASE WHEN agent_credentials.revoked_at IS NOT NULL THEN agent_credentials.revoked_at ELSE NULL END`)
+        .bind("cred_" + randomHex(10), agentId, name, role, tokenHash, operatorScope, now, wasDisconnected ? now : null).run();
       await auditCredential(env, agentId, existingCredential ? "rotated" : "issued", role, operatorScope, generatedAgentId ? "Agent ID auto-generated in Desk" : "Credential rotated in Desk");
       await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: existingCredential ? "agent.credential_rotated" : "agent.credential_issued",
         metadata: { agentId, role, operatorScope } }).catch(() => {});
       const pack = buildConnectionPack(url.origin, token, { agentId, name, role, operatorScope });
-      return json({ ok: true, agent_id: agentId, generated_agent_id: generatedAgentId, rotated: Boolean(existingCredential), name, role, operator_scope: operatorScope, operator_scopes: scopeInput.scope.categories, scope_all: scopeInput.scope.all, token, ...pack }, 200, cors);
+      invalidateCachedReads(env);
+      return json({ ok: true, agent_id: agentId, generated_agent_id: generatedAgentId, rotated: Boolean(existingCredential), name, role, operator_scope: operatorScope, operator_scopes: scopeInput.scope.categories, scope_all: scopeInput.scope.all,
+        connection_state: wasDisconnected ? "disconnected" : "pending_connection", connected: false,
+        next_step: wasDisconnected
+          ? "This agent is disconnected. Allow reconnect in Desk, then paste the pack into its connector. It is not connected until its first MCP call."
+          : "Keys generated. Paste the pack into the agent connector. It becomes connected only after its first MCP call or heartbeat.",
+        token, ...pack }, 200, cors);
     }
 
     // Approval issuance is Desk-session only (Victor signs the exact payload).
@@ -8331,10 +8374,15 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const existing = await env.DB.prepare("SELECT * FROM mcp_agents WHERE id = ?").bind(agentId).first();
       if (!existing) return json({ ok: false, error: "Agent not found." }, 404, cors);
       if (path.endsWith("/delete")) {
-        if (!existing.revoked_at) return json({ ok: false, error: "Disconnect the agent first, then delete its card." }, 409, cors);
+        if (!existing.revoked_at) return json({ ok: false, error: "Disconnect the agent first, then delete its card. Pending and connected agents cannot be deleted directly." }, 409, cors);
+        const credBeforeDelete = await env.DB.prepare("SELECT role, operator_scope FROM agent_credentials WHERE agent_id = ?").bind(agentId).first().catch(() => null);
         try { await env.DB.prepare("DELETE FROM agent_credentials WHERE agent_id = ?").bind(agentId).run(); } catch { /* pre-0013 */ }
         await env.DB.prepare("DELETE FROM mcp_agents WHERE id = ?").bind(agentId).run();
-        return json({ ok: true, deleted: true, id: agentId }, 200, cors);
+        await auditCredential(env, agentId, "deleted", credBeforeDelete?.role, credBeforeDelete?.operator_scope, body.reason || "Agent card deleted in Desk");
+        await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: "agent.deleted",
+          metadata: { agentId } }).catch(() => {});
+        invalidateCachedReads(env);
+        return json({ ok: true, deleted: true, connection_state: "deleted", id: agentId }, 200, cors);
       }
       const disconnect = path.endsWith("/disconnect");
       let releasedClaims = 0;
@@ -8354,17 +8402,25 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           .bind(new Date().toISOString(), String(body.reason || "Disconnected from Desk").slice(0, 300), agentId).run().catch(() => {});
       } else {
         await clearAgentHealthPenalty(env, agentId, "Reconnect health penalty cleared in Desk").catch(() => null);
-        await env.DB.prepare("UPDATE mcp_agents SET revoked_at = NULL, revoke_reason = NULL, status = 'offline', updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(agentId).run();
+        // Allowing reconnect is not connecting: back to pending until
+        // the next authenticated MCP call or heartbeat proves presence.
+        await env.DB.prepare("UPDATE mcp_agents SET revoked_at = NULL, revoke_reason = NULL, status = 'pending_connection', current_order_id = NULL, current_batch_title = NULL, current_batch_status = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(agentId).run();
         try {
-          await env.DB.prepare("UPDATE agent_credentials SET revoked_at = NULL WHERE agent_id = ?").bind(agentId).run();
+          await env.DB.prepare("UPDATE agent_credentials SET revoked_at = NULL, issued_at = CURRENT_TIMESTAMP, last_used_at = NULL WHERE agent_id = ?").bind(agentId).run();
         } catch { /* pre-0013 */ }
       }
       const credRow = await env.DB.prepare("SELECT role, operator_scope FROM agent_credentials WHERE agent_id = ?").bind(agentId).first().catch(() => null);
       await auditCredential(env, agentId, disconnect ? "revoked" : "reconnected", credRow?.role, credRow?.operator_scope, body.reason || null);
       await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: disconnect ? "agent.revoked" : "agent.reconnected",
         metadata: { agentId, releasedClaims } }).catch(() => {});
-      const row = await env.DB.prepare("SELECT * FROM mcp_agents WHERE id = ?").bind(agentId).first();
-      return json({ ok: true, disconnected: disconnect, releasedClaims, agent: shapeAgent(row) }, 200, cors);
+      invalidateCachedReads(env);
+      const row = await env.DB.prepare(`SELECT m.*, c.issued_at AS credential_issued_at,
+        c.last_used_at AS credential_last_used_at, c.revoked_at AS credential_revoked_at,
+        CASE WHEN c.agent_id IS NULL THEN 0 ELSE 1 END AS has_credential
+        FROM mcp_agents m LEFT JOIN agent_credentials c ON c.agent_id = m.id WHERE m.id = ?`).bind(agentId).first()
+        .catch(() => env.DB.prepare("SELECT * FROM mcp_agents WHERE id = ?").bind(agentId).first());
+      const shaped = shapeAgent(row);
+      return json({ ok: true, disconnected: disconnect, connection_state: shaped.connectionState, releasedClaims, agent: shaped }, 200, cors);
     }
 
     if (path === "/api/outcomes/operator/queue" && request.method === "GET") {

@@ -21,7 +21,7 @@ type DeskView = 'overview' | 'invoices' | 'executions' | 'agents' | 'operator-li
 type DoctrineRegistry = any
 type AgentHealth = { score: number | null; healthLabel: string; healthUnknown?: boolean; strikes7d: number | null; strikes30d: number | null; ackMisses?: number; meaningfulMisses?: number; staleTakeovers?: number; priorityPenalty?: number; lastStrikeAt?: string | null; recentEvents?: { kind: string; points: number; orderId?: string | null; detail?: string; createdAt: string }[] }
 type OpsAlert = { kind: string; entityId: string; detail: string; createdAt: string }
-type Agent = { health?: AgentHealth; id: string; name: string; version?: string; status: string; presence?: 'connected' | 'idle' | 'offline' | 'unknown'; connected?: boolean; secondsAgo?: number | null; currentAction?: string; lastMethod?: string; lastWorkAction?: string; lastWorkOrderId?: string | null; lastWorkAt?: string | null; actualWorkMinutesToday?: number; actualWorkEventsToday?: number; lastError?: string; lastSeenAt: string; firstSeenAt: string; currentOrderId?: string | null; currentBatchTitle?: string | null; currentBatchStatus?: string | null; batchesPrepared?: number; proofsUploaded?: number; calls?: number; tokensSpent?: number; inputTokens?: number; outputTokens?: number; tokensReportedAt?: string | null; revokedAt?: string | null; revokeReason?: string | null; role?: 'worker' | 'top'; claimedOrderIds?: string[]; claimedCount?: number; operatorScope?: string; operatorScopes?: string[]; scopeAll?: boolean; hasCredential?: boolean | null }
+type Agent = { health?: AgentHealth; id: string; name: string; version?: string; status: string; presence?: 'pending_connection' | 'connected' | 'idle' | 'offline' | 'disconnected' | 'unknown'; connectionState?: string; pendingConnection?: boolean; connected?: boolean; secondsAgo?: number | null; currentAction?: string; lastMethod?: string; lastWorkAction?: string; lastWorkOrderId?: string | null; lastWorkAt?: string | null; actualWorkMinutesToday?: number; actualWorkEventsToday?: number; lastError?: string; lastSeenAt: string; firstSeenAt: string; currentOrderId?: string | null; currentBatchTitle?: string | null; currentBatchStatus?: string | null; batchesPrepared?: number; proofsUploaded?: number; calls?: number; tokensSpent?: number; inputTokens?: number; outputTokens?: number; tokensReportedAt?: string | null; revokedAt?: string | null; revokeReason?: string | null; role?: 'worker' | 'top'; claimedOrderIds?: string[]; claimedCount?: number; operatorScope?: string; operatorScopes?: string[]; scopeAll?: boolean; hasCredential?: boolean | null }
 type BatchItem = { id?: string; title: string; destination: string; detail: string; access_scenario?: string; destination_terms_status?: string; item_status?: string; outcome_reason?: string; next_action?: string; outcome_at?: string; customer_action?: string; access_basis?: string }
 type PreparedBatch = { id?: string; title?: string; summary?: string; count?: number | null; items?: BatchItem[]; itemsHash?: string | null }
 type ProofItem = { title: string; detail?: string; link?: string; uploadedAt?: string }
@@ -129,6 +129,15 @@ function DeskApp() {
   const [capacitySettings, setCapacitySettings] = useState<CapacitySettings | null>(null)
   const handleDeskError = (error: Error) => { if (error instanceof DeskApiError && error.code === 'step_up_required') { setStepUpNeeded(true); setNotice('Confirm your password to continue with this sensitive Desk action.'); return true } if (error instanceof DeskApiError && error.status === 401) { setAuthenticated(false); setLoadError(''); setControlRoomError(''); return true } return false }
   useEffect(() => { const onStepUp = () => { setStepUpNeeded(true); setNotice('Confirm your password to continue. Sensitive Desk actions need confirmation within the last 15 minutes.') }; window.addEventListener('dropimus:step-up', onStepUp); return () => window.removeEventListener('dropimus:step-up', onStepUp) }, [])
+  const closeStepUp = () => { setStepUpNeeded(false); setStepUpPassword(''); setStepUpError('') }
+  useEffect(() => {
+    if (!stepUpNeeded) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') closeStepUp() }
+    window.addEventListener('keydown', onKeyDown)
+    return () => { document.body.style.overflow = previousOverflow; window.removeEventListener('keydown', onKeyDown) }
+  }, [stepUpNeeded])
   const submitStepUp = async (event: FormEvent) => { event.preventDefault(); setStepUpError(''); try { await deskApi('/api/auth/step-up', { method: 'POST', body: JSON.stringify({ password: stepUpPassword }) }); setStepUpPassword(''); setStepUpNeeded(false); setNotice('Password confirmed. Retry the sensitive action.'); loadInvoices(); void loadCatalog(); void loadDelivery() } catch (error) { setStepUpError(error instanceof Error ? error.message : 'Password confirmation failed.') } }
   const loadInvoices = () => deskApi('/api/invoices').then((rows) => { if (!Array.isArray(rows)) throw new Error('The Worker returned an invalid invoice response.') ; setInvoices(rows.map(fromApiInvoice)); setLoadError('') }).catch((error: Error) => { if (!handleDeskError(error)) setLoadError(error.message || 'Invoices could not be loaded.') })
   const loadControlRoom = async () => {
@@ -199,7 +208,7 @@ function DeskApp() {
       <header className="desk-header"><div><h1>{viewTitle}</h1></div><div className="desk-header-actions"><StatusPill tone={liveAgents ? 'ok' : 'muted'} size="compact">{agents.length ? `${liveAgents} of ${agents.length} agents connected` : 'No agents connected'}</StatusPill>{(view === 'overview' || view === 'invoices') && <button className="desk-primary" onClick={() => setShowCreate(true)}>New invoice</button>}</div></header>
       {notice === '__skeleton__' ? <div className="desk-toast" aria-busy="true" aria-label="Invoice"><ToastSkeleton /></div> : notice && <div className="desk-toast">{notice}</div>}
       {loadError && <div className="desk-alert">{loadError} <button onClick={loadInvoices}>Retry</button></div>}
-      {stepUpNeeded && <form className="inline-form desk-panel" onSubmit={submitStepUp} aria-label="Confirm Desk password"><h3>Confirm password</h3><p>Sensitive Desk actions need a fresh password confirmation. MFA remains a separate owner decision.</p><label>Desk password<input type="password" value={stepUpPassword} onChange={(e) => setStepUpPassword(e.target.value)} autoComplete="current-password" required autoFocus /></label>{stepUpError && <p role="alert">{stepUpError}</p>}<button className="desk-primary" type="submit">Confirm and continue</button><button className="desk-secondary" type="button" onClick={() => setStepUpNeeded(false)}>Cancel</button></form>}
+      {stepUpNeeded && <div className="desk-stepup-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeStepUp() }}><form className="desk-stepup-sheet" onSubmit={submitStepUp} role="dialog" aria-modal="true" aria-labelledby="desk-stepup-title"><header><div><h3 id="desk-stepup-title">Confirm password</h3><p>Sensitive Desk actions need a fresh password confirmation.</p></div><button className="desk-stepup-close" type="button" onClick={closeStepUp} aria-label="Close password confirmation">×</button></header><label>Desk password<input type="password" value={stepUpPassword} onChange={(e) => setStepUpPassword(e.target.value)} autoComplete="current-password" required autoFocus /></label>{stepUpError && <p className="desk-stepup-error" role="alert">{stepUpError}</p>}<div className="desk-stepup-actions"><button className="desk-secondary" type="button" onClick={closeStepUp}>Cancel</button><button className="desk-primary" type="submit">Confirm and continue</button></div></form></div>}
       {view === 'overview' && <Overview invoices={invoices} totals={totals} executions={executions} agents={agents} metrics={metrics} metricsError={metricsError} onRefreshMetrics={loadMetrics} delivery={delivery} onRefreshDelivery={loadDelivery} onNotice={setNotice} issuedAdmissionCode={issuedAdmissionCode} onIssueAdmissionCode={issueAdmissionCode} onOpen={() => setView('invoices')} onCreate={() => setShowCreate(true)} doctrine={doctrine} opsAlerts={opsAlerts} onOpenExecutions={() => setView('executions')} onOpenAgents={() => setView('agents')} onOpenDoctrine={openDoctrine} />}
       {view === 'invoices' && <InvoiceRegister invoices={visible} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} onIssue={issue} onCopy={copyLink} onView={openInvoice} invoiceAction={invoiceAction} onCreate={() => setShowCreate(true)} />}
       {view === 'executions' && <ExecutionsQueue entries={executions} agents={agents} opsAlerts={opsAlerts} allocations={allocations} capacity={capacity} capacitySettings={capacitySettings} onAllocations={setAllocations} onCapacity={(nextCapacity, nextSettings) => { setCapacity(nextCapacity); setCapacitySettings(nextSettings) }} error={controlRoomError} onRefresh={loadControlRoom} onUpdate={updateExecution} />}
@@ -721,7 +730,7 @@ function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }
     <div className="page-lead"><p>Exactly what each AI agent is doing now: assignment, order, execution status, heartbeat, last action, next action, blockers, approval waits, CAPTCHA encounters and proof. Refreshes every 30 seconds.</p><button className="desk-secondary" onClick={() => void load()}>Refresh now</button></div>
     {error && <div className="desk-alert inline" role="alert">{error}<button onClick={() => void load()}>Retry</button></div>}
     <section className="summary-strip" aria-label="Operator live summary">
-      <div><span>Agents connected</span><strong>{summary.connected ?? 0}/{summary.agents ?? 0}</strong><small>{summary.idle ?? 0} idle, {summary.offline ?? 0} offline</small></div>
+      <div><span>Agents connected</span><strong>{summary.connected ?? 0}/{summary.agents ?? 0}</strong><small>{summary.pending ?? 0} pending first call, {summary.idle ?? 0} idle, {summary.offline ?? 0} offline, {summary.disconnected ?? 0} disconnected</small></div>
       <div><span>Assigned orders</span><strong>{summary.assignedOrders ?? 0}</strong><small>currently claimed</small></div>
       <div><span>Waiting approval</span><strong>{summary.waitingApproval ?? 0}</strong><small>exact approval below</small></div>
       <div><span>CAPTCHA encounters</span><strong>{summary.captchaEncounters ?? 0}</strong><small>{summary.agentsWithCaptcha ?? 0} agent{(summary.agentsWithCaptcha ?? 0) === 1 ? '' : 's'} affected, other work continues</small></div>
@@ -775,13 +784,13 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
   const [toast, setToast] = useState<{ type: 'loading' | 'success' | 'error'; title: string; detail: string } | null>(null)
   const act = async (agent: Agent, action: 'disconnect' | 'reconnect' | 'delete') => {
     if (acting) return; setActing(`${agent.id}:${action}`)
-    setToast({ type: 'loading', title: action === 'disconnect' ? 'Disconnecting agent' : action === 'delete' ? 'Deleting agent card' : 'Allowing reconnect', detail: `${agent.name} (${agent.id})` })
+    setToast({ type: 'loading', title: action === 'disconnect' ? 'Disconnecting agent' : action === 'delete' ? 'Deleting agent card' : 'Allowing reconnect', detail: `${agent.name} (${agent.id}). Sensitive Desk action: fresh password confirmation may be required.` })
     try {
       const payload = await deskApi(`/api/agents/${action}`, { method: 'POST', body: JSON.stringify({ id: agent.id, reason: 'Disconnected from Desk' }) })
       setControl(null); await onRefresh()
-      setToast({ type: 'success', title: action === 'disconnect' ? 'Agent disconnected' : action === 'delete' ? 'Agent card deleted' : 'Reconnect allowed', detail: action === 'delete' ? `${agent.name} card removed.` : action === 'disconnect' ? `${agent.name} is blocked from heartbeat, claiming and all MCP tools.${payload.releasedClaims ? ` ${payload.releasedClaims} claim${payload.releasedClaims === 1 ? '' : 's'} released.` : ''}` : `${agent.name} can heartbeat and claim work again.` })
+      setToast({ type: 'success', title: action === 'disconnect' ? 'Agent disconnected' : action === 'delete' ? 'Agent card deleted' : 'Reconnect allowed, pending first call', detail: action === 'delete' ? `${agent.name} card and credential removed. Audit record kept.` : action === 'disconnect' ? `${agent.name} is blocked from heartbeat, claiming and all MCP tools.${payload.releasedClaims ? ` ${payload.releasedClaims} claim${payload.releasedClaims === 1 ? '' : 's'} released.` : ''}` : `${agent.name} is pending, not connected. It connects on its next MCP call or heartbeat.` })
       window.setTimeout(() => setToast((c) => c?.type === 'success' ? null : c), 5600)
-    } catch (err) { setToast({ type: 'error', title: 'Control failed', detail: err instanceof Error ? err.message : 'Agent control failed.' }) } finally { setActing('') }
+    } catch (err) { const stepUp = err instanceof DeskApiError && err.code === 'step_up_required'; setToast({ type: 'error', title: stepUp ? 'Confirm Desk password' : 'Control failed', detail: stepUp ? 'Nothing was changed. Confirm your password above, then press the same button again.' : err instanceof Error ? err.message : 'Agent control failed.' }) } finally { setActing('') }
   }
   const saveScope = async (agent: Agent) => {
     const draft = scopeDrafts[agent.id] ?? agent.operatorScope ?? 'all'
@@ -807,13 +816,17 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
     catch (err) { setToast({ type: 'error', title: 'Clear failed', detail: err instanceof Error ? err.message : 'Health penalty could not be cleared.' }) }
     finally { setActing('') }
   }
-  const presenceOf = (agent: Agent) => agent.revokedAt ? 'disconnected' : agent.presence || (Date.now() - new Date(agent.lastSeenAt).getTime() <= 12 * 60000 ? 'connected' : Date.now() - new Date(agent.lastSeenAt).getTime() <= 45 * 60000 ? 'idle' : 'offline')
-  const rank = (agent: Agent) => presenceOf(agent) === 'connected' ? 0 : presenceOf(agent) === 'idle' ? 1 : presenceOf(agent) === 'disconnected' ? 3 : 2
+  const presenceOf = (agent: Agent) => agent.revokedAt ? 'disconnected' : agent.presence || (agent.pendingConnection || !agent.lastSeenAt ? 'pending_connection' : Date.now() - new Date(agent.lastSeenAt).getTime() <= 12 * 60000 ? 'connected' : Date.now() - new Date(agent.lastSeenAt).getTime() <= 45 * 60000 ? 'idle' : 'offline')
+  const rank = (agent: Agent) => presenceOf(agent) === 'connected' ? 0 : presenceOf(agent) === 'idle' ? 1 : presenceOf(agent) === 'pending_connection' ? 2 : presenceOf(agent) === 'disconnected' ? 4 : 3
   const [agentQuery, setAgentQuery] = useState('')
   const sorted = [...agents].filter((agent) => `${agent.name} ${agent.id} ${presenceOf(agent)} ${agent.currentBatchTitle || ''} ${agentScopeLabel(agent.operatorScope)}`.toLowerCase().includes(agentQuery.trim().toLowerCase())).sort((a, b) => rank(a) - rank(b) || String(b.lastSeenAt).localeCompare(String(a.lastSeenAt)))
   const live = agents.filter((agent) => presenceOf(agent) === 'connected').length
   const idle = agents.filter((agent) => presenceOf(agent) === 'idle').length
+  const pending = agents.filter((agent) => presenceOf(agent) === 'pending_connection').length
+  const disconnectedCount = agents.filter((agent) => presenceOf(agent) === 'disconnected').length
   const seenLabel = (agent: Agent) => {
+    if (presenceOf(agent) === 'pending_connection') return 'keys generated, no MCP call yet'
+    if (!agent.lastSeenAt) return 'never seen'
     const seconds = agent.secondsAgo ?? Math.max(0, Math.round((Date.now() - new Date(agent.lastSeenAt).getTime()) / 1000))
     if (!Number.isFinite(seconds)) return 'last seen unknown'
     if (seconds < 60) return 'seen just now'
@@ -822,12 +835,12 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
     return `seen ${dateLabel(String(agent.lastSeenAt).slice(0, 10))}`
   }
   return <div className="desk-content">
-    <div className="page-lead"><p>Agents check and work every 8 minutes and heartbeat on every MCP call. Connected means seen in the last 12 minutes, idle up to 45 minutes, then offline. Heartbeat immediately sweeps claimable work.</p></div>
+    <div className="page-lead"><p>Agents check and work every 8 minutes. Generating keys does not connect an agent. Pending means keys exist but no MCP call yet. Connected means seen in the last 12 minutes, idle up to 45 minutes, then offline. Disconnected is blocked until you allow reconnect. Heartbeat immediately sweeps claimable work.</p></div>
     <OpsAlertsPanel alerts={opsAlerts} />
-    <ConnectAgentPanel />
+    <ConnectAgentPanel onRefresh={onRefresh} />
     <ApprovalsPanel />
     <section className="summary-strip" aria-label="Agent presence summary">
-      <div><span>Connected</span><strong>{live}</strong><small>{idle} idle, {agents.length - live - idle} offline</small></div>
+      <div><span>Connected</span><strong>{live}</strong><small>{pending} pending first call, {idle} idle, {agents.length - live - idle - pending - disconnectedCount} offline, {disconnectedCount} disconnected</small></div>
       <div><span>Batches prepared</span><strong>{agents.reduce((sum, agent) => sum + (agent.batchesPrepared || 0), 0)}</strong><small>across all agents</small></div>
       <div><span>Proof uploaded</span><strong>{agents.reduce((sum, agent) => sum + (agent.proofsUploaded || 0), 0)}</strong><small>across all agents</small></div>
       <div><span>Tokens spent</span><strong>{agents.some((agent) => agent.tokensReportedAt) ? agents.reduce((sum, agent) => sum + (agent.tokensReportedAt ? (agent.tokensSpent || 0) : 0), 0).toLocaleString('en-NG') : 'Not reported'}</strong><small>cumulative reported by agents, unknown excluded, never estimated</small></div>
@@ -836,10 +849,10 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
     {error && <div className="desk-alert inline" role="alert">{error}<button onClick={() => void onRefresh()}>Retry</button></div>}
     {error ? <section className="desk-panel"><div className="desk-empty"><h4>Agent registry unavailable.</h4><p>This is a Worker or database issue, not an empty agent network.</p></div></section>
     : sorted.length ? <section className="agent-grid" aria-label="Agents">{sorted.map((agent) => { const presence = presenceOf(agent); return <article className="agent-card" key={agent.id}>
-      <div className="agent-card-head"><span className={`agent-dot ${presence}`} /><div><h4>{agent.name}</h4><p>{agent.role === 'top' ? 'Top agent · ' : 'Worker · '}{agent.version ? `Version ${agent.version} · ` : ''}{seenLabel(agent)}</p></div><StatusPill tone={presence === 'connected' ? 'dark' : presence === 'idle' ? 'action' : 'muted'} size="compact">{presence === 'connected' ? 'Connected' : presence === 'idle' ? 'Idle' : presence === 'disconnected' ? 'Disconnected' : 'Offline'}</StatusPill></div>
+      <div className="agent-card-head"><span className={`agent-dot ${presence}`} /><div><h4>{agent.name}</h4><p>{agent.role === 'top' ? 'Top agent · ' : 'Worker · '}{agent.version ? `Version ${agent.version} · ` : ''}{seenLabel(agent)}</p></div><StatusPill tone={presence === 'connected' ? 'dark' : presence === 'idle' || presence === 'pending_connection' ? 'action' : 'muted'} size="compact">{presence === 'connected' ? 'Connected' : presence === 'idle' ? 'Idle' : presence === 'pending_connection' ? 'Pending first call' : presence === 'disconnected' ? 'Disconnected' : 'Offline'}</StatusPill></div>
       <div className="agent-current">
-        <strong>{agent.revokedAt ? 'Disconnected' : agent.currentBatchStatus === 'proof_ready' ? 'Completed. Ready for next work' : agent.currentBatchStatus === 'awaiting_approval' ? 'Restricted batch waiting decision' : agent.currentBatchStatus === 'approved' || agent.currentBatchStatus === 'in_delivery' ? `Working: delivering ${agent.currentBatchTitle || 'work in brief'}` : agent.currentBatchStatus === 'agent_working' || agent.currentBatchStatus === 'queued' ? `Working: ${agent.currentBatchTitle || 'preparing batch'}` : presence === 'connected' ? 'Ready, waiting for next work' : presence === 'idle' ? 'Idle, waiting for next work' : 'Offline'}</strong>
-        <p>{agent.currentBatchStatus === 'proof_ready' ? `Last completed: ${agent.currentBatchTitle || 'proof uploaded'}` : agent.currentBatchStatus ? agent.currentBatchStatus.replaceAll('_', ' ') : agent.lastMethod ? `Last call: ${agent.lastMethod}` : 'No call recorded yet'}{agent.currentOrderId ? ` · Order ${agent.currentOrderId}` : ''}</p>
+        <strong>{presence === 'pending_connection' ? 'Keys generated. Not connected yet' : agent.revokedAt ? 'Disconnected' : agent.currentBatchStatus === 'proof_ready' ? 'Completed. Ready for next work' : agent.currentBatchStatus === 'awaiting_approval' ? 'Restricted batch waiting decision' : agent.currentBatchStatus === 'approved' || agent.currentBatchStatus === 'in_delivery' ? `Working: delivering ${agent.currentBatchTitle || 'work in brief'}` : agent.currentBatchStatus === 'agent_working' || agent.currentBatchStatus === 'queued' ? `Working: ${agent.currentBatchTitle || 'preparing batch'}` : presence === 'connected' ? 'Ready, waiting for next work' : presence === 'idle' ? 'Idle, waiting for next work' : 'Offline'}</strong>
+        <p>{presence === 'pending_connection' ? 'Paste the connection pack into the agent connector. This card turns Connected after its first MCP call or heartbeat.' : agent.currentBatchStatus === 'proof_ready' ? `Last completed: ${agent.currentBatchTitle || 'proof uploaded'}` : agent.currentBatchStatus ? agent.currentBatchStatus.replaceAll('_', ' ') : agent.lastMethod ? `Last call: ${agent.lastMethod}` : 'No call recorded yet'}{agent.currentOrderId ? ` · Order ${agent.currentOrderId}` : ''}</p>
         {agent.lastError && <p className="agent-error">Last error: {agent.lastError}</p>}
       </div>
       <div className={`agent-health ${agent.health && agent.health.score !== null && agent.health.score < 70 ? 'at-risk' : ''}`}><span>Agent health score</span><strong>{agent.health?.score ?? 'Unknown'}{agent.health?.score !== null && agent.health?.score !== undefined ? '/100' : ''} · {agent.health?.healthLabel || 'Unknown'}</strong><small>{`${agent.health?.strikes7d ?? 'unknown'} strikes in 7 days, ${agent.health?.strikes30d ?? 'unknown'} in 30 days. Ack misses ${agent.health?.ackMisses ?? 0}, meaningful misses ${agent.health?.meaningfulMisses ?? 0}, stale takeovers ${agent.health?.staleTakeovers ?? 0}. Strikes are health visibility only and capacity stays open. Assignment priority follows current work load.`}</small>{agent.health?.recentEvents?.[0] && <small>Latest: {agent.health.recentEvents[0].kind.replaceAll('_', ' ')} · {new Date(agent.health.recentEvents[0].createdAt).toLocaleString()}</small>}</div>
@@ -864,10 +877,12 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
           </>}
       </div>
       {agent.revokedAt
-        ? <div className="agent-control"><p>Disconnected{agent.revokeReason ? `: ${agent.revokeReason}` : ''}. Heartbeat, claiming and tools are blocked.</p><button className="desk-secondary" onClick={() => void act(agent, 'reconnect')} disabled={Boolean(acting)}>{'Allow reconnect'}{acting === `${agent.id}:reconnect` && <BusySkeleton />}</button><button className="agent-disconnect" onClick={() => void act(agent, 'delete')} disabled={Boolean(acting)}>{'Delete card'}{acting === `${agent.id}:delete` && <BusySkeleton />}</button></div>
+        ? control?.id === agent.id && control.action === 'delete'
+          ? <div className="agent-control confirm"><p>Delete {agent.name} permanently? Card and credential are removed, audit record is kept. Fresh password confirmation may be required.</p><div><button className="desk-secondary" disabled={Boolean(acting)} onClick={() => setControl(null)}>Cancel</button><button className="agent-disconnect" onClick={() => void act(agent, 'delete')} disabled={Boolean(acting)}>{'Delete permanently'}{acting === `${agent.id}:delete` && <BusySkeleton />}</button></div></div>
+          : <div className="agent-control"><p>Disconnected{agent.revokeReason ? `: ${agent.revokeReason}` : ''}. Heartbeat, claiming and tools are blocked. Allowing reconnect makes it pending until its next MCP call.</p><button className="desk-secondary" onClick={() => void act(agent, 'reconnect')} disabled={Boolean(acting)}>{'Allow reconnect'}{acting === `${agent.id}:reconnect` && <BusySkeleton />}</button><button className="agent-disconnect" onClick={() => setControl({ id: agent.id, action: 'delete' })} disabled={Boolean(acting)}>Delete card</button></div>
         : control?.id === agent.id
-          ? <div className="agent-control confirm"><p>Disconnect {agent.name}? Its claims release and every MCP call is blocked until you allow reconnect.</p><div><button className="desk-secondary" disabled={Boolean(acting)} onClick={() => setControl(null)}>Cancel</button><button className="agent-disconnect" onClick={() => void act(agent, 'disconnect')} disabled={Boolean(acting)}>{'Disconnect agent'}{acting === `${agent.id}:disconnect` && <BusySkeleton />}</button></div></div>
-          : <div className="agent-control"><button className="agent-disconnect quiet" disabled={Boolean(acting)} onClick={() => setControl({ id: agent.id, action: 'disconnect' })}>Disconnect agent</button></div>}
+          ? <div className="agent-control confirm"><p>{presence === 'pending_connection' ? `Revoke the generated keys for ${agent.name}? It has not connected yet, and the pack will stop working.` : `Disconnect ${agent.name}? Its claims release and every MCP call is blocked until you allow reconnect.`} Fresh password confirmation may be required.</p><div><button className="desk-secondary" disabled={Boolean(acting)} onClick={() => setControl(null)}>Cancel</button><button className="agent-disconnect" onClick={() => void act(agent, 'disconnect')} disabled={Boolean(acting)}>{presence === 'pending_connection' ? 'Revoke keys' : 'Disconnect agent'}{acting === `${agent.id}:disconnect` && <BusySkeleton />}</button></div></div>
+          : <div className="agent-control"><button className="agent-disconnect quiet" disabled={Boolean(acting)} onClick={() => setControl({ id: agent.id, action: 'disconnect' })}>{presence === 'pending_connection' ? 'Revoke generated keys' : 'Disconnect agent'}</button></div>}
     </article> })}</section>
     : <section className="desk-panel"><div className="desk-empty"><h4>No agents registered.</h4><p>When an agent connects over MCP and heartbeats, it will appear here with its presence, current batch, and proof count.</p></div></section>}
     {toast && <div className={`dropimus-toast ${toast.type}`} role={toast.type === 'error' ? 'alert' : 'status'} aria-live="polite">{toast.type === 'loading' ? <ToastSkeleton /> : <><span className="dropimus-toast-mark" aria-hidden="true">{toast.type === 'success' ? '✓' : '!'}</span><div><strong>{toast.title}</strong><p>{toast.detail}</p></div></>}{toast.type !== 'loading' && <button onClick={() => setToast(null)} aria-label="Dismiss">×</button>}</div>}
@@ -876,8 +891,8 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
 
 
 type McpConnection = { url: string; tools: string[]; note?: string }
-type IssuedPack = { agent_id: string; generated_agent_id?: boolean; rotated?: boolean; name: string; role: string; operator_scope: string; operator_scopes?: string[]; scope_all?: boolean; pack: string; config: string; prompt: string; url: string; tools: string[] }
-function ConnectAgentPanel() {
+type IssuedPack = { agent_id: string; generated_agent_id?: boolean; rotated?: boolean; name: string; role: string; operator_scope: string; operator_scopes?: string[]; scope_all?: boolean; connection_state?: string; connected?: boolean; next_step?: string; pack: string; config: string; prompt: string; url: string; tools: string[] }
+function ConnectAgentPanel({ onRefresh }: { onRefresh?: () => Promise<unknown> }) {
   const [connection, setConnection] = useState<McpConnection | null>(null)
   const [state, setState] = useState('__skeleton__')
   const [copied, setCopied] = useState('')
@@ -895,7 +910,7 @@ function ConnectAgentPanel() {
   const copy = async (label: string, text?: string) => {
     if (!text || busyAction) return
     setBusyAction(`copy:${label}`)
-    try { await navigator.clipboard.writeText(text); setCopied(`${label} copied. Give it to the agent, then watch this page: it appears here after its first heartbeat.`) }
+    try { await navigator.clipboard.writeText(text); setCopied(`${label} copied. Paste it into the agent connector, then watch its card below: Pending first call turns Connected after its first MCP call or heartbeat.`) }
     catch { setCopied('Copy failed in this browser. Select the text in the box and copy it manually.') }
     finally { setBusyAction('') }
   }
@@ -905,8 +920,9 @@ function ConnectAgentPanel() {
     try {
       const payload = await deskApi('/api/agents/credentials', { method: 'POST', body: JSON.stringify({ ...(rotateAgentId ? { agent_id: rotateAgentId } : {}), name: agentName.trim(), role, operator_scope: operatorScope }) })
       setIssued(payload)
-      setCopied(`${payload.generated_agent_id ? 'Agent ID auto-generated' : 'Credential rotated'}: ${payload.agent_id}. Role ${payload.role}, scope ${agentScopeLabel(payload.operator_scope)}. Pack shown once; only the credential hash is stored.`)
-    } catch (error) { setCopied(error instanceof Error ? error.message : 'Credential could not be issued.') }
+      setCopied(`${payload.connection_state === 'disconnected' ? 'Keys generated, agent still disconnected' : 'Pending first call, not connected yet'}: ${payload.agent_id}. Role ${payload.role}, scope ${agentScopeLabel(payload.operator_scope)}. ${payload.next_step || ''} Pack shown once; only the credential hash is stored.`)
+      await onRefresh?.()
+    } catch (error) { setCopied(error instanceof DeskApiError && error.code === 'step_up_required' ? 'Nothing was generated. Confirm your Desk password above, then generate again.' : error instanceof Error ? error.message : 'Credential could not be issued.') }
     finally { setBusyAction('') }
   }
   const revoke = async () => {
@@ -914,8 +930,9 @@ function ConnectAgentPanel() {
     setBusyAction('revoke')
     try {
       await deskApi('/api/agents/disconnect', { method: 'POST', body: JSON.stringify({ id: issued.agent_id, reason: 'Revoked in Desk connect panel' }) })
-      setCopied(`Revoked ${issued.agent_id}. Its credential no longer authenticates. Rotate to issue a fresh credential for the same generated ID.`)
-    } catch (error) { setCopied(error instanceof Error ? error.message : 'Revoke failed.') }
+      setCopied(`Disconnected ${issued.agent_id}. Its credential no longer authenticates. Allow reconnect on its card, or rotate to issue fresh keys. It stays disconnected until you allow reconnect.`)
+      await onRefresh?.()
+    } catch (error) { setCopied(error instanceof DeskApiError && error.code === 'step_up_required' ? 'Nothing was changed. Confirm your Desk password above, then revoke again.' : error instanceof Error ? error.message : 'Revoke failed.') }
     finally { setBusyAction('') }
   }
   return <section className="desk-panel connect-agent" aria-label="Connect an AI agent">
@@ -929,7 +946,7 @@ function ConnectAgentPanel() {
           <CustomSelect label="Role" value={role} onChange={(v) => setRole(v as 'worker' | 'top')} options={[{ value: 'worker', label: 'Worker: queue only' }, { value: 'top', label: 'Top agent: invoice and catalog with approval' }]} />
         </div>
         <AgentScopeEditor label="AI agent scope" value={operatorScope} onChange={setOperatorScope} disabled={busy} />
-        <p className="connect-note">Agent ID and credential are generated automatically. You never type an agent ID.</p>
+        <p className="connect-note">Agent ID and credential are generated automatically. You never type an agent ID. Generating keys only makes the agent pending. It is connected after its first MCP call or heartbeat, and its card below will show that change.</p>
         <div className="connect-actions">
           <button className="desk-primary" onClick={() => void issue()} disabled={busy || !agentName.trim() || !parseAgentScope(operatorScope).value}>{'Generate agent ID and credential'}{busyAction === 'generate' && <BusySkeleton />}</button>
           {issued && <button className="desk-secondary" disabled={busy} onClick={() => void copy('Agent ID', issued.agent_id)}>{'Copy agent ID'}{busyAction === 'copy:Agent ID' && <BusySkeleton />}</button>}
@@ -937,9 +954,9 @@ function ConnectAgentPanel() {
           {issued && <button className="desk-secondary" disabled={busy} onClick={() => void copy('MCP config', issued.config)}>{'Copy MCP config JSON'}{busyAction === 'copy:MCP config' && <BusySkeleton />}</button>}
           {issued && <button className="desk-secondary" disabled={busy} onClick={() => void copy('Agent prompt', issued.prompt)}>{'Copy agent prompt'}{busyAction === 'copy:Agent prompt' && <BusySkeleton />}</button>}
           {issued && <button className="desk-secondary" onClick={() => void issue(issued.agent_id)} disabled={busy}>{'Rotate credential'}{busyAction === 'rotate' && <BusySkeleton />}</button>}
-          {issued && <button className="agent-disconnect" onClick={() => void revoke()} disabled={busy}>{'Revoke agent'}{busyAction === 'revoke' && <BusySkeleton />}</button>}
+          {issued && <button className="agent-disconnect" onClick={() => void revoke()} disabled={busy}>{'Disconnect agent'}{busyAction === 'revoke' && <BusySkeleton />}</button>}
         </div>
-        {issued && <div className="connect-generated-id"><span>Generated agent ID</span><strong>{issued.agent_id}</strong><small>{issued.name} · {issued.role} · scope {agentScopeLabel(issued.operator_scope)}. Credential shown once in the pack below; hash only stored.</small></div>}
+        {issued && <div className="connect-generated-id"><span>Pending first call · generated agent ID</span><strong>{issued.agent_id}</strong><small>{issued.name} · {issued.role} · scope {agentScopeLabel(issued.operator_scope)}. Not connected yet. Credential shown once in the pack below; hash only stored.</small></div>}
         {issued && <details className="connect-details" open><summary>Pack for {issued.name} ({issued.role}), shown once</summary><pre>{issued.pack}</pre></details>}
         {issued && <p className="connect-note">If the agent platform asks to add a custom connector: name dropimus, MCP URL {issued.url}, auth type API key (Bearer), header Authorization. In the API key field paste only the drp_agent_ credential from the pack, no Bearer prefix, not the whole pack or agent ID.</p>}
         <p className="connect-note">Treat each pack like a password for that one agent. Credential goes only in the connector API key field, never in chat.</p>
