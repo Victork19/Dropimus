@@ -708,7 +708,7 @@ test("connect agent auto-generates ID and credential, scope, rotate, revoke, aud
   const revoked = await call(env, "/api/agents/disconnect", { method: "POST", headers: { Cookie: cookie }, body: { id: first.json.agent_id, reason: "test revoke" } });
   assert.equal(revoked.status, 200);
   const revokedBeat = await call(env, "/mcp", { method: "POST", headers: { Authorization: `Bearer ${rotated.json.token}` }, body: { jsonrpc: "2.0", id: 2, method: "ping" } });
-  assert.equal(revokedBeat.status, 401);
+  assert.equal(revokedBeat.status, 403);
   const audit = db.prepare("SELECT action FROM agent_credential_audit WHERE agent_id = ? ORDER BY rowid").all(first.json.agent_id).map((r) => r.action);
   assert.deepEqual(audit, ["issued", "rotated", "revoked"]);
 });
@@ -809,9 +809,9 @@ test("agent tokens reported per agent; disconnect revokes heartbeat and claim, r
   assert.equal(disconnected.json.agent.presence, "disconnected");
   assert.equal(disconnected.json.releasedClaims, 1);
   const blockedBeat = await mcp(env, "tools/call", { name: "agent_heartbeat", arguments: { agent_id: "token-agent", agent_name: "Token Agent" } });
-  assert.equal(blockedBeat.status, 401, "revoked credential dies at the door");
+  assert.equal(blockedBeat.status, 403, "revoked credential dies at the door with credential_revoked");
   const blockedClaim = await mcp(env, "tools/call", { name: "claim_next", arguments: { agent_id: "token-agent", agent_name: "Token Agent" } });
-  assert.equal(blockedClaim.status, 401);
+  assert.equal(blockedClaim.status, 403);
   const reconnected = await call(env, "/api/agents/reconnect", {
     method: "POST", headers: { Cookie: await adminCookie(env) }, body: { id: "token-agent" },
   });

@@ -5781,7 +5781,7 @@ async function handleMcp(request, env, cors) {
     if (msg.method === "initialize") {
       const asked = msg.params && msg.params.protocolVersion;
       const version = ["2025-06-18", "2025-03-26", "2024-11-05"].includes(asked) ? asked : "2025-03-26";
-      return { jsonrpc: "2.0", id, result: { protocolVersion: version, capabilities: { tools: {} }, serverInfo: { name: "dropimus-executions-operator", version: "2.0.0" }, agent: { id: auth.agentId, name: auth.name, role: auth.role } } };
+      return { jsonrpc: "2.0", id, result: { protocolVersion: version, capabilities: { tools: {} }, serverInfo: { name: "dropimus-executions-operator", version: "2.0.0" }, agent: { id: auth.agentId, name: auth.name, role: auth.role, operatorScope: auth.operatorScope || "all", operatorScopes: parseOperatorScope(auth.operatorScope).categories } } };
     }
     if (msg.method === "ping") return { jsonrpc: "2.0", id, result: {} };
     if (msg.method === "tools/list") {
