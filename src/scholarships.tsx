@@ -362,7 +362,7 @@ export function ScholarshipsPage() {
             {paymentReturn === 'cancelled' ? (
               <><p className="scholarships-kicker">Checkout cancelled</p>
               <h2 id="checkout-confirmation-heading" tabIndex={-1}>Nothing was charged.</h2>
-              <p>Your order was not completed. Choose Database CSV or Database + Preparation below when you are ready.</p></>
+              <p>Your order was not completed. Choose the Database CSV below when you are ready. Preparation is waitlist only.</p></>
             ) : !orderStatus || orderStatus.status === 'pending' ? (
               <><p className="scholarships-kicker">Confirming payment</p>
               <h2 id="checkout-confirmation-heading" tabIndex={-1}>Waiting for payment confirmation...</h2>
@@ -388,7 +388,7 @@ export function ScholarshipsPage() {
               {resendNote && <p role="status">{resendNote}</p>}
               <div className="sch-success-actions">
                 {orderStatus.downloadUrl && <a className="sch-primary" href={orderStatus.downloadUrl}>Download CSV now</a>}
-                {orderStatus.product === 'database'
+                {orderStatus.product === 'database' && upgradeAvailable
                   ? <button type="button" className="sch-cta" onClick={choosePreparation}>Upgrade to preparation</button>
                   : <a className="sch-cta" href="https://app.dropimus.com/#/dashboard/overview">Open dashboard</a>}
               </div></>
@@ -399,7 +399,7 @@ export function ScholarshipsPage() {
         <section className="sch-product-head" aria-label="Scholarship database products">
           <p className="scholarships-kicker">Scholarship Pursuit · Product</p>
           <h1>Scholarship database</h1>
-          <p className="sch-product-lede">Two ways to buy it. Download the labelled CSV yourself, or add top 10 application preparation.</p>
+          <p className="sch-product-lede">Pay once. Your labelled CSV is emailed after payment. Preparation is waitlist only, no payment taken.</p>
           <div className="sch-spec-pills" aria-label="Database specifications">
             <span>{buyerCount.toLocaleString()} routes</span>
             <span>{verifiedCount.toLocaleString()} verified</span>
@@ -442,7 +442,7 @@ export function ScholarshipsPage() {
 
         {!entitled && (
           <section className="scholarships-panel scholarships-feasibility" id="database-checkout">
-            <div><h2>Get database</h2><p>{dbPrice}. Enter your email, continue to checkout, and the CSV is emailed to you after payment.</p>
+            <div><h2>Get database</h2><p>{dbPrice}. Enter your email, continue to checkout, and the CSV is emailed to you after payment. Full refund if download access cannot be activated.</p>
             {paymentReturn === 'database-return' && <p className="scholarships-access">Payment received check: if Bachs confirmed it, one email with your CSV is on its way. Check spam if needed.</p>}
             </div>
             <form noValidate onSubmit={(event) => { event.preventDefault(); void checkout('database') }}>

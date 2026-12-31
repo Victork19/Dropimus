@@ -21,7 +21,7 @@ test('hero composition: one centre axis, no pin, no white gap', () => {
 test('hero composition preserves copy, background and card', () => {
   assert.match(executions, /<GrainientBackground className="hero-section-grainient" \/>/)
   assert.match(executions, /DROPIMUS_PROMISE_DETAIL/)
-  assert.match(executions, /Explore executions/)
-  assert.match(executions, /Prepared\. Submitted\.<br \/>Completed\./)
+  assert.match(executions, /Get scholarship database/)
+  assert.match(executions, /Pay once\.<br \/>CSV emailed\./)
   assert.doesNotMatch(css, /#D7E64B/, 'no new citron surface')
 })

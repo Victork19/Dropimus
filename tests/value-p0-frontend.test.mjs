@@ -15,9 +15,9 @@ const start = executions.slice(executions.indexOf('function StartPage'), executi
 const overview = executions.slice(executions.indexOf('function OverviewValue'), executions.indexOf('function DashboardPage'))
 
 test('simple offers, legal truth in disclosure, submitted floor 0', () => {
-  assert.match(catalog, /Choose one\. We do the work\./)
+  assert.match(catalog, /Start with the database\./)
   assert.match(catalog, /SimpleBullets/)
-  assert.match(catalog, /Capacity full\. Waitlist open\./)
+  assert.match(catalog, /Preparation and sprints waitlist only\. No payment taken\./)
   assert.doesNotMatch(catalog, /Flagship|floors first|Queue overloaded|SampleProof|PromiseBand/)
   assert.match(detail, /TermsDisclosure/)
   assert.match(detail, /scope\.display/); assert.doesNotMatch(detail, /'₦14,900'/)

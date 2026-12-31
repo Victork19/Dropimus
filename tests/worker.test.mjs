@@ -1874,8 +1874,8 @@ test("visual debt source: record visuals, pursuit page, labelled sample structur
     assert.ok(!source.includes("hero-supplied-images"), "supplied images stay out of the hero");
   assert.ok((source.match(/landing-pursuit-media/g) || []).length >= 2 && source.includes("CategoryImage"), "restored cards carry supplied category images");
   assert.match(source, /<LandingPursuits offers=\{offers\} \/>/);
-  assert.match(source, /Illustrative operating window/);
-  assert.match(source, /Sample structure only/);
+  assert.match(source, /What happens next/);
+  assert.match(source, /Database only\. No applications are prepared/);
   assert.match(source, /id: 'pursuit', label: 'Pursuit'/);
   assert.match(source, /cmd-overview-pursuit/);
   assert.match(source, /Open pursuit/);

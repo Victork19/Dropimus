@@ -17,24 +17,20 @@ test('decision cards render full opacity, no fade blur reveal washout', () => {
   assert.match(v85, /\.cmd-page--approvals \.cmd-decision\{[^}]*min-height:0!important/)
 })
 
-test('queue overload is a prominent banner with disabled exact Buy CTA and honest waitlist', () => {
-  assert.match(executions, /execution-capacity-banner" role="status" aria-label="Queue overloaded, waitlist open"/)
-  assert.match(executions, /execution-buy--disabled" disabled aria-disabled="true">Buy \{selectedScope\?\.name\} · \{selectedScope\?\.display\} · Closed/)
-  assert.match(executions, /No payment will be taken and no place is guaranteed/)
-  assert.match(executions, /Join the waitlist/)
-  assert.doesNotMatch(executions, /className="execution-closed"/)
+test('capacity full once with waitlist, no duplicate banner', () => {
+  assert.match(executions, /Preparation and sprints waitlist only\. No payment taken\./)
+  assert.match(executions, /Waitlist takes no payment and guarantees no place/)
+  assert.doesNotMatch(executions, /Queue overloaded|execution-capacity-banner/)
 })
 
-test('capacity waitlist is honest: no payment, no guaranteed place', () => {
-  assert.match(executions, /Join the waitlist/)
-  assert.match(executions, /No payment is taken and no place is guaranteed/)
-  assert.match(executions, /See other executions/)
-  assert.match(executions, /Checkout is closed only while the connected-agent queue is overloaded/)
-  assert.match(executions, /Queue overloaded right now/)
+test('capacity waitlist is honest in disclosure', () => {
+  assert.match(executions, /Join waitlist/)
+  assert.match(executions, /Waitlist takes no payment and guarantees no place/)
+  assert.doesNotMatch(executions, /Queue overloaded/)
 })
 
 test('catalog capacity label is a visible chip, not lost small text', () => {
-  assert.match(executions, /catalog-capacity-chip/)
+  assert.match(executions, /capacity-state/)
   assert.match(v85, /\.catalog-capacity-chip\{[^}]*background:#090A0D!important;color:#D7E64B!important/)
   assert.match(v85, /\.execution-capacity-banner\{[^}]*background:#090A0D/)
 })
