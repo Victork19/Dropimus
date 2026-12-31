@@ -26,7 +26,7 @@ function corsFor(request, env) {
   const url = new URL(request.url)
   const allowed = new Set([url.origin])
   if (env.FRONTEND_ORIGIN) allowed.add(env.FRONTEND_ORIGIN.replace(/\/$/, ''))
-  for (const own of ['https://dropimus.com', 'https://www.dropimus.com', 'https://desk.dropimus.com', 'https://app.dropimus.com']) allowed.add(own)
+  for (const own of ['https://dropimus.com', 'https://www.dropimus.com', 'https://desk.dropimus.com', 'https://app.dropimus.com', 'https://downloads.dropimus.com']) allowed.add(own)
   if (env.DESK_ORIGIN) allowed.add(env.DESK_ORIGIN.replace(/\/$/, ''))
   const origin = request.headers.get('Origin') || ''
   const headers = {
@@ -451,6 +451,9 @@ async function handleRequest(request, env) {
     }
     if ((url.hostname === 'dropimus.com' || url.hostname === 'www.dropimus.com') && (url.pathname === '/setup' || url.pathname === '/setup/')) {
       return Response.redirect('https://app.dropimus.com/', 302)
+    }
+    if (url.hostname === 'downloads.dropimus.com' && url.pathname !== '/api/scholarships/download.csv') {
+      return json({ ok: false, error: 'Not found.' }, 404)
     }
     const origin = (env.FRONTEND_ORIGIN || url.origin).replace(/\/$/, '')
     const { cors, allowedOrigins } = corsFor(request, env)

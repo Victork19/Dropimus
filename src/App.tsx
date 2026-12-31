@@ -10,6 +10,11 @@ import { DROPIMUS_PROMISE, PUBLIC_VOLUME_VALUE } from './positioning'
 function App() {
   const path = window.location.pathname
   const host = window.location.hostname
+  // PWA capture scar (Victor, 31 Dec 2026): Android opened the email
+  // download link inside the installed PWA and the SPA rendered its
+  // 404. If this shell ever renders for the download path, fetch the
+  // CSV and save it instead of showing a dead page.
+  if (path === '/api/scholarships/download.csv') return <CsvDownloadRecovery />
   if (path === '/scholarships' || path.startsWith('/scholarships/')) { document.title = 'Scholarship Pursuit · Dropimus'; return <ScholarshipsPage /> }
   if (host === 'desk.dropimus.com') { document.title = 'Dropimus Desk'; return <DeskRouter /> }
   if (host === 'app.dropimus.com') {
@@ -35,6 +40,37 @@ function App() {
   if (path === '/executions' || path === '/executions/' || path.startsWith('/executions/') || path === '/outcomes' || path === '/outcomes/' || path.startsWith('/outcomes/')) return <ExecutionsPage />
   if (path === '/' || path === '') return <ExecutionsPage mode="landing" />
   return <NotFoundPage />
+}
+
+function CsvDownloadRecovery() {
+  const [state, setState] = useState<'working' | 'done' | 'failed'>('working')
+  const download = async () => {
+    setState('working')
+    try {
+      const response = await fetch(`https://downloads.dropimus.com/api/scholarships/download.csv${window.location.search}`)
+      if (!response.ok) throw new Error('download failed')
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = 'dropimus-scholarships-15204.csv'
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+      setState('done')
+    } catch { setState('failed') }
+  }
+  useEffect(() => { void download() }, [])
+  return (
+    <RouteShell>
+      <main className="route-main">
+        <h1>Your CSV<br /><em>is downloading.</em></h1>
+        <p className="route-intro">{state === 'failed' ? 'The download did not start. Tap the button to try again.' : state === 'done' ? 'Check your downloads folder for dropimus-scholarships-15204.csv.' : 'Preparing your scholarship database file.'}</p>
+        <p><button type="button" className="button button-dark" onClick={() => void download()}>Download CSV</button></p>
+      </main>
+    </RouteShell>
+  )
 }
 
 function NotFoundPage() {

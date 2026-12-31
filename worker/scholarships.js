@@ -188,12 +188,14 @@ export async function verifyDownloadToken(env, token, now = Date.now()) {
 export const accessExpiry = (activatedAt) => new Date(new Date(activatedAt).getTime() + BUNDLE.accessDays * 86400000).toISOString()
 export const isAccessActive = (entitlement, now = new Date()) => Boolean(entitlement && entitlement.status === 'active' && new Date(entitlement.expires_at).getTime() > now.getTime())
 
-// Email download must bypass app.dropimus.com: Android can capture
-// that host into the installed dashboard PWA, so Victor landed on the
-// dashboard instead of downloading (31 Dec 2026). The public host
-// serves the same signed endpoint as a direct attachment, no auth.
-export const csvDownloadUrl = (token) => `https://dropimus.com/api/scholarships/download.csv?token=${encodeURIComponent(token)}`
-export const databaseCsvDedupeKey = (orderId) => `database-csv-direct:${orderId}`
+// Email download must bypass every PWA host: Android captured
+// app.dropimus.com into the dashboard PWA, then dropimus.com into
+// the installed landing PWA, which rendered the SPA 404 instead of
+// downloading (Victor, 31 Dec 2026). downloads.dropimus.com is a
+// dedicated Worker custom domain outside every installed PWA scope,
+// serving the same signed endpoint as a direct attachment, no auth.
+export const csvDownloadUrl = (token) => `https://downloads.dropimus.com/api/scholarships/download.csv?token=${encodeURIComponent(token)}`
+export const databaseCsvDedupeKey = (orderId) => `database-csv-downloads:${orderId}`
 let recordsPromise
 export async function scholarshipRecords() {
   if (!recordsPromise) {
@@ -1061,7 +1063,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     let csvEmailMessageId = null
     let downloadUrl = null
     if (paid && (!currentBachsEnvironment(env) || order.environment === currentBachsEnvironment(env))) {
-      const log = await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(databaseCsvDedupeKey(order.id)).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
+      const log = await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(databaseCsvDedupeKey(order.id)).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv-direct:${order.id}`).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
       csvEmailSent = log?.status === 'sent'
       if (product === 'database') { csvEmailStatus = log?.status || 'not_sent'; csvEmailReason = log?.status === 'sent' ? null : (log?.detail || null); csvEmailAttempts = log?.attempts ?? null; csvEmailMessageId = log?.status === 'sent' ? (log?.detail || null) : null }
       const expiresAt = Date.now() + 15 * 60000
