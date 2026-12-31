@@ -940,7 +940,7 @@ function AgentsView({ agents, opsAlerts, error, paused, onRefresh }: { agents: A
     return `seen ${dateLabel(String(agent.lastSeenAt).slice(0, 10))}`
   }
   return <div className="desk-content">
-    <div className="page-lead"><p>Generating keys does not connect an agent. Connected means seen in the last 12 minutes, pending means no call yet.</p></div>
+    <div className="page-lead"><p>Agents check every 8 minutes. Generating keys does not connect an agent. Connected means seen in the last 12 minutes, pending means no call yet.</p></div>
     {reconnectPack && <section className="desk-panel connect-agent" aria-label="Reconnect connection pack">
       <div className="desk-panel-head"><div><h3>Reconnect pack for {reconnectPack.name}</h3></div><StatusPill tone="action" size="compact">Shown once</StatusPill></div>
       <div className="connect-agent-body">
