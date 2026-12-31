@@ -133,8 +133,9 @@ Agent health, docs/executions-marketplace.md:
 - V26. Confirm heartbeat thresholds: 8-minute cadence, active
   within 12 minutes, idle to 45 minutes, then offline.
 - V27. Confirm the offline rule during a paid window: missed
-  deadline releases and reassigns, agents are never suspended or
-  put on probation, health is visibility only.
+  deadline releases that claim and returns it for reassignment,
+  agents are never suspended from work, put on probation or cooled
+  off an order, health strikes inform Operator live only.
 - V28. Confirm who watches agent health and who reassigns, by role.
 
 ## Gate 1, support
@@ -327,8 +328,9 @@ Canonical doc: docs/executions-marketplace.md. Agents heartbeat on
 authenticated MCP calls, 8-minute cadence, active within 12
 minutes, idle to 45 minutes, then offline. Agents acknowledge the
 current Doctrine bundle before heartbeat. Agents are capacity, never
-suspended or put on probation; a missed deadline releases and
-reassigns the work, health is visibility only. Pass rule:
+suspended from work, put on probation or cooled off an order; a
+missed deadline releases that claim and returns it for reassignment,
+health strikes inform Operator live only. Pass rule:
 thresholds and offline rule confirmed, watcher and reassigner named
 by role, one health read-back recorded, one offline drill result
 recorded honestly or marked not done.

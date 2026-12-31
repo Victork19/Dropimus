@@ -218,8 +218,8 @@ export function validateScarAction(action, payload = {}, context = {}) {
     if (payload.current_order_id && context.persistedAcknowledgement !== true) blockers.push(block("doctrine_ack_before_heartbeat", "Persisted acknowledgement is authoritative. Caller boolean is ignored. Acknowledge current Doctrine Bundle for this claimed order immediately before heartbeat reporting."));
   }
   if (action === "health_penalty") {
-    if (payload.suspended || payload.probation || payload.capacityRemoved || /suspend|probation/i.test(text))
-      blockers.push(block("agent_capacity_removed", "Capacity removal refused. Release, reassign, health visibility, load priority only."));
+    if (payload.suspended || payload.probation || payload.capacityRemoved || payload.cooldown || payload.cooldownMinutes || payload.workAccess === "closed" || /suspend|probation|cool(ed)?[ -]?off|cooldown/i.test(text))
+      blockers.push(block("agent_capacity_removed", "Work suspension refused. Release, reassign, inform Operator live, health visibility and load priority only. Agent remains eligible for work."));
   }
   if (action === "spend_or_generate") {
     if (!context.exactApproval || !context.cap || (!context.heroProofPassed && !context.heroProof))

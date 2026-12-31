@@ -223,7 +223,7 @@ test("3 stale predicate: busy and focus never strike, idle does", () => {
   assert.equal(busy.stale, true, "busy holder may be capacity-released");
   assert.equal(busy.strike, false, "busy holder is never struck");
   assert.equal(busy.reason, "capacity_release");
-  assert.equal(busy.cooldownMinutes, 8);
+  assert.equal(busy.workAccess, "open"); assert.ok(!("cooldownMinutes" in busy));
   const focus = staleTakeoverDecision({ status: "queued",
     claimedAt: minsAgo(60), leaseExpiresAt: minsAgo(30), lastMeaningfulAt: minsAgo(60),
     focusRank: 2, nowMs: now });

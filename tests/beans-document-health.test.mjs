@@ -37,7 +37,8 @@ test("document read and attach schemas exposed, penalty language gone from visib
   assert.match(worker, /extractedText/);
   assert.match(worker, /attachments: \{ type: "array"[\s\S]{0,300}document_id/);
   assert.match(worker, /attachment: \{ document_id: d\.id/);
-  assert.doesNotMatch(worker + doctrine + desk, /probation|suspension/i);
+  assert.match(worker + doctrine, /no agent is ever suspended from work/);
+  assert.doesNotMatch(worker + doctrine + desk, /agent_order_cooldowns|cooldownUntil|cool you off/i);
 });
 
 import { reviewWithGroq } from "../worker/groq-scar-reviewer.js";

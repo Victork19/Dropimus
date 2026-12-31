@@ -13,7 +13,7 @@ import { recordingWarnings } from "../worker/executions.js";
 const hasScar = (result) => result.blockers.some((b) => b.scarId === "external_submission_unrecorded");
 
 test("Doctrine 1.26 SCAR 1.10 carry the never-again recording rule", () => {
-  assert.equal(DOCTRINE_VERSION, "1.26.0");
+  assert.equal(DOCTRINE_VERSION, "1.27.0");
   assert.equal(SCAR_LAYER_VERSION, "1.10.0");
   assert.match(DOCTRINE_HASH, /^[a-f0-9]{64}$/);
   const scar = SCAR_REGISTRY.find((s) => s.id === "external_submission_unrecorded");

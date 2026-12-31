@@ -6,7 +6,7 @@ import { OPERATOR_PACKS, SHARED_RULES } from "../worker/doctrine.js";
 import { DOCTRINE_VERSION } from "../worker/doctrine-identity.js";
 
 test("client acquisition alone requires buyer data before hunting", () => {
-  assert.equal(DOCTRINE_VERSION, "1.26.0");
+  assert.equal(DOCTRINE_VERSION, "1.27.0");
   for (const [slug, entry] of Object.entries(CATALOG_STRATEGY)) {
     const expected = slug === "client-acquisition-operator" ? "client_data_first" : "inventory_match";
     assert.equal(entry.startModel, expected, slug);

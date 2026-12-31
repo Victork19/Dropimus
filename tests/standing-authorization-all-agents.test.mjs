@@ -8,7 +8,7 @@ import { SCAR_LAYER_VERSION, SCAR_REGISTRY } from "../worker/scar-layer.js";
 import { CONSENT_DEFINITIONS } from "../worker/security.js";
 
 test("standing authorization covers all agents without per-site or per-batch buyer prompts", () => {
-  assert.equal(DOCTRINE_VERSION, "1.26.0");
+  assert.equal(DOCTRINE_VERSION, "1.27.0");
   assert.equal(SCAR_LAYER_VERSION, "1.10.0");
   assert.deepEqual(Object.keys(OPERATOR_PACKS).sort(), [
     "airdrop-hunting-operator",

@@ -115,6 +115,8 @@ test("Desk operator live page preserves design language and approval unblock act
   assert.match(desk, /Waiting approval/);
   assert.match(desk, /exactApprovalNeeded/);
   assert.match(desk, /CAPTCHA encounters/);
+  assert.match(desk, /Health notices/);
+  assert.match(desk, /healthNotice/);
   assert.match(desk, /CAPTCHA encountered/);
   assert.match(desk, /captchaEncounters/);
   assert.match(desk, /otherWorkAction/);

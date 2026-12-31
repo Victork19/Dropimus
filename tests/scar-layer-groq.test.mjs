@@ -18,6 +18,9 @@ test("scar registry is versioned, categorized and comprehensive", () => {
 test("deterministic scar gates block repeat mistakes", () => {
   assert.equal(validateScarAction("needs_info", { note: "1) Years of Python experience?" }, { hasDocuments: true }).ok, false);
   assert.equal(validateScarAction("health_penalty", { suspended: true }).ok, false);
+  assert.equal(validateScarAction("health_penalty", { probation: true }).ok, false);
+  assert.equal(validateScarAction("health_penalty", { cooldownMinutes: 30 }).ok, false);
+  assert.equal(validateScarAction("health_penalty", { workAccess: "closed" }).ok, false);
   assert.equal(validateScarAction("set_status", { status: "approved" }).ok, false);
   assert.equal(validateScarAction("upload_proof", { title: "Sample proof", detail: "placeholder" }).ok, false);
   assert.equal(validateScarAction("spend_or_generate", {}, {}).ok, false);

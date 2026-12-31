@@ -89,7 +89,7 @@ async function admin(env) {
   return { Cookie: r.headers.get("set-cookie").split(";")[0] };
 }
 
-test("ack deadline: beans freeze force-releases, escalates to Jacky, strike, alert, cooldown", async () => {
+test("ack deadline: claim releases to Jacky, strike informs Operator live, agent never suspended", async () => {
   const { env, db } = makeEnv();
   const beans = await seedAgent(db, "agent-beans-health");
   const jacky = await seedAgent(db, "agent-jacky-health");
@@ -112,9 +112,22 @@ test("ack deadline: beans freeze force-releases, escalates to Jacky, strike, ale
   assert.equal(db.prepare("SELECT count(*) c FROM ops_alerts WHERE kind='ack_deadline_missed'").get().c, 1);
   assert.equal(db.prepare("SELECT state FROM doctrine_claims WHERE agent_id='agent-beans-health'").get().state, "released");
 
+  assert.equal(health.workAccess, "open");
+  assert.equal(health.healthVisibilityOnly, true);
+  assert.equal(health.operatorLiveNoticeOnly, true);
+  assert.equal(db.prepare("SELECT count(*) c FROM agent_order_cooldowns").get().c, 0);
   const reclaim = await tool(env, beans, "claim_order", { id: "drp_ackmiss00001", agent_id: "agent-beans-health" });
-  assert.equal(reclaim.ok, false);
-  assert.match(reclaim.error, /cooldown/i);
+  assert.equal(reclaim.ok, false, "Jacky now holds the reassigned claim");
+  assert.match(reclaim.error, /already claimed/i);
+  assert.doesNotMatch(reclaim.error, /cooldown|suspend|probation/i);
+  const cookie = await admin(env);
+  const live = await call(env, "/api/desk/operator-live", { headers: cookie });
+  assert.equal(live.status, 200, live.text);
+  const liveBeans = live.json.agents.find((a) => a.id === "agent-beans-health");
+  assert.equal(liveBeans.healthNotice.strikes7d, 1);
+  assert.equal(liveBeans.healthNotice.workAccess, "open");
+  assert.match(liveBeans.healthNotice.consequence, /Operator live informed only/);
+  assert.equal(live.json.summary.healthNotices, 1);
 });
 
 test("meaningful deadline: heartbeat and notifications never reset approved delivery", async () => {
@@ -205,6 +218,9 @@ test("repeat strikes are health visibility only, capacity stays open, no penalty
   assert.ok(!("suspended" in deskBeans.health) && !("probation" in deskBeans.health));
   assert.ok(!deskAgents.json.opsAlerts.some((a) => a.kind === "agent_probation" || a.kind === "agent_suspended"));
   assert.equal(deskAgents.json.agentHealthPolicy.assignmentPriority, "current_work_load");
+  assert.equal(deskAgents.json.agentHealthPolicy.neverSuspendedFromWork, true);
+  assert.equal(deskAgents.json.agentHealthPolicy.operatorLiveNoticeOnly, true);
+  assert.ok(!("cooldownMinutes" in deskAgents.json.agentHealthPolicy));
 
   const cleared = await call(env, "/api/agents/health-clear", {
     method: "POST", headers: cookie, body: { id: "agent-repeat-health", reason: "Reviewed in test" },
@@ -220,6 +236,9 @@ test("Desk source surfaces ops alerts, health score, deadlines and clear control
   assert.match(desk, /OpsAlertsPanel/);
   assert.match(desk, /Agent health alerts/);
   assert.match(desk, /Agent health score/);
+  assert.match(desk, /Health notices/);
+  assert.match(desk, /operator-health-notice/);
+  assert.match(desk, /informed here only, work stays open/);
   assert.doesNotMatch(desk, /probation|suspend/i);
   assert.match(desk, /meaningful work due/);
   assert.match(desk, /Doctrine and NDA due/);
