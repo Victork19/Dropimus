@@ -532,7 +532,7 @@ function ScholarshipChoices({ offer }: { offer?: Offer }) {
     <a className="scholarship-choice scholarship-choice--featured" href="/scholarships">
       <span>Database + preparation</span>
       <strong>{prices?.bundle?.display || SCHOLARSHIP_PRICE_LABELS.bundle}</strong>
-      <small>Waitlist only · no payment taken</small>
+      <small>Agent does the work · proof uploaded</small>
     </a>
   </div>
 }
@@ -556,7 +556,7 @@ function LandingPursuits({ offers }: { offers: Offer[] }) {
           <h3>{offer.name}</h3>
           <p>{SIMPLE_RELIEF[offer.slug]}</p>
           {flagship ? <ScholarshipChoices offer={offer} /> : scope && <SimpleBullets slug={offer.slug} scope={scope} />}
-          <div className="landing-pursuit-foot"><span>{flagship ? `From ${(offer as any).scholarshipPrices?.database?.display || SCHOLARSHIP_PRICE_LABELS.database}` : `${scope?.display || offer.pilotDisplay} · Waitlist`}</span><a href={flagship ? '/scholarships' : canonicalExecutionUrl(offer)}>{flagship ? 'Get database' : 'Join waitlist'}</a></div>
+          <div className="landing-pursuit-foot"><span>{flagship ? `From ${(offer as any).scholarshipPrices?.database?.display || SCHOLARSHIP_PRICE_LABELS.database}` : `${scope?.display || offer.pilotDisplay}`}</span><a href={flagship ? '/scholarships' : canonicalExecutionUrl(offer)}>{flagship ? 'Get database' : 'Start execution'}</a></div>
         </div>
       </article>
     })}
@@ -647,7 +647,7 @@ function LandingPage({ offers }: { offers: Offer[] }) {
     <div className="landing-flow landing-flow--clean">
       <GrainientBackground className="flow-grainient" variant="light" />
       <section className="landing-section" id="executions">
-        <header className="landing-section-head"><h2>Start here.</h2><p>Database first. Preparation and sprints are waitlist only, no payment taken.</p></header>
+        <header className="landing-section-head"><h2>Start here.</h2><p>Buy an execution. An AI agent does the work and uploads proof for you to confirm.</p></header>
         <LandingPursuits offers={offers} />
         
       </section>
@@ -737,7 +737,7 @@ function TermsDisclosure({ offer, scope, currencyNote }: { offer: Offer; scope?:
       {scope && <p>Minimums: {floorLine(scope.floors)}. Caps are ceilings, not quotas: {scopeCapText(scope)}.</p>}
       <p>{offer.refundPolicy || 'Missed minimums refund against their frozen stage weights. No controllable work delivered means a full refund.'}</p>
       <p>Public no-login work inside your brief proceeds under your standing authorisation. Account, CAPTCHA, signing, spending and legal steps pause for you. Never share a password or code.</p>
-      <p>{currencyNote} Exact charge currency and amount are shown before payment. Indicative local figures are not the charge; your bank may convert and add fees. The price is locked once the checkout session is created.</p><p>Prepared means a checked pack ready for the next step: application pack for jobs, scholarships and funding, contact-ready outreach pack for clients, Prepared is not submitted. Submitted counts only with a recorded receipt.</p><p>Intake expiry: a scholarship feasibility screen is valid for 7 days. The execution clock starts only after payment, complete intake, required documents, authorisation and accepted brief. If you delay intake or a required buyer step, the clock pauses or starts later under the disclosed policy; renewal is manual and unused time or caps do not roll over.</p><p>No admission code. Waitlist takes no payment and guarantees no place. It reserves no place. No result is guaranteed.</p>
+      <p>{currencyNote} Exact charge currency and amount are shown before payment. Indicative local figures are not the charge; your bank may convert and add fees. The price is locked once the checkout session is created.</p><p>Prepared means a checked pack ready for the next step: application pack for jobs, scholarships and funding, contact-ready outreach pack for clients, Prepared is not submitted. Submitted counts only with a recorded receipt.</p><p>Intake expiry: a scholarship feasibility screen is valid for 7 days. The execution clock starts only after payment, complete intake, required documents, authorisation and accepted brief. If you delay intake or a required buyer step, the clock pauses or starts later under the disclosed policy; renewal is manual and unused time or caps do not roll over.</p><p>No admission code. No result is guaranteed.</p>
       <p><a href="https://dropimus.com/terms">Terms</a> · <a href="https://dropimus.com/privacy">Privacy</a> · <a href="https://dropimus.com/refunds">Refunds</a> · <a href="https://dropimus.com/data-methodology">Data methodology</a></p>
     </div>
   </details>
@@ -796,10 +796,10 @@ function WaitlistForm({ offer, scope, accountEmail }: { offer: Offer; scope?: Of
       setState('done'); setMessage(data.next || 'Saved. No payment was taken.')
     } catch (error) { setState('error'); setMessage(error instanceof Error ? error.message : 'Waitlist could not be saved.') }
   }
-  return <form className="execution-waitlist" onSubmit={submit} aria-label={`${scope?.quoteOnly ? 'Request quote' : 'Join waitlist'} for ${scope?.name || offer.name}`}>
+  return <form className="execution-waitlist" onSubmit={submit} aria-label={`${scope?.quoteOnly ? 'Request quote' : 'Request execution'} for ${scope?.name || offer.name}`}>
     <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required minLength={2} /></label>
     <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
-    <button type="submit" className="button button-dark" disabled={state === 'busy' || state === 'done'}>{state === 'busy' ? 'Saving...' : state === 'done' ? 'Saved' : scope?.quoteOnly ? 'Request quote' : 'Join waitlist'}</button>
+    <button type="submit" className="button button-dark" disabled={state === 'busy' || state === 'done'}>{state === 'busy' ? 'Saving...' : state === 'done' ? 'Saved' : scope?.quoteOnly ? 'Request quote' : 'Request execution'}</button>
     {message && <p role={state === 'error' ? 'alert' : 'status'}>{message}</p>}
   </form>
 }
@@ -812,7 +812,7 @@ function CatalogPage({ offers, onNavigate, variant = 'public', accountEmail, off
     {offersError && <p className="catalog-note" role="alert">{offersError}</p>}
     <section className="catalog-intro simple-intro">
       <h1>Start with the database.</h1>
-      {capacityFull && <p className="capacity-state" role="status">Preparation and sprints waitlist only. No payment taken.</p>}
+      {capacityFull && <p className="capacity-state" role="status">Tell the agent what you need. Proof lands in your dashboard.</p>}
     </section>
     <section className="catalog-list simple-list" id="executions" aria-label="Dropimus executions">
       {marketed.map((offer) => {

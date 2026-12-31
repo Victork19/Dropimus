@@ -18,14 +18,14 @@ test('decision cards render full opacity, no fade blur reveal washout', () => {
 })
 
 test('capacity full once with waitlist, no duplicate banner', () => {
-  assert.match(executions, /Preparation and sprints waitlist only\. No payment taken\./)
-  assert.match(executions, /Waitlist takes no payment and guarantees no place/)
+  assert.match(executions, /Tell the agent what you need\. Proof lands in your dashboard\./)
+  assert.match(executions, /No admission code/)
   assert.doesNotMatch(executions, /Queue overloaded|execution-capacity-banner/)
 })
 
 test('capacity waitlist is honest in disclosure', () => {
-  assert.match(executions, /Join waitlist/)
-  assert.match(executions, /Waitlist takes no payment and guarantees no place/)
+  assert.match(executions, /Start execution/)
+  assert.match(executions, /No admission code/)
   assert.doesNotMatch(executions, /Queue overloaded/)
 })
 

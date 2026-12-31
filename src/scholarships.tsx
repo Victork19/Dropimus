@@ -228,7 +228,7 @@ export function ScholarshipsPage() {
       const data = await response.json().catch(() => ({}))
       if (data.code === 'login_required') throw new Error('Create your account with the email code below first. No payment was taken.')
       if (data.code === 'email_required') throw new Error('Enter the email where your CSV should be sent. No payment was taken.')
-      if (data.code === 'capacity_full') { setCheckoutNotice('Preparation capacity is full right now: the 10-place cohort and the shared execution pool across all categories bound every place. Join the waitlist and we will open places in order. Nothing was charged.'); return }
+      if (data.code === 'capacity_full') { setCheckoutNotice('Agent capacity is full right now. Leave your details and we will contact you when an agent is ready.'); return }
       if (!response.ok || !data.ok) throw new Error('Checkout could not start. Nothing was charged. Please retry shortly.')
       if (data.checkout_url) { setCheckoutUrl(data.checkout_url); window.location.assign(data.checkout_url) }
       else if (data.code === 'check_email') setCheckoutNotice('Check that email inbox. If access or a checkout is already active for it, the secure link is sent there only. No new payment was taken.')
@@ -362,7 +362,7 @@ export function ScholarshipsPage() {
             {paymentReturn === 'cancelled' ? (
               <><p className="scholarships-kicker">Checkout cancelled</p>
               <h2 id="checkout-confirmation-heading" tabIndex={-1}>Nothing was charged.</h2>
-              <p>Your order was not completed. Choose the Database CSV below when you are ready. Preparation is waitlist only.</p></>
+              <p>Your order was not completed. Choose the Database CSV below, or request preparation and an agent will do the work.</p></>
             ) : !orderStatus || orderStatus.status === 'pending' ? (
               <><p className="scholarships-kicker">Confirming payment</p>
               <h2 id="checkout-confirmation-heading" tabIndex={-1}>Waiting for payment confirmation...</h2>
@@ -399,7 +399,7 @@ export function ScholarshipsPage() {
         <section className="sch-product-head" aria-label="Scholarship database products">
           <p className="scholarships-kicker">Scholarship Pursuit · Product</p>
           <h1>Scholarship database</h1>
-          <p className="sch-product-lede">Pay once. Your labelled CSV is emailed after payment. Preparation is waitlist only, no payment taken.</p>
+          <p className="sch-product-lede">Pay once. Your labelled CSV is emailed after payment. Add preparation and an agent does the work, then uploads proof.</p>
           <div className="sch-spec-pills" aria-label="Database specifications">
             <span>{buyerCount.toLocaleString()} routes</span>
             <span>{verifiedCount.toLocaleString()} verified</span>
@@ -434,8 +434,8 @@ export function ScholarshipsPage() {
             <ul><li>Same personal watermarked CSV as Database only, plus dashboard search</li><li>Minimums first: 10 researched, 10 screened, 10 prepared. Submitted minimum 0</li><li>Feasibility first. A failed screen never charges</li><li>Checklist, receipts, replacement. Refund terms in disclosure</li></ul>
             {productId === 'bundle' || productId === 'upgrade'
               ? <p className="sch-choice-state">Active.</p>
-              : <button type="button" className="sch-cta" onClick={choosePreparation}>{bundleHeld ? 'Join preparation waitlist' : upgradeAvailable ? `Upgrade for ${upgradePrice}` : 'Check my routes'}</button>}
-            {bundleHeld && <p className="sch-choice-note">Preparation places are frozen while buyer proof is measured. Waitlist only, no payment taken{upgradeHeld ? ', and the database upgrade is not purchasable right now' : ''}.</p>}
+              : <button type="button" className="sch-cta" onClick={choosePreparation}>{bundleHeld ? 'Request preparation' : upgradeAvailable ? `Upgrade for ${upgradePrice}` : 'Check my routes'}</button>}
+            {bundleHeld && <p className="sch-choice-note">An agent prepares your routes and uploads proof for you to confirm.</p>}
             {!bundleHeld && typeof remaining === 'number' && <p className="sch-choice-note">{remaining} preparation {remaining === 1 ? 'place' : 'places'} open now, from a 10-place cohort that shares one execution pool with every category (max 2 active at once)</p>}
           </article>
         </section>
@@ -558,7 +558,7 @@ export function ScholarshipsPage() {
           <summary>Terms, clock and refunds</summary>
           <div>
             <p><strong>Database only, {dbPrice}:</strong> email only, checkout, then watermarked CSV emailed once with a signed download link for 90 days. No dashboard search or preparation workflows. Full refund if download access cannot be activated or a material access error is not corrected within 48 hours. No change-of-mind refund after download. Personal watermark on every row.</p>
-            <p><strong>Full Access + Preparation, {bundlePrice}:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. {upgradeHeld ? 'The database upgrade is waitlist only right now.' : `Database buyers upgrade for ${upgradePrice} during the Christmas window after a feasible screen.`}</p>
+            <p><strong>Full Access + Preparation, {bundlePrice}:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. {`Database buyers can add preparation for ${upgradePrice} after a feasible screen.`}</p>
             {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
             <p><a href="/refunds">Refund policy</a> · <a href="/csv-licence">CSV licence</a> · <a href="/data-methodology">Data methodology</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/contact">Contact</a></p>
           </div>
