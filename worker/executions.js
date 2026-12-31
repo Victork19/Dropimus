@@ -1788,6 +1788,122 @@ async function agentsPresenceFresh(env) {
   return { connected: agents.filter((a) => a.connected).length, total: agents.length, windowMinutes: 12, agents, opsAlerts, agentHealthPolicy: AGENT_HEALTH_POLICY };
 }
 
+
+// Desk operator live page: one truthful row per agent, joining presence,
+// assignment, execution state, blockers, approval waits and proof. Buyer
+// identity and brief contents stay out; Desk sees order and work state only.
+export async function operatorLive(env) {
+  const presence = await agentsPresence(env, { forceFresh: true });
+  const agents = presence.agents || [];
+  const agentIds = agents.map((a) => a.id).filter(Boolean);
+  const currentIds = agents.map((a) => a.currentOrderId).filter(Boolean);
+  let rows = [];
+  if (env?.DB && (agentIds.length || currentIds.length)) {
+    const clauses = [];
+    const binds = [];
+    if (agentIds.length) { clauses.push(`assigned_agent_id IN (${placeholders(agentIds)})`); binds.push(...agentIds); }
+    if (currentIds.length) { clauses.push(`id IN (${placeholders(currentIds)})`); binds.push(...currentIds); }
+    const result = await env.DB.prepare(`SELECT * FROM outcome_orders WHERE ${clauses.join(" OR ")} ORDER BY updated_at DESC, created_at DESC LIMIT 200`).bind(...binds).all().catch(() => ({ results: [] }));
+    rows = result.results || [];
+  }
+  const orderIds = rows.map((r) => r.id);
+  const [batchesByOrder, proofByOrder] = await Promise.all([
+    batchesMap(env, orderIds).catch(() => new Map()),
+    proofMap(env, orderIds).catch(() => new Map()),
+  ]);
+  const now = Date.now();
+  const ageSeconds = (value) => {
+    const ms = parseSeenAt(value);
+    return ms === null ? null : Math.max(0, Math.floor((now - ms) / 1000));
+  };
+  const itemBlocker = (item) => ({
+    id: item.id || null, title: item.title || "Untitled item", destination: item.destination || null,
+    status: item.item_status || "prepared", accessScenario: item.access_scenario || null,
+    reason: item.outcome_reason || item.access_basis || item.detail || null,
+    nextAction: item.next_action || item.customer_action || null,
+    since: item.outcome_at || null, ageSeconds: ageSeconds(item.outcome_at),
+  });
+  const assignmentsFor = (agent) => rows
+    .filter((row) => row.assigned_agent_id === agent.id || row.id === agent.currentOrderId)
+    .map((row) => {
+      const batches = batchesByOrder.get(row.id) || [];
+      const proof = proofByOrder.get(row.id) || [];
+      const entry = shapeOrder(row, proof, true, batches, []);
+      const batch = entry.currentBatch || null;
+      const items = batch?.items || [];
+      const blockers = items
+        .filter((item) => ["blocked", "parked", "awaiting_customer_auth", "awaiting_customer_action", "awaiting_terms_check"].includes(item.item_status || ""))
+        .map(itemBlocker);
+      const waitingApproval = row.status === "awaiting_approval" || batch?.status === "awaiting_approval" ? {
+        waitingOn: "buyer_decision_primary",
+        operatorRole: "Review exact restricted items. Buyer decision is primary; Desk emergency override only with a recorded reason.",
+        exactApprovalNeeded: items.length ? items.map((item) => ({
+          id: item.id || null, title: item.title || "Untitled item", destination: item.destination || null,
+          status: item.item_status || "prepared", accessScenario: item.access_scenario || null,
+          reason: item.outcome_reason || item.access_basis || item.detail || "Restricted step needs exact approval.",
+          nextAction: item.next_action || item.customer_action || "Approve or reject this exact item in Dropimus.",
+        })) : [{ id: null, title: batch?.title || entry.offerName, destination: null, status: "awaiting_approval", accessScenario: null, reason: row.operator_note || "Restricted batch needs exact approval.", nextAction: "Approve or reject the exact batch in Dropimus." }],
+        batchId: batch?.id || null, batchTitle: batch?.title || null, itemsHash: batch?.itemsHash || null,
+        since: batch?.preparedAt || row.updated_at || row.created_at,
+        ageSeconds: ageSeconds(batch?.preparedAt || row.updated_at || row.created_at),
+        expiresAt: batch?.approvalExpiresAt || null,
+        unblockAction: "Open Execution queue, review exact items, then buyer approves or rejects in Dropimus. Desk emergency override only if it cannot wait, with reason recorded. Other permitted work continues; delivery is not stuck on this item alone.",
+        deliveryContinues: true,
+      } : null;
+      const nextAction = waitingApproval ? waitingApproval.unblockAction
+        : row.status === "needs_info" ? (row.operator_note || "Buyer answer needed inside Dropimus; continue all other permitted work.")
+        : blockers[0]?.nextAction || blockers[0]?.reason
+        || ({ queued: "Start claimed work and prepare first batch.", agent_working: "Continue research and preparation, then upload batch or proof.", approved: "Deliver approved items and record receipts.", in_delivery: "Submit permitted items, record receipts, replace blocked items.", proof_ready: "Buyer confirmation or next batch.", rejected_by_user: "Revise rejected batch from buyer feedback.", awaiting_payment: "Payment verification before work.", payment_failed: "Payment recovery or refund assessment." }[row.status] || "Continue execution and record next proof.");
+      return {
+        orderId: row.id, execution: entry.offerName, slug: row.slug, scopeName: entry.scopeName || null,
+        status: row.status, statusLabel: entry.statusLabel, paymentStatus: row.payment_status,
+        claimedAt: row.claimed_at || entry.assignment?.claimedAt || null,
+        leaseExpiresAt: row.lease_expires_at || null, dueAt: entry.dueAt || null,
+        lastProgressAt: row.last_progress_at || row.updated_at || null,
+        updatedAt: row.updated_at || null, operatorNote: row.operator_note || "",
+        currentBatch: batch ? { id: batch.id, seq: batch.seq, title: batch.title, status: batch.status, preparedAt: batch.preparedAt || null, decidedAt: batch.decidedAt || null, proofAt: batch.proofAt || null, approvalExpiresAt: batch.approvalExpiresAt || null, itemsHash: batch.itemsHash || null } : null,
+        itemTruth: entry.itemTruth || null, blockers, waitingApproval, nextAction,
+        proof: {
+          count: proof.length, submitted: entry.itemTruth?.submitted || 0,
+          latest: proof.slice(-3).reverse().map((p) => ({ id: p.id, title: p.title, detail: p.detail || null, link: p.link || null, uploadedAt: p.uploadedAt || null, submissionId: p.submissionId || null, verificationState: p.verificationState || null })),
+        },
+      };
+    });
+  const liveAgents = agents.map((agent) => {
+    const assignments = assignmentsFor(agent);
+    const primary = assignments.find((a) => a.orderId === agent.currentOrderId) || assignments[0] || null;
+    const waitingApproval = assignments.find((a) => a.waitingApproval)?.waitingApproval || null;
+    const blockers = assignments.flatMap((a) => a.blockers.map((b) => ({ ...b, orderId: a.orderId, execution: a.execution })));
+    const currentlyDoing = agent.revokedAt ? "Disconnected. Heartbeat, claiming and tools blocked."
+      : waitingApproval ? `Waiting approval: ${waitingApproval.batchTitle || primary?.execution || "restricted batch"}`
+      : agent.currentAction || primary?.currentBatch?.title || primary?.execution
+      || (agent.presence === "connected" ? "Ready. Sweeping for claimable work." : agent.presence === "idle" ? "Idle. Waiting for next heartbeat or work." : "Offline. No current work reported.");
+    return {
+      id: agent.id, name: agent.name, role: agent.role, version: agent.version || null,
+      presence: agent.presence, connected: agent.connected, heartbeatAt: agent.lastSeenAt,
+      heartbeatAgeSeconds: agent.secondsAgo, health: agent.health || null,
+      currentlyDoing, assignment: primary, assignments,
+      claimedOrderIds: agent.claimedOrderIds || assignments.map((a) => a.orderId),
+      claimedCount: agent.claimedCount ?? assignments.length,
+      lastAction: { action: agent.lastWorkAction || agent.lastMethod || null, orderId: agent.lastWorkOrderId || null, at: agent.lastWorkAt || agent.lastSeenAt || null, ageSeconds: ageSeconds(agent.lastWorkAt || agent.lastSeenAt), error: agent.lastError || null },
+      nextAction: primary?.nextAction || (agent.presence === "connected" ? "Sweep claimable work on heartbeat." : "Reconnect and heartbeat, then sweep claimable work."),
+      blockers, waitingApproval,
+      proof: { batchesPrepared: agent.batchesPrepared || 0, proofsUploaded: agent.proofsUploaded || 0, calls: agent.calls || 0, actualWorkMinutesToday: agent.actualWorkMinutesToday || 0, actualWorkEventsToday: agent.actualWorkEventsToday || 0 },
+    };
+  });
+  return {
+    ok: true, generatedAt: new Date(now).toISOString(), expectedCheckIntervalMinutes: 8,
+    summary: {
+      agents: liveAgents.length, connected: liveAgents.filter((a) => a.presence === "connected").length,
+      idle: liveAgents.filter((a) => a.presence === "idle").length,
+      offline: liveAgents.filter((a) => !["connected", "idle"].includes(a.presence)).length,
+      assignedOrders: rows.length, waitingApproval: liveAgents.filter((a) => a.waitingApproval).length,
+      blockedItems: liveAgents.reduce((sum, a) => sum + a.blockers.length, 0),
+    },
+    agents: liveAgents, opsAlerts: presence.opsAlerts || [],
+  };
+}
+
 const REVISION_LIMIT = 3;
 const approvalPolicyReady = new WeakMap();
 async function ensureApprovalPolicySchema(env) {
@@ -7942,6 +8058,13 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         return json({ ok: true, action: "revoke_agent", agentId, registry: await doctrineRegistry(env) }, 200, cors);
       }
       return json({ ok: false, error: "Unknown Doctrine control action." }, 400, cors);
+    }
+
+    if (path === "/api/desk/operator-live" && request.method === "GET") {
+      if (!controlRoomAdmin) return json({ ok: false, error: "Operator live page is Desk only." }, 403, cors);
+      if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
+      await enforceAgentHealthGates(env, { source: "desk_operator_live" }).catch(() => ({ released: [] }));
+      return json(await operatorLive(env), 200, cors);
     }
 
     if (path === "/api/agents" && request.method === "GET") {

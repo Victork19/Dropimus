@@ -573,3 +573,27 @@
 .operators-view .catalog-row-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0}
 .operators-view h3{overflow-wrap:anywhere}
 @media(max-width:760px){.operators-view .form-grid{padding:18px}.operators-view .catalog-row{padding:18px}}
+
+/* Operator live: same Desk paper, ink, acid and card language. */
+.operator-live-view .summary-strip{margin-bottom:18px}
+.operator-live-grid{align-items:start}
+.operator-live-card{display:grid;gap:16px}
+.operator-live-card .agent-current{display:grid;gap:5px}
+.operator-live-card .agent-current>span{color:var(--muted);font-size:12px;font-weight:600}
+.operator-live-card .agent-current strong{font-size:17px;line-height:1.35}
+.operator-live-card .agent-current p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
+.operator-approval-wait{display:grid;gap:10px;padding:16px;border:1px solid var(--ink);border-radius:12px;background:var(--acid);color:var(--ink)}
+.operator-approval-wait>div{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.operator-approval-wait span,.operator-approval-wait p,.operator-approval-wait small{font-size:13px;line-height:1.5}
+.operator-approval-wait p{margin:0}
+.operator-approval-wait ul{display:grid;gap:8px;margin:0;padding-left:18px}
+.operator-approval-wait li small{display:block}
+.operator-approval-wait .desk-primary{justify-self:start}
+.operator-live-facts{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:0;border-top:1px solid var(--line-soft)}
+.operator-live-facts>div{padding:14px 14px 14px 0;border-bottom:1px solid var(--line-soft);min-width:0}
+.operator-live-facts>div:nth-child(even){padding-left:14px;border-left:1px solid var(--line-soft)}
+.operator-live-facts dt{color:var(--muted);font-size:12px;font-weight:600}
+.operator-live-facts dd{margin:4px 0;font-size:14px;font-weight:600;line-height:1.45;overflow-wrap:anywhere}
+.operator-live-facts small{display:block;color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.operator-live-more,.operator-live-generated{color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:650px){.operator-live-facts{grid-template-columns:1fr}.operator-live-facts>div:nth-child(even){padding-left:0;border-left:0}.operator-approval-wait .desk-primary{width:100%}}

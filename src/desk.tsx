@@ -17,7 +17,7 @@ type Invoice = {
   issueDate: string; dueDate: string; currency: string; items: LineItem[]; discount: number; tax: number
   charges: number; paid: number; status: InvoiceStatus; token: string; createdAt: string
 }
-type DeskView = 'overview' | 'invoices' | 'executions' | 'agents' | 'doctrine' | 'catalog' | 'support' | 'operators' | 'settings'
+type DeskView = 'overview' | 'invoices' | 'executions' | 'agents' | 'operator-live' | 'doctrine' | 'catalog' | 'support' | 'operators' | 'settings'
 type DoctrineRegistry = any
 type AgentHealth = { score: number | null; healthLabel: string; healthUnknown?: boolean; strikes7d: number | null; strikes30d: number | null; ackMisses?: number; meaningfulMisses?: number; staleTakeovers?: number; priorityPenalty?: number; lastStrikeAt?: string | null; recentEvents?: { kind: string; points: number; orderId?: string | null; detail?: string; createdAt: string }[] }
 type OpsAlert = { kind: string; entityId: string; detail: string; createdAt: string }
@@ -176,7 +176,7 @@ function DeskApp() {
   const ensureToken = async (invoice: Invoice) => { if (invoice.token) return invoice.token; const result = await deskApi(`/api/invoices/${invoice.id}/public-link`, { method: 'POST' }); setInvoices((current) => current.map((item) => item.id === invoice.id ? { ...item, token: result.token } : item)); return result.token }
   const openInvoice = async (invoice: Invoice) => { if (invoiceAction) return; setInvoiceAction(`${invoice.id}:view`); try { const tokenValue = await ensureToken(invoice); window.open(`/invoice/${encodeURIComponent(tokenValue)}`, '_blank', 'noopener,noreferrer') } catch (error) { setNotice(error instanceof Error ? error.message : 'Invoice link could not be created.') } finally { setInvoiceAction('') } }
   const copyLink = async (invoice: Invoice) => { if (invoiceAction) return; setInvoiceAction(`${invoice.id}:copy`); try { if (!navigator.clipboard) throw new Error('Clipboard unavailable'); const invoiceToken = await ensureToken(invoice); await navigator.clipboard.writeText(`${window.location.origin}/invoice/${invoiceToken}`); setNotice('Fresh public invoice link copied. Any older copied link for this invoice no longer works.') } catch { setNotice('Copy failed. Use View, then copy the link manually.') } finally { setInvoiceAction('') } window.setTimeout(() => setNotice(''), 2400) }
-  const viewTitle = view === 'overview' ? 'Overview' : view === 'invoices' ? 'Invoices' : view === 'executions' ? 'Execution queue' : view === 'agents' ? 'AI agents' : view === 'doctrine' ? 'AI Agent Doctrine' : view === 'catalog' ? 'Catalog' : view === 'support' ? 'Support' : view === 'operators' ? 'Operators' : 'Settings'
+  const viewTitle = view === 'overview' ? 'Overview' : view === 'invoices' ? 'Invoices' : view === 'executions' ? 'Execution queue' : view === 'agents' ? 'AI agents' : view === 'operator-live' ? 'Operator live' : view === 'doctrine' ? 'AI Agent Doctrine' : view === 'catalog' ? 'Catalog' : view === 'support' ? 'Support' : view === 'operators' ? 'Operators' : 'Settings'
   const liveAgents = agents.filter((agent) => agent.presence === 'connected' || agent.connected).length
   return <div className="desk-shell">
     <aside className="desk-sidebar">
@@ -185,6 +185,7 @@ function DeskApp() {
         <button className={view === 'overview' ? 'active' : ''} aria-current={view === 'overview' ? 'page' : undefined} onClick={() => setView('overview')}><span><Icon name="grid" /></span>Overview</button>
         <button className={view === 'executions' ? 'active' : ''} aria-current={view === 'executions' ? 'page' : undefined} onClick={() => setView('executions')}><span><Icon name="queue" /></span>Execution queue <b>{executions.length}</b></button>
         <button className={view === 'agents' ? 'active' : ''} aria-current={view === 'agents' ? 'page' : undefined} onClick={() => setView('agents')}><span><Icon name="network" /></span>Agents <b>{liveAgents}/{agents.length}</b></button>
+        <button className={view === 'operator-live' ? 'active' : ''} aria-current={view === 'operator-live' ? 'page' : undefined} onClick={() => setView('operator-live')}><span><Icon name="network" /></span>Operator live <b>{liveAgents}</b></button>
         <button className={view === 'doctrine' ? 'active' : ''} aria-current={view === 'doctrine' ? 'page' : undefined} onClick={openDoctrine}><span><Icon name="catalog" /></span>Doctrine <b>{doctrine?.doctrine?.version || '1.0.0'}</b></button>
         <button className={view === 'invoices' ? 'active' : ''} aria-current={view === 'invoices' ? 'page' : undefined} onClick={() => setView('invoices')}><span><Icon name="receipt" /></span>Invoices <b>{invoices.length}</b></button>
         <button className={view === 'catalog' ? 'active' : ''} aria-current={view === 'catalog' ? 'page' : undefined} onClick={() => setView('catalog')}><span><Icon name="catalog" /></span>Catalog <b>{catalog.length}</b></button>
@@ -203,6 +204,7 @@ function DeskApp() {
       {view === 'invoices' && <InvoiceRegister invoices={visible} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} onIssue={issue} onCopy={copyLink} onView={openInvoice} invoiceAction={invoiceAction} onCreate={() => setShowCreate(true)} />}
       {view === 'executions' && <ExecutionsQueue entries={executions} agents={agents} opsAlerts={opsAlerts} allocations={allocations} capacity={capacity} capacitySettings={capacitySettings} onAllocations={setAllocations} onCapacity={(nextCapacity, nextSettings) => { setCapacity(nextCapacity); setCapacitySettings(nextSettings) }} error={controlRoomError} onRefresh={loadControlRoom} onUpdate={updateExecution} />}
       {view === 'agents' && <AgentsView agents={agents} opsAlerts={opsAlerts} error={controlRoomError} onRefresh={loadControlRoom} />}
+      {view === 'operator-live' && <OperatorLiveView onOpenExecutions={() => setView('executions')} />}
       {view === 'doctrine' && <DoctrineView registry={doctrine} error={doctrineError} loading={doctrineLoading} onRefresh={loadDoctrine} onRegistry={setDoctrine} />}
       {view === 'catalog' && <CatalogView offers={catalog} waitlist={waitlist} onSaved={loadCatalog} onNotice={setNotice} />}
       {view === 'support' && <SupportView supportCases={supportCases} onSaved={loadCatalog} onNotice={setNotice} />}
@@ -651,6 +653,55 @@ function DoctrineView({ registry, error, loading, onRefresh, onRegistry }: { reg
       {(registry.injectionFlags || []).map((flag: any) => <div className="doctrine-flag" key={flag.id}><strong>Injection blocked</strong><span>{flag.source} · {flag.kinds_json} · {flag.action}</span><small>{flag.order_id || 'no order'} · excerpt hash {String(flag.excerpt_hash).slice(0, 16)}… · {new Date(flag.created_at).toLocaleString()}</small></div>)}
       {(registry.decisions || []).length ? <div className="doctrine-audit">{registry.decisions.map((event: any) => <div key={event.id}><strong>{String(event.gate).replaceAll('_', ' ')} · {event.result}</strong><span>{event.operator_slug || 'system'} · {event.agent_id || 'desk'} · {event.order_id || ''}</span><small>{event.reason || ''} · {new Date(event.created_at).toLocaleString()}</small></div>)}</div> : <div className="desk-empty compact"><h4>No decision events yet.</h4></div>}
     </section>
+  </div>
+}
+
+
+function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }) {
+  const [data, setData] = useState<any>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const load = async () => {
+    try { setData(await deskApi('/api/desk/operator-live')); setError('') }
+    catch (err) { setError(err instanceof Error ? err.message : 'Operator live could not be loaded.') }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { void load(); const timer = window.setInterval(() => { if (!document.hidden) void load() }, 30000); return () => window.clearInterval(timer) }, [])
+  const age = (seconds: number | null | undefined) => seconds === null || seconds === undefined ? 'age unknown' : seconds < 60 ? `${seconds}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : seconds < 86400 ? `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m` : `${Math.floor(seconds / 86400)}d`
+  const when = (value?: string | null) => value ? new Date(value).toLocaleString('en-GB') : 'not recorded'
+  const summary = data?.summary || {}
+  return <div className="desk-content operator-live-view">
+    <div className="page-lead"><p>Exactly what each AI agent is doing now: assignment, order, execution status, heartbeat, last action, next action, blockers, approval waits and proof. Refreshes every 30 seconds.</p><button className="desk-secondary" onClick={() => void load()}>Refresh now</button></div>
+    {error && <div className="desk-alert inline" role="alert">{error}<button onClick={() => void load()}>Retry</button></div>}
+    <section className="summary-strip" aria-label="Operator live summary">
+      <div><span>Agents connected</span><strong>{summary.connected ?? 0}/{summary.agents ?? 0}</strong><small>{summary.idle ?? 0} idle, {summary.offline ?? 0} offline</small></div>
+      <div><span>Assigned orders</span><strong>{summary.assignedOrders ?? 0}</strong><small>currently claimed</small></div>
+      <div><span>Waiting approval</span><strong>{summary.waitingApproval ?? 0}</strong><small>exact approval below</small></div>
+      <div><span>Blocked items</span><strong>{summary.blockedItems ?? 0}</strong><small>other work continues</small></div>
+    </section>
+    {loading && !data ? <section className="desk-panel"><div className="desk-empty"><h4>Loading operator live.</h4><p>Reading agent presence, assignments and proof.</p></div></section>
+    : data?.agents?.length ? <section className="agent-grid operator-live-grid" aria-label="Live agents">{data.agents.map((agent: any) => <article className="agent-card operator-live-card" key={agent.id}>
+      <div className="agent-card-head"><span className={`agent-dot ${agent.presence}`} /><div><h4>{agent.name}</h4><p>{agent.role} · {agent.id}</p></div><StatusPill tone={agent.presence === 'connected' ? 'dark' : agent.presence === 'idle' ? 'action' : 'muted'} size="compact">{agent.presence}</StatusPill></div>
+      <div className="agent-current"><span>Currently doing</span><strong>{agent.currentlyDoing}</strong><p>Heartbeat {age(agent.heartbeatAgeSeconds)} ago · {when(agent.heartbeatAt)} · health {agent.health?.score ?? 'unknown'}{agent.health?.score !== null && agent.health?.score !== undefined ? '/100' : ''}</p></div>
+      {agent.waitingApproval && <div className="operator-approval-wait" role="alert">
+        <div><strong>Waiting approval</strong><span>{age(agent.waitingApproval.ageSeconds)} waiting · since {when(agent.waitingApproval.since)}{agent.waitingApproval.expiresAt ? ` · expires ${when(agent.waitingApproval.expiresAt)}` : ''}</span></div>
+        <p>{agent.waitingApproval.operatorRole}</p>
+        <ul>{agent.waitingApproval.exactApprovalNeeded.map((item: any, index: number) => <li key={item.id || index}><b>{item.title}</b>{item.destination ? ` · ${item.destination}` : ''}<small>{item.reason} Next: {item.nextAction}</small></li>)}</ul>
+        <p><b>Unblock:</b> {agent.waitingApproval.unblockAction}</p>
+        <button className="desk-primary" onClick={onOpenExecutions}>Open execution queue</button>
+      </div>}
+      <dl className="operator-live-facts">
+        <div><dt>Assignment</dt><dd>{agent.assignment ? `${agent.assignment.execution}${agent.assignment.scopeName ? ` · ${agent.assignment.scopeName}` : ''}` : 'No assignment'}</dd><small>{agent.assignment ? `Order ${agent.assignment.orderId} · ${agent.assignment.statusLabel} · claimed ${when(agent.assignment.claimedAt)}` : `${agent.claimedCount || 0} claimed orders`}</small></div>
+        <div><dt>Execution status</dt><dd>{agent.assignment?.currentBatch ? `Batch ${agent.assignment.currentBatch.seq}: ${agent.assignment.currentBatch.title}` : agent.assignment?.statusLabel || 'Ready'}</dd><small>{agent.assignment?.itemTruth?.label || 'No work items yet'}{agent.assignment?.dueAt ? ` · due ${when(agent.assignment.dueAt)}` : ''}</small></div>
+        <div><dt>Last action</dt><dd>{agent.lastAction?.action || 'No action recorded'}</dd><small>{age(agent.lastAction?.ageSeconds)} ago · {when(agent.lastAction?.at)}{agent.lastAction?.orderId ? ` · ${agent.lastAction.orderId}` : ''}{agent.lastAction?.error ? ` · error: ${agent.lastAction.error}` : ''}</small></div>
+        <div><dt>Next action</dt><dd>{agent.nextAction}</dd><small>Delivery continues on permitted work.</small></div>
+        <div><dt>Blockers</dt><dd>{agent.blockers?.length ? `${agent.blockers.length} blocked item${agent.blockers.length === 1 ? '' : 's'}` : 'No blockers'}</dd>{agent.blockers?.slice(0, 4).map((blocker: any, index: number) => <small key={blocker.id || index}>{blocker.title}: {blocker.reason || blocker.status}. Next: {blocker.nextAction || 'replace or surface buyer step'} · {age(blocker.ageSeconds)} old</small>)}</div>
+        <div><dt>Proof</dt><dd>{agent.assignment?.proof?.submitted || 0} submitted · {agent.assignment?.proof?.count || 0} proof records</dd><small>{agent.proof?.batchesPrepared || 0} batches prepared · {agent.proof?.proofsUploaded || 0} proofs uploaded · {agent.proof?.actualWorkMinutesToday || 0} actual minutes today</small>{agent.assignment?.proof?.latest?.map((proof: any) => <small key={proof.id}>{proof.title} · {when(proof.uploadedAt)}{proof.submissionId ? ` · submission ${proof.submissionId}` : ''} · {proof.verificationState || 'recorded'}</small>)}</div>
+      </dl>
+      {agent.assignments?.length > 1 && <p className="operator-live-more">{agent.assignments.length} assignments claimed. Primary shown above; all claimed order IDs: {agent.claimedOrderIds.join(', ')}</p>}
+    </article>)}</section>
+    : <section className="desk-panel"><div className="desk-empty"><h4>No agents registered.</h4><p>Connect an agent in Agents. After first heartbeat, live work appears here.</p></div></section>}
+    {data?.generatedAt && <p className="operator-live-generated">Generated {when(data.generatedAt)} · expected agent check every {data.expectedCheckIntervalMinutes || 8} minutes</p>}
   </div>
 }
 
