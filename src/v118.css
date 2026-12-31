@@ -75,3 +75,25 @@
   .scholarships-brand .mark,.executions-nav .brand .mark,.route-shell .route-masthead .brand .mark{height:30px!important;max-width:46px!important}
   .scholarships-bar{padding-inline:16px!important}
 }
+
+/* Full click sweep 31 Dec 2026: one brand lockup, dropdown above UI,
+   right anchored, scrollable, no shell overflow, modal above bar. */
+:root{--brand-mark-h:32px;--brand-word:18px;--appbar-h:64px;--appbar-gutter:24px}
+@media(max-width:760px){:root{--brand-mark-h:29px;--appbar-h:60px;--appbar-gutter:16px}}
+.brand .mark,.cmd-brand .mark,.scholarships-brand .mark,.csv-download-brand .mark,.ledger-footer .brand .mark{width:auto!important;height:var(--brand-mark-h)!important;max-width:50px!important;flex:0 0 auto!important;object-fit:contain!important}
+.brand,.cmd-brand,.scholarships-brand,.csv-download-brand{font-size:var(--brand-word)!important;gap:9px!important;line-height:1!important}
+.executions-shell,.route-shell{overflow-x:clip!important;overflow-y:visible!important}
+.executions-nav.nav-open .nav-links,.route-shell .route-masthead.nav-open .nav-links{left:auto!important;right:16px!important;top:calc(100% + 10px)!important;width:min(340px,calc(100vw - 32px))!important;grid-template-columns:1fr!important;gap:4px!important;padding:10px!important;max-height:calc(100svh - 84px)!important;overflow-y:auto!important;z-index:1001!important}
+.executions-nav.nav-open .nav-links a,.executions-nav.nav-open .nav-links button,.route-shell .route-masthead.nav-open .nav-links a{flex-direction:row!important;align-items:center!important;gap:12px!important;min-height:44px}
+.sch-menu{max-height:calc(100svh - 96px)!important;overflow-y:auto!important;z-index:1001!important}
+.scholarship-detail-backdrop{z-index:1100!important}
+.simple-scope-top>strong{white-space:normal!important;min-width:0;overflow-wrap:anywhere}
+.custom-select-button{height:auto!important;min-height:44px!important}
+.custom-select-button>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:760px){.how-it-works h2,.how-card strong{white-space:normal!important}}
+@media(max-width:480px){.csv-download-secure{display:none!important}.payment-dashboard-cta{padding-inline:12px!important;white-space:nowrap!important}}
+.buyer-app .cmd-bottom-nav{bottom:calc(12px + env(safe-area-inset-bottom))!important}
+.executions-nav.nav-open .nav-links,.route-shell .route-masthead.nav-open .nav-links{background:#FFFFFF!important;color:#090A0D!important;border:1px solid rgba(9,10,13,.12)!important;border-radius:22px!important;box-shadow:0 28px 70px rgba(9,10,13,.34)!important}
+.executions-nav.nav-open .nav-links a,.executions-nav.nav-open .nav-links button,.route-shell .route-masthead.nav-open .nav-links a{color:#090A0D!important;background:transparent!important;border:0!important;font:650 16px Geist,system-ui,sans-serif!important;padding:13px 14px!important;border-radius:14px!important;text-decoration:none!important}
+.executions-nav.nav-open .nav-links a:hover,.executions-nav.nav-open .nav-links button:hover,.route-shell .route-masthead.nav-open .nav-links a:hover{background:#4055E8!important;color:#FFFFFF!important}
+.executions-nav.nav-open .nav-links small,.route-shell .route-masthead.nav-open .nav-links small{color:#4055E8!important}
