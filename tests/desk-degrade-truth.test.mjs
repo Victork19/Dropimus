@@ -25,6 +25,10 @@ test('D1 degrade is Desk data paused, never backend disconnected or false zero',
 test('emergency guard config is dated and buyer paths stay allowed', () => {
   assert.ok(wrangler.includes('D1_KNOWN_USAGE_FLOOR = "4500000"'))
   assert.ok(wrangler.includes('D1_EMERGENCY_UNTIL = "2027-01-01T00:00:00Z"'))
+  assert.ok(wrangler.includes('D1_DESK_UNPAUSE_UNTIL = "2027-01-01T00:00:00Z"'))
+  assert.ok(index.includes("p === '/api/executions/operator/queue'"))
+  assert.ok(index.includes('Boolean(await sessionFor(request, env))'))
+  assert.ok(index.includes('Cron, MCP'))
   for (const path of ['/api/auth/login', '/api/webhooks/bachs', '/api/scholarships/download.csv']) {
     assert.ok(index.includes(path), path)
   }
