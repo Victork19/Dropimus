@@ -4511,7 +4511,7 @@ async function catalogMcp(env, name, args, identity) {
 
 // ---- MCP (remote HTTP JSON-RPC) ----
 const MCP_TOOLS = [
-  { name: "list_executions", description: "List the five execution AI agents with approved prices.", inputSchema: { type: "object", properties: {} } },
+  { name: "list_executions", description: "List execution AI agents with approved prices and current purchasing holds. Paid Airdrop is killed for new orders; existing paid orders keep fulfilment and refund rights.", inputSchema: { type: "object", properties: {} } },
   { name: "queue_list", description: "List execution orders, optionally filtered by status, each with its assignment (claiming agent or null). Full buyer details for the AI agent. Token hashes never returned.", inputSchema: { type: "object", properties: { status: { type: "string", enum: STATUSES }, limit: { type: "number" } } } },
   { name: "queue_get", description: "Get one execution order by id, with proof and assignment (which agent claimed it, if any).", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
   { name: "claim_next", description: "Claim the oldest unclaimed paid order with work to do now, so no other agent works it. Returns claimed:false with entry:null when the pool is empty. Pass a stable agent_id on every call; only the claiming agent may then prepare_batch or upload_proof for the order.", inputSchema: { type: "object", properties: { agent_id: { type: "string" }, agent_name: { type: "string" }, status: { type: "string", enum: CLAIM_NEXT_STATUSES } } } },
@@ -4663,7 +4663,7 @@ async function mcpCallTool(env, name, args, identity) {
   if (name === "list_executions") {
     await heartbeat(env, identity, "tools/call:list_executions");
     const offers = await catalogOffers(env);
-    return mcpResult({ ok: true, offers: offers.map((o) => ({ slug: o.slug, name: o.name, outcome: o.outcome, pilotNgn: o.pilotNgn, depositNgn: o.depositNgn, pilotUsd: o.pilotUsd })) });
+    return mcpResult({ ok: true, offers: offers.map((o) => { const hold = sprintPurchasingGate(env, o.slug); return { slug: o.slug, name: o.name, outcome: o.outcome, pilotNgn: o.pilotNgn, depositNgn: o.depositNgn, pilotUsd: o.pilotUsd, purchasable: hold.ok, waitlist: hold.ok ? false : hold.waitlist, valueHold: hold.ok ? null : hold.state }; }) });
   }
   if (!env.DB) return mcpResult({ ok: false, error: "Database binding is missing. Nothing was read or stored." }, true);
   if (name === "agent_heartbeat") {
@@ -5999,8 +5999,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
           ? { state: "canary_waitlist", label: "Waitlist only during the database canary", purchasable: false, waitlist: true, placesOpen: 0 }
           : executionAvailability(o, capacity, offerAdmission, paused);
         const priced = p.offers[i];
-        const scopes = (priced.scopes || []).map((scope) => ({ ...scope, currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
-        const windows = (priced.windows || []).map((scope) => ({ ...scope, currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
+        const scopes = (priced.scopes || []).map((scope) => ({ ...scope, catalogPurchasable: Boolean(scope.purchasable), purchasable: Boolean(scope.purchasable && availability.purchasable), currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
+        const windows = (priced.windows || []).map((scope) => ({ ...scope, catalogPurchasable: Boolean(scope.purchasable), purchasable: Boolean(scope.purchasable && availability.purchasable), currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
         return { ...o, ...priced, scopes, windows, sprintAdmission: offerAdmission, availability, valueHold: hold.ok ? null : hold.state };
       }) }, 200, { ...cors, "Cache-Control": "private, max-age=15", Vary: "Origin, CF-IPCountry" });
     }
@@ -6034,8 +6034,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const hold = sprintPurchasingGate(env, slug);
       const availability = hold.ok ? executionAvailability(offer, capacity, admission, economics.paused)
         : { state: hold.state, label: hold.label, purchasable: false, waitlist: hold.waitlist, placesOpen: 0 };
-      const scopes = (priced.scopes || []).map((scope) => ({ ...scope, currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
-      const windows = (priced.windows || []).map((scope) => ({ ...scope, currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
+      const scopes = (priced.scopes || []).map((scope) => ({ ...scope, catalogPurchasable: Boolean(scope.purchasable), purchasable: Boolean(scope.purchasable && availability.purchasable), currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
+      const windows = (priced.windows || []).map((scope) => ({ ...scope, catalogPurchasable: Boolean(scope.purchasable), purchasable: Boolean(scope.purchasable && availability.purchasable), currentlyPurchasable: Boolean(scope.purchasable && availability.purchasable) }));
       return json({ ok: true, currency: p.currency, country: p.country, chargeCurrency: p.chargeCurrency, displayCurrency: p.displayCurrency, indicative: p.indicative, note: p.note, capacity: publicCapacity(capacity, admission, economics.paused), sprintAdmission: admission, offer: { ...offer, ...priced, scopes, windows, sprintAdmission: admission, availability } }, 200,
         { ...(browsingRef ? { ...cors, "Set-Cookie": attributionCookie(browsingRef) } : cors), "Cache-Control": "private, max-age=15", Vary: "Origin, CF-IPCountry" });
     }
