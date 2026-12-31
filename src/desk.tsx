@@ -65,7 +65,7 @@ async function deskApi(path: string, options?: RequestInit) {
   let lastError: unknown = null
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     try {
-      const response = await fetch(`${API_BASE_URL}${path}`, { ...options, credentials: 'include', headers: { 'Content-Type': 'application/json', 'x-dropimus-desk': '1', ...(options?.headers || {}) } })
+      const response = await fetch(`${API_BASE_URL}${path}`, { ...options, signal: options?.signal || AbortSignal.timeout(method === 'GET' ? 20000 : 30000), credentials: 'include', headers: { 'Content-Type': 'application/json', 'x-dropimus-desk': '1', ...(options?.headers || {}) } })
       const payload = await response.json().catch(() => ({}))
       if (!response.ok) { if (payload.code === 'step_up_required') window.dispatchEvent(new CustomEvent('dropimus:step-up')); const message = payload.code === 'd1_emergency_degrade' ? deskPausedMessage(payload.retryAfterUtc) : payload.error || `Request failed (${response.status})`; throw new DeskApiError(message, response.status, payload.code, payload.retryAfterUtc) }
       return payload

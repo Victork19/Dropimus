@@ -67,6 +67,21 @@ const equal = (a, b) => { if (!a || !b || a.length !== b.length) return false; l
 const id = () => crypto.randomUUID()
 const cookieName = 'dropimus_desk_session'
 const legacyCookieName = 'vco_desk_session'
+
+// Desk session must survive host moves: Victor signs in on one
+// dropimus.com host and opens Desk on desk.dropimus.com. A host-only
+// cookie made that read as signed out with empty data, 31 Dec 2026.
+const sessionCookieDomain = (request) => {
+  const host = new URL(request.url).hostname
+  return host === 'dropimus.com' || host.endsWith('.dropimus.com') ? '; Domain=.dropimus.com' : ''
+}
+const setSessionCookie = (headers, request, value, maxAge) => {
+  const domain = sessionCookieDomain(request)
+  headers.append('Set-Cookie', `${cookieName}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}${domain}`)
+  if (domain) headers.append('Set-Cookie', `${cookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`)
+  headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0${domain}`)
+  if (domain) headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`)
+}
 const buildVersion = 'email-password-only-2026-12-27'
 const configuredValue = (value) => {
   const text = String(value ?? '').trim()
@@ -653,8 +668,7 @@ async function handleRequest(request, env) {
       const payload = b64(bytes(JSON.stringify({ sub: 'admin', jti, iat: Date.now(), authAt: Date.now(), exp: Date.now() + maxAge * 1000 })))
       const signature = await hmac(payload, env.SESSION_SECRET)
       const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors })
-      headers.append('Set-Cookie', `${cookieName}=${payload}.${signature}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`)
-      headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`)
+      setSessionCookie(headers, request, `${payload}.${signature}`, maxAge)
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers })
     }
     if (url.pathname === '/api/auth/step-up' && request.method === 'POST') {
@@ -682,8 +696,7 @@ async function handleRequest(request, env) {
       const signature = await hmac(payload, env.SESSION_SECRET)
       const maxAge = Math.max(0, Math.floor((Number(session.exp) - Date.now()) / 1000))
       const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors })
-      headers.append('Set-Cookie', `${cookieName}=${payload}.${signature}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`)
-      headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`)
+      setSessionCookie(headers, request, `${payload}.${signature}`, maxAge)
       return new Response(JSON.stringify({ ok: true, stepUp: true }), { status: 200, headers })
     }
     if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
@@ -692,8 +705,7 @@ async function handleRequest(request, env) {
         if (env.DB && session?.jti) await env.DB.prepare('UPDATE admin_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE jti = ?').bind(session.jti).run()
       } catch { /* pre-0013 */ }
       const headers = new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors })
-      headers.append('Set-Cookie', `${cookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`)
-      headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`)
+      setSessionCookie(headers, request, '', 0)
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers })
     }
     if (url.pathname === '/api/auth/me' && request.method === 'GET') { const session = await sessionFor(request, env); return json({ authenticated: Boolean(session), stepUpFresh: Boolean(session?.authAt && Date.now() - Number(session.authAt) <= STEP_UP_MAX_AGE_MS) }, 200, cors) }

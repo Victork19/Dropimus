@@ -8382,7 +8382,8 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       if (!env.DB) return json({ ok: false, error: "Database binding is missing." }, 503, cors);
       const enforced = shouldRunThrottled(env, "desk-health-enforce", 60000)
         ? await enforceAgentHealthGates(env, { source: "desk_agents" }).catch(() => ({ released: [] })) : { released: [] };
-      const presence = await agentsPresence(env);
+      let presence;
+      try { presence = await agentsPresence(env); } catch { return json({ ok: false, error: "Desk data is paused until the daily reset to protect buyer sign-in, payment and downloads. Backend is connected, requests and agents are not deleted, and data returns automatically.", code: "d1_emergency_degrade", degraded: true }, 503, cors); }
       const visible = isTop(auth) ? presence.agents : presence.agents.filter((a) => a.id === auth.agentId);
       return json({ ok: true, connectedAgents: presence.connected, totalAgents: presence.total, windowMinutes: presence.windowMinutes, expectedCheckIntervalMinutes: 8, agents: visible, opsAlerts: isTop(auth) ? presence.opsAlerts : [], agentHealthPolicy: AGENT_HEALTH_POLICY, healthGateReleases: enforced.released }, 200, cors);
     }
@@ -8745,9 +8746,12 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       const scopeBind = isTop(auth) ? operatorScopeBind : [auth.agentId, ...operatorScopeBind];
       const budget = await readBudget(env).catch(() => ({ level: "normal" }));
       const queueLimit = budgetLimit(budget.level, 200, 100, 50, 20);
-      const rows = status
-        ? await env.DB.prepare(`SELECT * FROM outcome_orders WHERE status = ?${scope} ORDER BY created_at DESC LIMIT ?`).bind(status, ...scopeBind, queueLimit).all()
-        : await env.DB.prepare(`SELECT * FROM outcome_orders WHERE 1 = 1${scope} ORDER BY created_at DESC LIMIT ?`).bind(...scopeBind, queueLimit).all();
+      let rows;
+      try {
+        rows = status
+          ? await env.DB.prepare(`SELECT * FROM outcome_orders WHERE status = ?${scope} ORDER BY created_at DESC LIMIT ?`).bind(status, ...scopeBind, queueLimit).all()
+          : await env.DB.prepare(`SELECT * FROM outcome_orders WHERE 1 = 1${scope} ORDER BY created_at DESC LIMIT ?`).bind(...scopeBind, queueLimit).all();
+      } catch { return json({ ok: false, error: "Desk data is paused until the daily reset to protect buyer sign-in, payment and downloads. Backend is connected, requests and agents are not deleted, and data returns automatically.", code: "d1_emergency_degrade", degraded: true }, 503, cors); }
       const entries = [];
       // Desk queue must carry the same actual-work aggregation as
       // shapedEntry. shapeOrder alone has no work-event fields, which
