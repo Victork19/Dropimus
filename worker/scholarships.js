@@ -819,7 +819,17 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     const activeEntitlement = account ? await entitlementFor(env, account) : await entitlementForEmail(env, databaseEmail)
     const activeProduct = activeEntitlement?.product_id || (activeEntitlement ? 'bundle' : null)
     if (product === 'database' && activeEntitlement) {
-      return json({ ok: true, alreadyPaid: true, product: activeProduct, next: 'Database access is already active for this email. No new payment was taken. Use the CSV email and signed download link already sent to this address, or choose Database + Preparation to upgrade.' }, 200, cors)
+      const paidOrder = await env.DB.prepare('SELECT * FROM scholarship_orders WHERE id = ?').bind(activeEntitlement.order_id).first().catch(() => null)
+      let csvEmail = null
+      if (paidOrder && (paidOrder.product_id || 'bundle') === 'database' && paidOrder.status === 'paid') {
+        csvEmail = await resendDatabaseCsv(env, paidOrder).catch((error) => ({ sent: false, csvEmailStatus: 'failed', csvEmailReason: error?.name || 'database-email-failed' }))
+      }
+      return json({ ok: true, alreadyPaid: true, product: activeProduct, orderId: paidOrder?.id || activeEntitlement.order_id || null,
+        csvEmailSent: Boolean(csvEmail?.sent), csvEmailStatus: csvEmail?.csvEmailStatus || null,
+        csvEmailReason: csvEmail?.csvEmailReason || null, csvEmailAttempts: csvEmail?.attempts ?? null,
+        csvEmailMessageId: csvEmail?.messageId || null,
+        next: csvEmail?.sent ? 'Database access is already active. Your CSV email has been sent to this address. No new payment was taken.'
+          : 'Database access is already active for this email. No new payment was taken. Use the download link on the success page, or choose Database + Preparation to upgrade.' }, 200, cors)
     }
     if (product === 'bundle' && activeProduct === 'database') {
       return json({ ok: false, code: 'upgrade_required', upgradePriceMinor: DATABASE_ACCESS.upgradePriceMinor,
@@ -1041,11 +1051,13 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     let csvEmailSent = false
     let csvEmailStatus = product === 'database' && paid ? 'not_sent' : null
     let csvEmailReason = null
+    let csvEmailAttempts = null
+    let csvEmailMessageId = null
     let downloadUrl = null
     if (paid && (!currentBachsEnvironment(env) || order.environment === currentBachsEnvironment(env))) {
-      const log = await env.DB.prepare("SELECT status, detail FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
+      const log = await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
       csvEmailSent = log?.status === 'sent'
-      if (product === 'database') { csvEmailStatus = log?.status || 'not_sent'; csvEmailReason = log?.detail || null }
+      if (product === 'database') { csvEmailStatus = log?.status || 'not_sent'; csvEmailReason = log?.status === 'sent' ? null : (log?.detail || null); csvEmailAttempts = log?.attempts ?? null; csvEmailMessageId = log?.status === 'sent' ? (log?.detail || null) : null }
       const expiresAt = Date.now() + 15 * 60000
       const token = await signedDownloadToken(env, { accountId: null, email: order.email, orderId: order.id, productId: product, expiresAt }).catch(() => null)
       if (token) downloadUrl = `/api/scholarships/download.csv?token=${encodeURIComponent(token)}`
@@ -1053,7 +1065,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     return json({ ok: true, orderRef: order.id, product, status: paid ? 'confirmed' : failed ? 'failed' : 'pending',
       orderStatus: order.status, maskedEmail, amountMinor: order.amount_minor, currency: order.currency,
       paidAt: order.paid_at || null, executionOrderId: order.execution_order_id || null,
-      csvEmailSent, csvEmailStatus, csvEmailReason, downloadUrl, recordCount: records.length }, 200, cors)
+      csvEmailSent, csvEmailStatus, csvEmailReason, csvEmailAttempts, csvEmailMessageId, downloadUrl, recordCount: records.length }, 200, cors)
   }
 
 
@@ -1071,18 +1083,12 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if ((order.product_id || 'bundle') !== 'database' || order.status !== 'paid') {
       return json({ ok: false, error: 'CSV email is available after a confirmed database payment.', code: 'not_paid_database' }, 409, cors)
     }
-    const log = await env.DB.prepare("SELECT status, attempts, updated_at, created_at FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
-    if (log?.status === 'sent') return json({ ok: true, sent: true, duplicate: true, csvEmailStatus: 'sent' }, 200, cors)
-    if (Number(log?.attempts || 0) >= 6) return json({ ok: false, error: 'Email resend limit reached for this order. Use the download button or contact support with your order reference.', code: 'resend_limit' }, 429, cors)
-    const last = Date.parse(log?.updated_at || log?.created_at || '')
-    if (log?.status === 'failed' && Number.isFinite(last) && Date.now() - last < 30000) {
-      return json({ ok: false, error: 'Please wait a few seconds before resending.', code: 'resend_cooldown' }, 429, cors)
-    }
-    const email = await databaseCsvEmail(env, order).catch((error) => ({ sent: false, reason: error?.name || 'database-email-failed' }))
+    const email = await resendDatabaseCsv(env, order).catch((error) => ({ sent: false, csvEmailStatus: 'failed', csvEmailReason: error?.name || 'database-email-failed' }))
     return json({ ok: Boolean(email.sent), sent: Boolean(email.sent), duplicate: Boolean(email.duplicate),
-      csvEmailStatus: email.sent ? 'sent' : 'failed', csvEmailReason: email.sent ? null : (email.reason || 'failed'),
-      error: email.sent ? undefined : 'CSV email could not be sent yet. Use the download button below, or tap resend again shortly.' },
-      email.sent ? 200 : 502, cors)
+      csvEmailStatus: email.csvEmailStatus, csvEmailReason: email.csvEmailReason, csvEmailAttempts: email.attempts ?? null,
+      csvEmailMessageId: email.messageId || null, code: email.code || undefined,
+      error: email.sent ? undefined : (email.error || 'CSV email could not be sent yet. Use the download button below, or tap resend again shortly.') },
+      email.sent ? 200 : (email.httpStatus || 502), cors)
   }
 
   const account = await buyerFromRequest(request, env)
@@ -1173,7 +1179,30 @@ function base64Bytes(bytes) {
   for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768))
   return btoa(binary)
 }
+
+export async function resendDatabaseCsv(env, order) {
+  const log = await env.DB.prepare("SELECT status, detail, attempts, updated_at, created_at FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
+  if (log?.status === 'sent') return { sent: true, duplicate: true, csvEmailStatus: 'sent', csvEmailReason: null, attempts: log.attempts ?? null, messageId: log.detail || null }
+  if (Number(log?.attempts || 0) >= 6) return { sent: false, csvEmailStatus: 'failed', csvEmailReason: log?.detail || 'resend_limit', attempts: log.attempts, code: 'resend_limit', httpStatus: 429, error: 'Email resend limit reached for this order. Use the download button or contact support with your order reference.' }
+  const last = Date.parse(log?.updated_at || log?.created_at || '')
+  if (log?.status === 'failed' && Number.isFinite(last) && Date.now() - last < 30000) {
+    return { sent: false, csvEmailStatus: 'failed', csvEmailReason: log.detail || 'resend_cooldown', attempts: log.attempts ?? null, code: 'resend_cooldown', httpStatus: 429, error: 'Please wait a few seconds before resending.' }
+  }
+  const email = await databaseCsvEmail(env, order).catch((error) => ({ sent: false, reason: error?.name || 'database-email-failed' }))
+  const after = await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
+  return { sent: Boolean(email.sent), duplicate: Boolean(email.duplicate), csvEmailStatus: email.sent ? 'sent' : 'failed',
+    csvEmailReason: email.sent ? null : (after?.detail || email.reason || 'failed'), attempts: after?.attempts ?? null,
+    messageId: email.messageId || (after?.status === 'sent' ? after.detail : null) || null }
+}
+
 export async function databaseCsvEmail(env, order) {
+  try { return await databaseCsvEmailInner(env, order) } catch (error) {
+    const reason = `csv-build-${error?.name || 'failed'}:${String(error?.message || '').slice(0,160)}`
+    await env.DB?.prepare(`INSERT INTO email_send_log (dedupe_key,email,kind,status,detail,attempts,updated_at) VALUES (?,?, 'payment','failed',?,1,CURRENT_TIMESTAMP) ON CONFLICT(dedupe_key) DO UPDATE SET status=CASE WHEN email_send_log.status='sent' THEN 'sent' ELSE 'failed' END, detail=CASE WHEN email_send_log.status='sent' THEN email_send_log.detail ELSE excluded.detail END, attempts=COALESCE(email_send_log.attempts,0)+1, updated_at=CURRENT_TIMESTAMP`).bind(`database-csv:${order.id}`, String(order.email||'').toLowerCase(), reason).run().catch(() => {})
+    return { sent: false, reason }
+  }
+}
+async function databaseCsvEmailInner(env, order) {
   const records = await scholarshipRecords()
   const csv = scholarshipCsv(records, { email: order.email, orderId: order.id })
   const expiresAt = Date.now() + DATABASE_ACCESS.accessDays * 86400000

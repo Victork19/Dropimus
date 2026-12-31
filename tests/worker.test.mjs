@@ -1480,7 +1480,7 @@ test("dashboard proof home: standing delivery activity, proof email only notifie
       detail: "Second secret detail recorded for approved work.", link: "https://example.test/second-secret",
     });
     assert.equal(failed.notification.sent, false);
-    assert.equal(failed.notification.reason, "brevo-401");
+    assert.equal(failed.notification.reason, "brevo-401:unauthorized");
     assert.equal(sent.length, 1, "failed Brevo send adds no email payload");
   } finally { globalThis.fetch = originalFetch; delete env.BREVO_API_KEY; delete env.BREVO_SENDER_EMAIL; }
 });

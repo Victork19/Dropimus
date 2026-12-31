@@ -5001,7 +5001,7 @@ export async function sendTransactionalEmail(env, { toEmail, toName, subject, te
   }
   const releaseClaim = async (reason = "failed") => {
     if (dedupeKey && schemaReady) await env.DB.prepare("UPDATE email_send_log SET status='failed', detail=?, updated_at=CURRENT_TIMESTAMP WHERE dedupe_key=? AND status='claimed'")
-      .bind(String(reason).slice(0,120), String(dedupeKey).slice(0, 240)).run().catch(() => {});
+      .bind(String(reason).slice(0,300), String(dedupeKey).slice(0, 240)).run().catch(() => {});
   };
   // Paid delivery (kind=payment, incl. scholarship CSV) is exempt from
   // the per-user daily cap: a buyer who hit the cap on auth/digest mail
@@ -5036,10 +5036,17 @@ export async function sendTransactionalEmail(env, { toEmail, toName, subject, te
         ...(attachment ? { attachment: [attachment] } : {}),
       }),
     });
-    if (!response.ok) { const reason = `brevo-${response.status}`; await releaseClaim(reason); return { sent: false, reason }; }
-    if (dedupeKey && schemaReady) await env.DB.prepare("UPDATE email_send_log SET status = 'sent', detail=NULL, updated_at=CURRENT_TIMESTAMP WHERE dedupe_key = ?")
-      .bind(String(dedupeKey).slice(0, 240)).run().catch(() => {});
-    return { sent: true, reason: "sent" };
+    const payload = response.json ? await response.json().catch(() => ({})) : {};
+    if (!response.ok) {
+      const code = String(payload?.code || payload?.error || "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 60);
+      const message = String(payload?.message || "").replace(/[\r\n]+/g, " ").slice(0, 180);
+      const reason = `brevo-${response.status}${code ? `:${code}` : ""}${message ? `:${message}` : ""}`;
+      await releaseClaim(reason); return { sent: false, reason, brevoStatus: response.status, brevoCode: code || null };
+    }
+    const messageId = String(payload?.messageId || payload?.message_id || "").slice(0, 200) || null;
+    if (dedupeKey && schemaReady) await env.DB.prepare("UPDATE email_send_log SET status = 'sent', detail=?, updated_at=CURRENT_TIMESTAMP WHERE dedupe_key = ?")
+      .bind(messageId, String(dedupeKey).slice(0, 240)).run().catch(() => {});
+    return { sent: true, reason: "sent", messageId };
   } catch (error) {
     const reason = error?.name === "AbortError" ? "brevo-timeout" : "brevo-unreachable";
     await releaseClaim(reason);

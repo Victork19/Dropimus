@@ -177,7 +177,7 @@ function fakeDb(seed = {}) {
       else if (/INSERT OR IGNORE INTO email_send_log/.test(sql)) { if (tables.emailLog.has(a[0])) return { meta: { changes: 0 } }; tables.emailLog.set(a[0], { status: 'claimed', attempts: 1, detail: null, updated_at: new Date(Date.now()-60000).toISOString() }) }
       else if (/UPDATE email_send_log SET status='claimed'/.test(sql)) { const r = tables.emailLog.get(a[0]); if (!r || r.status !== 'failed') return { meta: { changes: 0 } }; r.status='claimed'; r.attempts=(r.attempts||0)+1; r.detail=null }
       else if (/UPDATE email_send_log SET status='failed'/.test(sql)) { const r = tables.emailLog.get(a[1]); if (r) { r.status='failed'; r.detail=a[0]; r.updated_at=new Date(Date.now()-60000).toISOString() } }
-      else if (/UPDATE email_send_log SET status = 'sent'/.test(sql)) { const r = tables.emailLog.get(a[0]); if (r) { r.status='sent'; r.detail=null } }
+      else if (/UPDATE email_send_log SET status = 'sent'/.test(sql)) { const r = tables.emailLog.get(a[1]); if (r) { r.status='sent'; r.detail=a[0] } }
       else if (/DELETE FROM email_send_log/.test(sql)) tables.emailLog.delete(a[0])
       else if (/INSERT OR IGNORE INTO scholarship_saved_routes/.test(sql)) tables.saved.push({ scholarship_id: a[1] })
       return { meta: { changes: 1 } }
