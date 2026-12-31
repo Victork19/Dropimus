@@ -124,3 +124,196 @@
 @media(max-width:1080px){.scholarships-shell>.scholarships-bar .masthead-inline{display:none!important}.scholarships-shell>.scholarships-bar .masthead-actions{margin-left:auto}}
 
 .scholarships-shell>.scholarships-bar .nav-links a:first-child{display:flex!important}
+
+/* Final user dashboard scrutiny, Victor 31 Dec 2026.
+   Preserve Overview par: light Grainient, soft white cards, Geist,
+   black/ultramarine/citron counts, liquid glass app bar and bottom nav.
+   Fix only density and containment: filters were flex-growing across
+   the whole desktop content width, page gaps compounded, pursuit
+   cards nested three bordered surfaces, and bundle counts overlapped
+   on mobile. One spacing rhythm, content-sized controls, flat inner
+   sections, visual counts and one next action. */
+.buyer-app .cmd-page{
+  width:min(1228px,calc(100% - 48px))!important;
+  max-width:1228px!important;
+  margin-inline:auto!important;
+  padding:28px 0 96px!important;
+  box-sizing:border-box!important;
+  display:grid!important;
+  gap:18px!important;
+  align-content:start!important;
+}
+.buyer-app .cmd-page>*{min-width:0!important;max-width:100%!important;margin-top:0!important;margin-bottom:0!important}
+.buyer-app .cmd-page>*+*{margin-top:0!important}
+.buyer-app .cmd-head{padding:0!important;margin:0!important;align-items:center!important}
+.buyer-app .cmd-head h1{font-size:clamp(34px,3.2vw,44px)!important}
+.buyer-app .cmd-sub{margin-top:6px!important}
+.buyer-app .cmd-metrics{margin:0!important;padding:18px 22px!important}
+.buyer-app .cmd-current-head{margin:8px 0 -6px!important}
+.buyer-app .cmd-order,.buyer-app .cmd-stream{min-width:0!important;max-width:100%!important}
+.buyer-app .cmd-stream{display:grid!important;gap:18px!important}
+
+/* Filters stay inside the page padding and size to their labels. */
+.buyer-app .cmd-page--overview .cmd-overview-controls{
+  width:fit-content!important;
+  max-width:100%!important;
+  margin:0!important;
+  padding:6px!important;
+  border:1px solid rgba(9,10,13,.14)!important;
+  border-radius:999px!important;
+  background:rgba(255,255,255,.9)!important;
+  box-shadow:0 12px 32px rgba(9,10,13,.12)!important;
+  overflow:visible!important;
+}
+.buyer-app .cmd-page--overview .cmd-overview-controls:has(.cmd-overview-search){
+  width:min(720px,100%)!important;
+  border-radius:20px!important;
+}
+.buyer-app .cmd-overview-controls .cmd-overview-filters{
+  display:flex!important;
+  flex-wrap:nowrap!important;
+  align-items:center!important;
+  gap:4px!important;
+  width:auto!important;
+  max-width:100%!important;
+  overflow:visible!important;
+}
+.buyer-app .cmd-overview-controls .cmd-overview-filters>button,
+.buyer-app .cmd-overview-controls .cmd-overview-type{
+  flex:0 0 auto!important;
+  width:auto!important;
+  min-width:0!important;
+}
+.buyer-app .cmd-overview-controls .cmd-overview-filters>button,
+.buyer-app .cmd-overview-controls .cmd-overview-type>summary{
+  min-height:40px!important;
+  padding:0 14px!important;
+  white-space:nowrap!important;
+}
+.buyer-app .cmd-overview-controls .cmd-overview-search-toggle{
+  flex:0 0 40px!important;
+  width:40px!important;
+  min-width:40px!important;
+  max-width:40px!important;
+  min-height:40px!important;
+  padding:0!important;
+}
+.buyer-app .cmd-overview-type{position:relative!important}
+.buyer-app .cmd-overview-type>div{
+  right:0!important;
+  left:auto!important;
+  width:min(280px,calc(100vw - 32px))!important;
+  max-width:calc(100vw - 32px)!important;
+  box-sizing:border-box!important;
+}
+.buyer-app .cmd-approvals-toolbar{
+  width:fit-content!important;
+  max-width:100%!important;
+  padding:6px!important;
+  border-radius:20px!important;
+  box-shadow:none!important;
+}
+.buyer-app .cmd-approval-filters,.buyer-app .cmd-approval-pursuits{
+  flex-wrap:wrap!important;
+  overflow:visible!important;
+}
+.buyer-app .cmd-approval-filters button,.buyer-app .cmd-approval-pursuits button{
+  flex:0 0 auto!important;
+  width:auto!important;
+  min-height:40px!important;
+  white-space:nowrap!important;
+}
+
+/* One outer pursuit card. Inner progress and database sections are
+   flat, so padding and borders do not stack. */
+.buyer-app .cmd-overview-pursuit{
+  padding:24px!important;
+  border-radius:20px!important;
+  box-shadow:0 18px 48px rgba(9,10,13,.08)!important;
+  overflow:hidden!important;
+}
+.buyer-app .cmd-overview-pursuit-head h3{margin:4px 0 3px!important}
+.buyer-app .cmd-page--overview .cmd-overview-value{
+  margin:18px 0 0!important;
+  padding:18px 0 0!important;
+  border:0!important;
+  border-top:1px solid rgba(9,10,13,.12)!important;
+  border-radius:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+}
+.buyer-app .cmd-overview-pursuit>.cmd-volume-card{
+  margin:18px 0 0!important;
+  padding:18px 0 0!important;
+  border:0!important;
+  border-top:1px solid rgba(9,10,13,.12)!important;
+  border-radius:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+}
+.buyer-app .cmd-count-tiles{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+.buyer-app .cmd-count-tiles>div{min-width:0!important;overflow:hidden!important}
+.buyer-app .cmd-count-tiles dt{overflow-wrap:anywhere!important}
+.buyer-app .cmd-next-action{min-width:0!important}
+.buyer-app .cmd-next-action>div{min-width:0!important}
+.buyer-app .cmd-refund-line{margin-top:12px!important}
+.buyer-app .cmd-volume-card dl{
+  display:grid!important;
+  grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr) minmax(0,.85fr)!important;
+  gap:18px!important;
+  min-width:0!important;
+}
+.buyer-app .cmd-volume-card dl>div{min-width:0!important;overflow:hidden!important}
+.buyer-app .cmd-volume-card dd{
+  max-width:100%!important;
+  font-size:clamp(26px,3vw,38px)!important;
+  line-height:1.05!important;
+  overflow-wrap:anywhere!important;
+}
+.buyer-app .cmd-volume-card dt{overflow-wrap:anywhere!important}
+.buyer-app .cmd-volume-card p{max-width:760px!important;line-height:1.5!important}
+.buyer-app .cmd-snapshot-details{margin-top:10px!important;color:rgba(9,10,13,.62)!important;font-size:13px!important}
+.buyer-app .cmd-snapshot-details summary{cursor:pointer!important;font-weight:650!important;color:#090A0D!important}
+.buyer-app .cmd-snapshot-details p{margin:8px 0 0!important}
+
+@media(max-width:760px){
+  .buyer-app .cmd-page{
+    width:calc(100% - 32px)!important;
+    padding:20px 0 104px!important;
+    gap:14px!important;
+  }
+  .buyer-app .cmd-head{align-items:flex-start!important}
+  .buyer-app .cmd-metrics{padding:16px!important}
+  .buyer-app .cmd-metrics>div{padding:0 10px!important}
+  .buyer-app .cmd-metrics>div:first-child{padding-left:0!important}
+  .buyer-app .cmd-current-head{margin-top:4px!important}
+  .buyer-app .cmd-page--overview .cmd-overview-controls{
+    width:100%!important;
+    border-radius:20px!important;
+  }
+  .buyer-app .cmd-overview-controls .cmd-overview-filters{
+    flex-wrap:wrap!important;
+    row-gap:4px!important;
+  }
+  .buyer-app .cmd-overview-controls .cmd-overview-filters>button{
+    flex:1 1 auto!important;
+    padding-inline:11px!important;
+  }
+  .buyer-app .cmd-overview-controls .cmd-overview-type{flex:1 1 auto!important}
+  .buyer-app .cmd-overview-controls .cmd-overview-type>summary{
+    width:100%!important;
+    box-sizing:border-box!important;
+    text-align:center!important;
+  }
+  .buyer-app .cmd-overview-pursuit{padding:18px!important;border-radius:18px!important}
+  .buyer-app .cmd-count-tiles{gap:8px!important}
+  .buyer-app .cmd-count-tiles>div{padding:13px 10px!important}
+  .buyer-app .cmd-count-tiles dd{font-size:27px!important}
+  .buyer-app .cmd-count-tiles dt{font-size:11px!important;line-height:1.3!important}
+  .buyer-app .cmd-volume-card dl{gap:10px!important}
+  .buyer-app .cmd-volume-card dd{font-size:23px!important}
+  .buyer-app .cmd-volume-card dt{font-size:11px!important;line-height:1.35!important}
+  .buyer-app .cmd-approvals-toolbar{width:100%!important;box-sizing:border-box!important}
+}
+
+.buyer-app .cmd-overview-controls .cmd-overview-filters>button.cmd-overview-search-toggle{flex:0 0 40px!important;width:40px!important;min-width:40px!important;max-width:40px!important}

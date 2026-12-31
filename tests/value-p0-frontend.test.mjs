@@ -36,7 +36,7 @@ test('overview derives floor clock next action owner age and refund exposure cli
   assert.match(overview, /owner: 'You'/)
   assert.match(overview, /owner: 'AI agent'/)
   assert.match(overview, /Clock not started/)
-  assert.match(overview, /exposure if the window ended now/)
+  assert.match(overview, /Refund exposure now:/)
   assert.match(overview, /Submitted floor 0, cap/)
   assert.match(overview, /receipt recorded only/)
   assert.match(overview, /refundStageWeights/)

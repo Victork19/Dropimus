@@ -32,7 +32,7 @@ test('one StatusPill component owns waiting, header, state and Desk status shape
 })
 
 test('Approvals header does not duplicate the waiting count in subtitle', () => {
-  assert.match(executions, /approvals: \{ kicker: 'Only when needed', title: 'Decisions', sub: pendingActionCount \? 'Only restricted steps are waiting\. Public work continues\.'/)
+  assert.match(executions, /approvals: \{ kicker: '', title: 'Decisions', sub: pendingActionCount \? 'Only restricted steps wait\.'/)
   assert.doesNotMatch(executions, /Nothing sends without/)
   assert.equal((executions.match(/Nothing sends without approval\./g) || []).length, 0)
 })

@@ -1432,8 +1432,8 @@ function ScholarshipBundleCard({ entry }: { entry: any }) {
       <div><dd>{bundle.savedCount || 0}</dd><dt>Saved routes</dt></div>
       <div><dd>{bundle.alerts?.length || 0}</dd><dt>Deadline alerts</dt></div>
     </dl>
-    <p>{bundle.accessStatus === 'active' && bundle.accessExpiresAt ? `Access active until ${fmtDate(bundle.accessExpiresAt)}. ` : 'Access opens when payment is verified. '}Top-10 workflows, decisions and proof stay on this execution order. A record in the snapshot is not proof it is open today or eligible for you. Each route is rechecked on its official page before preparation.</p>
-    {bundle.dataMetrics ? <p className="cmd-meta">Snapshot quality: {bundle.dataMetrics.deadline?.futureExact} future exact deadlines, {Number(bundle.dataMetrics.deadline?.noExactDate || 0).toLocaleString()} with no exact date, {bundle.dataMetrics.level?.empty} with no level, {Number(bundle.dataMetrics.field?.empty || 0).toLocaleString()} with no field, {Number(bundle.dataMetrics.dependency?.accountOrPortal || 0).toLocaleString()} account-or-portal dependent, {bundle.dataMetrics.dependency?.noAccountStated} stating no account.</p> : <p className="cmd-meta">Exact deadline, field, level and sign-in counts are not in this order payload, so this card does not claim them.</p>}
+    <p>{bundle.accessStatus === 'active' && bundle.accessExpiresAt ? `Access active until ${fmtDate(bundle.accessExpiresAt)}. ` : 'Access opens when payment is verified. '}Routes are rechecked before preparation.</p>
+    {bundle.dataMetrics ? <details className="cmd-snapshot-details"><summary>Snapshot details</summary><p className="cmd-meta"> {bundle.dataMetrics.deadline?.futureExact} future exact deadlines, {Number(bundle.dataMetrics.deadline?.noExactDate || 0).toLocaleString()} with no exact date, {bundle.dataMetrics.level?.empty} with no level, {Number(bundle.dataMetrics.field?.empty || 0).toLocaleString()} with no field, {Number(bundle.dataMetrics.dependency?.accountOrPortal || 0).toLocaleString()} account-or-portal dependent, {bundle.dataMetrics.dependency?.noAccountStated} stating no account.</p></details> : null}
     {!!bundle.alerts?.length && <ul>{bundle.alerts.slice(0, 3).map((alert: any) => <li key={alert.id}><b>{alert.title}</b> · {alert.deadlineDate} · {alert.daysLeft} day{alert.daysLeft === 1 ? '' : 's'} left</li>)}</ul>}
     {!!bundle.topMatches?.length && <><p><strong>Your top matches</strong></p><ol>{bundle.topMatches.slice(0, 10).map((record: any) => <li key={record.id}><b>{record.title}</b> · {record.institution}{record.deadlineRaw ? ` · ${record.deadlineRaw}` : ''}</li>)}</ol></>}
   </section>
@@ -1546,7 +1546,7 @@ function OverviewValue({ entry, submittedCount, waitingCount, preparedItems = []
     fraction = Math.min(1, fraction)
     const priceMinor = entry.payment?.amountMinor === null || entry.payment?.amountMinor === undefined ? null : Number(entry.payment.amountMinor)
     const amount = priceMinor === null ? `${Math.round(fraction * 100)} percent of the price paid` : moneyMinorLabel(priceMinor * fraction, entry.payment?.currency || entry.currency)
-    return { label: fraction === 0 ? `${moneyMinorLabel(0, entry.payment?.currency || entry.currency)} exposure. Positive floors are met on the current count.` : win.state === 'ended' ? `${amount} refund due on the current floor count. Dropimus queues it automatically at window close; watch the refund state here.` : `${amount} exposure if the window ended now`, missed }
+    return { label: fraction === 0 ? `${moneyMinorLabel(0, entry.payment?.currency || entry.currency)} exposure. Positive floors are met on the current count.` : win.state === 'ended' ? `${amount} refund due on the current floor count. Dropimus queues it automatically at window close; watch the refund state here.` : `Refund exposure now: ${amount}.`, missed }
   })()
   const floorRows = [...positiveFloors.map(([stage, floor]) => ({ stage, floor: Number(floor) })), ...(caps.submitted !== undefined || floors.submitted !== undefined ? [{ stage: 'submitted', floor: 0 }] : [])]
   const day = Number(win.day || 0); const days = Number(win.days || snapshot.days || entry.windowDays || 0)
@@ -1582,7 +1582,7 @@ function OverviewValue({ entry, submittedCount, waitingCount, preparedItems = []
         })}
       </ol> : <p className="cmd-meta">Frozen floors are not in this record. Caps are ceilings only: {capLine(caps) || 'not recorded'}.</p>}
       {refund.missed.length > 0 && <p>Short now: {refund.missed.join(' · ')}</p>}
-      <p>Floors are refundable minimums frozen at purchase. Caps are ceilings, not quotas. Submitted minimum is 0. Refund state is shown above from Dropimus records: queued at window close, initiated within the SLA, then paid. No email request is needed. <a href="https://dropimus.com/refunds" target="_blank" rel="noopener noreferrer">Refund policy</a></p>
+      <p>Floors are refundable minimums. Caps are ceilings. Submitted minimum is 0. <a href="https://dropimus.com/refunds" target="_blank" rel="noopener noreferrer">Refund policy</a></p>
     </details>
   </section>
 }
@@ -1830,13 +1830,13 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   const windowLabel = (entry: any) => entry.window?.state === 'active' ? `Day ${entry.window.day} of ${entry.window.days || 7}` : entry.window?.state === 'ended' ? 'Window ended' : entry.window?.state === 'waiting_brief' ? 'Clock waiting for complete brief' : 'Clock starts after payment and complete brief'
   const moneyLabel = (entry: any) => entry.payment?.display || entry.depositDisplay || entry.pilotDisplay || 'Recorded at checkout'
   const pageCopy: Record<DashboardPageId, { kicker: string; title: string; sub: string }> = {
-    overview: { kicker: '', title: 'Overview', sub: 'Prepared, submitted and completed stay distinct.' },
+    overview: { kicker: '', title: 'Overview', sub: '' },
     pursuit: { kicker: 'Selected pursuit', title: 'Pursuit', sub: 'Brief, status and one next step.' },
-    approvals: { kicker: 'Only when needed', title: 'Decisions', sub: pendingActionCount ? 'Only restricted steps are waiting. Public work continues.' : 'Nothing waiting. Public work continues under standing authorization.' },
-    evidence: { kicker: 'Submitted for you', title: 'Evidence', sub: 'Applications submitted for you, with proof.' },
-    activity: { kicker: 'Recorded in order', title: 'Activity', sub: 'Every recorded step.' },
-    marketplace: { kicker: '', title: 'Buy more executions', sub: 'Four categories. Prepared, submitted and completed stay distinct.' },
-    account: { kicker: 'Your account', title: 'Account', sub: 'Payment and operating window.' },
+    approvals: { kicker: '', title: 'Decisions', sub: pendingActionCount ? 'Only restricted steps wait.' : 'Nothing waiting.' },
+    evidence: { kicker: '', title: 'Evidence', sub: '' },
+    activity: { kicker: '', title: 'Activity', sub: '' },
+    marketplace: { kicker: '', title: 'Buy more executions', sub: 'Four categories.' },
+    account: { kicker: '', title: 'Account', sub: '' },
   }
 
   const approvalFilters: { id: ApprovalFilter; label: string; count: number }[] = [
@@ -1881,9 +1881,9 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
   return <m.main key={page} className={`cmd-page cmd-page--${page}`} initial={false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
     <div className="cmd-head">
       <div>
-        <p className="cmd-kicker">{pageCopy[page].kicker}</p>
+        {pageCopy[page].kicker && <p className="cmd-kicker">{pageCopy[page].kicker}</p>}
         <h1>{pageCopy[page].title}</h1>
-        <p className="cmd-sub">{pageCopy[page].sub}</p>
+        {pageCopy[page].sub && <p className="cmd-sub">{pageCopy[page].sub}</p>}
       </div>
         <div className="cmd-head-actions">
           {page === 'overview' && <StatusPill tone="primary" href="#/dashboard/marketplace">Buy more</StatusPill>}
