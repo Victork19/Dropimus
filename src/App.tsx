@@ -1,4 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, Download, FileText, RotateCcw, ShieldCheck } from 'lucide-react'
+import { GrainientBackground } from './grainient-background'
 import { DeskRouter } from './desk'
 import { ExecutionsPage } from './executions'
 import { ScholarshipsPage } from './scholarships'
@@ -43,33 +45,129 @@ function App() {
 }
 
 function CsvDownloadRecovery() {
-  const [state, setState] = useState<'working' | 'done' | 'failed'>('working')
-  const download = async () => {
-    setState('working')
+  // Secure download page (Victor, 31 Dec 2026): auto-start exactly
+  // once, say clearly that it is starting, keep the button locked
+  // while starting and just after it starts so a second tap cannot
+  // create a duplicate download, then unlock a retry only after a
+  // timeout or a failure.
+  const [state, setState] = useState<'starting' | 'started' | 'ready-retry' | 'failed'>('starting')
+  const [progress, setProgress] = useState(0)
+  const [filename, setFilename] = useState('dropimus-scholarships-15204.csv')
+  const inFlight = useRef(false)
+  const autoStarted = useRef(false)
+  const unlockTimer = useRef<number | undefined>(undefined)
+
+  const download = useCallback(async () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    window.clearTimeout(unlockTimer.current)
+    setState('starting')
+    setProgress(0)
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort(), 60000)
     try {
-      const response = await fetch(`https://www.dropimus.com/api/scholarships/download.csv${window.location.search}`)
+      const response = await fetch(`https://www.dropimus.com/api/scholarships/download.csv${window.location.search}`, { signal: controller.signal })
       if (!response.ok) throw new Error('download failed')
-      const blob = await response.blob()
+      const disposition = response.headers.get('content-disposition') || ''
+      const named = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)?.[1]
+      const name = named ? decodeURIComponent(named) : 'dropimus-scholarships-15204.csv'
+      setFilename(name)
+      const total = Number(response.headers.get('content-length') || 0)
+      let blob: Blob
+      if (response.body && total > 0) {
+        const reader = response.body.getReader()
+        const chunks: Uint8Array[] = []
+        let received = 0
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          if (value) { chunks.push(value); received += value.byteLength; setProgress(Math.min(99, Math.round((received / total) * 100))) }
+        }
+        blob = new Blob(chunks as BlobPart[], { type: 'text/csv;charset=utf-8' })
+      } else {
+        blob = await response.blob()
+      }
+      if (!blob.size) throw new Error('empty download')
+      setProgress(100)
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url
-      anchor.download = 'dropimus-scholarships-15204.csv'
+      anchor.download = name
       document.body.appendChild(anchor)
       anchor.click()
       anchor.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 60000)
-      setState('done')
-    } catch { setState('failed') }
-  }
-  useEffect(() => { void download() }, [])
+      setState('started')
+      // Locked briefly after starting: the browser is already saving
+      // the file, a second tap would only duplicate it. If nothing
+      // landed, the retry unlocks on its own.
+      unlockTimer.current = window.setTimeout(() => setState('ready-retry'), 12000)
+    } catch {
+      setState('failed')
+    } finally {
+      window.clearTimeout(timeout)
+      inFlight.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    document.title = 'Your scholarship database · Dropimus'
+    if (autoStarted.current) return
+    autoStarted.current = true
+    void download()
+    return () => window.clearTimeout(unlockTimer.current)
+  }, [download])
+
+  const locked = state === 'starting' || state === 'started'
+  const heading = state === 'failed' ? <>Download did<br /><em>not start.</em></>
+    : state === 'started' || state === 'ready-retry' ? <>Download<br /><em>started.</em></>
+    : <>Your download<br /><em>is starting.</em></>
+  const status = state === 'starting' ? `Download starting automatically${progress > 0 ? `, ${progress}%` : ''}. Please wait.`
+    : state === 'started' ? 'Check your downloads folder for the file below.'
+    : state === 'ready-retry' ? 'If the download did not start, tap Download again below.'
+    : 'If the download did not start, tap the button below to try again.'
+  const buttonLabel = state === 'starting' ? 'Starting download, please wait'
+    : state === 'started' ? 'Download started'
+    : state === 'ready-retry' ? 'Download again'
+    : 'Try download again'
+
   return (
-    <RouteShell>
-      <main className="route-main">
-        <h1>Your CSV<br /><em>is downloading.</em></h1>
-        <p className="route-intro">{state === 'failed' ? 'The download did not start. Tap the button to try again.' : state === 'done' ? 'Check your downloads folder for dropimus-scholarships-15204.csv.' : 'Preparing your scholarship database file.'}</p>
-        <p><button type="button" className="button button-dark" onClick={() => void download()}>Download CSV</button></p>
+    <div className="csv-download-shell">
+      <GrainientBackground className="csv-download-grainient" variant="light" />
+      <header className="csv-download-bar">
+        <a className="csv-download-brand" href="/" aria-label="Dropimus home"><Mark tone="dark" /><span>Dropimus</span></a>
+        <span className="csv-download-secure"><ShieldCheck aria-hidden="true" /> Secure download</span>
+      </header>
+      <main className="csv-download-main">
+        <section className="csv-download-card" aria-labelledby="csv-download-title">
+          <span className={`csv-download-icon ${state === 'started' || state === 'ready-retry' ? 'is-done' : ''}`} aria-hidden="true">
+            {state === 'started' || state === 'ready-retry' ? <Check /> : <Download />}
+          </span>
+          <p className="csv-download-kicker">Scholarship database</p>
+          <h1 id="csv-download-title">{heading}</h1>
+          <p className="csv-download-status" role="status" aria-live="polite">{status}</p>
+          <div className="csv-download-file">
+            <FileText aria-hidden="true" />
+            <span><strong>{filename}</strong><small>15,204 scholarship routes · CSV</small></span>
+            <b>{state === 'starting' ? `${progress}%` : state === 'failed' ? 'Not started' : 'Ready'}</b>
+          </div>
+          <div className="csv-download-progress" role="progressbar" aria-label="Download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={state === 'failed' ? 0 : progress}>
+            <i style={{ width: `${state === 'failed' ? 0 : Math.max(progress, state === 'starting' ? 4 : 100)}%` }} />
+          </div>
+          <button type="button" className="csv-download-button" disabled={locked} aria-disabled={locked} onClick={() => void download()}>
+            {state === 'failed' || state === 'ready-retry' ? <RotateCcw aria-hidden="true" /> : state === 'started' ? <Check aria-hidden="true" /> : <Download aria-hidden="true" />}
+            {buttonLabel}
+          </button>
+          <p className="csv-download-note">
+            {state === 'starting'
+              ? 'Do not tap again while it starts, that can create a duplicate download. If it does not start, this button will unlock so you can try again.'
+              : state === 'started'
+                ? 'The button stays locked for a few seconds so you do not start a duplicate. If the file is not in your downloads, it will unlock for one more try.'
+                : 'One tap is enough. Wait for the file to appear in your downloads before tapping again.'}
+          </p>
+        </section>
       </main>
-    </RouteShell>
+    </div>
   )
 }
 

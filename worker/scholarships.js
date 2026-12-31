@@ -197,7 +197,7 @@ export const isAccessActive = (entitlement, now = new Date()) => Boolean(entitle
 // provision new custom domains, verified live 31 Dec 2026),
 // serving the same signed endpoint as a direct attachment, no auth.
 export const csvDownloadUrl = (token) => `https://www.dropimus.com/api/scholarships/download.csv?token=${encodeURIComponent(token)}`
-export const databaseCsvDedupeKey = (orderId) => `database-csv-downloads:${orderId}`
+export const databaseCsvDedupeKey = (orderId) => `database-csv-download-page:${orderId}`
 let recordsPromise
 export async function scholarshipRecords() {
   if (!recordsPromise) {
@@ -1065,7 +1065,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     let csvEmailMessageId = null
     let downloadUrl = null
     if (paid && (!currentBachsEnvironment(env) || order.environment === currentBachsEnvironment(env))) {
-      const log = await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(databaseCsvDedupeKey(order.id)).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv-direct:${order.id}`).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
+      const log = await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(databaseCsvDedupeKey(order.id)).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv-downloads:${order.id}`).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv-direct:${order.id}`).first().catch(() => null) || await env.DB.prepare("SELECT status, detail, attempts FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
       csvEmailSent = log?.status === 'sent'
       if (product === 'database') { csvEmailStatus = log?.status || 'not_sent'; csvEmailReason = log?.status === 'sent' ? null : (log?.detail || null); csvEmailAttempts = log?.attempts ?? null; csvEmailMessageId = log?.status === 'sent' ? (log?.detail || null) : null }
       const expiresAt = Date.now() + 15 * 60000
@@ -1227,14 +1227,14 @@ async function databaseCsvEmailInner(env, order) {
   const text = [
     `Your Dropimus scholarship database is ready.`, '',
     `${count} labelled scholarship routes, personal watermarked CSV.`,
-    attachment ? `Attached: dropimus-scholarships-${records.length}.csv.gz. Unzip it to open the CSV.` : 'Tap Download CSV and the file downloads directly. No dashboard sign-in.',
-    downloadUrl ? `Direct CSV download, no dashboard sign-in, signed for 90 days: ${downloadUrl}` : 'Open Dropimus scholarships and request a fresh download link if the attachment does not open.',
+    attachment ? `Attached: dropimus-scholarships-${records.length}.csv.gz. Unzip it to open the CSV.` : 'Tap Download CSV. Your download starts automatically, no dashboard sign-in. If a download page opens, wait for it to start and do not tap again while it is starting, that can create a duplicate.',
+    downloadUrl ? `Direct CSV download, no dashboard sign-in, signed for 90 days: ${downloadUrl}\nIf the download does not start automatically, tap Download again on the page once it unlocks.` : 'Open Dropimus scholarships and request a fresh download link if the attachment does not open.',
     '', `Order: ${order.id}`,
     'Personal use only. Every row is watermarked to this email and order. No resale or republication.',
     'Confirm eligibility and deadlines on the official page. No award is guaranteed.', '', 'Dropimus',
   ].join('\n')
   const esc = (v) => String(v || '').replace(/[<>&"]/g, '')
-  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;padding-top:24px"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Your scholarship database is ready</h1><p>${count} labelled scholarship routes, personal watermarked CSV.</p><p>${attachment ? `Attached as <b>dropimus-scholarships-${records.length}.csv.gz</b>. Unzip it to open the CSV.` : 'Tap Download CSV and the file downloads directly. No dashboard sign-in.'}</p>${downloadUrl ? `<p><a href="${esc(downloadUrl)}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Download CSV</a></p><p style="color:rgba(9,10,13,.67)">Signed link valid for 90 days while access is active.</p>` : ''}<p><b>Order:</b> ${esc(order.id)}</p><p style="color:rgba(9,10,13,.67)">Personal use only. Every row is watermarked to this email and order. Confirm eligibility and deadlines on the official page.</p></div></div>`
+  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;padding-top:24px"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Your scholarship database is ready</h1><p>${count} labelled scholarship routes, personal watermarked CSV.</p><p>${attachment ? `Attached as <b>dropimus-scholarships-${records.length}.csv.gz</b>. Unzip it to open the CSV.` : 'Tap Download CSV. Your download starts automatically, no dashboard sign-in. If a download page opens, wait for it to start and do not tap again while it is starting, that can create a duplicate.'}</p>${downloadUrl ? `<p><a href="${esc(downloadUrl)}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Download CSV</a></p><p style="color:rgba(9,10,13,.67)">If the download does not start automatically, tap Download again on the page once it unlocks. Signed link valid for 90 days while access is active.</p>` : ''}<p><b>Order:</b> ${esc(order.id)}</p><p style="color:rgba(9,10,13,.67)">Personal use only. Every row is watermarked to this email and order. Confirm eligibility and deadlines on the official page.</p></div></div>`
   let result = await sendTransactionalEmail(env, {
     toEmail: order.email, toName: order.name,
     subject: `Dropimus: your ${count} scholarship routes CSV`,

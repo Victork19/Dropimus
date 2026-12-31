@@ -1,0 +1,46 @@
+/* v115: secure CSV download page. Victor, 31 Dec 2026: the old
+   recovery page looked awful, gave no instruction, and its always
+   live button invited duplicate downloads. One card, one action,
+   locked while starting, retry unlocks after timeout or failure.
+   Geist, ultramarine #4055E8, citron #D7E64B, no side strips. */
+.csv-download-shell{position:relative;min-height:100svh;overflow:hidden;background:#F4F4F4;color:#090A0D;font-family:Geist,system-ui,sans-serif}
+.csv-download-shell *{box-sizing:border-box}
+.csv-download-grainient{position:absolute;inset:0;opacity:.55;pointer-events:none}
+.csv-download-bar{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px clamp(18px,5vw,56px)}
+.csv-download-brand{display:inline-flex;align-items:center;gap:11px;color:#090A0D;text-decoration:none;font-size:22px;font-weight:700;letter-spacing:-.03em}
+.csv-download-brand .mark{width:auto;height:38px;object-fit:contain}
+.csv-download-secure{display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:999px;background:#090A0D;color:#D7E64B;font-size:13px;font-weight:700;white-space:nowrap}
+.csv-download-secure svg{width:16px;height:16px}
+.csv-download-main{position:relative;z-index:2;display:grid;place-items:center;padding:clamp(18px,6vh,64px) 18px 56px}
+.csv-download-card{width:min(560px,100%);padding:clamp(28px,6vw,48px);border:1px solid rgba(9,10,13,.1);border-radius:32px;background:rgba(255,255,255,.96);box-shadow:0 32px 90px rgba(9,10,13,.18);text-align:left}
+.csv-download-icon{display:grid;place-items:center;width:64px;height:64px;border-radius:20px;background:#4055E8;color:#FFFFFF}
+.csv-download-icon.is-done{background:#D7E64B;color:#090A0D}
+.csv-download-icon svg{width:30px;height:30px}
+.csv-download-kicker{margin:26px 0 10px;color:#4055E8;font:700 12px "Geist Mono",monospace;letter-spacing:.14em;text-transform:uppercase}
+.csv-download-card h1{margin:0;font-size:clamp(42px,11vw,64px);line-height:.96;letter-spacing:-.05em;font-weight:650}
+.csv-download-card h1 em{color:#4055E8;font-style:normal}
+.csv-download-status{margin:18px 0 0;font-size:18px;line-height:1.45;color:rgba(9,10,13,.72)}
+.csv-download-file{display:flex;align-items:center;gap:14px;margin-top:26px;padding:16px;border-radius:18px;background:#090A0D;color:#FFFFFF}
+.csv-download-file>svg{width:28px;height:28px;color:#D7E64B;flex:none}
+.csv-download-file span{display:grid;gap:3px;min-width:0;flex:1}
+.csv-download-file strong{font-size:15px;overflow-wrap:anywhere}
+.csv-download-file small{color:rgba(255,255,255,.68);font-size:13px}
+.csv-download-file b{flex:none;padding:7px 10px;border-radius:999px;background:#D7E64B;color:#090A0D;font-size:12px}
+.csv-download-progress{height:10px;margin-top:16px;border-radius:999px;background:rgba(9,10,13,.1);overflow:hidden}
+.csv-download-progress i{display:block;height:100%;border-radius:999px;background:#4055E8;transition:width .35s ease}
+.csv-download-button{display:flex;justify-content:center;align-items:center;gap:10px;width:100%;min-height:58px;margin-top:24px;padding:16px 22px;border:0;border-radius:999px;background:#4055E8;color:#FFFFFF;font:750 16px Geist,system-ui,sans-serif;cursor:pointer}
+.csv-download-button svg{width:20px;height:20px;flex:none}
+.csv-download-button:hover:not(:disabled){background:#090A0D;color:#D7E64B}
+.csv-download-button:focus-visible{outline:3px solid #D7E64B;outline-offset:3px}
+.csv-download-button:disabled{background:rgba(9,10,13,.14);color:rgba(9,10,13,.55);cursor:not-allowed}
+.csv-download-note{margin:16px 2px 0;color:rgba(9,10,13,.62);font-size:14px;line-height:1.55;text-align:center}
+@media(max-width:480px){
+  .csv-download-bar{padding:14px 16px}
+  .csv-download-brand{font-size:20px}.csv-download-brand .mark{height:34px}
+  .csv-download-secure{padding:8px 11px;font-size:12px}
+  .csv-download-main{padding:14px 14px 34px;align-items:start}
+  .csv-download-card{border-radius:26px;padding:26px 22px}
+  .csv-download-file{align-items:flex-start}
+  .csv-download-file b{display:none}
+}
+@media(prefers-reduced-motion:reduce){.csv-download-progress i{transition:none}}

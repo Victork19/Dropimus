@@ -461,7 +461,10 @@ test('database email-only checkout, no code, CSV emailed once with signed link',
     assert.equal(brevo[0].body.attachment, undefined, 'no rejected attachment attempt burning quota')
     assert.match(brevo[0].body.textContent, /https:\/\/www\.dropimus\.com\/api\/scholarships\/download\.csv\?token=/)
     assert.doesNotMatch(brevo[0].body.textContent + brevo[0].body.htmlContent, /app\.dropimus\.com\/api\/scholarships\/download\.csv/)
-    assert.match(brevo[0].body.textContent, /No dashboard sign-in/)
+    assert.match(brevo[0].body.textContent, /no dashboard sign-in/)
+    assert.match(brevo[0].body.textContent, /download starts automatically/)
+    assert.match(brevo[0].body.textContent, /do not tap again while it is starting/)
+    assert.match(brevo[0].body.textContent, /If the download does not start automatically, tap Download again/)
     const duplicate = await scholarshipPaymentEvent(env, { type: 'collection.succeeded' },
       { status: 'SUCCEEDED', amount: '4900.00', currency: 'NGN', reference: order.payment_reference, metadata: { scholarship_order_id: order.id } })
     assert.equal(duplicate.email.duplicate, true)
@@ -492,6 +495,23 @@ test('success confirmation first, CSV email link-only resend deduped', async () 
   const app = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
   assert.match(app, /CsvDownloadRecovery/, 'PWA-captured download path recovers, never SPA 404')
   assert.match(app, /www\.dropimus\.com\/api\/scholarships\/download\.csv/)
+  // Victor, 31 Dec 2026: download page must instruct, auto-start
+  // once, lock the button while starting/downloaded so a second
+  // tap cannot duplicate, and unlock retry after timeout/failure.
+  assert.match(app, /Your download/, 'clear starting heading')
+  assert.match(app, /Download starting automatically/, 'clear starting status')
+  assert.match(app, /If the download did not start, tap/, 'fallback instruction')
+  assert.match(app, /Do not tap again while it starts/, 'duplicate warning')
+  assert.match(app, /autoStarted\.current/, 'auto-start exactly once guard')
+  assert.match(app, /inFlight\.current/, 'duplicate in-flight guard')
+  assert.match(app, /disabled=\{locked\}/, 'button locked while starting or started')
+  assert.match(app, /ready-retry/, 'retry unlocks after started timeout')
+  assert.match(app, /12000/, 'retry unlock timer')
+  assert.match(app, /controller\.abort\(\), 60000/, 'failure timeout allows retry')
+  const downloadCss = await readFile(new URL('../src/v115.css', import.meta.url), 'utf8')
+  assert.match(downloadCss, /#4055E8/, 'ultramarine')
+  assert.match(downloadCss, /#D7E64B/, 'citron')
+  assert.doesNotMatch(downloadCss, /border-left|border-right|inset [^;]*px 0/, 'no side strips ever')
   const db = fakeDb()
   const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test', SESSION_SECRET: 'unit-test-secret', BREVO_API_KEY: 'brevo-test', BREVO_SENDER_EMAIL: 'hello@dropimus.com' }
   const realFetch = globalThis.fetch
@@ -521,7 +541,7 @@ test('success confirmation first, CSV email link-only resend deduped', async () 
     assert.equal(brevoBodies.length, 1)
     // Legacy app-host email already sent must not block one corrected
     // direct-host resend (Victor landed on dashboard, 31 Dec 2026).
-    db.tables.emailLog.delete(`database-csv-downloads:${order.id}`)
+    db.tables.emailLog.delete(`database-csv-download-page:${order.id}`)
     db.tables.emailLog.set(`database-csv:${order.id}`, { status: 'sent', detail: 'legacy-msg', attempts: 2 })
     const corrected = await (await callScholarships(env, '/api/scholarships/resend-csv', { method: 'POST', body: { order: order.id } })).json()
     assert.equal(corrected.sent, true, 'one corrected downloads-host email after legacy send')
