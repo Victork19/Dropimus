@@ -84,29 +84,27 @@ export async function ensureSecuritySchema(env) {
     ]);
     // Append-only audit for normal application roles. No update/delete path
     // is exposed; triggers make accidental mutation fail closed.
-    await env.DB.prepare(`CREATE TRIGGER IF NOT EXISTS security_audit_no_update
-      BEFORE UPDATE ON security_audit_events BEGIN SELECT RAISE(ABORT, 'security audit is append-only'); END`).run().catch(() => {});
-    await env.DB.prepare(`CREATE TRIGGER IF NOT EXISTS security_audit_no_delete
-      BEFORE DELETE ON security_audit_events BEGIN SELECT RAISE(ABORT, 'security audit is append-only'); END`).run().catch(() => {});
-    const add = async (table, column, definition) => {
-      const info = await env.DB.prepare(`PRAGMA table_info(${table})`).all().catch(() => ({ results: [] }));
-      if ((info.results || []).length && !(info.results || []).some((row) => row.name === column)) {
-        await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run().catch(() => {});
-      }
+    const wanted = {
+      buyer_document_uploads: [["detected_mime_type", "TEXT"], ["scan_status", "TEXT NOT NULL DEFAULT 'not_scanned'"], ["scan_detail", "TEXT"], ["classification", "TEXT NOT NULL DEFAULT 'confidential_document'"], ["retention_until", "TEXT"], ["deleted_at", "TEXT"]],
+      outcome_proof: [["detected_mime_type", "TEXT"], ["scan_status", "TEXT NOT NULL DEFAULT 'not_scanned'"], ["scan_detail", "TEXT"], ["classification", "TEXT NOT NULL DEFAULT 'evidence'"], ["retention_until", "TEXT"], ["deleted_at", "TEXT"]],
+      operators: [["agreement_version", "TEXT"], ["approved_at", "TEXT"], ["revoked_at", "TEXT"]],
     };
-    for (const [column, definition] of [
-      ["detected_mime_type", "TEXT"], ["scan_status", "TEXT NOT NULL DEFAULT 'not_scanned'"],
-      ["scan_detail", "TEXT"], ["classification", "TEXT NOT NULL DEFAULT 'confidential_document'"],
-      ["retention_until", "TEXT"], ["deleted_at", "TEXT"],
-    ]) await add("buyer_document_uploads", column, definition);
-    for (const [column, definition] of [
-      ["detected_mime_type", "TEXT"], ["scan_status", "TEXT NOT NULL DEFAULT 'not_scanned'"],
-      ["scan_detail", "TEXT"], ["classification", "TEXT NOT NULL DEFAULT 'evidence'"],
-      ["retention_until", "TEXT"], ["deleted_at", "TEXT"],
-    ]) await add("outcome_proof", column, definition);
-    for (const [column, definition] of [
-      ["agreement_version", "TEXT"], ["approved_at", "TEXT"], ["revoked_at", "TEXT"],
-    ]) await add("operators", column, definition);
+    const tables = Object.keys(wanted);
+    const [, , ...infos] = await Promise.all([
+      env.DB.prepare(`CREATE TRIGGER IF NOT EXISTS security_audit_no_update
+        BEFORE UPDATE ON security_audit_events BEGIN SELECT RAISE(ABORT, 'security audit is append-only'); END`).run().catch(() => {}),
+      env.DB.prepare(`CREATE TRIGGER IF NOT EXISTS security_audit_no_delete
+        BEFORE DELETE ON security_audit_events BEGIN SELECT RAISE(ABORT, 'security audit is append-only'); END`).run().catch(() => {}),
+      ...tables.map((table) => env.DB.prepare(`PRAGMA table_info(${table})`).all().catch(() => ({ results: [] }))),
+    ]);
+    const alters = [];
+    tables.forEach((table, i) => {
+      const existing = new Set((infos[i].results || []).map((row) => row.name));
+      if (!existing.size) return;
+      for (const [column, definition] of wanted[table])
+        if (!existing.has(column)) alters.push(env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`));
+    });
+    if (alters.length) await Promise.allSettled(alters.map((stmt) => stmt.run()));
     // One-time legacy link snapshot: documents already visible across a
     // buyer account before Phase 0 stay available on orders that existed
     // then. Future orders require upload to that order or explicit link.

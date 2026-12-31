@@ -9,7 +9,7 @@ const indexReady = new WeakMap();
 const clone = (value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 
 export async function cachedRead(env, key, ttlMs, loader, { forceFresh = false, budgetAware = false } = {}) {
-  if (!env?.DB || ttlMs <= 0 || forceFresh) return loader();
+  if (!env?.DB || forceFresh) return loader(); // ttl 0 still dedupes in-flight loads
   // Budget-aware caches stay fresh in normal operation and only serve
   // stale-able reads once the guard reaches conserve, so catalog,
   // capacity, allocation and presence truth never lags without need.
@@ -94,12 +94,27 @@ export const READ_INDEX_SQL = [
 // Push-only deploys do not run D1 migrations, so the Worker creates the
 // same indexes once per isolate. Missing optional tables are ignored;
 // migration 0054 carries the durable schema for fresh databases.
+// Cold-isolate fast path (31 Dec 2026 Desk Failed to fetch): one sentinel
+// read proves the migrated indexes exist. Running 32 DDL statements on
+// every cold isolate made Desk agents/queue take 8 to 13 seconds live.
 export async function ensureReadIndexes(env) {
-  if (!env?.DB || isD1Emergency(env)) return false; // 32 DDL per isolate is nonessential
+  if (!env?.DB || isD1Emergency(env)) return false;
   if (indexReady.has(env.DB)) return indexReady.get(env.DB);
   const ready = (async () => {
-    const results = await Promise.allSettled(READ_INDEX_SQL.map((sql) => env.DB.prepare(sql).run()));
-    return results.some((r) => r.status === "fulfilled");
+    const names = READ_INDEX_SQL.map((sql) => sql.match(/INDEX IF NOT EXISTS (\S+)/)?.[1]).filter(Boolean);
+    try {
+      const existing = await env.DB.prepare(
+        `SELECT name FROM sqlite_master WHERE type = 'index' AND name IN (${names.map(() => "?").join(", ")})`
+      ).bind(...names).all();
+      const have = new Set((existing.results || []).map((row) => row.name));
+      if (names.every((name) => have.has(name))) return true;
+      const missing = READ_INDEX_SQL.filter((sql, i) => !have.has(names[i]));
+      const results = await Promise.allSettled(missing.map((sql) => env.DB.prepare(sql).run()));
+      return results.some((r) => r.status === "fulfilled");
+    } catch {
+      const results = await Promise.allSettled(READ_INDEX_SQL.map((sql) => env.DB.prepare(sql).run()));
+      return results.some((r) => r.status === "fulfilled");
+    }
   })().catch(() => false);
   indexReady.set(env.DB, ready);
   return ready;

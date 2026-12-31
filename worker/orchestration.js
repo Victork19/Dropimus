@@ -13,10 +13,15 @@ export async function ensureOrchestrationSchema(env) {
   readyFor = env.DB;
   ready = (async () => {
     try {
-      const t = await env.DB.prepare("SELECT count(*) AS c FROM sqlite_master WHERE type='table' AND name IN ('work_items','ops_alerts','buyer_profile_facts','inbox_events')").first();
-      const cols = new Set(((await env.DB.prepare("PRAGMA table_info(outcome_orders)").all()).results || []).map((c) => c.name));
-      const proofCols = new Set(((await env.DB.prepare("PRAGMA table_info(outcome_proof)").all()).results || []).map((c) => c.name));
-      const workCols = new Set(((await env.DB.prepare("PRAGMA table_info(work_items)").all()).results || []).map((c) => c.name));
+      const [t, orderInfo, proofInfo, workInfo] = await Promise.all([
+        env.DB.prepare("SELECT count(*) AS c FROM sqlite_master WHERE type='table' AND name IN ('work_items','ops_alerts','buyer_profile_facts','inbox_events')").first(),
+        env.DB.prepare("PRAGMA table_info(outcome_orders)").all(),
+        env.DB.prepare("PRAGMA table_info(outcome_proof)").all(),
+        env.DB.prepare("PRAGMA table_info(work_items)").all(),
+      ]);
+      const cols = new Set((orderInfo.results || []).map((c) => c.name));
+      const proofCols = new Set((proofInfo.results || []).map((c) => c.name));
+      const workCols = new Set((workInfo.results || []).map((c) => c.name));
       if (Number(t?.c || 0) === 4 && cols.has("lease_expires_at") && cols.has("claim_epoch")
         && proofCols.has("proof_kind") && workCols.has("qualified_at")) return true;
     } catch { /* full ensure below */ }

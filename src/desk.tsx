@@ -1,4 +1,4 @@
-import { Component, useEffect, useMemo, useState, type ErrorInfo, type FormEvent, type ReactNode } from 'react'
+import { Component, useEffect, useMemo, useRef, useState, type ErrorInfo, type FormEvent, type ReactNode } from 'react'
 import { PasswordInput } from './password-input'
 import './desk.css'
 import './control-room.css'
@@ -55,7 +55,27 @@ const token = () => {
 const readInvoices = (): Invoice[] => [] // legacy local invoices retired: public invoices load from the API only
 const fromApiInvoice = (row: any): Invoice => ({ id: row.id, number: row.invoice_number || row.number, client: row.client_name || row.client || '', email: row.client_email || row.email || '', title: row.title || '', description: row.description || '', issueDate: row.issue_date || row.issueDate, dueDate: row.due_date || row.dueDate, currency: row.currency || 'NGN', items: (row.items || []).map((item: any) => ({ name: item.name, description: item.description || '', quantity: Number(item.quantity), unitPrice: Number(item.unit_price_minor || 0) / 100 })), discount: Number(row.discount_minor || 0) / 100, tax: Number(row.tax_minor || 0) / 100, charges: Number(row.charges_minor || 0) / 100, paid: Number(row.paid_minor || 0) / 100, status: row.status, token: row.token || row.public_token || '', createdAt: row.created_at || new Date().toISOString() })
 class DeskApiError extends Error { status: number; code?: string; constructor(message: string, status: number, code?: string) { super(message); this.status = status; this.code = code } }
-async function deskApi(path: string, options?: RequestInit) { const response = await fetch(`${API_BASE_URL}${path}`, { ...options, credentials: 'include', headers: { 'Content-Type': 'application/json', 'x-dropimus-desk': '1', ...(options?.headers || {}) } }); const payload = await response.json().catch(() => ({})); if (!response.ok) { if (payload.code === 'step_up_required') window.dispatchEvent(new CustomEvent('dropimus:step-up')); throw new DeskApiError(payload.error || `Request failed (${response.status})`, response.status, payload.code) } return payload }
+async function deskApi(path: string, options?: RequestInit) {
+  // Network failures surface as a raw browser "Failed to fetch". Retry
+  // idempotent GETs once and translate the error into an action Victor
+  // can take. Mutations are never retried blindly.
+  const method = String(options?.method || 'GET').toUpperCase()
+  const attempts = method === 'GET' ? 2 : 1
+  let lastError: unknown = null
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const response = await fetch(`${API_BASE_URL}${path}`, { ...options, credentials: 'include', headers: { 'Content-Type': 'application/json', 'x-dropimus-desk': '1', ...(options?.headers || {}) } })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) { if (payload.code === 'step_up_required') window.dispatchEvent(new CustomEvent('dropimus:step-up')); throw new DeskApiError(payload.error || `Request failed (${response.status})`, response.status, payload.code) }
+      return payload
+    } catch (error) {
+      if (error instanceof DeskApiError) throw error
+      lastError = error
+      if (attempt + 1 < attempts) await new Promise((resolve) => window.setTimeout(resolve, 800))
+    }
+  }
+  throw new Error('Desk could not reach Dropimus. Check your connection or VPN, then tap Retry.')
+}
 
 function statusFor(invoice: Invoice): InvoiceStatus {
   const total = totalOf(invoice)
@@ -107,6 +127,7 @@ function DeskApp() {
   const [opsAlerts, setOpsAlerts] = useState<OpsAlert[]>([])
   const [executions, setExecutions] = useState<ExecutionEntry[]>([])
   const [controlRoomError, setControlRoomError] = useState('')
+  const controlRoomLoad = useRef<Promise<void> | null>(null)
   const [catalog, setCatalog] = useState<CatalogOffer[]>([])
   const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([])
   const [supportCases, setSupportCases] = useState<any[]>([])
@@ -141,14 +162,32 @@ function DeskApp() {
   const submitStepUp = async (event: FormEvent) => { event.preventDefault(); setStepUpError(''); try { await deskApi('/api/auth/step-up', { method: 'POST', body: JSON.stringify({ password: stepUpPassword }) }); setStepUpPassword(''); setStepUpNeeded(false); setNotice('Password confirmed. Retry the sensitive action.'); loadInvoices(); void loadCatalog(); void loadDelivery() } catch (error) { setStepUpError(error instanceof Error ? error.message : 'Password confirmation failed.') } }
   const loadInvoices = () => deskApi('/api/invoices').then((rows) => { if (!Array.isArray(rows)) throw new Error('The Worker returned an invalid invoice response.') ; setInvoices(rows.map(fromApiInvoice)); setLoadError('') }).catch((error: Error) => { if (!handleDeskError(error)) setLoadError(error.message || 'Invoices could not be loaded.') })
   const loadControlRoom = async () => {
-    setControlRoomError('')
-    const results = await Promise.allSettled([deskApi('/api/agents'), deskApi('/api/executions/operator/queue')])
-    const agentResult = results[0]
-    const executionResult = results[1]
-    if (agentResult.status === 'fulfilled') { setAgents(Array.isArray(agentResult.value.agents) ? agentResult.value.agents : []); if (Array.isArray(agentResult.value.opsAlerts)) setOpsAlerts(agentResult.value.opsAlerts) }
-    else { setAgents([]); const reason = agentResult.reason instanceof Error ? agentResult.reason : new Error('The agent registry could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) }
-    if (executionResult.status === 'fulfilled') { setExecutions(Array.isArray(executionResult.value.entries) ? executionResult.value.entries : []); if (Array.isArray(executionResult.value.opsAlerts)) setOpsAlerts(executionResult.value.opsAlerts) }
-    else { setExecutions([]); const reason = executionResult.reason instanceof Error ? executionResult.reason : new Error('The execution queue could not be loaded.'); if (!handleDeskError(reason)) setControlRoomError(reason.message) }
+    // One request, deduped: the queue payload already carries agent
+    // presence. Firing /api/agents and the queue together doubled the
+    // heaviest Desk reads and produced "Failed to fetch" under load.
+    // A failed refresh keeps the last good agents and queue on screen.
+    if (controlRoomLoad.current) return controlRoomLoad.current
+    const run = (async () => {
+      try {
+        const payload = await deskApi('/api/executions/operator/queue')
+        setExecutions(Array.isArray(payload.entries) ? payload.entries : [])
+        const presence = payload.agents || {}
+        if (Array.isArray(presence.agents)) setAgents(presence.agents)
+        if (Array.isArray(payload.opsAlerts)) setOpsAlerts(payload.opsAlerts)
+        setControlRoomError('')
+      } catch (error) {
+        const reason = error instanceof Error ? error : new Error('The execution queue could not be loaded.')
+        if (!handleDeskError(reason)) setControlRoomError(reason.message)
+        // Fallback: agents alone are lighter than the full queue.
+        try {
+          const payload = await deskApi('/api/agents')
+          if (Array.isArray(payload.agents)) setAgents(payload.agents)
+          if (Array.isArray(payload.opsAlerts)) setOpsAlerts(payload.opsAlerts)
+        } catch { /* keep last good data and the queue error above */ }
+      }
+    })()
+    controlRoomLoad.current = run
+    try { await run } finally { if (controlRoomLoad.current === run) controlRoomLoad.current = null }
   }
   const loadDoctrine = async () => {
     setDoctrineLoading(true)
@@ -727,7 +766,7 @@ function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }
   const when = (value?: string | null) => value ? new Date(value).toLocaleString('en-GB') : 'not recorded'
   const summary = data?.summary || {}
   return <div className="desk-content operator-live-view">
-    <div className="page-lead"><p>Exactly what each AI agent is doing now: assignment, order, execution status, heartbeat, last action, next action, blockers, approval waits, CAPTCHA encounters and proof. Refreshes every 30 seconds.</p><button className="desk-secondary" onClick={() => void load()}>Refresh now</button></div>
+    <div className="page-lead"><p>Exactly what each AI agent is doing now: assignment, order, execution status, heartbeat, last action, next action, blockers, approval waits, CAPTCHA encounters, health notices and proof. Refreshes every 30 seconds.</p><button className="desk-secondary" onClick={() => void load()}>Refresh now</button></div>
     {error && <div className="desk-alert inline" role="alert">{error}<button onClick={() => void load()}>Retry</button></div>}
     <section className="summary-strip" aria-label="Operator live summary">
       <div><span>Agents connected</span><strong>{summary.connected ?? 0}/{summary.agents ?? 0}</strong><small>{summary.pending ?? 0} pending first call, {summary.idle ?? 0} idle, {summary.offline ?? 0} offline, {summary.disconnected ?? 0} disconnected</small></div>
@@ -735,11 +774,17 @@ function OperatorLiveView({ onOpenExecutions }: { onOpenExecutions: () => void }
       <div><span>Waiting approval</span><strong>{summary.waitingApproval ?? 0}</strong><small>exact approval below</small></div>
       <div><span>CAPTCHA encounters</span><strong>{summary.captchaEncounters ?? 0}</strong><small>{summary.agentsWithCaptcha ?? 0} agent{(summary.agentsWithCaptcha ?? 0) === 1 ? '' : 's'} affected, other work continues</small></div>
       <div><span>Blocked items</span><strong>{summary.blockedItems ?? 0}</strong><small>other work continues</small></div>
+      <div><span>Health notices</span><strong>{summary.healthNotices ?? 0}</strong><small>{summary.agentsWithHealthNotice ?? 0} agent{(summary.agentsWithHealthNotice ?? 0) === 1 ? '' : 's'} informed here only, work stays open</small></div>
     </section>
     {loading && !data ? <section className="desk-panel"><div className="desk-empty"><h4>Loading operator live.</h4><p>Reading agent presence, assignments and proof.</p></div></section>
     : data?.agents?.length ? <section className="agent-grid operator-live-grid" aria-label="Live agents">{data.agents.map((agent: any) => <article className="agent-card operator-live-card" key={agent.id}>
       <div className="agent-card-head"><span className={`agent-dot ${agent.presence}`} /><div><h4>{agent.name}</h4><p>{agent.role} · {agent.id}</p></div><StatusPill tone={agent.presence === 'connected' ? 'dark' : agent.presence === 'idle' ? 'action' : 'muted'} size="compact">{agent.presence}</StatusPill></div>
       <div className="agent-current"><span>Currently doing</span><strong>{agent.currentlyDoing}</strong><p>Heartbeat {age(agent.heartbeatAgeSeconds)} ago · {when(agent.heartbeatAt)} · health {agent.health?.score ?? 'unknown'}{agent.health?.score !== null && agent.health?.score !== undefined ? '/100' : ''}</p></div>
+      {agent.healthNotice && <div className="operator-health-notice" role="status">
+        <div><strong>Health notice</strong><span>{agent.healthNotice.strikes7d} strike{agent.healthNotice.strikes7d === 1 ? '' : 's'} in 7 days · score {agent.healthNotice.score ?? 'unknown'}/100 · {agent.healthNotice.healthLabel}</span></div>
+        <p>{agent.healthNotice.consequence}</p>
+        {agent.healthNotice.recentEvents?.length > 0 && <ul>{agent.healthNotice.recentEvents.map((event: any, index: number) => <li key={`${event.kind}:${event.createdAt}:${index}`}><b>{String(event.kind).replaceAll('_', ' ')}</b>{event.orderId ? ` · ${event.orderId}` : ''}<small>{when(event.createdAt)}{event.detail ? ` · ${event.detail}` : ''}</small></li>)}</ul>}
+      </div>}
       {agent.waitingApproval && <div className="operator-approval-wait" role="alert">
         <div><strong>Waiting approval</strong><span>{age(agent.waitingApproval.ageSeconds)} waiting · since {when(agent.waitingApproval.since)}{agent.waitingApproval.expiresAt ? ` · expires ${when(agent.waitingApproval.expiresAt)}` : ''}</span></div>
         <p>{agent.waitingApproval.operatorRole}</p>
@@ -855,7 +900,7 @@ function AgentsView({ agents, opsAlerts, error, onRefresh }: { agents: Agent[]; 
         <p>{presence === 'pending_connection' ? 'Paste the connection pack into the agent connector. This card turns Connected after its first MCP call or heartbeat.' : agent.currentBatchStatus === 'proof_ready' ? `Last completed: ${agent.currentBatchTitle || 'proof uploaded'}` : agent.currentBatchStatus ? agent.currentBatchStatus.replaceAll('_', ' ') : agent.lastMethod ? `Last call: ${agent.lastMethod}` : 'No call recorded yet'}{agent.currentOrderId ? ` · Order ${agent.currentOrderId}` : ''}</p>
         {agent.lastError && <p className="agent-error">Last error: {agent.lastError}</p>}
       </div>
-      <div className={`agent-health ${agent.health && agent.health.score !== null && agent.health.score < 70 ? 'at-risk' : ''}`}><span>Agent health score</span><strong>{agent.health?.score ?? 'Unknown'}{agent.health?.score !== null && agent.health?.score !== undefined ? '/100' : ''} · {agent.health?.healthLabel || 'Unknown'}</strong><small>{`${agent.health?.strikes7d ?? 'unknown'} strikes in 7 days, ${agent.health?.strikes30d ?? 'unknown'} in 30 days. Ack misses ${agent.health?.ackMisses ?? 0}, meaningful misses ${agent.health?.meaningfulMisses ?? 0}, stale takeovers ${agent.health?.staleTakeovers ?? 0}. Strikes are health visibility only and capacity stays open. Assignment priority follows current work load.`}</small>{agent.health?.recentEvents?.[0] && <small>Latest: {agent.health.recentEvents[0].kind.replaceAll('_', ' ')} · {new Date(agent.health.recentEvents[0].createdAt).toLocaleString()}</small>}</div>
+      <div className={`agent-health ${agent.health && agent.health.score !== null && agent.health.score < 70 ? 'at-risk' : ''}`}><span>Agent health score</span><strong>{agent.health?.score ?? 'Unknown'}{agent.health?.score !== null && agent.health?.score !== undefined ? '/100' : ''} · {agent.health?.healthLabel || 'Unknown'}</strong><small>{`${agent.health?.strikes7d ?? 'unknown'} strikes in 7 days, ${agent.health?.strikes30d ?? 'unknown'} in 30 days. Ack misses ${agent.health?.ackMisses ?? 0}, meaningful misses ${agent.health?.meaningfulMisses ?? 0}, stale takeovers ${agent.health?.staleTakeovers ?? 0}. Health notice only in Operator live. Missed claim releases and returns for reassignment. Agent remains eligible for work, capacity stays open. Assignment priority follows current work load.`}</small>{agent.health?.recentEvents?.[0] && <small>Latest: {agent.health.recentEvents[0].kind.replaceAll('_', ' ')} · {new Date(agent.health.recentEvents[0].createdAt).toLocaleString()}</small>}</div>
       <div className="agent-tokens"><span>Tokens spent</span><strong>{agent.tokensReportedAt ? (agent.tokensSpent ?? 0).toLocaleString('en-NG') : 'Not reported'}</strong><small>{agent.tokensReportedAt ? `${(agent.inputTokens || agent.outputTokens) ? `${(agent.inputTokens ?? 0).toLocaleString('en-NG')} in · ${(agent.outputTokens ?? 0).toLocaleString('en-NG')} out · ` : 'total only · '}cumulative reported ${new Date(agent.tokensReportedAt).toLocaleString('en-GB')}` : 'Unknown. This agent has not reported readable cumulative tokens on heartbeat. Never estimated.'}</small></div>
       <div className="agent-counters">
         <div><strong>{agent.batchesPrepared ?? 0}</strong><span>Batches</span></div>
