@@ -50,6 +50,8 @@ export function ScholarshipsPage() {
   const returnProduct = useMemo(() => new URLSearchParams(window.location.search).get('product') || 'database', [])
   const returnOrder = useMemo(() => new URLSearchParams(window.location.search).get('order') || '', [])
   const [orderStatus, setOrderStatus] = useState<any>(null)
+  const [resending, setResending] = useState(false)
+  const [resendNote, setResendNote] = useState('')
   const entitled = Boolean(me?.entitlement)
   const productId = me?.entitlement?.productId || (entitled ? 'bundle' : null)
   const upgradeAvailable = Boolean(me?.entitlement?.upgradeAvailable)
@@ -105,20 +107,55 @@ export function ScholarshipsPage() {
     window.setTimeout(() => document.getElementById('feasibility')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
   useEffect(() => {
+    if (paymentReturn !== 'success' && paymentReturn !== 'cancelled') return
+    // Confirmation first: never land mid-page on the product image.
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+    const focusTimer = window.setTimeout(() => {
+      document.getElementById('checkout-confirmation')?.scrollIntoView({ block: 'start' })
+      document.getElementById('checkout-confirmation-heading')?.focus({ preventScroll: true })
+    }, 60)
+    return () => window.clearTimeout(focusTimer)
+  }, [paymentReturn])
+  const resendCsv = async (auto = false) => {
+    if (!returnOrder || resending) return
+    setResending(true); if (!auto) setResendNote('')
+    try {
+      const response = await fetch(api('/api/scholarships/resend-csv'), {
+        method: 'POST', credentials: 'include',
+        headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' },
+        body: JSON.stringify({ order: returnOrder }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (data.sent) {
+        setOrderStatus((current: any) => current ? { ...current, csvEmailSent: true, csvEmailStatus: 'sent' } : current)
+        setResendNote('CSV email sent. Check your inbox and spam folder.')
+      } else if (!auto) {
+        setResendNote(data.error || 'CSV email could not be sent yet. Use the download button below, or tap resend again shortly.')
+      }
+    } catch { if (!auto) setResendNote('CSV email could not be sent yet. Use the download button below, or tap resend again shortly.') }
+    finally { setResending(false) }
+  }
+  useEffect(() => {
     if (paymentReturn !== 'success' || !returnOrder) return
     let cancelled = false
     let tries = 0
+    let autoResent = false
     const poll = async () => {
       tries += 1
       try {
         const response = await fetch(api(`/api/scholarships/order-status?order=${encodeURIComponent(returnOrder)}`), { credentials: 'include' })
         const data = await response.json().catch(() => ({}))
-        if (!cancelled && data.ok) setOrderStatus(data)
-        if (!cancelled && data.status === 'pending' && tries < 30) window.setTimeout(poll, 4000)
+        if (!cancelled && data.ok) {
+          setOrderStatus(data)
+          const emailPending = data.status === 'confirmed' && data.product === 'database' && !data.csvEmailSent
+          if (emailPending && !autoResent && tries >= 2) { autoResent = true; void resendCsv(true) }
+          if (!cancelled && (data.status === 'pending' || emailPending) && tries < 30) window.setTimeout(poll, 4000)
+        } else if (!cancelled && tries < 30) window.setTimeout(poll, 4000)
       } catch { if (!cancelled && tries < 30) window.setTimeout(poll, 4000) }
     }
     void poll()
     return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paymentReturn, returnOrder])
   const search = (event: FormEvent) => { event.preventDefault(); void loadRecords(filters, savedOnly, entitled) }
   const toggleSaved = async (record: RecordItem) => {
@@ -296,6 +333,41 @@ export function ScholarshipsPage() {
         </div>
       </header>
       <main>
+        {(paymentReturn === 'success' || paymentReturn === 'cancelled') && (
+          <section className="scholarships-panel sch-success" id="checkout-confirmation" aria-label="Checkout confirmation">
+            {paymentReturn === 'cancelled' ? (
+              <><p className="scholarships-kicker">Checkout cancelled</p>
+              <h2 id="checkout-confirmation-heading" tabIndex={-1}>Nothing was charged.</h2>
+              <p>Your order was not completed. Choose Database CSV or Database + Preparation below when you are ready.</p></>
+            ) : !orderStatus || orderStatus.status === 'pending' ? (
+              <><p className="scholarships-kicker">Confirming payment</p>
+              <h2 id="checkout-confirmation-heading" tabIndex={-1}>Waiting for payment confirmation...</h2>
+              <p>Do not pay again. This page checks automatically. Order reference: <strong>{returnOrder || 'shown after confirmation'}</strong></p></>
+            ) : orderStatus.status === 'failed' ? (
+              <><p className="scholarships-kicker">Payment not confirmed</p>
+              <h2 id="checkout-confirmation-heading" tabIndex={-1}>Payment failed or expired.</h2>
+              <p>No access was activated for order <strong>{orderStatus.orderRef}</strong>. If money left your account, contact support with this reference before paying again.</p></>
+            ) : (
+              <><p className="scholarships-kicker">Payment confirmed</p>
+              <h2 id="checkout-confirmation-heading" tabIndex={-1}>{orderStatus.product === 'database' ? 'Your scholarship CSV is on its way.' : 'Your preparation is confirmed.'}</h2>
+              {orderStatus.product === 'database'
+                ? <p>{orderStatus.csvEmailSent ? 'CSV sent' : 'CSV email has not arrived yet. We are resending it, or use the download button below'} to <strong>{orderStatus.maskedEmail}</strong>. Check your inbox and spam folder. The email carries the watermarked CSV attachment and a signed download link.</p>
+                : <p>Confirmation for <strong>{orderStatus.maskedEmail}</strong>. Your top 10 preparation workflows are in your Dropimus dashboard. Check your inbox and spam folder for account email.</p>}
+              <p>Order reference: <strong>{orderStatus.orderRef}</strong> · {orderStatus.recordCount?.toLocaleString()} routes</p>
+              {orderStatus.product === 'database' && !orderStatus.csvEmailSent && (
+                <p><button type="button" className="sch-cta" disabled={resending} onClick={() => void resendCsv()}>{resending ? 'Resending CSV email...' : 'Resend CSV email'}</button></p>
+              )}
+              {resendNote && <p role="status">{resendNote}</p>}
+              <div className="sch-success-actions">
+                {orderStatus.downloadUrl && <a className="sch-primary" href={orderStatus.downloadUrl}>Download CSV now</a>}
+                {orderStatus.product === 'database'
+                  ? <button type="button" className="sch-cta" onClick={choosePreparation}>Upgrade to preparation</button>
+                  : <a className="sch-cta" href="https://app.dropimus.com/#/dashboard/overview">Open dashboard</a>}
+              </div></>
+            )}
+          </section>
+        )}
+
         <section className="sch-product-head" aria-label="Scholarship database products">
           <p className="scholarships-kicker">Scholarship Pursuit · Product</p>
           <h1>Scholarship database</h1>
@@ -318,37 +390,6 @@ export function ScholarshipsPage() {
             <dl>{claimRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
           </details>
         </section>
-
-        {(paymentReturn === 'success' || paymentReturn === 'cancelled') && (
-          <section className="scholarships-panel sch-success" aria-label="Checkout confirmation">
-            {paymentReturn === 'cancelled' ? (
-              <><p className="scholarships-kicker">Checkout cancelled</p>
-              <h2>Nothing was charged.</h2>
-              <p>Your order was not completed. Choose Database CSV or Database + Preparation below when you are ready.</p></>
-            ) : !orderStatus || orderStatus.status === 'pending' ? (
-              <><p className="scholarships-kicker">Confirming payment</p>
-              <h2>Waiting for payment confirmation...</h2>
-              <p>Do not pay again. This page checks automatically. Order reference: <strong>{returnOrder || 'shown after confirmation'}</strong></p></>
-            ) : orderStatus.status === 'failed' ? (
-              <><p className="scholarships-kicker">Payment not confirmed</p>
-              <h2>Payment failed or expired.</h2>
-              <p>No access was activated for order <strong>{orderStatus.orderRef}</strong>. If money left your account, contact support with this reference before paying again.</p></>
-            ) : (
-              <><p className="scholarships-kicker">Payment confirmed</p>
-              <h2>{orderStatus.product === 'database' ? 'Your scholarship CSV is on its way.' : 'Your preparation is confirmed.'}</h2>
-              {orderStatus.product === 'database'
-                ? <p>{orderStatus.csvEmailSent ? 'CSV sent' : 'CSV email is being sent'} to <strong>{orderStatus.maskedEmail}</strong>. Check your inbox and spam folder. The email carries the watermarked CSV attachment and a signed download link.</p>
-                : <p>Confirmation for <strong>{orderStatus.maskedEmail}</strong>. Your top 10 preparation workflows are in your Dropimus dashboard. Check your inbox and spam folder for account email.</p>}
-              <p>Order reference: <strong>{orderStatus.orderRef}</strong> · {orderStatus.recordCount?.toLocaleString()} routes</p>
-              <div className="sch-success-actions">
-                {orderStatus.downloadUrl && <a className="sch-primary" href={orderStatus.downloadUrl}>Download CSV now</a>}
-                {orderStatus.product === 'database'
-                  ? <button type="button" className="sch-cta" onClick={choosePreparation}>Upgrade to preparation</button>
-                  : <a className="sch-cta" href="https://app.dropimus.com/#/dashboard/overview">Open dashboard</a>}
-              </div></>
-            )}
-          </section>
-        )}
 
         <section className="sch-choices" id="choose" aria-label="Choose scholarship access">
           <article className="sch-choice">

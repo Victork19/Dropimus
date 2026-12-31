@@ -121,7 +121,7 @@ test('guest email-code account creation is wired for feasible scholarship guests
 function fakeDb(seed = {}) {
   const tables = {
     feasibility: [], partners: [], orders: [], entitlements: [], saved: [], fulfilment: [], executionOrders: [],
-    account: seed.account || null, sessionHash: seed.sessionHash || null, emailLog: new Set(),
+    account: seed.account || null, sessionHash: seed.sessionHash || null, emailLog: new Map(),
   }
   const stmt = (sql) => ({
     sql, args: [],
@@ -139,6 +139,7 @@ function fakeDb(seed = {}) {
       if (/FROM scholarship_orders WHERE feasibility_id/.test(sql)) return tables.orders.find((o) => o.feasibility_id === a[0]) || null
       if (/FROM scholarship_orders WHERE id = \? OR payment_reference/.test(sql)) return tables.orders.find((o) => o.id === a[0] || o.payment_reference === a[1] || o.provider_reference === a[2]) || null
       if (/FROM scholarship_orders WHERE id = \?/.test(sql)) return tables.orders.find((o) => o.id === a[0]) || null
+      if (/FROM email_send_log/.test(sql)) return tables.emailLog.get(a[0]) || null
       if (/FROM buyer_accounts/.test(sql)) return tables.account
       if (/FROM scholarship_entitlements/.test(sql)) return tables.entitlements.find((e) => e.status === 'active' && (!/JOIN scholarship_orders o/.test(sql) || tables.orders.some((o) => o.id === e.order_id && o.environment === a[0]))) || null
       if (/UPDATE email_quota_counters/.test(sql)) return { count: 1 }
@@ -173,7 +174,10 @@ function fakeDb(seed = {}) {
       else if (/UPDATE scholarship_orders SET status='refunded'/.test(sql)) { const o = tables.orders.find((x) => x.id === a[0]); o.status = 'refunded'; o.commission_status = 'clawed_back' }
       else if (/UPDATE scholarship_entitlements SET status='revoked'/.test(sql)) { const e = tables.entitlements.find((x) => x.order_id === a[0]); if (e) e.status = 'revoked' }
       else if (/INSERT INTO scholarship_fulfilment_minutes/.test(sql)) tables.fulfilment.push({ order_id: a[0], total_minutes: a[9] })
-      else if (/INSERT OR IGNORE INTO email_send_log/.test(sql)) { if (tables.emailLog.has(a[0])) return { meta: { changes: 0 } }; tables.emailLog.add(a[0]) }
+      else if (/INSERT OR IGNORE INTO email_send_log/.test(sql)) { if (tables.emailLog.has(a[0])) return { meta: { changes: 0 } }; tables.emailLog.set(a[0], { status: 'claimed', attempts: 1, detail: null, updated_at: new Date(Date.now()-60000).toISOString() }) }
+      else if (/UPDATE email_send_log SET status='claimed'/.test(sql)) { const r = tables.emailLog.get(a[0]); if (!r || r.status !== 'failed') return { meta: { changes: 0 } }; r.status='claimed'; r.attempts=(r.attempts||0)+1; r.detail=null }
+      else if (/UPDATE email_send_log SET status='failed'/.test(sql)) { const r = tables.emailLog.get(a[1]); if (r) { r.status='failed'; r.detail=a[0]; r.updated_at=new Date(Date.now()-60000).toISOString() } }
+      else if (/UPDATE email_send_log SET status = 'sent'/.test(sql)) { const r = tables.emailLog.get(a[0]); if (r) { r.status='sent'; r.detail=null } }
       else if (/DELETE FROM email_send_log/.test(sql)) tables.emailLog.delete(a[0])
       else if (/INSERT OR IGNORE INTO scholarship_saved_routes/.test(sql)) tables.saved.push({ scholarship_id: a[1] })
       return { meta: { changes: 1 } }
@@ -471,5 +475,44 @@ test('database email-only checkout, no code, CSV emailed once with attachment an
     assert.equal(liveCheckout.ok, true)
     assert.equal(liveCheckout.environment, 'live', 'sandbox entitlement must not block live checkout')
     assert.ok(liveCheckout.checkout_url)
+  } finally { globalThis.fetch = realFetch }
+})
+
+
+test('success confirmation first, CSV email resend after attachment rejection', async () => {
+  const page = await readFile(new URL('../src/scholarships.tsx', import.meta.url), 'utf8')
+  assert.ok(page.indexOf('checkout-confirmation') < page.indexOf('sch-product-head'), 'confirmation before product image')
+  assert.match(page, /scrollTo\(\{ top: 0/)
+  assert.match(page, /Resend CSV email/)
+  const db = fakeDb()
+  const env = { DB: db, BACHS_API_KEY: 'sk_sandbox_unit_test', SESSION_SECRET: 'unit-test-secret', BREVO_API_KEY: 'brevo-test', BREVO_SENDER_EMAIL: 'hello@dropimus.com' }
+  const realFetch = globalThis.fetch
+  const brevoBodies = []
+  let brevoCalls = 0
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('brevo.com')) {
+      brevoCalls += 1; brevoBodies.push(JSON.parse(init.body))
+      // First attempt (attachment) rejected, link-only fallback succeeds.
+      if (brevoCalls === 1) return Response.json({ message: 'attachment rejected' }, { status: 400 })
+      return Response.json({ messageId: 'msg_fallback' })
+    }
+    return Response.json({ data: { checkout_id: 'chk_resend', checkout_url: 'https://sandbox.bachs.io/checkout/chk_resend' } })
+  }
+  try {
+    await callScholarships(env, '/api/scholarships/checkout', { method: 'POST', body: { product: 'database', email: 'resend@example.com' } })
+    const order = db.tables.orders[0]
+    const paid = await scholarshipPaymentEvent(env, { type: 'collection.succeeded' },
+      { status: 'SUCCEEDED', amount: '4900.00', currency: 'NGN', reference: order.payment_reference, metadata: { scholarship_order_id: order.id } })
+    assert.equal(paid.email.sent, true, 'link fallback delivers after attachment rejection')
+    assert.equal(paid.email.attachment, false)
+    assert.equal(brevoBodies.length, 2)
+    assert.ok(brevoBodies[0].attachment)
+    assert.equal(brevoBodies[1].attachment, undefined)
+    const status = await (await callScholarships(env, `/api/scholarships/order-status?order=${order.id}`)).json()
+    assert.equal(status.csvEmailSent, true)
+    assert.equal(status.csvEmailStatus, 'sent')
+    const resend = await (await callScholarships(env, '/api/scholarships/resend-csv', { method: 'POST', body: { order: order.id } })).json()
+    assert.equal(resend.duplicate, true, 'sent email never duplicated by resend')
+    assert.equal(brevoBodies.length, 2)
   } finally { globalThis.fetch = realFetch }
 })

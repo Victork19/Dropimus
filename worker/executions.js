@@ -4948,7 +4948,8 @@ async function ensureEmailQuotaSchema(env) {
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS email_digest_log (id TEXT PRIMARY KEY, email TEXT NOT NULL, digest_date TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'claimed', detail TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(email, digest_date, kind))`).run();
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS email_digest_queue (id TEXT PRIMARY KEY, email TEXT NOT NULL, order_id TEXT, kind TEXT NOT NULL, title TEXT, detail TEXT, dedupe_key TEXT NOT NULL UNIQUE, digest_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, sent_at TEXT)`).run();
     await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_email_digest_queue_due ON email_digest_queue(status, digest_date, email)`).run();
-    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS email_send_log (dedupe_key TEXT PRIMARY KEY, email TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'claimed', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS email_send_log (dedupe_key TEXT PRIMARY KEY, email TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'claimed', detail TEXT, attempts INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT)`).run();
+    for (const ddl of ["ALTER TABLE email_send_log ADD COLUMN detail TEXT", "ALTER TABLE email_send_log ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0", "ALTER TABLE email_send_log ADD COLUMN updated_at TEXT"]) await env.DB.prepare(ddl).run().catch(() => {});
     return true;
   } catch { return false; }
   })();
@@ -4987,24 +4988,34 @@ export async function sendTransactionalEmail(env, { toEmail, toName, subject, te
     return { sent: false, reason: "brevo-invalid-address" };
   const schemaReady = await ensureEmailQuotaSchema(env);
   if (dedupeKey && schemaReady) {
-    const claim = await env.DB.prepare("INSERT OR IGNORE INTO email_send_log (dedupe_key, email, kind) VALUES (?, ?, ?)")
-      .bind(String(dedupeKey).slice(0, 240), recipientEmail, kind).run().catch(() => null);
-    if (!claim?.meta?.changes) return { sent: false, duplicate: true, reason: "email-duplicate-suppressed" };
+    const key = String(dedupeKey).slice(0, 240);
+    const claim = await env.DB.prepare("INSERT OR IGNORE INTO email_send_log (dedupe_key, email, kind, attempts, updated_at) VALUES (?, ?, ?, 1, CURRENT_TIMESTAMP)")
+      .bind(key, recipientEmail, kind).run().catch(() => null);
+    if (!claim?.meta?.changes) {
+      // A sent email is never duplicated. A failed or stale claimed
+      // attempt may be reclaimed so paid delivery can be resent.
+      const reclaim = await env.DB.prepare("UPDATE email_send_log SET status='claimed', detail=NULL, attempts=COALESCE(attempts,0)+1, updated_at=CURRENT_TIMESTAMP WHERE dedupe_key=? AND (status='failed' OR (status='claimed' AND datetime(COALESCE(updated_at,created_at)) < datetime('now','-2 minutes')))")
+        .bind(key).run().catch(() => null);
+      if (!reclaim?.meta?.changes) return { sent: false, duplicate: true, reason: "email-duplicate-suppressed" };
+    }
   }
-  const releaseClaim = async () => {
-    if (dedupeKey && schemaReady) await env.DB.prepare("DELETE FROM email_send_log WHERE dedupe_key = ? AND status = 'claimed'")
-      .bind(String(dedupeKey).slice(0, 240)).run().catch(() => {});
+  const releaseClaim = async (reason = "failed") => {
+    if (dedupeKey && schemaReady) await env.DB.prepare("UPDATE email_send_log SET status='failed', detail=?, updated_at=CURRENT_TIMESTAMP WHERE dedupe_key=? AND status='claimed'")
+      .bind(String(reason).slice(0,120), String(dedupeKey).slice(0, 240)).run().catch(() => {});
   };
-  if (schemaReady) {
+  // Paid delivery (kind=payment, incl. scholarship CSV) is exempt from
+  // the per-user daily cap: a buyer who hit the cap on auth/digest mail
+  // must still receive what they paid for. Global quota still applies.
+  if (schemaReady && kind !== "payment") {
     const { date } = lagosParts(now);
     const cap = kind === "auth" ? EMAIL_POLICY.authPerUserDailyCap : EMAIL_POLICY.perUserDailyCap;
     const bucket = `brevo:user:${date}:${recipientEmail}`;
     await env.DB.prepare("INSERT OR IGNORE INTO email_quota_counters (bucket, count) VALUES (?, 0)").bind(bucket).run().catch(() => {});
     const row = await env.DB.prepare("UPDATE email_quota_counters SET count = count + 1, updated_at = CURRENT_TIMESTAMP WHERE bucket = ? AND count < ? RETURNING count")
       .bind(bucket, cap).first().catch(() => null);
-    if (!row) { await releaseClaim(); return { sent: false, reason: "brevo-per-user-daily-cap" }; }
+    if (!row) { await releaseClaim("brevo-per-user-daily-cap"); return { sent: false, reason: "brevo-per-user-daily-cap" }; }
   }
-  if (!(await reserveEmailQuota(env, kind, now))) { await releaseClaim(); return { sent: false, reason: "brevo-quota-guard" }; }
+  if (!(await reserveEmailQuota(env, kind, now))) { await releaseClaim("brevo-quota-guard"); return { sent: false, reason: "brevo-quota-guard" }; }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {
@@ -5025,13 +5036,14 @@ export async function sendTransactionalEmail(env, { toEmail, toName, subject, te
         ...(attachment ? { attachment: [attachment] } : {}),
       }),
     });
-    if (!response.ok) { await releaseClaim(); return { sent: false, reason: `brevo-${response.status}` }; }
-    if (dedupeKey && schemaReady) await env.DB.prepare("UPDATE email_send_log SET status = 'sent' WHERE dedupe_key = ?")
+    if (!response.ok) { const reason = `brevo-${response.status}`; await releaseClaim(reason); return { sent: false, reason }; }
+    if (dedupeKey && schemaReady) await env.DB.prepare("UPDATE email_send_log SET status = 'sent', detail=NULL, updated_at=CURRENT_TIMESTAMP WHERE dedupe_key = ?")
       .bind(String(dedupeKey).slice(0, 240)).run().catch(() => {});
     return { sent: true, reason: "sent" };
   } catch (error) {
-    await releaseClaim();
-    return { sent: false, reason: error?.name === "AbortError" ? "brevo-timeout" : "brevo-unreachable" };
+    const reason = error?.name === "AbortError" ? "brevo-timeout" : "brevo-unreachable";
+    await releaseClaim(reason);
+    return { sent: false, reason };
   } finally {
     clearTimeout(timer);
   }

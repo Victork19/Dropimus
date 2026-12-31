@@ -61,9 +61,9 @@ test('immediate payment deduped and per-user daily cap enforced',async()=>{
  try{
   assert.equal((await sendDashboardNotification(env,order,'payment',{dedupeKey:'payment:drp_6'})).sent,true)
   assert.equal((await sendDashboardNotification(env,order,'payment',{dedupeKey:'payment:drp_6'})).duplicate,true)
-  for(let i=0;i<3;i++) assert.equal((await sendDashboardNotification(env,order,'buyer_action',{dedupeKey:'buyer-action:'+i})).sent,true)
+  for(let i=0;i<4;i++) assert.equal((await sendDashboardNotification(env,order,'buyer_action',{dedupeKey:'buyer-action:'+i})).sent,true)
   const capped=await sendDashboardNotification(env,order,'completion',{dedupeKey:'completion:drp_6'})
   assert.equal(capped.sent,false);assert.equal(capped.reason,'brevo-per-user-daily-cap')
-  assert.equal(calls,4,'cap is 4 non-auth emails per user per day')
+  assert.equal(calls,5,'payment delivery exempt from per-user cap, other non-auth capped at 4')
  }finally{globalThis.fetch=old}
 })

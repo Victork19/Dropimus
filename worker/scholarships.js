@@ -1039,10 +1039,13 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     const failed = ['payment_failed', 'expired', 'refunded'].includes(order.status)
     const maskedEmail = String(order.email || '').replace(/^(.).*(@.*)$/, '$1***$2')
     let csvEmailSent = false
+    let csvEmailStatus = product === 'database' && paid ? 'not_sent' : null
+    let csvEmailReason = null
     let downloadUrl = null
     if (paid && (!currentBachsEnvironment(env) || order.environment === currentBachsEnvironment(env))) {
-      const log = await env.DB.prepare("SELECT status FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
+      const log = await env.DB.prepare("SELECT status, detail FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
       csvEmailSent = log?.status === 'sent'
+      if (product === 'database') { csvEmailStatus = log?.status || 'not_sent'; csvEmailReason = log?.detail || null }
       const expiresAt = Date.now() + 15 * 60000
       const token = await signedDownloadToken(env, { accountId: null, email: order.email, orderId: order.id, productId: product, expiresAt }).catch(() => null)
       if (token) downloadUrl = `/api/scholarships/download.csv?token=${encodeURIComponent(token)}`
@@ -1050,7 +1053,36 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     return json({ ok: true, orderRef: order.id, product, status: paid ? 'confirmed' : failed ? 'failed' : 'pending',
       orderStatus: order.status, maskedEmail, amountMinor: order.amount_minor, currency: order.currency,
       paidAt: order.paid_at || null, executionOrderId: order.execution_order_id || null,
-      csvEmailSent, downloadUrl, recordCount: records.length }, 200, cors)
+      csvEmailSent, csvEmailStatus, csvEmailReason, downloadUrl, recordCount: records.length }, 200, cors)
+  }
+
+
+  if (path === '/api/scholarships/resend-csv' && request.method === 'POST') {
+    // Safe resend (Victor, 31 Dec 2026): paid database order only,
+    // dedupe log prevents a second copy once sent, failed attempts
+    // reclaim. Order id is the unguessable checkout reference.
+    if (!env.DB) return json({ ok: false, error: 'Checkout could not be confirmed. Please retry shortly.' }, 503, cors)
+    await ensureScholarshipTables(env)
+    const body = await readBody(request)
+    const orderId = clean(body.order, 80)
+    if (!orderId) return json({ ok: false, error: 'Order reference is required.', code: 'order_required' }, 400, cors)
+    const order = await env.DB.prepare('SELECT * FROM scholarship_orders WHERE id = ?').bind(orderId).first().catch(() => null)
+    if (!order) return json({ ok: false, error: 'Order not found.', code: 'order_not_found' }, 404, cors)
+    if ((order.product_id || 'bundle') !== 'database' || order.status !== 'paid') {
+      return json({ ok: false, error: 'CSV email is available after a confirmed database payment.', code: 'not_paid_database' }, 409, cors)
+    }
+    const log = await env.DB.prepare("SELECT status, attempts, updated_at, created_at FROM email_send_log WHERE dedupe_key = ?").bind(`database-csv:${order.id}`).first().catch(() => null)
+    if (log?.status === 'sent') return json({ ok: true, sent: true, duplicate: true, csvEmailStatus: 'sent' }, 200, cors)
+    if (Number(log?.attempts || 0) >= 6) return json({ ok: false, error: 'Email resend limit reached for this order. Use the download button or contact support with your order reference.', code: 'resend_limit' }, 429, cors)
+    const last = Date.parse(log?.updated_at || log?.created_at || '')
+    if (log?.status === 'failed' && Number.isFinite(last) && Date.now() - last < 30000) {
+      return json({ ok: false, error: 'Please wait a few seconds before resending.', code: 'resend_cooldown' }, 429, cors)
+    }
+    const email = await databaseCsvEmail(env, order).catch((error) => ({ sent: false, reason: error?.name || 'database-email-failed' }))
+    return json({ ok: Boolean(email.sent), sent: Boolean(email.sent), duplicate: Boolean(email.duplicate),
+      csvEmailStatus: email.sent ? 'sent' : 'failed', csvEmailReason: email.sent ? null : (email.reason || 'failed'),
+      error: email.sent ? undefined : 'CSV email could not be sent yet. Use the download button below, or tap resend again shortly.' },
+      email.sent ? 200 : 502, cors)
   }
 
   const account = await buyerFromRequest(request, env)
@@ -1166,12 +1198,25 @@ export async function databaseCsvEmail(env, order) {
   ].join('\n')
   const esc = (v) => String(v || '').replace(/[<>&"]/g, '')
   const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;padding-top:24px"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Your scholarship database is ready</h1><p>${count} labelled scholarship routes, personal watermarked CSV.</p><p>${attachment ? `Attached as <b>dropimus-scholarships-${records.length}.csv.gz</b>. Unzip it to open the CSV.` : 'Use the signed download link below.'}</p>${downloadUrl ? `<p><a href="${esc(downloadUrl)}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Download CSV</a></p><p style="color:rgba(9,10,13,.67)">Signed link valid for 90 days while access is active.</p>` : ''}<p><b>Order:</b> ${esc(order.id)}</p><p style="color:rgba(9,10,13,.67)">Personal use only. Every row is watermarked to this email and order. Confirm eligibility and deadlines on the official page.</p></div></div>`
-  const result = await sendTransactionalEmail(env, {
+  let result = await sendTransactionalEmail(env, {
     toEmail: order.email, toName: order.name,
     subject: `Dropimus: your ${count} scholarship routes CSV`,
     text, html, kind: 'payment', dedupeKey: `database-csv:${order.id}`, attachment,
   })
-  return { ...result, attachment: Boolean(attachment), downloadLink: Boolean(downloadUrl), recordCount: records.length }
+  let usedAttachment = Boolean(attachment)
+  if (!result.sent && attachment && /^brevo-4/.test(result.reason || '')) {
+    // Attachment rejected: deliver the signed link without it rather
+    // than leaving a paid buyer with no email at all.
+    const linkText = text.replace(/Attached:.*\n/, 'Use the signed download link below to get your CSV.\n')
+    const linkHtml = html.replace(/<p>Attached as.*?<\/p>/, '<p>Use the signed download link below to get your CSV.</p>')
+    result = await sendTransactionalEmail(env, {
+      toEmail: order.email, toName: order.name,
+      subject: `Dropimus: your ${count} scholarship routes CSV`,
+      text: linkText, html: linkHtml, kind: 'payment', dedupeKey: `database-csv:${order.id}`, attachment: null,
+    })
+    usedAttachment = false
+  }
+  return { ...result, attachment: usedAttachment, downloadLink: Boolean(downloadUrl), recordCount: records.length }
 }
 export async function scholarshipPaymentEvent(env, body, event) {
   if (!env.DB) return { matched: false, applied: false }
