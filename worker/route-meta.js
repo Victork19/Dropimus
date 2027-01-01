@@ -77,7 +77,7 @@ export function applyRouteMeta(html, pathname) {
 
 export function stripPrerenderedLanding(html) {
   const start = html.indexOf('<div id="root">')
-  const script = html.indexOf('<script type="module"', start)
+  const script = html.indexOf('</body>', start)
   if (start < 0 || script < 0 || !html.includes('data-prerendered-landing')) return html
   return html.slice(0, start) + '<div id="root"></div>' + html.slice(script)
 }

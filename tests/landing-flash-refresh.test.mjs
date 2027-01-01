@@ -7,6 +7,6 @@ test('dashboard and Desk refresh never paint prerendered landing',()=>{
  assert.match(index,/\[data-prerendered-landing\]\{display:none\}/); assert.match(index,/html\[data-route='landing'\] \[data-prerendered-landing\]\{display:block\}/)
  assert.doesNotMatch(index,/replaceChildren/); assert.match(worker,/stripPrerenderedLanding\(html\)/)
  const stripped=stripPrerenderedLanding(index.replace('/src/main.tsx','/assets/main.js'))
- assert.doesNotMatch(stripped,/hero-line-a|data-prerendered-landing="true"/); assert.match(stripped,/<div id="root"><\/div><script type="module"/)
+ assert.doesNotMatch(stripped,/hero-line-a|data-prerendered-landing="true"/); assert.match(stripped,/<div id="root"><\/div><\/body>/)
  assert.doesNotMatch(index,/skeleton/i)
 })
