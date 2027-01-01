@@ -15,9 +15,9 @@
 // - Flagship cohort (Victor, 1 Jan 2027): Job Search and Client
 //   Acquisition are direct-pay, separately capped at 5 unique paid
 //   customers per offer. Scholarship sprint removed to protect bundle.
-// - Funding & Grant Pursuit: non-flagship, paused for new purchases
+// - Funding & Grant Pursuit: paused for new purchases
 //   and renewals during the cohort. Existing orders keep rights.
-// - Scholarship Pursuit: non-flagship database only or Full Access +
+// - Scholarship Pursuit: database only or Full Access +
 //   Preparation Workflows bundle. Direct payment remains Victor order.
 //
 // Internal proof: VALUE_SEQUENCE_HOLDS=0 disables holds only when
@@ -38,7 +38,7 @@ export const VALUE_HOLDS = Object.freeze({
     error: 'Database + Preparation scaling is frozen while buyer proof is measured. No payment was taken and no place is guaranteed. Request execution instead.' }),
   grant: Object.freeze({ state: 'paused_flagship_cohort', code: 'flagship_cohort_grant_paused',
     label: 'Grant is paused during the flagship cohort',
-    error: 'Funding & Grant Pursuit is non-flagship and paused for new purchases during the controlled Job and Client cohort. No payment was taken. Existing paid Grant orders keep fulfilment and refund rights.' }),
+    error: 'Funding & Grant Pursuit is paused for new purchases during the controlled Job and Client cohort. No payment was taken. Existing paid Grant orders keep fulfilment and refund rights.' }),
 })
 
 export function valueHoldsActive(env) {

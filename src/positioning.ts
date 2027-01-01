@@ -59,7 +59,7 @@ export const CATEGORY_POSITIONING: Record<string, CategoryPositioning> = {
   'grant-hunter-operator': {
     slug: 'grant-hunter-operator',
     headline: "Find funding opportunities worth pursuing. We'll handle the groundwork.",
-    intro: 'Non-flagship during the controlled cohort. Existing orders keep fulfilment and refund rights; new purchases paused.',
+    intro: 'Existing orders keep fulfilment and refund rights; new purchases paused.',
     handle: ['Minimum 5 opportunities researched', 'Minimum 2 screened, 1 draft pack', 'Submitted cap 2, minimum 0'],
     receive: 'Qualified grants, prepared or submitted.',
     know: 'Declarations pause for your authorised signer.',

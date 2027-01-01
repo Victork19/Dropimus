@@ -3,8 +3,8 @@
 // buyer, promise, proof and fulfilment definition. Victor removed the
 // NGN 5,000 Scholarship Preparation Sprint on 1 Jan 2027 so it cannot
 // cannibalise the NGN 14,900 Full Access + Preparation bundle.
-// Scholarship Pursuit remains a non-flagship category selling database
-// only and the bundle. Grant remains legacy/non-flagship, paused for
+// Scholarship Pursuit remains a pursuit category selling database
+// only and the bundle. Grant remains legacy, paused for
 // new purchases during the controlled flagship cohort.
 export const FLAGSHIP_UMBRELLA = "Dropimus turns serious opportunities into documented execution.";
 export const FLAGSHIP_SLUGS = Object.freeze([

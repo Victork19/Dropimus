@@ -439,7 +439,7 @@ export function ScholarshipsPage() {
         )}
 
         <section className="sch-product-head" aria-label="Scholarship database products">
-          <p className="scholarships-kicker">Scholarship Pursuit · Non-flagship database + preparation</p>
+          <p className="scholarships-kicker">Scholarship Pursuit · Database + preparation</p>
           <h1>Scholarship database</h1>
           <p className="sch-product-lede">Pay once. Your labelled CSV is emailed after payment. Add preparation and an agent does the work, then uploads proof.</p>
           <div className="sch-spec-pills" aria-label="Database specifications">

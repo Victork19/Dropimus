@@ -36,7 +36,7 @@ test("slice C 2: scholarship bundle first, catalog View goes to detail for all f
   assert.doesNotMatch(catalog, /scholarship-operator' && variant !== 'app' \? '\/scholarships'/);
   assert.match(catalog, /canonicalExecutionUrl\(offer\)/);
   const landing = executions.slice(executions.indexOf("function LandingPursuits"), executions.indexOf("const HOW_STAGE_WORDS"));
-  assert.match(landing, /detailHref=\{canonicalExecutionUrl\(offer\)\}/);
+  assert.doesNotMatch(landing, /ScholarshipChoices|non-flagship/i); assert.match(landing, /Choose access/);
   // Detail scopes filter removed sprint and sort bundle first.
   assert.match(executions, /scope\.id !== 'scholarship-sprint-3d'/);
   assert.match(executions, /Number\(b\.id === 'scholarship-full-access-applications'\) - Number\(a\.id === 'scholarship-full-access-applications'\)/);

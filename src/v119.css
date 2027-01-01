@@ -57,3 +57,11 @@
 .cohort-feedback{display:grid;gap:12px;margin:20px 0;padding:20px;border:1px solid rgba(9,10,13,.14);border-radius:20px;background:#fff}
 .case-studies{display:grid;gap:14px;margin-top:20px}.case-studies article{padding:18px;border:1px solid rgba(9,10,13,.12);border-radius:16px;background:#FAFAFA}
 @media(max-width:640px){.flagship-detail{padding:18px;border-radius:18px}}
+
+/* Landing pursuits equal cards, 1 Jan 2027: Scholarship uses the same
+   clean structure as Job and Client. No nested price cards, no internal
+   flagship status pill, no duplicate price. */
+.landing-pursuits{grid-template-columns:repeat(2,minmax(0,1fr))}
+.landing-pursuit-card,.landing-pursuit-card.is-flagship,.landing-pursuit-card:last-child{grid-column:auto;grid-template-columns:42% 58%!important;min-height:320px}
+.landing-pursuit-copy .simple-bullets{margin-top:18px}
+@media(max-width:900px){.landing-pursuits{grid-template-columns:1fr}.landing-pursuit-card,.landing-pursuit-card.is-flagship,.landing-pursuit-card:last-child{grid-template-columns:1fr!important;min-height:0}}
