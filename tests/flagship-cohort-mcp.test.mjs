@@ -22,7 +22,7 @@ test('two flagship portfolio order, umbrella, pricing and scholarship bundle flo
   assert.equal(scopeFor('scholarship-operator','scholarship-full-access-applications').ngn, 14900)
   assert.equal(scopeFor('scholarship-operator','scholarship-sprint-3d').purchasable, false)
   assert.equal(scopeFor('scholarship-operator','scholarship-sprint-3d').renewable, false)
-  assert.equal(scopeSnapshot('scholarship-operator','scholarship-sprint-3d').version, 7)
+  assert.equal(scopeSnapshot('scholarship-operator','scholarship-sprint-3d').version, 8)
 })
 
 test('grant non-flagship paused, existing rights preserved in copy', () => {

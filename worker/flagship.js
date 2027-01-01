@@ -37,7 +37,7 @@ export const FLAGSHIP_OFFERS = Object.freeze({
     timeline: ["Day 1: target, exclusions and role research", "Day 2: screening, tailoring and application packs", "Day 3: permitted submissions, receipts, blocked items and next actions"],
     buyerEffort: "About 10 minutes for the brief, then only account, CAPTCHA or declaration steps that must stay yours.",
     exampleDeliverable: "A screened role list with fit reasons, tailored application packs, receipt state per role and the exact buyer step for any blocked portal.",
-    refundExample: "NGN 5,000 sprint: if half the prepared floor is missed and other floors are met, the prepared stage weight refunds part of the price by the frozen formula. No controllable work means a full refund.",
+    refundExample: "NGN 5,000 sprint: if controllable work falls short, the shortfall refunds by frozen stage weights. No controllable work means a full refund.",
     cohortScopeIds: ["job-sprint-3d"],
   }),
   "client-acquisition-operator": Object.freeze({
@@ -52,7 +52,7 @@ export const FLAGSHIP_OFFERS = Object.freeze({
     timeline: ["Day 1: offer gate, target-market definition and prospect research", "Day 2: qualification, personalisation and outreach drafts", "Day 3: permitted documented outreach, responses and next actions"],
     buyerEffort: "About 12 minutes to state offer, price, ideal customer, proof, authorised channel and exclusions. The sprint does not start until that gate passes.",
     exampleDeliverable: "Qualified prospects with fit reasons, personalisation notes, contact-ready drafts, sent evidence where permitted, responses and next actions.",
-    refundExample: "NGN 5,000 sprint: researched, qualified and contact-ready floors refund by frozen stage weights. Outreach sent minimum is 0 and never counts as applications submitted.",
+    refundExample: "NGN 5,000 sprint: if controllable work falls short, the shortfall refunds by frozen stage weights. Outreach sent minimum is 0 and never counts as applications submitted.",
     cohortScopeIds: ["client-sprint-3d"],
     intakeGate: "strongest",
   }),

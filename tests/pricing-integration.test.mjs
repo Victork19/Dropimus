@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import worker from "../worker/index.js";
+import { scopeFor, scopeSnapshot } from "../worker/pricing.js";
+import { buyerScopeSnapshot } from "../worker/executions.js";
+import { routeMetaFor } from "../worker/route-meta.js";
 
 const migrations = readdirSync(new URL("../migrations/", import.meta.url)).filter((n) => n.endsWith(".sql")).sort();
 function makeEnv() {
@@ -53,7 +56,8 @@ test("canonical offers expose Job and Client ₦5,000 sprints, scholarship only 
     assert.equal(offer.scopes[0].kind, scholarship ? "execution_bundle" : "sprint", offer.slug);
     assert.equal(offer.scopes[0].ngn, scholarship ? 14900 : 5000, offer.slug);
     assert.equal(offer.scopes[0].days, scholarship ? 14 : 3, offer.slug);
-    assert.equal(offer.scopes[0].floors.submitted, 0, offer.slug);
+    if (offer.flagship) { assert.equal(offer.scopes[0].floors, null, offer.slug); assert.deepEqual(offer.scopes[0].caps, {}, offer.slug); assert.equal(offer.scopes[0].buyerVolumeDisplay, "actual_counts_only", offer.slug); assert.equal(offer.windows[0].floors, null, offer.slug); assert.deepEqual(offer.windows[0].caps, {}, offer.slug); }
+    else assert.equal(offer.scopes[0].floors.submitted, 0, offer.slug);
     assert.equal(offer.pilotNgn, scholarship ? 14900 : 5000, offer.slug);
     assert.deepEqual(offer.subNgn, scholarship ? [14900, 14900] : [5000, 5000], offer.slug);
     assert.equal(offer.pilotDisplay, scholarship ? "₦14,900" : "₦5,000", offer.slug);
@@ -111,7 +115,7 @@ test("fallback, legal and meta prices sync to the one sprint", () => {
     assert.doesNotMatch(text, /₦(?:6,500|7,500|12,500|15,000|18,000|20,000|25,000|30,000)(?![0-9,])|NGN (?:6,500|7,500|12,500|15,000|18,000|20,000|25,000|30,000)(?![0-9,])/, name);
   }
   assert.match(legal, /each one 3-day sprint for ₦5,000/); assert.match(legal, /shippedRoutesLabel[^`]*non-closed labelled scholarship routes \(\$\{verifiedShippedLabel\} verified; the strict core count is shown once, from the live offer API/); assert.doesNotMatch(legal, /1,434 strict/); assert.match(legal, /guaranteed minimum of 10 preparation workflows/); assert.doesNotMatch(legal, /1,465 verified|up to 10 qualifying/); assert.doesNotMatch(ui, /partnerRateBps|1,465 verified/);
-  assert.match(legal, /Submitted is a separate cap with minimum explicitly 0/);
+  assert.match(legal, /Submitted and outreach sent minimum is explicitly 0/); assert.doesNotMatch(legal, /Job 10 researched|Client 15 researched|submitted cap 20|outreach sent cap 20/);
   assert.match(legal, /Refund equals price multiplied by the sum of frozen stage weight times shortfall ratio/);
   for (const id of ["job-sprint-3d", "scholarship-full-access-applications", "grant-sprint-3d", "client-sprint-3d"])
     assert.ok(ui.includes(id), id);
@@ -188,4 +192,37 @@ test("geo pricing: local display by country, exact charge currency at checkout",
   const ui = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(ui, /7-day operating window/);
   assert.match(ui, /selectedWindow\?\.chargeDisplay/);
+});
+
+test("Job and Client buyer copy shows actual counts, internal floors stay for refunds", async () => {
+  const { env } = makeEnv();
+  const r = await call(env, "/api/outcomes/offers");
+  assert.equal(r.status, 200, r.text);
+  const banned = /\b(?:10|15) (?:roles |prospects )?researched\b|minimum (?:10|15|8|5|2)\b|caps of (?:60|25|20|10)\b|submitted cap 20|outreach sent cap 20|guaranteed minimum (?:10|15)/i;
+  for (const slug of ["job-application-operator", "client-acquisition-operator"]) {
+    const offer = r.json.offers.find((item) => item.slug === slug);
+    assert.ok(offer, slug);
+    assert.doesNotMatch(JSON.stringify(offer), banned, slug);
+    assert.match(offer.execution, /agent keeps working through the window/i, slug);
+    assert.match(offer.execution, /actual work and proof/i, slug);
+    assert.doesNotMatch(routeMetaFor(`/executions/${slug}`).description, banned, slug);
+    const snap = scopeSnapshot(slug, offer.scopes[0].id);
+    assert.equal(snap.version, 8, slug);
+    assert.equal(snap.buyerVolumeDisplay, "actual_counts_only", slug);
+    assert.ok(snap.floors.researched > 0, `${slug} internal floor retained`);
+    assert.ok(snap.caps.researched > snap.floors.researched, `${slug} internal cap retained`);
+    const buyerSnap = buyerScopeSnapshot({ slug, scope_snapshot_json: JSON.stringify(snap) });
+    assert.equal(buyerSnap.floors, null, slug);
+    assert.deepEqual(buyerSnap.caps, {}, slug);
+    assert.equal(buyerSnap.refundStageWeights, undefined, slug);
+    assert.doesNotMatch(JSON.stringify(buyerSnap), banned, slug);
+  }
+  assert.deepEqual(scopeFor("job-application-operator", "job-sprint-3d").floors, { researched: 10, screened: 5, prepared: 2, submitted: 0 });
+  assert.deepEqual(scopeFor("client-acquisition-operator", "client-sprint-3d").floors, { researched: 15, qualified: 8, prepared: 5, submitted: 0 });
+  const ui = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
+  const positioning = readFileSync(new URL("../src/positioning.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(positioning, /Minimum 10 roles|15 prospects|15 researched|submitted cap 20|outreach sent cap 20/i);
+  assert.match(ui, /Agent works through the full sprint, submitted minimum 0/);
+  assert.match(ui, /Agent works through the full sprint, outreach sent minimum 0/);
+  assert.match(ui, /Actual work counts are shown below/);
 });

@@ -131,7 +131,7 @@ test("legal contact and desk metrics source use current pricing system", () => {
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
   assert.match(app, /each one 3-day sprint for ₦5,000/); assert.match(app, /Full Access \+ Preparation Workflows for ₦14,900 in Nigeria or USD 12\.00 outside Nigeria/); assert.match(app, /Database only is available for ₦4,900 in Nigeria or USD 4\.00 outside Nigeria/); assert.match(app, /standalone Scholarship Preparation Sprint is closed to new purchases and renewals/);
   assert.match(app, /at most 4 active executions/);
-  assert.match(app, /unused time or cap does not roll over/);
+  assert.match(app, /unused time does not roll over/); assert.doesNotMatch(app, /Job 10 researched|Client 15 researched|submitted cap 20/);
   assert.match(app, /contact-card/);
   assert.match(desk, /Total users, orders taken and revenue/);
   assert.match(desk, /Revenue is verified live payments only/);
