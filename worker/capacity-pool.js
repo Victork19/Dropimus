@@ -5,7 +5,7 @@
 // Over-cap demand is reported truthfully as waitlist; nothing here
 // clears, expires or completes work to manufacture a place.
 import { SPRINT_CAPACITY, WORKLOAD_WEIGHTS, sprintAdmission } from "./pricing.js";
-import { cachedRead } from "./d1-reads.js";
+import { cachedRead, ensureOnce } from "./d1-reads.js";
 
 export const POOL_ACTIVE_STATUSES = ["queued", "agent_working", "awaiting_approval", "approved", "in_delivery", "needs_info", "rejected_by_user"];
 export const POOL_MARKETED_SLUGS = ["job-application-operator","scholarship-operator","grant-hunter-operator","client-acquisition-operator"];
@@ -64,9 +64,9 @@ const weightCaseSql = () => `CASE slug ${Object.entries(WORKLOAD_WEIGHTS).map(([
 
 export async function ensureCapacityReservations(env) {
   if (!env?.DB) return false;
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS capacity_reservations (
+  await ensureOnce(env, "capacity-reservations", () => env.DB.prepare(`CREATE TABLE IF NOT EXISTS capacity_reservations (
     order_id TEXT PRIMARY KEY, slug TEXT NOT NULL, expires_at TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run().catch(() => {});
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run().catch(() => {}));
   return true;
 }
 

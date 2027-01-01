@@ -507,11 +507,11 @@ test("presence expires: connected to idle to offline, legacy timestamps read as 
   assert.equal(agent.connected, false);
 
   backdate(50);
-  // Slice D: presence enrichment is cached briefly (5s) and heartbeat
+  // Slice D: presence enrichment is cached 30s and heartbeat
   // invalidates it; this direct DB backdate bypasses invalidation, so
   // advance the clock past the TTL before re-reading.
   mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  mock.timers.tick(6000);
+  mock.timers.tick(31000);
   agent = await listAgents();
   assert.equal(agent.presence, "offline");
   assert.equal(agent.currentBatchTitle, "Batch one");
@@ -520,7 +520,7 @@ test("presence expires: connected to idle to offline, legacy timestamps read as 
   const legacy = new Date(Date.now() - 2 * 60000).toISOString().slice(0, 19).replace("T", " ");
   db.prepare("INSERT INTO mcp_agents (id, name, status, last_seen_at, first_seen_at) VALUES ('legacy-agent', 'Legacy', 'connected', ?, ?)")
     .run(legacy, legacy);
-  mock.timers.tick(6000); // past the brief presence cache, as above
+  mock.timers.tick(31000); // past the presence cache, as above
   const res = await call(env, "/api/agents", { headers: await agentHeaders(env) });
   const legacyAgent = res.json.agents.find((a) => a.id === "legacy-agent");
   assert.equal(legacyAgent.presence, "connected");
@@ -1253,7 +1253,11 @@ test("adversarial: deleted catalog never resurrects; desk save keeps strategy lo
   let r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.equal(r.json.offers.length, 4);
   db.prepare("UPDATE outcome_catalog SET active = 0").run();
+  // Direct DB archive bypasses Desk cache invalidation; public catalog
+  // cache is 30s, advance past it.
+  mock.timers.enable({ apis: ["Date"], now: Date.now() }); mock.timers.tick(31000);
   r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
+  mock.timers.reset();
   assert.equal(r.json.offers.length, 0, "archived catalog must stay empty, no hardcoded resurrection");
   r = await call(env, "/api/outcomes/catalog", { method: "POST", headers: { Cookie: cookie },
     body: { slug: "job-application-operator", name: "Desk Save Pilot", outcome: "Saved from desk.", pilotNgn: 10000, depositNgn: 5000,

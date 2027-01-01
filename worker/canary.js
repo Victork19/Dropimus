@@ -18,6 +18,7 @@
 //   working. DATABASE_CANARY_MODE=1 forces canary mode in sandbox so
 //   the disabled paths and the one-order slot are testable.
 import { resolveBachsConfig } from './bachs.js'
+import { ensureOnce } from './d1-reads.js'
 
 export const CANARY_GATES = Object.freeze([
   { id: 'ownership', env: 'CANARY_GATE_OWNERSHIP', label: 'Ownership: paid CSV reaches only its buyer' },
@@ -78,10 +79,10 @@ export function otherPurchasingGate(env, what = 'This purchase') {
 
 export async function ensureCanaryTable(env) {
   if (!env.DB) return false
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS canary_slots (
+  await ensureOnce(env, 'canary-slots', () => env.DB.prepare(`CREATE TABLE IF NOT EXISTS canary_slots (
     id TEXT PRIMARY KEY, order_id TEXT, status TEXT NOT NULL DEFAULT 'claimed',
     claimed_at TEXT, expires_at TEXT, consumed_at TEXT,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run()
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run())
   return true
 }
 

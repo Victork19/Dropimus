@@ -5,6 +5,7 @@
 // assigned_to and completed_by are separate facts. Allocations are
 // calculated on gross before costs, fees, refunds and deductions.
 import { cleanAttributionRef, ensureMetricsSchema, isTestEmail } from "./metrics.js";
+import { shouldRunThrottled } from "./d1-reads.js";
 
 export const DEFAULT_EXECUTING_RATE_BPS = 7000;
 export const DEFAULT_REFERRAL_RATE_BPS = 1500;
@@ -138,7 +139,25 @@ function completedAtFor(order, now) {
 export async function syncExecutionLedger(env, now = new Date()) {
   if (!env.DB) return { synced: 0 };
   await ensureMetricsSchema(env);
-  const orders = ((await env.DB.prepare("SELECT * FROM outcome_orders").all()).results || []);
+  // Only live paid windows that have ended can enter the ledger.
+  // The old SELECT * full scan re-read every order ever created on
+  // every Desk statement view; proof presence and the existing
+  // ledger row ride the same query instead of two reads per order.
+  const orders = ((await env.DB.prepare(`SELECT o.*,
+      EXISTS (SELECT 1 FROM outcome_proof pr WHERE pr.order_id = o.id) AS has_proof,
+      l.id AS ledger_id, l.paid_minor AS ledger_paid_minor,
+      l.operator_id AS ledger_operator_id, l.kind AS ledger_kind,
+      l.gross_minor AS ledger_gross_minor, l.refund_minor AS ledger_refund_minor,
+      l.net_minor AS ledger_net_minor, l.rate_bps AS ledger_rate_bps,
+      l.operator_share_minor AS ledger_operator_share_minor,
+      l.dropimus_share_minor AS ledger_dropimus_share_minor,
+      l.status AS ledger_status, l.completed_at AS ledger_completed_at
+    FROM outcome_orders o LEFT JOIN execution_ledger l ON l.order_id = o.id
+    WHERE o.payment_status IN ('Successful','Refunded') AND o.paid_at IS NOT NULL
+      AND o.payment_environment = 'live' AND COALESCE(o.is_test, 0) = 0
+      AND (o.completed_at IS NOT NULL
+        OR datetime(o.paid_at, '+' || CASE WHEN o.window_days IN (3,7,14,30) THEN o.window_days ELSE 7 END || ' days') <= datetime(?))
+    ORDER BY o.paid_at ASC LIMIT 1000`).bind(now.toISOString()).all()).results || []);
   const operators = new Map(((await env.DB.prepare("SELECT * FROM operators").all()).results || [])
     .map((row) => [row.id, row]));
   const agentOperator = new Map(((await env.DB.prepare("SELECT * FROM operator_agents").all()).results || [])
@@ -158,8 +177,7 @@ export async function syncExecutionLedger(env, now = new Date()) {
     const assignedToOperatorId = order.assigned_to_operator_id || order.executing_operator_id
       || (order.assigned_agent_id ? agentOperator.get(order.assigned_agent_id) : null) || null;
     // Completion must be proof-backed: assignment alone never earns.
-    const proofRow = await env.DB.prepare("SELECT COUNT(*) AS n FROM outcome_proof WHERE order_id = ?").bind(order.id).first().catch(() => null);
-    const hasProof = Number(proofRow?.n || 0) > 0;
+    const hasProof = Number(order.has_proof || 0) > 0;
     const completedByOperatorId = order.completed_by_operator_id || null;
     const executingOperatorId = completedByOperatorId;
     const attributionOperatorId = acquiredByOperatorId;
@@ -177,8 +195,7 @@ export async function syncExecutionLedger(env, now = new Date()) {
     // not reduce the operator or Dropimus allocation base.
     const operatorShareMinor = kind === "none" ? 0 : Math.round(grossMinor * rate / 10000);
     const dropimusShareMinor = grossMinor - operatorShareMinor;
-    const existing = await env.DB.prepare("SELECT * FROM execution_ledger WHERE order_id = ?")
-      .bind(order.id).first().catch(() => null);
+    const existing = order.ledger_id ? { id: order.ledger_id, paid_minor: order.ledger_paid_minor } : null;
     const paidMinor = Number(existing?.paid_minor || 0);
     const agreementOk = !operatorId || operators.get(operatorId)?.agreement_status === "agreed";
     // Refund guard (layer 10): gross allocation stays as agreed, but
@@ -191,6 +208,14 @@ export async function syncExecutionLedger(env, now = new Date()) {
       : !agreementOk ? "held_no_agreement"
       : paidMinor >= operatorShareMinor ? "paid"
       : paidMinor > 0 ? "partially_paid" : "accrued";
+    const unchanged = existing && order.completed_at
+      && (order.ledger_operator_id || null) === operatorId && order.ledger_kind === kind
+      && Number(order.ledger_gross_minor) === grossMinor && Number(order.ledger_refund_minor) === refundMinor
+      && Number(order.ledger_net_minor) === netMinor && Number(order.ledger_rate_bps) === rate
+      && Number(order.ledger_operator_share_minor) === operatorShareMinor
+      && Number(order.ledger_dropimus_share_minor) === dropimusShareMinor
+      && order.ledger_status === status && order.ledger_completed_at === completedAt;
+    if (unchanged) continue;
     await env.DB.prepare(`UPDATE outcome_orders SET completed_at = COALESCE(completed_at, ?),
         acquired_by_operator_id = COALESCE(acquired_by_operator_id, ?),
         assigned_to_operator_id = COALESCE(assigned_to_operator_id, ?),
@@ -229,12 +254,12 @@ export async function syncExecutionLedger(env, now = new Date()) {
 }
 
 export async function operatorStatement(env, now = new Date()) {
-  await syncExecutionLedger(env, now);
+  if (shouldRunThrottled(env, "operator-ledger-sync", 60000)) await syncExecutionLedger(env, now);
   const operators = ((await env.DB.prepare("SELECT * FROM operators ORDER BY created_at ASC").all()).results || []);
   const links = ((await env.DB.prepare("SELECT * FROM operator_agents ORDER BY created_at ASC").all()).results || []);
   const ledger = ((await env.DB.prepare(`SELECT l.*, o.slug, o.offer_name, o.attribution_ref,
       o.assigned_agent_id, o.window_days, o.assignment_fallback_reason FROM execution_ledger l
-    LEFT JOIN outcome_orders o ON o.id = l.order_id ORDER BY l.completed_at DESC, l.created_at DESC`).all()).results || []);
+    LEFT JOIN outcome_orders o ON o.id = l.order_id ORDER BY l.completed_at DESC, l.created_at DESC LIMIT 200`).all()).results || []);
   const settlements = ((await env.DB.prepare("SELECT * FROM operator_settlements ORDER BY created_at DESC LIMIT 200").all()).results || []);
   const shapedLedger = ledger.map((row) => ({
     id: row.id, orderId: row.order_id, operatorId: row.operator_id, kind: row.kind,
@@ -253,27 +278,28 @@ export async function operatorStatement(env, now = new Date()) {
     overpaidMinor: Math.max(0, Number(row.paid_minor || 0) - Number(row.operator_share_minor || 0)),
     status: row.status, completedAt: row.completed_at, createdAt: row.created_at, updatedAt: row.updated_at,
   }));
-  const totalsByOperatorCurrency = [];
-  for (const entry of shapedLedger) {
-    if (!entry.operatorId) continue;
-    let bucket = totalsByOperatorCurrency.find((row) => row.operatorId === entry.operatorId && row.currency === entry.currency);
-    if (!bucket) {
-      bucket = { operatorId: entry.operatorId, currency: entry.currency, completedRevenueMinor: 0, grossMinor: 0, refundMinor: 0, netMinor: 0,
-        operatorShareMinor: 0, dropimusShareMinor: 0, paidMinor: 0, outstandingMinor: 0, heldMinor: 0, overpaidMinor: 0, entries: 0 };
-      totalsByOperatorCurrency.push(bucket);
-    }
-    bucket.completedRevenueMinor += entry.grossMinor;
-    bucket.grossMinor += entry.grossMinor;
-    bucket.refundMinor += entry.refundMinor;
-    bucket.netMinor += entry.netMinor;
-    bucket.operatorShareMinor += entry.operatorShareMinor;
-    bucket.dropimusShareMinor += entry.dropimusShareMinor;
-    bucket.paidMinor += entry.paidMinor;
-    bucket.outstandingMinor += ["held_no_agreement", "held_refund_review", "held_incomplete", "reversed"].includes(entry.status) ? 0 : Math.max(0, Math.min(entry.operatorShareMinor, entry.netMinor) - entry.paidMinor);
-    bucket.heldMinor += ["held_no_agreement", "held_refund_review", "held_incomplete"].includes(entry.status) ? entry.outstandingMinor : 0;
-    bucket.overpaidMinor += entry.overpaidMinor;
-    bucket.entries += 1;
-  }
+  // Totals aggregate in SQL over the whole ledger; the shaped page
+  // above is bounded at 200 rows for Desk display.
+  const totalRows = ((await env.DB.prepare(`SELECT operator_id, currency,
+      COALESCE(SUM(gross_minor),0) AS gross, COALESCE(SUM(refund_minor),0) AS refund,
+      COALESCE(SUM(net_minor),0) AS net, COALESCE(SUM(operator_share_minor),0) AS share,
+      COALESCE(SUM(dropimus_share_minor),0) AS dropimus, COALESCE(SUM(paid_minor),0) AS paid,
+      COALESCE(SUM(CASE WHEN status IN ('held_no_agreement','held_refund_review','held_incomplete','reversed') THEN 0
+        ELSE MAX(0, MIN(operator_share_minor, net_minor) - paid_minor) END),0) AS outstanding,
+      COALESCE(SUM(CASE WHEN status IN ('held_no_agreement','held_refund_review','held_incomplete')
+        THEN MAX(0, operator_share_minor - paid_minor) ELSE 0 END),0) AS held,
+      COALESCE(SUM(MAX(0, paid_minor - operator_share_minor)),0) AS overpaid,
+      COUNT(*) AS entries
+    FROM execution_ledger WHERE operator_id IS NOT NULL GROUP BY operator_id, currency`).all().catch(() => ({ results: [] }))).results || []);
+  const totalsByOperatorCurrency = totalRows.map((row) => ({
+    operatorId: row.operator_id, currency: row.currency,
+    completedRevenueMinor: Number(row.gross || 0), grossMinor: Number(row.gross || 0),
+    refundMinor: Number(row.refund || 0), netMinor: Number(row.net || 0),
+    operatorShareMinor: Number(row.share || 0), dropimusShareMinor: Number(row.dropimus || 0),
+    paidMinor: Number(row.paid || 0), outstandingMinor: Number(row.outstanding || 0),
+    heldMinor: Number(row.held || 0), overpaidMinor: Number(row.overpaid || 0),
+    entries: Number(row.entries || 0),
+  }));
   return {
     ok: true,
     operators: operators.map((row) => shapeOperator(row,

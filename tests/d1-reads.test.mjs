@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { cachedRead, invalidateCachedReads, shouldRunThrottled, READ_INDEX_SQL, budgetLevel, budgetLimit, chargeReadBudget, readBudget, groupRowsBy, isD1Emergency, knownUsageFloor, lastBudgetLevel } from "../worker/d1-reads.js";
+import { cachedRead, invalidateCachedReads, shouldRunThrottled, READ_INDEX_SQL, budgetLevel, budgetLimit, chargeReadBudget, flushReadBudget, readBudget, groupRowsBy, isD1Emergency, knownUsageFloor, lastBudgetLevel, ensureOnce } from "../worker/d1-reads.js";
 
 const fakeEnv = () => {
   const rows = new Map();
@@ -49,15 +49,16 @@ test("budget guard levels degrade nonessential limits before 5m cap", async () =
 
 test("migration carries every runtime index plus budget table", async () => {
   const sql = await readFile(new URL("../migrations/0054_d1_read_indexes.sql", import.meta.url), "utf8");
-  assert.equal(READ_INDEX_SQL.length, 40);
-  for (const stmt of READ_INDEX_SQL.slice(0,32)) assert.ok(sql.includes(stmt), stmt); const sql67 = await readFile(new URL("../migrations/0067_d1_read_cuts.sql", import.meta.url), "utf8"); for (const stmt of READ_INDEX_SQL.slice(32)) assert.ok(sql67.includes(stmt), stmt);
+  assert.equal(READ_INDEX_SQL.length, 44);
+  for (const stmt of READ_INDEX_SQL.slice(0,32)) assert.ok(sql.includes(stmt), stmt); const sql67 = await readFile(new URL("../migrations/0067_d1_read_cuts.sql", import.meta.url), "utf8"); for (const stmt of READ_INDEX_SQL.slice(32,40)) assert.ok(sql67.includes(stmt), stmt);
+  const sql68 = await readFile(new URL("../migrations/0068_d1_read_cuts_2.sql", import.meta.url), "utf8"); for (const stmt of READ_INDEX_SQL.slice(40)) assert.ok(sql68.includes(stmt), stmt);
   assert.ok(sql.includes("d1_read_budget"));
 });
 
 test("polling is throttled: desk/dashboard 120s, payment 30s", async () => {
   const desk = await readFile(new URL("../src/desk.tsx", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/executions.tsx", import.meta.url), "utf8");
-  assert.ok(desk.includes("setInterval(() => tick(false), 60000)"));
+  assert.ok(desk.includes("window.setInterval(() => tick(false), 60000)"));
   assert.ok(app.includes("setInterval(tick, 60000)"));
   assert.ok(app.includes("void load(true) }, 30000)"));
   assert.ok(!desk.includes("setInterval(tick, 15000)"));
@@ -84,3 +85,44 @@ test("known Cloudflare usage floor forces emergency with zero D1 reads", async (
   assert.equal(prepares, 0);
 });
 
+
+test("budgetAware cachedRead caches in normal operation (1 Jan 2027 audit)", async () => {
+  const env = fakeEnv(); let calls = 0;
+  const load = async () => ++calls;
+  assert.equal(await cachedRead(env, "pool", 30000, load, { budgetAware: true }), 1);
+  assert.equal(await cachedRead(env, "pool", 30000, load, { budgetAware: true }), 1);
+  assert.equal(await cachedRead(env, "pool", 30000, load, { budgetAware: true, forceFresh: true }), 2);
+  assert.equal(await cachedRead(env, "pool", 30000, load, { budgetAware: true }), 2, "forceFresh repopulates cache");
+});
+
+test("chargeReadBudget batches counter writes, readBudget sees pending", async () => {
+  let writes = 0;
+  const rows = new Map();
+  const env = { DB: { prepare(sql) { return { bind(...args) { this.args = args; return this; },
+    async first() { if (sql.includes("INSERT INTO d1_read_budget")) { writes++; const t = (rows.get(this.args[0]) || 0) + this.args[1]; rows.set(this.args[0], t); return { estimated_rows: t }; }
+      if (sql.includes("FROM d1_read_budget")) return { estimated_rows: rows.get(this.args[0]) || 0 }; return null; },
+    async run() { return { success: true }; } }; } } };
+  await chargeReadBudget(env, 100); await chargeReadBudget(env, 100); await chargeReadBudget(env, 100);
+  assert.equal(writes, 0, "small charges stay in isolate");
+  assert.ok((await readBudget(env)).estimatedRows >= 3000, "pending charges count toward guard");
+  await flushReadBudget(env);
+  assert.equal(writes, 1, "one batched counter write");
+});
+
+test("ensureOnce runs schema ensure once per isolate", async () => {
+  const env = fakeEnv(); let calls = 0;
+  await ensureOnce(env, "x", async () => ++calls);
+  await ensureOnce(env, "x", async () => ++calls);
+  assert.equal(calls, 1);
+});
+
+test("public read buckets use memory limiter, settled sweep exclusion present", async () => {
+  const exec = await readFile(new URL("../worker/executions.js", import.meta.url), "utf8");
+  for (const bucket of ["public-locale", "public-offers", "public-execution", "buyer-status"])
+    assert.ok(exec.includes(`"${bucket}"`) && exec.includes("{ memory: true }"), bucket);
+  assert.ok(exec.includes("window_completed_at IS NULL OR refund_status IN ('queued','failed')"));
+  assert.ok(!exec.includes("agentsPresence(env, { forceFresh: true })"));
+  const ops = await readFile(new URL("../worker/operators.js", import.meta.url), "utf8");
+  assert.ok(!ops.includes('SELECT * FROM outcome_orders")'), "no ledger full scan");
+  assert.ok(ops.includes("LIMIT 200"), "statement ledger bounded");
+});

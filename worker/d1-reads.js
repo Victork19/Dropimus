@@ -9,17 +9,22 @@ const indexReady = new WeakMap();
 const clone = (value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 
 export async function cachedRead(env, key, ttlMs, loader, { forceFresh = false, budgetAware = false } = {}) {
-  if (!env?.DB || forceFresh) return loader(); // ttl 0 still dedupes in-flight loads
-  // Budget-aware caches stay fresh in normal operation and only serve
-  // stale-able reads once the guard reaches conserve, so catalog,
-  // capacity, allocation and presence truth never lags without need.
-  if (budgetAware && lastBudgetLevel(env) === "normal" && !isD1Emergency(env)) return loader();
+  if (!env?.DB) return loader();
+  // 1 Jan 2027 rows_read audit: budgetAware used to bypass the cache
+  // entirely in normal operation, so catalog, capacity and pool demand
+  // re-read D1 on every public request and the TTLs never applied.
+  // The cache now always applies at its stated TTL; budgetAware only
+  // stretches that TTL under guard pressure. Decision paths that
+  // spend, reserve or claim pass forceFresh or conditional SQL.
+  const level = budgetAware ? lastBudgetLevel(env) : "normal";
+  const stretch = level === "emergency" ? 8 : level === "critical" ? 4 : level === "conserve" ? 2 : 1;
+  ttlMs = Math.min(300000, Math.max(0, ttlMs) * stretch);
   let cache = caches.get(env.DB);
   if (!cache) { cache = new Map(); caches.set(env.DB, cache); }
   const now = Date.now();
   const hit = cache.get(key);
-  if (hit && hit.expiresAt > now) return clone(hit.value);
-  if (hit?.promise) return clone(await hit.promise);
+  if (!forceFresh && hit && hit.expiresAt > now) return clone(hit.value);
+  if (!forceFresh && hit?.promise) return clone(await hit.promise);
   const promise = Promise.resolve().then(loader).then((value) => {
     cache.set(key, { value: clone(value), expiresAt: Date.now() + ttlMs });
     return value;
@@ -31,6 +36,17 @@ export async function cachedRead(env, key, ttlMs, loader, { forceFresh = false, 
   return clone(await promise);
 }
 
+// Schema ensures run once per isolate per key: CREATE TABLE IF NOT
+// EXISTS and PRAGMA checks on every request are D1 reads spent proving
+// schema that cannot change under a running isolate.
+const ensured = new WeakMap();
+export function ensureOnce(env, key, fn) {
+  if (!env?.DB) return Promise.resolve(false);
+  let map = ensured.get(env.DB);
+  if (!map) { map = new Map(); ensured.set(env.DB, map); }
+  if (!map.has(key)) map.set(key, Promise.resolve().then(fn).catch((error) => { map.delete(key); throw error; }));
+  return map.get(key);
+}
 export function invalidateCachedReads(env, prefix = "") {
   const cache = env?.DB ? caches.get(env.DB) : null;
   if (!cache) return;
@@ -98,6 +114,10 @@ export const READ_INDEX_SQL = [
   "CREATE INDEX IF NOT EXISTS idx_orders_email_lower_read ON outcome_orders(lower(email), id)",
   "CREATE INDEX IF NOT EXISTS idx_proof_submission_id_read ON outcome_proof(submission_id) WHERE submission_id IS NOT NULL AND submission_id != ''",
   "CREATE INDEX IF NOT EXISTS idx_work_items_submission_id_read ON work_items(submission_id) WHERE submission_id IS NOT NULL AND submission_id != ''",
+  "CREATE INDEX IF NOT EXISTS idx_orders_window_close_pending_read ON outcome_orders(due_at, execution_started_at, id) WHERE payment_status = 'Successful' AND window_completed_at IS NULL",
+  "CREATE INDEX IF NOT EXISTS idx_agent_work_agent_created_cover_read ON agent_work_events(agent_id, created_at, signal_type, credited_minutes)",
+  "CREATE INDEX IF NOT EXISTS idx_batches_agent_status_cover_read ON outcome_batches(agent_id, status, order_id)",
+  "CREATE INDEX IF NOT EXISTS idx_orders_refund_queued_read ON outcome_orders(refund_status, due_at, id) WHERE refund_status IN ('queued','failed')",
 ];
 
 // Push-only deploys do not run D1 migrations, so the Worker creates the
@@ -204,17 +224,38 @@ export async function readBudget(env) {
   const day = budgetDay();
   const cached = env?.DB ? budgetStateCache.get(env.DB) : null;
   if (cached && cached.day === day && cached.expiresAt > Date.now()) return cached.state;
+  const pendingRows = env?.DB && pendingCharges.get(env.DB)?.day === day ? pendingCharges.get(env.DB).rows : 0;
   let estimatedRows = Math.max(knownUsageFloor(env), cached?.day === day ? cached.state.estimatedRows : 0);
   if (isD1Emergency(env)) { const state = { day, estimatedRows, budget, freeCap: D1_FREE_ROWS_PER_DAY, level: "emergency", estimated: true, knownFloor: knownUsageFloor(env), degraded: true }; if (env?.DB) budgetStateCache.set(env.DB, { day, expiresAt: Date.now() + 60000, state }); d1EmergencyAlert(env); return state; }
   try {
     if (await ensureBudgetTable(env)) {
       const row = await env.DB.prepare("SELECT estimated_rows FROM d1_read_budget WHERE day = ?").bind(day).first();
-      estimatedRows = Math.max(estimatedRows, Number(row?.estimated_rows) || 0);
+      estimatedRows = Math.max(estimatedRows, (Number(row?.estimated_rows) || 0) + pendingRows);
     }
   } catch { /* estimate only, never block buyer paths */ }
   const state = { day, estimatedRows, budget, freeCap: D1_FREE_ROWS_PER_DAY, level: budgetLevel(estimatedRows, budget), estimated: true };
   if (env?.DB) budgetStateCache.set(env.DB, { day, expiresAt: Date.now() + 10000, state });
   return state;
+}
+// Charges accumulate in the isolate and flush to the D1 counter in
+// batches: writing the counter on every offers, dashboard and Desk
+// request burned rows_written and rows_read to measure rows_read.
+// Flush at 20k charged rows (2k nominal) or 60s, whichever first;
+// readBudget always adds the pending isolate total, so the guard
+// level never lags this isolate's own charges.
+const pendingCharges = new WeakMap();
+export async function flushReadBudget(env) {
+  const pending = env?.DB ? pendingCharges.get(env.DB) : null;
+  if (!pending || pending.rows <= 0) return null;
+  const rows = pending.rows; const day = pending.day;
+  pending.rows = 0; pending.lastFlushAt = Date.now();
+  try {
+    if (await ensureBudgetTable(env)) {
+      const row = await env.DB.prepare("INSERT INTO d1_read_budget (day, estimated_rows, updated_at) VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE SET estimated_rows = estimated_rows + excluded.estimated_rows, updated_at = excluded.updated_at RETURNING estimated_rows").bind(day, rows, new Date().toISOString()).first();
+      return Number(row?.estimated_rows);
+    }
+  } catch { pending.rows += rows; }
+  return null;
 }
 export async function chargeReadBudget(env, estimatedRows) {
   // Conservative: uncounted prepares dominate, so charge 10x the nominal
@@ -224,15 +265,17 @@ export async function chargeReadBudget(env, estimatedRows) {
   const budget = guardBudget(env);
   const day = budgetDay();
   let total = null;
-  try {
-    if (rows > 0 && await ensureBudgetTable(env)) {
-      const row = await env.DB.prepare("INSERT INTO d1_read_budget (day, estimated_rows, updated_at) VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE SET estimated_rows = estimated_rows + excluded.estimated_rows, updated_at = excluded.updated_at RETURNING estimated_rows").bind(day, rows, new Date().toISOString()).first();
-      total = Number(row?.estimated_rows);
-    }
-  } catch { /* fallback to isolate estimate below */ }
+  if (env?.DB && rows > 0) {
+    let pending = pendingCharges.get(env.DB);
+    if (!pending || pending.day !== day) { pending = { day, rows: 0, lastFlushAt: Date.now() }; pendingCharges.set(env.DB, pending); }
+    pending.rows += rows;
+    if (pending.rows >= 20000 || Date.now() - pending.lastFlushAt >= 60000) total = await flushReadBudget(env);
+  }
   const cached = env?.DB ? budgetStateCache.get(env.DB) : null;
-  const estimated = Number.isFinite(total) ? total : (cached?.day === day ? cached.state.estimatedRows : 0) + rows;
-  const state = { day, estimatedRows: estimated, budget, freeCap: D1_FREE_ROWS_PER_DAY, level: budgetLevel(estimated, budget), estimated: true };
+  const pendingRows = env?.DB ? (pendingCharges.get(env.DB)?.day === day ? pendingCharges.get(env.DB).rows : 0) : 0;
+  const estimated = Number.isFinite(total) ? total + pendingRows
+    : Math.max(cached?.day === day ? cached.state.estimatedRows : 0, knownUsageFloor(env)) + rows;
+  const state = { day, estimatedRows: estimated, budget, freeCap: D1_FREE_ROWS_PER_DAY, level: budgetLevel(estimated, budget), estimated: true, includesPending: true };
   if (env?.DB) budgetStateCache.set(env.DB, { day, expiresAt: Date.now() + 10000, state });
   return state;
 }

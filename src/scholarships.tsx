@@ -193,9 +193,9 @@ export function ScholarshipsPage() {
           setOrderStatus(data)
           const emailPending = data.status === 'confirmed' && data.product === 'database' && !data.csvEmailSent
           if (emailPending && !autoResent && tries >= 2) { autoResent = true; void resendCsv(true) }
-          if (!cancelled && (data.status === 'pending' || emailPending) && tries < 30) window.setTimeout(poll, 4000)
-        } else if (!cancelled && tries < 30) window.setTimeout(poll, 4000)
-      } catch { if (!cancelled && tries < 30) window.setTimeout(poll, 4000) }
+          if (!cancelled && (data.status === 'pending' || emailPending) && tries < 30) window.setTimeout(poll, tries < 5 ? 4000 : tries < 12 ? 10000 : 20000)
+        } else if (!cancelled && tries < 30) window.setTimeout(poll, tries < 5 ? 4000 : tries < 12 ? 10000 : 20000)
+      } catch { if (!cancelled && tries < 30) window.setTimeout(poll, tries < 5 ? 4000 : tries < 12 ? 10000 : 20000) }
     }
     void poll()
     return () => { cancelled = true }

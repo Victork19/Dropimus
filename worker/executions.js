@@ -59,7 +59,7 @@ import { BUNDLE as SCHOLARSHIP_BUNDLE, SCHOLARSHIP_PRICES, deadlineAlerts as sch
 import { poolAdmission as sharedPoolAdmission, poolDemandRows } from "./capacity-pool.js";
 import { classifyCapacityRow, briefAsksFromMissing, preparedReplacementPlan, heartbeatRecovery, receiptRefundProof } from "./execution-cleanup.js";
 import { AGENT_HEALTH_POLICY, enforceAgentHealthGates, agentHealthSummary, healthGateForOrder, healthGatesForOrders, recordStaleTakeover, clearAgentHealthPenalty, staleTakeoverDecision } from "./agent-health.js";
-import { cachedRead, invalidateCachedReads, shouldRunThrottled, ensureReadIndexes, placeholders, groupRowsBy, readBudget, chargeReadBudget, budgetLimit, isD1Emergency, d1EmergencyAlert } from "./d1-reads.js";
+import { cachedRead, invalidateCachedReads, shouldRunThrottled, ensureReadIndexes, ensureOnce, placeholders, groupRowsBy, readBudget, chargeReadBudget, budgetLimit, isD1Emergency, d1EmergencyAlert } from "./d1-reads.js";
 
 /* Victor 28 Dec 2026: exactly five marketed executions. A live execution can
    never be deleted directly. It must be hidden first; a hidden row may then
@@ -173,7 +173,7 @@ async function ensureCatalog(env) {
 }
 async function catalogOffers(env, includeInactive = false, { forceFresh = false } = {}) {
   if (!env.DB || isD1Emergency(env)) return OFFERS.map(canonicalOffer); // static catalog, 0 D1 rows
-  return cachedRead(env, `catalog:${includeInactive ? "all" : "active"}`, 60000, () => catalogOffersFresh(env, includeInactive), { forceFresh, budgetAware: true });
+  return cachedRead(env, `catalog:${includeInactive ? "all" : "active"}`, 30000, () => catalogOffersFresh(env, includeInactive), { forceFresh, budgetAware: true });
 }
 async function catalogOffersFresh(env, includeInactive = false) {
   // M2: a DB error or an all-archived/emptied catalog returns nothing.
@@ -685,16 +685,25 @@ export async function sweepWindowCloseRefunds(env, { now = Date.now(), limit = 1
     const binds = cursor
       ? [nowIso, nowIso, cursor.endsAt, cursor.endsAt, cursor.id, pageSize]
       : [nowIso, nowIso, pageSize];
-    const rows = ((await env.DB.prepare(`SELECT * FROM outcome_orders
+    // Settled rows leave the sweep set: window_completed_at is stamped
+    // on first assessment, so floor-met and no-floor windows are never
+    // re-read every 8 minutes for the life of the database. Queued or
+    // failed refunds stay in for reassessment until initiated.
+    const settledClause = `AND (window_completed_at IS NULL OR refund_status IN ('queued','failed'))`;
+    const sweepQuery = (clause) => env.DB.prepare(`SELECT id, slug, due_at, execution_started_at, window_days, scope_snapshot_json, refund_status FROM outcome_orders
         WHERE payment_status = 'Successful'
-          AND refund_status NOT IN ('initiating','processing')
+          AND refund_status NOT IN ('initiating','processing') ${clause}
           AND scope_snapshot_json IS NOT NULL
           AND ((due_at IS NOT NULL AND due_at <= ?)
             OR (execution_started_at IS NOT NULL
               AND datetime(execution_started_at, '+' || COALESCE(window_days, 3) || ' days') <= datetime(?)))
           ${cursorClause}
         ORDER BY ${endsExpr} ASC, id ASC LIMIT ?`)
-      .bind(...binds).all().catch(() => ({ results: [] }))).results || []);
+      .bind(...binds).all();
+    const rows = ((await sweepQuery(settledClause).catch((error) => {
+      if (/no such column:.*window_completed_at/i.test(String(error?.message || error))) return sweepQuery("");
+      throw error;
+    }).catch(() => ({ results: [] }))).results || []);
     if (!rows.length) break;
     pages += 1;
     for (const row of rows) {
@@ -1219,12 +1228,16 @@ const clientIp = (request) =>
   request.headers.get("cf-connecting-ip")
   || (request.headers.get("x-forwarded-for") || "").split(",")[0].trim()
   || "unknown";
-export async function checkRateLimit(env, bucket, identity, limit, windowSeconds, amount = 1, { failClosed = false } = {}) {
+export async function checkRateLimit(env, bucket, identity, limit, windowSeconds, amount = 1, { failClosed = false, memory = false } = {}) {
   const keyHash = await sha256Hex(`${bucket}|${identity}`);
   const now = Date.now();
   const windowMs = windowSeconds * 1000;
   try {
-    if (env.DB) {
+    // Generous public-read buckets use isolate memory: a D1 upsert per
+    // offers/locale/status poll burned rows_read and rows_written at
+    // 1,000-user scale to protect cached static reads. Auth, checkout,
+    // payment, promo and write buckets stay on the D1 counter.
+    if (env.DB && !memory) {
       // Atomic increment: parallel requests cannot read the same count.
       const cutoff = new Date(now - windowMs).toISOString();
       const row = await env.DB.prepare(`INSERT INTO rate_limits (key_hash, window_started_at, count, updated_at)
@@ -1738,12 +1751,12 @@ async function ensureAllocationSchema(env) {
   return ready;
 }
 const ALLOCATION_DEFAULTS = { dailyMinutesPerExecution: 120, sliceMinutes: 25, maxConcurrentExecutions: 5 };
-async function allocationSettings(env) {
+async function allocationSettings(env, { forceFresh = false } = {}) {
   return cachedRead(env, "allocation-settings", 30000, async () => {
   await ensureAllocationSchema(env);
   const rows = await env.DB.prepare("SELECT * FROM agent_allocation_settings").all();
   return (rows.results || []).map((r) => ({ agentId: r.agent_id, dailyMinutesPerExecution: Number(r.daily_minutes_per_execution), sliceMinutes: Number(r.slice_minutes), maxConcurrentExecutions: Number(r.max_concurrent_executions), updatedAt: r.updated_at }));
-  }, { budgetAware: true });
+  }, { budgetAware: true, forceFresh });
 }
 
 const CONNECTED_WINDOW_MS = 12 * 60 * 1000;
@@ -1824,13 +1837,12 @@ export function shapeAgent(row, now = Date.now()) {
 async function agentsPresence(env, { forceFresh = false } = {}) {
   if (!env.DB) return { connected: 0, total: 0, windowMinutes: 12, agents: [] };
   const budget = await readBudget(env).catch(() => ({ level: "normal" }));
-  const ttl = budgetLimit(budget.level, 5000, 30000, 60000, 120000);
-  // Brief presence cache (slice D, 31 Dec 2026): parallel Desk agents,
-  // queue and operator-live polls inside one page load share one presence
-  // read instead of each re-running the full enrichment. Five seconds in
-  // normal operation, longer under budget pressure; heartbeat and Desk
-  // mutations invalidate agents-presence immediately, so connected state
-  // never lags a real heartbeat by more than the invalidation path.
+  const ttl = budgetLimit(budget.level, 30000, 60000, 120000, 240000);
+  // Presence cache: parallel Desk agents, queue and operator-live polls
+  // share one enrichment read. 30s in normal operation (Desk polls at
+  // 120s, agents heartbeat at 8 minutes, connected window is 12
+  // minutes), longer under budget pressure; heartbeat and Desk
+  // mutations invalidate agents-presence in their isolate.
   const result = await cachedRead(env, "agents-presence", ttl, async () => { const fresh = await agentsPresenceFresh(env); await chargeReadBudget(env, 400).catch(() => {}); return fresh; }, { forceFresh });
   // Presence is time-derived: recompute it on every read so a cached
   // enrichment can never hold an agent connected past its window, even
@@ -3113,7 +3125,7 @@ async function doctrineAckMap(env, rows) {
   return out;
 }
 async function allocationForAgent(env, agentId) {
-  const rows = await allocationSettings(env).catch(() => []);
+  const rows = await allocationSettings(env, { forceFresh: true }).catch(() => []);
   return rows.find((row) => row.agentId === agentId) || { agentId, ...ALLOCATION_DEFAULTS };
 }
 async function shapedEntry(env, row, identity = null) {
@@ -3213,7 +3225,7 @@ async function shapedEntriesBulk(env, rows, identity = null) {
     inputDocumentsMap(env, fullRows).catch(() => new Map()),
     actualWorkMap(env, ids).catch(() => new Map()),
     needsInfoHistoryMap(env, ids).catch(() => new Map()),
-    allocationSettings(env).catch(() => []),
+    allocationSettings(env, { forceFresh: true }).catch(() => []),
     healthGatesForOrders(env, ids).catch(() => new Map()),
   ]);
   const freshById = new Map((freshRows.results || []).map((r) => [r.id, r]));
@@ -3492,7 +3504,7 @@ async function autoAssign(env, orderId) {
         : associatedIds.size ? "no_eligible_associated_agent" : "no_associated_agent";
     }
     const associatedConnected = associated.filter((a) => a.last_seen && a.last_seen >= cutoff);
-    const allocations = await allocationSettings(env).catch(() => []);
+    const allocations = await allocationSettings(env, { forceFresh: true }).catch(() => []);
     const slotsFor = (agent) => allocations.find((row) => row.agentId === agent.agent_id)?.maxConcurrentExecutions || ALLOCATION_DEFAULTS.maxConcurrentExecutions;
     const withSlots = eligibleConnected.filter((agent) => Number(agent.open_count || 0) < slotsFor(agent));
     const associatedWithSlots = associatedConnected.filter((agent) => Number(agent.open_count || 0) < slotsFor(agent));
@@ -3649,7 +3661,7 @@ async function claimNext(env, args, identity) {
 async function sweepWork(env, identity) {
   const enforced = await enforceAgentHealthGates(env, { source: "heartbeat_sweep" }).catch(() => ({ released: [] }));
   if (shouldRunThrottled(env, "claim-expire-approvals", 60000)) await expireStaleApprovals(env).catch(() => 0);
-  const presence = await agentsPresence(env, { forceFresh: true }).catch(() => ({ connected: 1, agents: [] }));
+  const presence = await agentsPresence(env).catch(() => ({ connected: 1, agents: [] })); // heartbeat above invalidated presence in this isolate; forceFresh re-ran full enrichment every sweep
   const connected = Math.max(1, presence.connected || 1);
   const placeholders = CLAIM_NEXT_STATUSES.map(() => "?").join(", ");
   const { clause: scopeClause, bind: scopeBind } = operatorScopeClauseFor(identity.operatorScope);
@@ -4966,10 +4978,10 @@ async function createInvoiceMcp(env, args, identity) {
 // (active = 0) is the reversible path. Every accepted change is audit-logged
 // with agent, action, evidence hash and before/after snapshots.
 async function ensureCatalogAudit(env) {
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS catalog_audit (
+  await ensureOnce(env, "catalog-audit", () => env.DB.prepare(`CREATE TABLE IF NOT EXISTS catalog_audit (
     id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, action TEXT NOT NULL, slug TEXT NOT NULL,
     evidence_hash TEXT NOT NULL, before_json TEXT, after_json TEXT,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run());
 }
 async function catalogHasAlternative(env) {
   const info = await env.DB.prepare("PRAGMA table_info(outcome_catalog)").all();
@@ -5024,12 +5036,14 @@ async function tableExists(env, table) {
   return Boolean(row);
 }
 async function ensureOrderCatalogSnapshot(env) {
-  if (!(await tableExists(env, "outcome_orders"))) return false;
-  const info = await env.DB.prepare("PRAGMA table_info(outcome_orders)").all();
-  if (!(info.results || []).some((column) => column.name === "catalog_snapshot_json")) {
-    await env.DB.prepare("ALTER TABLE outcome_orders ADD COLUMN catalog_snapshot_json TEXT").run();
-  }
-  return true;
+  return ensureOnce(env, "order-catalog-snapshot", async () => {
+    if (!(await tableExists(env, "outcome_orders"))) return false;
+    const info = await env.DB.prepare("PRAGMA table_info(outcome_orders)").all();
+    if (!(info.results || []).some((column) => column.name === "catalog_snapshot_json")) {
+      await env.DB.prepare("ALTER TABLE outcome_orders ADD COLUMN catalog_snapshot_json TEXT").run();
+    }
+    return true;
+  });
 }
 async function catalogReferenceCounts(env, slug) {
   const count = async (table, sql) => {
@@ -5074,7 +5088,7 @@ async function catalogReferenceCountsBySlug(env) {
   return bySlug;
 }
 async function catalogOffersForDesk(env) {
-  const offers = await catalogOffers(env, true);
+  const offers = await catalogOffers(env, true, { forceFresh: true }); // Desk list is Victor truth, never cached
   const referencesBySlug = await catalogReferenceCountsBySlug(env);
   return offers.map((offer) => {
     const references = referencesBySlug.get(offer.slug)
@@ -6411,7 +6425,7 @@ async function accountOrders(env, account) {
     await healStaleNeedsInfo(env, { accountId: account.id }).catch(() => 0);
     await expireStaleApprovals(env, account.id).catch(() => 0);
   }
-  const foundRaw = await env.DB.prepare("SELECT * FROM outcome_orders WHERE account_id = ? OR lower(email) = lower(?) ORDER BY created_at DESC").bind(account.id, account.email).all();
+  const foundRaw = await env.DB.prepare("SELECT * FROM outcome_orders WHERE account_id = ? OR lower(email) = lower(?) ORDER BY CASE WHEN payment_status IN ('Successful','Free') THEN 0 WHEN payment_status = 'Pending' THEN 1 ELSE 2 END, created_at DESC LIMIT 100").bind(account.id, account.email).all();
   const found = { results: await healBriefStatuses(env, foundRaw.results || []) };
   // Heal lost webhooks on sight, bounded: newest unpaid orders first.
   let reconcileBudget = 5;
@@ -6708,11 +6722,11 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       }, database === "connected" ? 200 : 503, cors);
     }
     if (path === "/api/outcomes/locale" && request.method === "GET") {
-      if (!(await checkRateLimit(env, "public-locale", clientIp(request), 600, 3600))) return rateLimited(cors);
+      if (!(await checkRateLimit(env, "public-locale", clientIp(request), 600, 3600, 1, { memory: true }))) return rateLimited(cors);
       return json(await pricing(request, env), 200, { ...cors, "Cache-Control": "private, max-age=15", Vary: "Origin, CF-IPCountry" });
     }
     if (path === "/api/outcomes/offers" && request.method === "GET") {
-      if (!(await checkRateLimit(env, "public-offers", clientIp(request), 600, 3600))) return rateLimited(cors);
+      if (!(await checkRateLimit(env, "public-offers", clientIp(request), 600, 3600, 1, { memory: true }))) return rateLimited(cors);
       const offers = (await catalogOffers(env)).filter((o) => PUBLIC_MARKETED_SLUGS.includes(o.slug));
       const p = await pricing(request, env);
       const emergency = isD1Emergency(env); if (emergency) d1EmergencyAlert(env);
@@ -6758,7 +6772,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         ref ? { ...cors, "Set-Cookie": attributionCookie(ref) } : cors);
     }
     if (path.startsWith("/api/outcomes/executions/") && request.method === "GET") {
-      if (!(await checkRateLimit(env, "public-execution", clientIp(request), 600, 3600))) return rateLimited(cors);
+      if (!(await checkRateLimit(env, "public-execution", clientIp(request), 600, 3600, 1, { memory: true }))) return rateLimited(cors);
       const slug = decodeURIComponent(path.split("/").pop() || "");
       const offers = await catalogOffers(env, true);
       const offer = offers.find((o) => o.slug === slug);
@@ -7130,7 +7144,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
     }
 
     if (path === "/api/outcomes/status" && request.method === "GET") {
-      if (!(await checkRateLimit(env, "buyer-status", clientIp(request), 120, 3600))) return rateLimited(cors);
+      if (!(await checkRateLimit(env, "buyer-status", clientIp(request), 120, 3600, 1, { memory: true }))) return rateLimited(cors);
       let row = await getOrder(env, url.searchParams.get("id"));
       const token = url.searchParams.get("token") || "";
       const tokenHash = await sha256Hex(token);

@@ -1,3 +1,4 @@
+import { ensureOnce } from "./d1-reads.js";
 // Site approval registry (Victor, 30 Dec 2026).
 //
 // Runtime browser approval cards ("always allow for this site" /
@@ -91,7 +92,7 @@ export function deskSiteApprovalContract(entries = [], now = new Date()) {
 
 export async function ensureSiteApprovalSchema(env) {
   if (!env?.DB) return false;
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS site_approval_registry (
+  await ensureOnce(env, "site-approval-registry", () => env.DB.prepare(`CREATE TABLE IF NOT EXISTS site_approval_registry (
     host TEXT PRIMARY KEY,
     approval_status TEXT NOT NULL DEFAULT 'pending' CHECK (approval_status IN ('always_allow','approve_once','pending','never','unknown_needs_approval')),
     action TEXT, agent_id TEXT, order_id TEXT, note TEXT,
@@ -99,7 +100,7 @@ export async function ensureSiteApprovalSchema(env) {
     last_seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     granted_at TEXT, expires_at TEXT,
     seen_count INTEGER NOT NULL DEFAULT 1
-  )`).run();
+  )`).run());
   return true;
 }
 

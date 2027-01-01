@@ -398,7 +398,7 @@ test("slice D presence/health: Desk polls share presence cache and one health sw
   const executions = readFileSync(new URL("../worker/executions.js", import.meta.url), "utf8");
   const operatorLiveBody = executions.slice(executions.indexOf("export async function operatorLive"), executions.indexOf("const REVISION_LIMIT"));
   assert.ok(!operatorLiveBody.includes("forceFresh"), "operator live no longer force-fresh");
-  assert.ok(executions.includes("budgetLimit(budget.level, 5000, 30000, 60000, 120000)"), "brief presence cache");
+  assert.ok(executions.includes("budgetLimit(budget.level, 30000, 60000, 120000, 240000)"), "brief presence cache");
   const throttled = executions.match(/shouldRunThrottled\(env, "desk-health-enforce", 60000\)/g) || [];
   assert.equal(throttled.length, 3, "operator-live, agents and queue share one throttle key");
   assert.ok(!executions.includes('enforceAgentHealthGates(env, { source: "desk_operator_live" }).catch')

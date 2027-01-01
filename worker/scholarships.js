@@ -889,7 +889,7 @@ const clientIp = (request) => request.headers.get('cf-connecting-ip')
 async function rateLimitOk(env, checks, { publicStatic = false } = {}) {
   if (publicStatic && !env?.DB) return true // static dataset, no D1 load to protect
   for (const [bucket, identity, limit, windowSeconds] of checks) {
-    if (!(await checkRateLimit(env, bucket, identity, limit, windowSeconds, 1, { failClosed: true }).catch(() => false))) return false
+    if (!(await checkRateLimit(env, bucket, identity, limit, windowSeconds, 1, { failClosed: !publicStatic, memory: publicStatic }).catch(() => publicStatic))) return false
   }
   return true
 }
@@ -1429,7 +1429,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     // proof (success-redirect order token, checkout cookie, or a
     // signed-in account matching the order). An order id alone gets
     // only the coarse state, never a signed URL or buyer detail.
-    if (!(await rateLimitOk(env, [['scholarship-order-status', clientIp(request), 60, 3600]]))) return tooMany(cors)
+    if (!(await rateLimitOk(env, [['scholarship-order-status', clientIp(request), 60, 3600]], { publicStatic: true }))) return tooMany(cors)
     if (!env.DB) return json({ ok: false, error: 'Database is not configured.' }, 503, cors)
     await ensureScholarshipTables(env)
     const orderId = clean(url.searchParams.get('order'), 80)
