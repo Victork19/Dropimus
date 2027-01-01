@@ -95,7 +95,7 @@ export function waitingActionFor(item) {
   const step = kind === 'sign_in'
     ? hasPrepared
       ? `Open ${host}, sign in, paste the prepared answers, and submit it there.`
-      : `Open ${host} and sign in. No prepared answers are recorded for this item yet, so this goes back to your agent to prepare before you submit.`
+      : `Open ${host} and sign in. No prepared answers are recorded for this item yet, so this goes back to the agent to prepare before you submit.`
     : displayText(actionText)
       || (kind === 'confirm' ? 'Confirm this one detail.' : 'Complete this one step.')
   return {
@@ -108,8 +108,8 @@ export function waitingActionFor(item) {
     hasPrepared,
     preparedSections: parsePreparedSections(prepared),
     after: kind === 'sign_in'
-      ? 'Tap Done, I submitted here. It records as customer submitted in Evidence, and your agent moves to the next item without resubmitting this one.'
-      : 'Your agent picks this up next, then submits or returns the exact next step.',
+      ? 'Tap Done, I submitted here. It records as customer submitted in Evidence, and the agent moves to the next item without resubmitting this one.'
+      : 'The agent picks this up next, then submits or returns the exact next step.',
     estimate: kind === 'sign_in' ? 'Your step on the site' : 'One detail to confirm',
     deadline: clean(item?.deadlineAt || item?.deadline_at) || null,
     doneLabel: kind === 'sign_in' ? 'Done, I submitted' : 'Done',

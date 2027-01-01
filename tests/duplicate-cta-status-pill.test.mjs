@@ -58,7 +58,7 @@ test('How it works text owns the full second grid column', () => {
 })
 
 test('approval details send shows clean Sent toast with integrated check and auto-dismiss', () => {
-  assert.match(executions, /title: 'Sent', detail: 'Your AI agent has your details\.'/)
+  assert.match(executions, /title: 'Sent', detail: 'The AI agent has your details\.'/)
   assert.match(executions, /title: decision === 'approve' \? 'Approved' : 'Sent back'/)
   assert.match(executions, /packNotice\.type === 'success' \? <Check \/>/)
   assert.match(executions, /setTimeout\(\(\) => setPackNotice\(null\), packNotice\.type === 'error' \? 8000 : 5000\)/)

@@ -2171,13 +2171,13 @@ async function applyBatchDecision(env, row, decision, source, reason, expected =
   if (expected.batchId && expected.batchId !== current.id) return { ok: false, status: 409, error: "This batch changed before your decision. Refresh and review the current batch." };
   if (expected.itemsHash && expected.itemsHash !== current.itemsHash) return { ok: false, status: 409, error: "This batch changed before your decision. Refresh and review the current items." };
   if (current.approvalExpiresAt && Date.parse(current.approvalExpiresAt) < Date.now() && decision === "approve")
-    return { ok: false, status: 409, error: "This approval expired (deadline or 72 hours). Your AI agent must re-prepare it so you approve current facts." };
+    return { ok: false, status: 409, error: "This approval expired (deadline or 72 hours). The AI agent must re-prepare it so you approve current facts." };
   const excludedIds = Array.isArray(expected.excludedItemIds) ? expected.excludedItemIds.map(String) : [];
   const itemIds = new Set((current.items || []).map((i) => i.id));
   if (excludedIds.some((x) => !itemIds.has(x))) return { ok: false, status: 400, error: "Excluded item is not in this batch." };
   if (decision === "approve" && excludedIds.length && excludedIds.length >= itemIds.size)
     return { ok: false, status: 400, error: "You excluded every item. Reject the batch with a reason instead." };
-  if (decision === "reject" && String(reason || "").trim().length < 3) return { ok: false, status: 400, error: "Tell your AI agent what to change before rejecting this batch." };
+  if (decision === "reject" && String(reason || "").trim().length < 3) return { ok: false, status: 400, error: "Tell the AI agent what to change before rejecting this batch." };
   const policy = revisionPolicyFor(row, batches);
   const reject = decision === "reject";
   const exhausted = reject && source !== "desk_emergency_override" && policy.used + 1 >= REVISION_LIMIT;
@@ -5983,7 +5983,7 @@ function confirmationEmail(order, setupUrl) {
   const subject = `Dropimus order confirmed: ${offerName}`;
   const text = [
     `Hello ${order.name || "there"},`, "",
-    `Your payment is confirmed and your AI agent is queued.`,
+    `Your payment is confirmed and the AI agent is queued.`,
     `Execution: ${offerName}`,
     `Order: ${order.id}`, "",
     `Next step: create your password, then log in at app.dropimus.com with this email address and that password.`,
@@ -5993,7 +5993,7 @@ function confirmationEmail(order, setupUrl) {
     `Public no-login work inside your brief proceeds automatically. Account, signing, spending, legal or outside-brief steps pause for you.`, "",
     `Dropimus`,
   ].join("\n");
-  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#FFFFFF;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Order confirmed.</h1><p>Hello ${String(order.name || "there").replace(/[<>&]/g, "")}, your payment is confirmed and your AI agent is queued.</p><p><b>Execution:</b> ${String(offerName).replace(/[<>&]/g, "")}<br><b>Order:</b> ${order.id}</p><p><b>Next step:</b> create your password, then log in at <b>app.dropimus.com</b> with this email address and that password. AI agent activity, decisions, evidence, files and tracking live in that dashboard. Email only notifies you; proof is not sent by email.</p><p><a href="${setupUrl}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Create password and open dashboard</a></p><p style="color:rgba(9,10,13,0.667)">This create-password link works once and expires in 72 hours. After that, log in at app.dropimus.com with an email code. Public no-login work inside your brief proceeds automatically. Account, signing, spending, legal or outside-brief steps pause for you.</p></div></div>`;
+  const html = `<div style="font-family:Arial,sans-serif;background:#FFFFFF;padding:32px"><div style="max-width:560px;margin:auto;background:#FFFFFF;padding:32px;border-top:6px solid #4055E8"><p style="letter-spacing:2px;font-size:12px;color:#4055E8">DROPIMUS</p><h1 style="font-size:28px;color:#090A0D">Order confirmed.</h1><p>Hello ${String(order.name || "there").replace(/[<>&]/g, "")}, your payment is confirmed and the AI agent is queued.</p><p><b>Execution:</b> ${String(offerName).replace(/[<>&]/g, "")}<br><b>Order:</b> ${order.id}</p><p><b>Next step:</b> create your password, then log in at <b>app.dropimus.com</b> with this email address and that password. AI agent activity, decisions, evidence, files and tracking live in that dashboard. Email only notifies you; proof is not sent by email.</p><p><a href="${setupUrl}" style="display:inline-block;background:#4055E8;color:#FFFFFF;padding:14px 22px;text-decoration:none;font-weight:bold">Create password and open dashboard</a></p><p style="color:rgba(9,10,13,0.667)">This create-password link works once and expires in 72 hours. After that, log in at app.dropimus.com with an email code. Public no-login work inside your brief proceeds automatically. Account, signing, spending, legal or outside-brief steps pause for you.</p></div></div>`;
   return { subject, text, html };
 }
 // Brevo transactional email (Victor decision, 28 Dec 2026: free plan,
@@ -6387,7 +6387,7 @@ async function operatorStateFor(env, row, shapedBatch = null, shapedOrder = null
     return { state: "waiting_brief", label: "Waiting for brief", detail: "Complete brief to start.", lastActivityAt, missingInputPack: missing };
   }
   if ((shapedOrder?.status || row.status) === "awaiting_approval") return { state: "waiting_approval", label: "Decision needed", detail: "A restricted step needs your decision. Public no-login work does not wait for a click.", lastActivityAt };
-  if (row.status === "needs_info") return { state: "waiting_approval", label: "Waiting for you", detail: "Your AI agent needs one thing from you.", lastActivityAt };
+  if (row.status === "needs_info") return { state: "waiting_approval", label: "Waiting for you", detail: "The AI agent needs one thing from you.", lastActivityAt };
   const counts = shapedOrder?.volumeCounts || realWorkCounts(shapedBatch ? [shapedBatch] : [], shapedOrder?.proof || []);
   const effectiveStatus = shapedOrder?.status || effectiveBuyerStatus(row, shapedBatch ? [shapedBatch] : [], counts);
   if (effectiveStatus === "proof_ready" && (counts.submitted > 0 || counts.completed > 0)) return { state: "evidence_ready", label: "Evidence ready", detail: `${counts.submitted} submitted · ${counts.completed} completed · proof is in Evidence.`, lastActivityAt };
@@ -6625,7 +6625,7 @@ async function currentApprovalBatch(env, account, binding) {
   if (binding.batchId !== batch.id || binding.itemsHash !== batch.itemsHash)
     return { error: "This batch changed before your decision. Refresh and review the current items.", status: 409 };
   if (batch.approvalExpiresAt && Date.parse(batch.approvalExpiresAt) < Date.now())
-    return { error: "This approval expired (deadline or 72 hours). Your AI agent must re-prepare it so you approve current facts.", status: 409 };
+    return { error: "This approval expired (deadline or 72 hours). The AI agent must re-prepare it so you approve current facts.", status: 409 };
   const itemIds = new Set((batch.items || []).map((item) => item.id));
   if (binding.excludedItemIds.some((id) => !itemIds.has(id))) return { error: "Excluded item is not in this batch.", status: 400 };
   if (binding.excludedItemIds.length && binding.excludedItemIds.length >= itemIds.size)
@@ -7138,7 +7138,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       }
       Object.assign(row, await reconcileOrderPayment(env, row).catch(() => row));
       if (orderFullyRefunded(row)) return json({ ok: false, code: "order_refunded", error: "This order was refunded and cannot be resumed or repaid. Start a new order if you still want the execution. No payment was taken.", states: orderStates(row) }, 409, cors);
-      if (["Successful", "Free"].includes(row.payment_status)) return json({ ok: false, error: briefCompleteness(row).complete ? "Payment already verified. Your AI agent is in the queue." : "Payment already verified. Complete your brief in the dashboard so work can start.", states: orderStates(row) }, 409, cors);
+      if (["Successful", "Free"].includes(row.payment_status)) return json({ ok: false, error: briefCompleteness(row).complete ? "Payment already verified. The AI agent is in the queue." : "Payment already verified. Complete your brief in the dashboard so work can start.", states: orderStates(row) }, 409, cors);
       { const hold = sprintPurchasingGate(env, row.slug);
         if (!hold.ok) return json({ ok: false, code: hold.code, waitlist: hold.waitlist, error: hold.error, states: orderStates(row) }, 409, cors); }
       // A released or expired promo reservation must not keep honouring
@@ -7541,7 +7541,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         if (!doc) return json({ ok: false, error: "Uploaded document record not found for this account." }, 404, cors);
         let verified = await verifyStoredObject(env, { key: doc.storage_key, fileSizeBytes: doc.file_size_bytes, mimeType: doc.mime_type, contentSha256: doc.content_sha256 });
         for (let retry = 0; !verified.ok && retry < 2; retry += 1) { await new Promise((resolve) => setTimeout(resolve, 700)); verified = await verifyStoredObject(env, { key: doc.storage_key, fileSizeBytes: doc.file_size_bytes, mimeType: doc.mime_type, contentSha256: doc.content_sha256 }); }
-        if (!verified.ok) return json({ ok: false, error: verified.setupRequired ? "Private document storage is not configured yet. Your typed brief can still unlock research." : "Your document did not reach private storage, so your AI agent cannot open it yet. Tap Retry upload. Your typed answers are saved in this form.", setupRequired: Boolean(verified.setupRequired) }, 409, cors);
+        if (!verified.ok) return json({ ok: false, error: verified.setupRequired ? "Private document storage is not configured yet. Your typed brief can still unlock research." : "Your document did not reach private storage, so the AI agent cannot open it yet. Tap Retry upload. Your typed answers are saved in this form.", setupRequired: Boolean(verified.setupRequired) }, 409, cors);
         const scan = await scanStoredObject(env, doc.storage_key, doc.mime_type);
         const quarantined = String(scan.scanStatus).startsWith("quarantined");
         const confirmedAt = new Date().toISOString();
@@ -8768,7 +8768,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
         .bind(JSON.stringify(nextItems), batchId, batch.items_json).run();
       if (!updated?.meta?.changes) return json({ ok: false, error: "This item changed while you were clearing it. Refresh and check again. Nothing was overwritten." }, 409, cors);
       await env.DB.prepare("UPDATE outcome_orders SET operator_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
-        .bind("CAPTCHA cleared. Your agent continues this item and records proof in your dashboard.", orderId).run().catch(() => null);
+        .bind("CAPTCHA cleared. The agent continues this item and records proof in your dashboard.", orderId).run().catch(() => null);
       await auditEvent(env, { actorType: "admin", actorId: "victor-desk", action: "desk.captcha_unblocked", orderId, accountId: row.account_id || null, metadata: { batchId, itemId } }).catch(() => {});
       invalidateCachedReads(env, "agents-presence");
       return json({ ok: true, unblocked: true, orderId, batchId, itemId, nextAction: "Agent continues this exact item now." }, 200, cors);

@@ -425,7 +425,7 @@ export function validateInputPack(slug, inputPack, details = "") {
   const serialized = JSON.stringify(clean);
   if (/seed phrase|private key|mnemonic/i.test(serialized) || containsSecretMaterial(serialized)
     || /\b(?:password|otp|one[- ]time code|verification code)\s*[:=]\s*\S+/i.test(serialized)) {
-    return { ok: false, missing, clean, error: "Never put a password, OTP, seed phrase, private key or mnemonic in Dropimus. Your AI agent asks for approval, never credentials." };
+    return { ok: false, missing, clean, error: "Never put a password, OTP, seed phrase, private key or mnemonic in Dropimus. The AI agent asks for approval, never credentials." };
   }
   return { ok: missing.length === 0, missing, clean,
     error: missing.length ? `Answer these to unlock research: ${missing.join(", ").replaceAll("_", " ")}.` : null };

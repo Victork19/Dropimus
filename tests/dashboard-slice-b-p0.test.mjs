@@ -28,9 +28,9 @@ test('8 missing preparation is not invented and carries no time promise', () => 
   assert.equal(card.hasPrepared, false)
   assert.equal(card.prepared, '')
   assert.deepEqual(card.preparedSections, [])
-  assert.match(card.step, /goes back to your agent to prepare/)
+  assert.match(card.step, /goes back to the agent to prepare/)
   assert.doesNotMatch(`${card.step} ${card.after} ${card.estimate}`, /about 3 minutes|about 8 minutes|already prepared/)
-  assert.match(tsx, /No prepared answers are recorded for this item yet\. This goes back to your agent to prepare/)
+  assert.match(tsx, /No prepared answers are recorded for this item yet\. This goes back to the agent to prepare/)
   assert.doesNotMatch(tsx, /within about 8 minutes/)
 })
 

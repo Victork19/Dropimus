@@ -22,6 +22,6 @@ test('hero composition preserves copy, background and card', () => {
   assert.match(executions, /<GrainientBackground className="hero-section-grainient" \/>/)
   assert.match(executions, /DROPIMUS_PROMISE_DETAIL/)
   assert.match(executions, /Start execution/)
-  assert.match(executions, /Your agent<br \/>gets to work\./)
+  assert.match(executions, /The agent<br \/>completes the task\./)
   assert.doesNotMatch(css, /#D7E64B/, 'no new citron surface')
 })

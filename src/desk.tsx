@@ -657,7 +657,7 @@ function ExecutionsQueue({ entries, agents, opsAlerts, allocations, capacity, ca
         <div className="execution-queue-meta">
           <strong>{entry.itemTruth?.submitted || 0} submitted</strong>
           <span>{entry.proof?.length || 0} proof</span>
-          {entry.status === 'queued' && entry.assignment && <div className="queue-actions"><button disabled={Boolean(queueAction)} onClick={() => void runQueue(`${entry.id}:start`, () => onUpdate(entry.id, { status: 'agent_working', note: 'Your AI agent is working your list now.' }))}>{'Start work'}{queueAction === `${entry.id}:start` && <BusySkeleton />}</button></div>}
+          {entry.status === 'queued' && entry.assignment && <div className="queue-actions"><button disabled={Boolean(queueAction)} onClick={() => void runQueue(`${entry.id}:start`, () => onUpdate(entry.id, { status: 'agent_working', note: 'The AI agent is working your list now.' }))}>{'Start work'}{queueAction === `${entry.id}:start` && <BusySkeleton />}</button></div>}
         </div>
       </article> })}</div>
       : <div className="desk-empty"><h4>No requests yet.</h4><p>Paid buyer requests will queue here.</p></div>}
