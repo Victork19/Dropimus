@@ -1,0 +1,27 @@
+/* Victor screenshots 1 Jan 2027: selected scope square overlapped price,
+   capacity note rendered as a huge black pill, duplicate note under the
+   request button read as an empty black button. Selected border is the
+   state. No decorative square, no black pill, price never covered. */
+.simple-detail .execution-windows label.selected::after,
+.simple-detail .simple-scopes label.selected::after{content:none!important;display:none!important}
+.simple-detail .simple-scope-top{grid-template-columns:minmax(0,1fr) auto!important;gap:16px!important}
+.simple-detail .simple-scope-top>strong{white-space:nowrap!important;overflow:visible!important;text-align:right}
+.simple-detail .capacity-state,
+.simple-catalog .capacity-state{
+  display:block!important;width:100%;box-sizing:border-box;margin:16px 0 0!important;
+  padding:14px 16px!important;border:1px solid rgba(9,10,13,.14)!important;border-radius:16px!important;
+  background:#FFFFFF!important;color:#090A0D!important;font-size:15px!important;line-height:1.45!important;font-weight:650!important;
+}
+.execution-waitlist .request-note{margin:0!important;color:rgba(9,10,13,.66)!important;font-size:14px!important;line-height:1.45!important;text-align:center}
+.execution-waitlist button{min-height:52px!important}
+@media(max-width:480px){
+  .simple-detail .simple-scopes label{padding:18px!important}
+  .simple-detail .simple-scope-top{gap:12px!important}
+  .simple-detail .simple-scope-top b{font-size:16px!important;line-height:1.25}
+  .simple-detail .simple-scope-top>strong{font-size:18px!important}
+}
+
+.simple-detail .database-scope-card{display:block;width:100%;box-sizing:border-box;padding:22px;border:1px solid rgba(9,10,13,.14);border-radius:20px;background:#FFFFFF;color:#090A0D;text-decoration:none}
+.simple-detail .database-scope-card:focus-visible{outline:3px solid #4055E8;outline-offset:2px}
+.simple-detail .database-scope-lines{display:grid;gap:10px;margin-top:18px;font-weight:650}
+@media(max-width:480px){.simple-detail .database-scope-card{padding:18px}}

@@ -6301,8 +6301,12 @@ async function buyerFromRequest(request, env) {
   return row || null;
 }
 async function linkOrdersToAccount(env, account) {
-  await env.DB.prepare("UPDATE outcome_orders SET account_id = ? WHERE account_id IS NULL AND lower(email) = ?")
-    .bind(account.id, account.email).run();
+  // Evidence truth heal (Victor, 1 Jan 2027): an order bought with the
+  // signed-in email must never vanish from Evidence because it was first
+  // linked to a stale or duplicate account id. Login proves control of
+  // this email, so email-matched orders relink to the current account.
+  await env.DB.prepare("UPDATE outcome_orders SET account_id = ? WHERE lower(email) = lower(?) AND (account_id IS NULL OR account_id != ?)")
+    .bind(account.id, account.email, account.id).run();
 }
 async function operatorStateFor(env, row, shapedBatch = null, shapedOrder = null, prefetched = null) {
   // Buyer-facing AI agent state (Victor, 28 Dec 2026): plain words only.
@@ -6407,7 +6411,7 @@ async function accountOrders(env, account) {
     await healStaleNeedsInfo(env, { accountId: account.id }).catch(() => 0);
     await expireStaleApprovals(env, account.id).catch(() => 0);
   }
-  const foundRaw = await env.DB.prepare("SELECT * FROM outcome_orders WHERE account_id = ? ORDER BY created_at DESC").bind(account.id).all();
+  const foundRaw = await env.DB.prepare("SELECT * FROM outcome_orders WHERE account_id = ? OR lower(email) = lower(?) ORDER BY created_at DESC").bind(account.id, account.email).all();
   const found = { results: await healBriefStatuses(env, foundRaw.results || []) };
   // Heal lost webhooks on sight, bounded: newest unpaid orders first.
   let reconcileBudget = 5;

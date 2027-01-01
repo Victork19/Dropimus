@@ -51,7 +51,7 @@ test("slice C 3: one capacity model, inline request, no waitlist buyer copy", ()
   assert.match(scholarships, /openRequest\('scholarship-full-access-applications'\)/);
   assert.doesNotMatch(scholarships, /window\.location\.href = '\/contact'/);
   assert.match(executions, /function RequestExecutionForm/);
-  assert.match(executions, /No payment is taken and no clock starts\. An agent confirms the next step\./);
+  assert.match(executions, /No payment now\. An agent confirms the next step\./);
   assert.match(workerExecutions, /\/api\/executions\/waitlist/);
   assert.doesNotMatch(workerExecutions, /Join the waitlist|waitlist open/);
 });

@@ -808,7 +808,7 @@ function RequestExecutionForm({ offer, scope, accountEmail }: { offer: Offer; sc
     <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required minLength={2} /></label>
     <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
     <button type="submit" className="button button-dark" disabled={state === 'busy' || state === 'done'}>{state === 'busy' ? 'Saving...' : state === 'done' ? 'Saved' : scope?.quoteOnly ? 'Request quote' : 'Request execution'}</button>
-    <p className="capacity-state">No payment is taken and no clock starts. An agent confirms the next step.</p>
+    <p className="request-note">No payment now. An agent confirms the next step.</p>
     {message && <p role={state === 'error' ? 'alert' : 'status'}>{message}</p>}
   </form>
 }
@@ -891,8 +891,11 @@ function DetailPage({ offer, currencyNote, onNavigate, variant = 'public', accou
         <input type="radio" name={`scope-${offer.slug}`} value={scope.id} checked={selectedScope?.id === scope.id} onChange={() => setSelectedScopeId(scope.id)} />
         <span className="simple-scope-top"><b>{scope.id === 'scholarship-full-access-applications' ? 'Full Access + Preparation Workflows' : scope.name}</b><strong>{scope.display || scope.priceLabel}</strong></span>
         <SimpleBullets slug={offer.slug} scope={scope} />
-      </label>)}</div>
-      {capacityClosed && !isBundle && selectedScope && !selectedScope.quoteOnly && <p className="capacity-state" role="status">Capacity is full right now. Request execution here: no payment is taken and no clock starts until an agent confirms your place.</p>}
+      </label>)}{offer.slug === 'scholarship-operator' && <a className="database-scope-card" href="/scholarships" aria-label="Database only, open scholarship database">
+        <span className="simple-scope-top"><b>Database only</b><strong aria-busy={!(offer as any).scholarshipPrices?.database?.display}>{(offer as any).scholarshipPrices?.database?.display || 'Checking live price'}</strong></span>
+        <span className="database-scope-lines"><span>{shippedRoutesLabel} routes</span><span>Watermarked CSV, signed download</span><span>No preparation workflows</span></span>
+      </a>}</div>
+      {capacityClosed && !isBundle && selectedScope && !selectedScope.quoteOnly && <p className="capacity-state" role="status">Tell the agent what you need. No payment now, an agent confirms your place first.</p>}
       <div className="execution-actions">{buy}</div>
       <TermsDisclosure offer={offer} scope={selectedScope} currencyNote={currencyNote} />
     </section>

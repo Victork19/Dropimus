@@ -57,7 +57,7 @@ test("migration carries every runtime index plus budget table", async () => {
 test("polling is throttled: desk/dashboard 120s, payment 30s", async () => {
   const desk = await readFile(new URL("../src/desk.tsx", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/executions.tsx", import.meta.url), "utf8");
-  assert.ok(desk.includes("setInterval(tick, 60000)"));
+  assert.ok(desk.includes("setInterval(() => tick(false), 60000)"));
   assert.ok(app.includes("setInterval(tick, 60000)"));
   assert.ok(app.includes("void load(true) }, 30000)"));
   assert.ok(!desk.includes("setInterval(tick, 15000)"));
