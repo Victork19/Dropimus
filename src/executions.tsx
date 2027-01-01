@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { PasswordInput } from './password-input'
 import { clearPiiStorage, readExpiring, sweepExpiredPiiStorage, writeExpiring, PII_SESSION_TTL_MS } from './storage-privacy'
 import { SCHOLARSHIP_COUNTS, shippedRoutesLabel, verifiedShippedLabel } from './scholarship-counts'
@@ -16,6 +16,59 @@ const loadMotionFeatures = () => import('./motion-features').then((mod) => mod.d
 import { Activity, Check, Copy, CircleCheck, CircleHelp, CircleUserRound, Clock3, Download, FileText, Layers3, LayoutGrid, LogOut, Plus, ReceiptText, RotateCcw, ShieldCheck, Target } from 'lucide-react'
 
 const PlasmaOrb = lazy(() => import('./vendor/horizonx/plasma-orb'))
+
+function SixDigitCode({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
+  const inputs = useRef<Array<HTMLInputElement | null>>([])
+  const digits = Array.from({ length: 6 }, (_, index) => /\d/.test(value[index] || '') ? value[index] : '')
+  const focusBox = (index: number) => requestAnimationFrame(() => { const input = inputs.current[Math.max(0, Math.min(5, index))]; input?.focus(); input?.select() })
+  const commit = (next: string[]) => onChange(next.map((digit) => digit || ' ').join('').trimEnd())
+  const fillFrom = (index: number, raw: string) => {
+    const incoming = raw.replace(/\D/g, '').slice(0, 6 - index)
+    if (!incoming) { const next = [...digits]; next[index] = ''; commit(next); return }
+    const next = [...digits]
+    incoming.split('').forEach((digit, offset) => { next[index + offset] = digit })
+    commit(next)
+    focusBox(index + incoming.length)
+  }
+  const handleChange = (index: number, raw: string) => {
+    const incoming = raw.replace(/\D/g, '')
+    if (!incoming) { const next = [...digits]; next[index] = ''; commit(next); return }
+    if (incoming.length === 2 && digits[index] && incoming[0] === digits[index] && index < 5) { fillFrom(index + 1, incoming[1]); return }
+    fillFrom(index, incoming)
+  }
+  const handleKeyDown = (index: number, event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Backspace' && !digits[index] && index > 0) {
+      event.preventDefault(); const next = [...digits]; next[index - 1] = ''; commit(next); focusBox(index - 1)
+    } else if (event.key === 'ArrowLeft' && index > 0) { event.preventDefault(); focusBox(index - 1) }
+    else if (event.key === 'ArrowRight' && index < 5) { event.preventDefault(); focusBox(index + 1) }
+    else if (event.key === 'Home') { event.preventDefault(); focusBox(0) }
+    else if (event.key === 'End') { event.preventDefault(); focusBox(5) }
+  }
+  const handlePaste = (index: number, event: ClipboardEvent<HTMLInputElement>) => {
+    event.preventDefault(); fillFrom(index, event.clipboardData.getData('text'))
+  }
+  return <fieldset className="login-code-field">
+    <legend>6 digit code</legend>
+    <div className="login-code-boxes">
+      {digits.map((digit, index) => <input
+        key={index}
+        ref={(element) => { inputs.current[index] = element }}
+        className="login-code-box"
+        value={digit}
+        onChange={(event) => handleChange(index, event.target.value)}
+        onKeyDown={(event) => handleKeyDown(index, event)}
+        onPaste={(event) => handlePaste(index, event)}
+        onFocus={(event) => event.currentTarget.select()}
+        inputMode="numeric"
+        pattern="[0-9]*"
+        autoComplete={index === 0 ? 'one-time-code' : 'off'}
+        aria-label={`Digit ${index + 1} of 6`}
+        disabled={disabled}
+        required
+      />)}
+    </div>
+  </fieldset>
+}
 import { Mark } from './logo'
 import { StatusPill } from './status-pill'
 import { EXECUTION_NAMES, executionName } from './names'
@@ -878,18 +931,32 @@ function FlagshipDetail({ offer }: { offer: Offer }) {
   const detail = FLAGSHIP_DETAILS[offer.slug]
   const [caseStudies, setCaseStudies] = useState<any[]>([])
   useEffect(() => { let live = true; fetch(api('/api/outcomes/case-studies')).then((r) => r.json()).then((d) => { if (live) setCaseStudies((d.caseStudies || []).filter((c: any) => c.slug === offer.slug)) }).catch(() => {}); return () => { live = false } }, [offer.slug])
-  if (!detail && offer.slug === 'scholarship-operator') return <section className="flagship-detail" aria-label="Scholarship Pursuit status"><h2>Scholarship database + preparation</h2><p>{FLAGSHIP_UMBRELLA} Choose database only, or Full Access + Preparation Workflows for 90 days database access plus 10 qualifying preparation workflows over 14 days. The standalone sprint is closed to new purchases and renewals; existing paid orders keep fulfilment and refund rights. Admission, funding, visa approval and guaranteed submission are never promised.</p></section>
-  if (!detail) return <section className="flagship-detail" aria-label="Cohort status"><h2>Paused during the controlled cohort</h2><p>{FLAGSHIP_UMBRELLA} Controlled proof focuses on Job Search Sprint and Client Acquisition Sprint first. Existing Grant orders keep fulfilment and refund rights. New Grant purchases and renewals are paused.</p></section>
-  return <section className="flagship-detail" aria-label={`${offer.name} flagship detail`}>
-    <p className="flagship-umbrella">{FLAGSHIP_UMBRELLA}</p>
+  if (!detail && offer.slug === 'scholarship-operator') return <section className="flagship-detail pursuit-detail-note" aria-label="Scholarship Pursuit options">
+    <h2>Database, or database + preparation</h2>
+    <ul>
+      <li><b>Database only:</b> watermarked CSV with signed download.</li>
+      <li><b>Full Access + Preparation:</b> 90 days database access, 10 preparation workflows over 14 days.</li>
+      <li><b>Never promised:</b> admission, funding, visa approval or guaranteed submission.</li>
+    </ul>
+  </section>
+  if (!detail) return <section className="flagship-detail pursuit-detail-note" aria-label="Cohort status">
+    <h2>Paused during the controlled cohort</h2>
+    <p>Existing Grant orders keep fulfilment and refund rights. New purchases and renewals are paused while Job Search and Client Acquisition proof runs.</p>
+  </section>
+  return <section className="flagship-detail" aria-label={`${offer.name} detail`}>
     <div className="flagship-grid">
       <article><h2>Who it is for</h2><p>{detail.buyer}</p><h3>Promise</h3><p>{detail.promise}</p></article>
-      <article><h2>Never promised</h2><ul>{detail.neverPromise.map((x) => <li key={x}>{x}</li>)}</ul><h3>Not for</h3><ul>{detail.notFor.map((x) => <li key={x}>{x}</li>)}</ul></article>
       <article><h2>Proof you receive</h2><ul>{detail.proof.map((x) => <li key={x}>{x}</li>)}</ul></article>
       <article><h2>Three days</h2><ol>{detail.timeline.map((x) => <li key={x}>{x}</li>)}</ol><p><b>Your effort:</b> {detail.buyerEffort}</p></article>
-      <article><h2>Example deliverable</h2><p>{detail.exampleDeliverable}</p><h3>Refund example</h3><p>{detail.refundExample}</p></article>
-      <article><h2>Controlled cohort</h2><p>Phase 1 is capped at 5 unique paid customers for this offer. {offer.cohortPlaces?.placesRemaining !== undefined && offer.cohortPlaces?.placesRemaining !== null ? `${offer.cohortPlaces.placesRemaining} places left.` : 'Places are checked before payment.'} Expansion needs measured cohort targets and explicit approval.</p>{offer.slug === 'client-acquisition-operator' && <p>Strongest intake gate: the sprint does not start until offer, price, ideal customer, proof, authorised channel and exclusions are clear.</p>}</article>
     </div>
+    <details className="flagship-more">
+      <summary>Limits, refund and cohort</summary>
+      <div className="flagship-more-grid">
+        <article><h2>Never promised</h2><ul>{detail.neverPromise.map((x) => <li key={x}>{x}</li>)}</ul><h3>Not for</h3><ul>{detail.notFor.map((x) => <li key={x}>{x}</li>)}</ul></article>
+        <article><h2>Example deliverable</h2><p>{detail.exampleDeliverable}</p><h3>Refund example</h3><p>{detail.refundExample}</p></article>
+        <article><h2>Controlled cohort</h2><p>Capped at 5 unique paid customers for this offer. {offer.cohortPlaces?.placesRemaining !== undefined && offer.cohortPlaces?.placesRemaining !== null ? `${offer.cohortPlaces.placesRemaining} places left.` : 'Places are checked before payment.'}</p>{offer.slug === 'client-acquisition-operator' && <p><b>Intake gate:</b> offer, price, ideal customer, proof, authorised channel and exclusions must be clear before the sprint starts.</p>}</article>
+      </div>
+    </details>
     {caseStudies.length > 0 && <div className="case-studies"><h2>Published cohort case studies</h2>{caseStudies.map((c: any) => <article key={c.id}><h3>{c.offerName}</h3><p>{c.startingBrief}</p><p>{c.workPerformed}</p><p>{c.evidence}</p>{c.blockedItems && <p>Blocked: {c.blockedItems}</p>}<p>{c.buyerReceived}</p><blockquote>{c.quote}</blockquote></article>)}</div>}
   </section>
 }
@@ -944,8 +1011,8 @@ function DetailPage({ offer, currencyNote, onNavigate, variant = 'public', accou
         <span className="simple-scope-top"><b>Database only</b><strong aria-busy={!(offer as any).scholarshipPrices?.database?.display}>{(offer as any).scholarshipPrices?.database?.display || 'Checking live price'}</strong></span>
         <span className="database-scope-lines"><span>{shippedRoutesLabel} routes</span><span>Watermarked CSV, signed download</span><span>No preparation workflows</span></span>
       </label>}</div>
-      {offer.slug === 'scholarship-operator' && <p className="capacity-state" role="status">Standalone sprint closed to new purchases and renewals. Existing paid orders keep fulfilment and refund rights. Database and bundle remain open.</p>}
-      {offer.slug === 'grant-hunter-operator' && <p className="capacity-state" role="status">New Grant purchases and renewals are paused during the flagship cohort. Existing orders keep fulfilment and refund rights.</p>}
+      
+      
       {capacityClosed && !isBundle && !isDatabase && selectedScope && !selectedScope.quoteOnly && <p className="capacity-state" role="status">All four agent places are busy right now. No payment is taken while full.</p>}
       <div className="execution-actions">{buy}</div>
       <TermsDisclosure offer={offer} scope={selectedScope} currencyNote={currencyNote} />
@@ -1886,9 +1953,9 @@ function DashboardPage({ page, offers, currencyNote, marketplaceRoute, onNavigat
       <div className="login-tabs" role="tablist" aria-label="Login method"><button type="button" role="tab" aria-selected={loginMode === 'password'} onClick={() => setLoginMode('password')}>Password</button><button type="button" role="tab" aria-selected={loginMode === 'code'} onClick={() => setLoginMode('code')}>Email code</button></div>
       {loginMode === 'password'
         ? <form className="buyer-auth" onSubmit={login}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />{error && <p role="alert" className="buyer-error">{error}</p>}
-    <p className="login-form-note">The agent does the work. Your dashboard shows the proof.</p><button className="button button-dark" disabled={Boolean(authAction)}>{'Login to dashboard'}{authAction === 'password' && <BusySkeleton />}</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
-        : <form className="buyer-auth" onSubmit={verifyCode}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><button type="button" className="button button-quiet" disabled={!email || Boolean(authAction) || loginCodeCooldown > 0} aria-live="polite" onClick={requestCode}>{loginCodeCooldown > 0 ? `Send another code in ${loginCodeCooldown}s` : 'Email me a login code'}{authAction === 'code-request' && <BusySkeleton />}</button><p>Up to 3 login code requests per day, with a 60 second wait between requests. The response is the same whether or not the email has an account.</p>{codeSent && <p role="status">{codeSent}</p>}<label>6 digit code<input value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="123456" required /></label>{error && <p role="alert" className="buyer-error">{error}</p>}
-    <button className="button button-dark" disabled={code.length !== 6 || Boolean(authAction)}>{'Login with code'}{authAction === 'code-verify' && <BusySkeleton />}</button><p>Code expires in 10 minutes and works once.</p></form>}
+    <button className="button button-dark" disabled={Boolean(authAction)}>{'Login to dashboard'}{authAction === 'password' && <BusySkeleton />}</button><p>No password yet? Use the confirmation link emailed after payment, or the Email code tab.</p></form>
+        : <form className="buyer-auth" onSubmit={verifyCode}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label><button type="button" className="button button-quiet" disabled={!email || Boolean(authAction) || loginCodeCooldown > 0} aria-live="polite" onClick={requestCode}>{loginCodeCooldown > 0 ? `Send another code in ${loginCodeCooldown}s` : 'Email me a login code'}{authAction === 'code-request' && <BusySkeleton />}</button><p>Up to 3 login code requests per day, with a 60 second wait between requests. The response is the same whether or not the email has an account.</p>{codeSent && <p role="status">{codeSent}</p>}<SixDigitCode value={code} onChange={setCode} disabled={Boolean(authAction)} />{error && <p role="alert" className="buyer-error">{error}</p>}
+    <button className="button button-dark" disabled={!/^\d{6}$/.test(code) || Boolean(authAction)}>{'Login with code'}{authAction === 'code-verify' && <BusySkeleton />}</button><p>Code expires in 10 minutes and works once.</p></form>}
     </div></section>
   </main>
   const briefComplete = (entry: any) => entry.states?.brief?.complete ?? entry.inputPackStatus === 'complete'

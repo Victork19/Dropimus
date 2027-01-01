@@ -366,7 +366,6 @@
 .buyer-app .login-panel .buyer-auth{display:grid!important;gap:16px!important}
 .buyer-app .login-panel .buyer-auth label{min-width:0!important}
 .buyer-app .login-panel .buyer-auth input{width:100%!important;max-width:100%!important;box-sizing:border-box!important}
-.buyer-app .login-form-note{margin:2px 0 0!important;padding:14px 16px!important;border-radius:16px!important;background:#F7F7F7!important;color:#090A0D!important;font-size:14px!important;line-height:1.45!important}
 .buyer-app .login-panel .dashboard-promise{display:none!important}
 @media(max-width:760px){
   .execution-hero .hero-record-orb{height:160px}
@@ -435,33 +434,6 @@
 .buyer-app .login-card .buyer-auth input:focus{
   border-color:#4055E8!important;background:#FFFFFF!important;
   outline:3px solid #4055E8!important;outline-offset:0}
-.buyer-app .login-card .login-form-note{
-  margin:2px 0 0!important;padding:15px 17px!important;border-radius:14px!important;
-  border:1px solid rgba(9,10,13,.1)!important;background:#D7E64B!important;
-  color:#090A0D!important;font-size:14.5px!important;font-weight:600!important;line-height:1.45!important}
-.buyer-app .login-card .buyer-auth .button-dark{
-  width:100%!important;min-height:58px!important;padding:16px 20px!important;
-  border:0!important;border-radius:16px!important;background:#090A0D!important;
-  color:#D7E64B!important;font:750 16px 'Geist',system-ui,sans-serif!important;
-  letter-spacing:.01em;cursor:pointer;box-shadow:0 14px 30px rgba(9,10,13,.22)!important;
-  transition:background 160ms ease,color 160ms ease,transform 100ms ease}
-.buyer-app .login-card .buyer-auth .button-dark:hover:not(:disabled){
-  background:#4055E8!important;color:#FFFFFF!important}
-.buyer-app .login-card .buyer-auth .button-dark:active:not(:disabled){transform:scale(.99)}
-.buyer-app .login-card .buyer-auth .button-dark:disabled{opacity:.55;cursor:not-allowed}
-.buyer-app .login-card .buyer-auth .button-quiet{
-  width:100%!important;min-height:54px!important;border-radius:16px!important;
-  border:1.5px solid #090A0D!important;background:#FFFFFF!important;color:#090A0D!important;
-  font:700 15px 'Geist',system-ui,sans-serif!important;cursor:pointer}
-.buyer-app .login-card .buyer-auth>p{
-  margin:0!important;color:rgba(9,10,13,.66)!important;
-  font-size:13.5px!important;line-height:1.55!important}
-.buyer-app .login-card .buyer-auth .buyer-error{
-  padding:13px 15px;border-radius:12px;background:#090A0D;color:#FFFFFF!important;font-weight:650}
-@media(max-width:1080px){
-  .buyer-app .login-panel{padding:34px 22px 58px!important}
-  .buyer-app .login-card{width:min(520px,100%)}
-}
 @media(max-width:560px){
   .buyer-app .login-panel{padding:24px 16px 48px!important}
   .buyer-app .login-card{padding:28px 22px;border-radius:24px}
@@ -470,7 +442,23 @@
 }
 @media(prefers-reduced-motion:reduce){
   .buyer-app .login-card .login-tabs button,
-  .buyer-app .login-card .buyer-auth .button-dark{transition:none}
+  
+.buyer-app .login-card .buyer-auth .button-dark{transition:none}
+}
+
+.buyer-app .login-card .login-code-field{
+  min-width:0;margin:0;padding:0;border:0}
+.buyer-app .login-card .login-code-field legend{
+  padding:0;margin:0 0 8px;color:#090A0D;font-size:13.5px;font-weight:700;letter-spacing:.01em}
+.buyer-app .login-card .login-code-boxes{
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.buyer-app .login-card .buyer-auth .login-code-box{
+  min-height:60px!important;padding:12px 4px!important;text-align:center;
+  font:750 22px 'Geist',system-ui,sans-serif!important;caret-color:#4055E8}
+.buyer-app .login-card .buyer-auth .login-code-box:disabled{opacity:.55}
+@media(max-width:560px){
+  .buyer-app .login-card .login-code-boxes{gap:6px}
+  .buyer-app .login-card .buyer-auth .login-code-box{min-height:56px!important;font-size:20px!important}
 }
 
 /* Desk agent scope editor, 31 Dec 2026: existing soft-card language,
