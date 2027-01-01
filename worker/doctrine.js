@@ -6,7 +6,7 @@ import { scarLayerSummary, SCAR_LAYER_VERSION } from "./scar-layer.js";
 import { groqReviewerStatus } from "./groq-scar-reviewer.js";
 import { SKILL_BODIES } from "./skill-bodies.js";
 import { PUBLIC_FIRST_POLICY } from "./public-first.js";
-import { cachedRead, invalidateCachedReads } from "./d1-reads.js";
+import { cachedRead, ensureOnce, invalidateCachedReads } from "./d1-reads.js";
 import { poolDemandRows, poolDemandUnionSql, isMissingWindowCompletedColumn } from "./capacity-pool.js";
 import { SPRINT_CAPACITY, WORKLOAD_WEIGHTS } from "./pricing.js";
 export { PUBLIC_FIRST_POLICY };
@@ -276,11 +276,11 @@ export async function capacitySettings(env, { forceFresh = false } = {}) {
 }
 async function capacitySettingsFresh(env) {
   await ensureDoctrine(env).catch(() => {});
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS capacity_settings (
+  await ensureOnce(env, "capacity-settings-table", () => env.DB.prepare(`CREATE TABLE IF NOT EXISTS capacity_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1), target_minutes_per_execution INTEGER NOT NULL DEFAULT 120,
     minimum_minutes_per_execution INTEGER NOT NULL DEFAULT 25, max_queue_wait_hours INTEGER NOT NULL DEFAULT 48,
     connection_window_minutes INTEGER NOT NULL DEFAULT 30, manual_extra_daily_minutes INTEGER NOT NULL DEFAULT 0,
-    sales_paused INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run().catch(() => {});
+    sales_paused INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run().catch(() => {}));
   await ensureCapacitySettingsColumns(env);
   const row = await env.DB.prepare("SELECT * FROM capacity_settings WHERE id = 1").first().catch(() => null);
   return {
@@ -412,7 +412,7 @@ async function capacityStateFresh(env, excludeOrderId = null, slug = null) {
   const settings = await capacitySettings(env);
   // One pool demand set: active sprint, bundle and legacy work plus
   // pending checkout, bundle and capacity reservations, deduplicated.
-  const poolRows = await poolDemandRows(env, { forceFresh: true }).catch(() => []);
+  const poolRows = await poolDemandRows(env).catch(() => []); // 30s pool cache; checkout gate force-freshes admission separately
   const activeRows = poolRows.filter((r) => r.kind === "active" && r.id !== excludeOrderId);
   const reservationRows = poolRows.filter((r) => r.kind !== "active" && r.id !== excludeOrderId);
   const bySlug = {};
