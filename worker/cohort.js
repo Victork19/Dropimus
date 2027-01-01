@@ -220,9 +220,9 @@ export async function publishedCaseStudies(env) {
   if (!env?.DB || !(await ensureCohortSchema(env))) return [];
   const rows = ((await env.DB.prepare(`SELECT f.slug, f.buyer_quote, f.outcome_json, f.updated_at, o.scope_snapshot_json
     FROM flagship_cohort_feedback f JOIN outcome_orders o ON o.id = f.order_id
-    WHERE f.case_study_permission = 1 AND f.case_study_status = 'published'
+    WHERE f.slug IN (${FLAGSHIP_SLUGS.map(() => '?').join(',')}) AND f.case_study_permission = 1 AND f.case_study_status = 'published'
       AND f.buyer_quote IS NOT NULL AND o.payment_environment = 'live' AND coalesce(o.is_test,0) = 0
-    ORDER BY f.updated_at DESC LIMIT 12`).all().catch(() => ({ results: [] }))).results || []);
+    ORDER BY f.updated_at DESC LIMIT 12`).bind(...FLAGSHIP_SLUGS).all().catch(() => ({ results: [] }))).results || []);
   return rows.map((row) => {
     const outcome = parseJson(row.outcome_json, {});
     const snapshot = parseJson(row.scope_snapshot_json, {});

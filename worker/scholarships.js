@@ -25,9 +25,9 @@ import { scholarshipProductGate, valueHoldsActive, VALUE_HOLDS } from './value-s
 export const BUNDLE = Object.freeze({
   slug: 'scholarship-full-access-applications',
   executionSlug: 'scholarship-operator',
-  executionName: 'Scholarship Preparation Sprint',
+  executionName: 'Scholarship Pursuit',
   scopeId: 'scholarship-full-access-applications',
-  scopeName: 'Scholarship Preparation: Full Access + Preparation Workflows',
+  scopeName: 'Scholarship Pursuit: Full Access + Preparation Workflows',
   priceMinor: 1490000,
   usdPriceMinor: 1200,
   plannedPriceMinor: 1990000,

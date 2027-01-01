@@ -21,10 +21,10 @@ test('unified catalog: one component, one card system for public and Buy more', 
 })
 
 test('unified catalog: four marketed categories plus closed airdrop stub, scope prices, windows and caps', () => {
-  for (const name of ['Job Search Sprint', 'Scholarship Preparation Sprint', 'Funding & Grant Pursuit', 'Client Acquisition Sprint']) {
+  for (const name of ['Job Search Sprint', 'Scholarship Pursuit', 'Funding & Grant Pursuit', 'Client Acquisition Sprint']) {
     assert.match(executions, new RegExp(name))
   }
-  for (const price of ['₦5,000', 'job-sprint-3d', 'scholarship-sprint-3d', 'grant-sprint-3d', 'client-sprint-3d']) {
+  for (const price of ['₦5,000', '₦14,900', 'job-sprint-3d', 'scholarship-full-access-applications', 'grant-sprint-3d', 'client-sprint-3d']) {
     assert.ok(executions.includes(price), `price ${price}`)
   }
   assert.match(catalog, /SimpleBullets/, 'three bullets per offer')

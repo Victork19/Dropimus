@@ -14,13 +14,13 @@ const SPRINTS = {
   "airdrop-hunting-operator": ["airdrop-sprint-3d", { researched: 25, eligibilityChecked: 15, prepared: 5, monitoringBatches: 9, submitted: 5 }, { researched: 10, eligibilityChecked: 5, prepared: 1, monitoringBatches: 3, submitted: 0 }],
 };
 
-test("flagship categories sell one controlled ₦5,000 / 3-day sprint", () => {
+test("Job and Client sell ₦5,000 sprints, scholarship sprint removed legacy only", () => {
   assert.deepEqual(Object.keys(CATALOG_STRATEGY).sort(), Object.keys(SPRINTS).sort());
   for (const [slug, [id, caps, floors]] of Object.entries(SPRINTS)) {
     const entry = CATALOG_STRATEGY[slug];
-    assert.equal(entry.defaultScopeId, id, slug);
+    assert.equal(entry.defaultScopeId, slug === "scholarship-operator" ? "scholarship-full-access-applications" : id, slug);
     const purchasable = entry.scopes.filter((s) => s.purchasable);
-    assert.equal(purchasable.length, slug === "scholarship-operator" ? 2 : ["grant-hunter-operator","airdrop-hunting-operator"].includes(slug) ? 0 : 1, `${slug}: one sprint scope, plus the Scholarship Pursuit execution bundle scope`);
+    assert.equal(purchasable.length, slug === "scholarship-operator" ? 1 : ["grant-hunter-operator","airdrop-hunting-operator"].includes(slug) ? 0 : 1, `${slug}: purchasable scopes`); if (slug === "scholarship-operator") assert.equal(purchasable[0].id, "scholarship-full-access-applications");
     const sprint = entry.scopes.find((s) => s.id === id);
     assert.equal(sprint.id, id); assert.equal(sprint.kind, "sprint");
     assert.equal(sprint.ngn, 5000); assert.equal(sprint.days, 3);
@@ -28,7 +28,7 @@ test("flagship categories sell one controlled ₦5,000 / 3-day sprint", () => {
     assert.deepEqual(sprint.floors, floors, slug);
     assert.equal(sprint.floors.submitted, 0, `${slug}: submitted distinct cap, no false floor`);
     for (const [stage, floor] of Object.entries(floors)) assert.ok(floor <= caps[stage], `${slug} ${stage} floor within cap`);
-    assert.deepEqual(OPERATOR_PRICING[slug].windows.map((w) => w.id), slug === "scholarship-operator" ? [id, "scholarship-full-access-applications"] : ["grant-hunter-operator","airdrop-hunting-operator"].includes(slug) ? [] : [id], `${slug} windows`);
+    assert.deepEqual(OPERATOR_PRICING[slug].windows.map((w) => w.id), slug === "scholarship-operator" ? ["scholarship-full-access-applications"] : ["grant-hunter-operator","airdrop-hunting-operator"].includes(slug) ? [] : [id], `${slug} windows`);
   }
 });
 
@@ -79,12 +79,12 @@ test("refund formula binds floors only, submitted never counts", () => {
 
 test("new sprint snapshot carries floors, refund and capacity truth", () => {
   const snap = scopeSnapshot("scholarship-operator", "scholarship-sprint-3d");
-  assert.equal(snap.version, 6); assert.equal(snap.contractVersion, "open-sprint-v1"); assert.equal(snap.floorsFrozenAtPurchase, true); assert.equal(snap.ngn, 5000); assert.equal(snap.days, 3);
+  assert.equal(snap.version, 7); assert.equal(snap.contractVersion, "open-sprint-v1"); assert.equal(snap.floorsFrozenAtPurchase, true); assert.equal(snap.ngn, 5000); assert.equal(snap.days, 3);
   assert.deepEqual(snap.floors, SPRINTS["scholarship-operator"][2]);
   assert.equal(snap.submittedFloor, 0);
   assert.match(snap.refundPolicy, /frozen refund weight/);
   assert.equal(snap.sprintCapacity.maxActiveSprints, 4);
-  assert.equal(snap.validationState, "open_capacity_controlled");
+  assert.equal(snap.validationState, "removed_existing_orders_only"); assert.equal(snap.purchasable, false); assert.equal(snap.renewable, false);
 });
 
 test("positioning states sprint, floors and submitted truth without walls", () => {

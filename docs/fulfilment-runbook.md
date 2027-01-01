@@ -52,7 +52,7 @@ raise capacity or promise submitted volume from this runbook.
 - Job Search Sprint: role fit and eligibility first, tailored
   answers from the CV, no fake employment or skills. Salary within brief
   or standard range is decided by agents, not asked.
-- Scholarship Preparation Sprint: 10 qualifying workflows researched, screened and prepared in 3 days. Bundle direct payment first, brief in dashboard, refund or reduced scope if fewer than 10 qualify after complete brief.
+- Scholarship Pursuit bundle: 10 qualifying workflows researched, screened and prepared over 14 days. Direct payment first, brief in dashboard, refund or reduced scope if fewer than 10 qualify after complete brief. Standalone sprint removed for new purchases and renewals; existing paid orders keep fulfilment and refund rights.
   Submitted cap 10, minimum 0. Deadline ownership named per item, exact
   deadlines checked on the official source before preparation counts.
 - Funding and Grant Pursuit: non-flagship, new purchases paused during cohort, existing orders protected. Project, business or nonprofit funding, not personal study funding. Account-first routes stage the buyer step

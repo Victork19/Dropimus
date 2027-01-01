@@ -94,7 +94,7 @@ under docs/csv-licence.md, draft pending Victor and legal.
 
 ## Execution integration
 
-Full Access + Applications is a Scholarship Preparation Sprint execution scope
+Full Access + Preparation Workflows is a Scholarship Pursuit execution scope
 (scholarship-full-access-applications), not a separate product.
 /scholarships is only the landing and feasibility route into that
 execution purchase. Checkout creates a linked outcome_orders

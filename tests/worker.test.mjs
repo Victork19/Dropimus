@@ -969,7 +969,7 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, another 
   r = await tool("catalog_create", { slug: "test-outcome", offer, approval_evidence: evidence,
     approval_token: await approve({ action: "catalog_create", slug: "test-outcome", offer }) });
   assert.equal(r.ok, false);
-  assert.match(r.error, /flagship portfolio is three sprints/);
+  assert.match(r.error, /flagship portfolio is two sprints/);
   assert.equal(db.prepare("SELECT count(*) AS count FROM outcome_catalog WHERE slug = 'test-outcome'").get().count, 0);
   // Seed an archived historical row directly to exercise update/archive/delete.
   db.prepare(`INSERT INTO outcome_catalog
@@ -1900,13 +1900,13 @@ test("scope taxonomy: four marketed plus closed airdrop preserved internally, st
   const r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.deepEqual(r.json.offers.map((o) => [o.slug, o.name, o.pilotDisplay]), [
     ["job-application-operator", "Job Search Sprint", "₦5,000"],
-    ["scholarship-operator", "Scholarship Preparation Sprint", "₦5,000"],
     ["client-acquisition-operator", "Client Acquisition Sprint", "₦5,000"],
+    ["scholarship-operator", "Scholarship Pursuit", "₦14,900"],
     ["grant-hunter-operator", "Funding & Grant Pursuit", "₦5,000"],
   ]);
-  const scholarship = r.json.offers[1];
-  assert.match(scholarship.outcome, /10 qualifying scholarship workflows/i);
-  assert.match(scholarship.outcome, /Personal education funding/i); assert.equal(scholarship.scopes.length, 2); assert.equal(scholarship.scopes[1].id, "scholarship-full-access-applications"); assert.equal(scholarship.scopes[1].recordCount, 15204); assert.equal(scholarship.scopes[1].shippedRecordCount, 15204); assert.equal(scholarship.scopes[1].floors.prepared, 10); assert.equal(scholarship.scopes[1].partnerRateBps, undefined);
+  const scholarship = r.json.offers.find((o) => o.slug === "scholarship-operator");
+  assert.match(scholarship.outcome, /10 qualifying preparation workflows/i);
+  assert.match(scholarship.outcome, /Personal education funding/i); assert.equal(scholarship.flagship, false); assert.equal(scholarship.scopes.length, 1); assert.equal(scholarship.scopes[0].id, "scholarship-full-access-applications"); assert.equal(scholarship.scopes[0].recordCount, 15204); assert.equal(scholarship.scopes[0].shippedRecordCount, 15204); assert.equal(scholarship.scopes[0].floors.prepared, 10); assert.equal(scholarship.scopes[0].partnerRateBps, undefined); assert.ok(!scholarship.scopes.some((scope) => scope.id === "scholarship-sprint-3d"));
   assert.match(scholarship.notIncluded.join(" "), /Project or business funding/i);
   const grant = r.json.offers[3];
   assert.match(grant.outcome, /guaranteed minimum 5 funding opportunities researched/i);
@@ -1918,12 +1918,12 @@ test("scope taxonomy: four marketed plus closed airdrop preserved internally, st
   const cookie = await buyerCookie(env, db);
   const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   assert.equal(me.json.orders[0].id, "vo_abcdef0123456789");
-  assert.equal(me.json.orders[0].offerName, "Scholarship Preparation Sprint", "historical order maps slug to current name");
+  assert.equal(me.json.orders[0].offerName, "Scholarship Pursuit", "historical order maps slug to current name");
   assert.equal(db.prepare("SELECT offer_name FROM outcome_orders WHERE id = 'vo_abcdef0123456789'").get().offer_name, "Scholarship Application Operator");
   const status = await call(env, "/api/outcomes/status?id=vo_abcdef0123456789&token=buyer-token");
-  assert.equal(status.json.entry.offerName, "Scholarship Preparation Sprint");
+  assert.equal(status.json.entry.offerName, "Scholarship Pursuit");
   const queue = await call(env, "/api/outcomes/operator/queue", { headers: { Cookie: await adminCookie(env) } });
-  assert.equal(queue.json.entries.find((e) => e.id === "vo_abcdef0123456789").offerName, "Scholarship Preparation Sprint");
+  assert.equal(queue.json.entries.find((e) => e.id === "vo_abcdef0123456789").offerName, "Scholarship Pursuit");
   const executions = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const workerSource = readFileSync(new URL("../worker/executions.js", import.meta.url), "utf8");
@@ -2101,7 +2101,7 @@ test("edge: checkout idempotency replays one order, rejects key reuse for differ
   let count = 0;
   globalThis.fetch = async () => Response.json({ checkout_url: `https://pay.example.test/${++count}`, checkout_id: `chk_i${count}` });
   try {
-    const body = { slug: "scholarship-operator", name: "Buyer One", email: "buyer@example.com", details: "Masters data science, documents ready, multiple eligible scholarships.", consent: true, idempotencyKey: "checkout-key-1234567890" };
+    const body = { slug: "job-application-operator", scopeId: "job-sprint-3d", name: "Buyer One", email: "buyer@example.com", details: "Remote Python roles, CV ready, strongest matches first.", consent: true, inputPack: INPUT_PACKS["job-application-operator"], idempotencyKey: "checkout-key-1234567890" };
     const first = await call(env, "/api/outcomes/checkout", { method: "POST", body });
     const second = await call(env, "/api/outcomes/checkout", { method: "POST", body });
     assert.equal(first.status, 200, first.text);
@@ -2109,7 +2109,7 @@ test("edge: checkout idempotency replays one order, rejects key reuse for differ
     assert.equal(second.json.id, first.json.id);
     assert.equal(second.json.idempotentReplay, true);
     assert.equal(db.prepare("SELECT count(*) AS c FROM outcome_orders").get().c, 1);
-    const clash = await call(env, "/api/outcomes/checkout", { method: "POST", body: { ...body, slug: "client-acquisition-operator" } });
+    const clash = await call(env, "/api/outcomes/checkout", { method: "POST", body: { ...body, email: "other@example.com" } });
     assert.equal(clash.status, 409);
     assert.equal(db.prepare("SELECT count(*) AS c FROM outcome_orders").get().c, 1);
   } finally { globalThis.fetch = originalFetch; }

@@ -263,7 +263,7 @@ export function ScholarshipsPage() {
       const data = await response.json().catch(() => ({}))
       if (data.code === 'login_required') throw new Error('Create your account with the email code below first. No payment was taken.')
       if (data.code === 'email_required') throw new Error('Enter the email where your CSV should be sent. No payment was taken.')
-      if (data.code === 'capacity_full') { setCheckoutNotice('All four agent places are busy right now. No payment was taken while full.'); openRequest(product === 'database' ? 'scholarship-sprint-3d' : 'scholarship-full-access-applications'); return }
+      if (data.code === 'capacity_full') { setCheckoutNotice('All four agent places are busy right now. No payment was taken while full.'); openRequest(product === 'database' ? 'scholarship-database-access' : 'scholarship-full-access-applications'); return }
       if (!response.ok || !data.ok) throw new Error('Checkout could not start. Nothing was charged. Please retry shortly.')
       if (data.checkout_url) { setCheckoutUrl(data.checkout_url); window.location.assign(data.checkout_url) }
       else if (data.code === 'check_email') setCheckoutNotice('Check that email inbox. If access or a checkout is already active for it, the secure link is sent there only. No new payment was taken.')
@@ -439,7 +439,7 @@ export function ScholarshipsPage() {
         )}
 
         <section className="sch-product-head" aria-label="Scholarship database products">
-          <p className="scholarships-kicker">Scholarship Preparation Sprint · Flagship service, database lead product</p>
+          <p className="scholarships-kicker">Scholarship Pursuit · Non-flagship database + preparation</p>
           <h1>Scholarship database</h1>
           <p className="sch-product-lede">Pay once. Your labelled CSV is emailed after payment. Add preparation and an agent does the work, then uploads proof.</p>
           <div className="sch-spec-pills" aria-label="Database specifications">
@@ -451,8 +451,8 @@ export function ScholarshipsPage() {
           {indicativeNote && <p className="sch-product-note">{indicativeNote}</p>}
           {entitled && <p className="scholarships-access">Access active until {new Date(me.entitlement.expiresAt).toLocaleDateString('en-NG', { dateStyle: 'long' })}.</p>}
           <figure className="sch-umbrella-image">
-            <img src="/img/scholarship-checklist.svg" alt="Scholarship Preparation Sprint and database lead product" />
-            <figcaption><span>Scholarship Preparation Sprint</span><span>{buyerCount.toLocaleString()} routes</span><span>CSV or preparation</span></figcaption>
+            <img src="/img/scholarship-checklist.svg" alt="Scholarship Pursuit database and preparation workflows" />
+            <figcaption><span>Scholarship Pursuit</span><span>{buyerCount.toLocaleString()} routes</span><span>CSV or preparation</span></figcaption>
           </figure>
           <details className="scholarships-claim">
             <summary>What the {buyerCount.toLocaleString()} count means, exactly</summary>
@@ -469,7 +469,7 @@ export function ScholarshipsPage() {
             {entitled
               ? <p className="sch-choice-state">{upgradeAvailable ? 'Active. Download your CSV, or upgrade below.' : 'Included in your access.'}</p>
               : !offerVerified ? <button type="button" className="sch-primary" disabled aria-busy={offerState === 'checking'}>{priceChecking}</button>
-              : databaseHeld ? <button type="button" className="sch-primary" onClick={() => openRequest('scholarship-sprint-3d')}>Request execution</button> : <a className="sch-primary" href="#database-checkout" onClick={() => setDirectProduct('database')}>Pay for database</a>}
+              : databaseHeld ? <button type="button" className="sch-primary" onClick={() => openRequest('scholarship-database-access')}>Request execution</button> : <a className="sch-primary" href="#database-checkout" onClick={() => setDirectProduct('database')}>Pay for database</a>}
           </article>
           <article className="sch-choice sch-choice-featured">
             <p className="scholarships-kicker">Database + Preparation</p>
@@ -504,7 +504,7 @@ export function ScholarshipsPage() {
               {directProduct === 'bundle' && <input value={requestName} onChange={(e) => setRequestName(e.target.value)} placeholder="Your name" autoComplete="name" required minLength={2} aria-label="Your name" />}
               <input id="database-email" value={guestEmail} onChange={(e) => { setGuestEmail(e.target.value); setCheckoutError('') }} placeholder="Email for your CSV" type="email" inputMode="email" autoComplete="email" aria-label="Email for your CSV" aria-invalid={Boolean(checkoutError)} />
               <button type="submit" className="sch-primary" disabled={paying || (directProduct === 'database' && databaseHeld) || !offerVerified} aria-busy={paying || offerState === 'checking'}>{paying ? 'Paying...' : !offerVerified ? priceChecking : directProduct === 'database' && databaseHeld ? 'Checkout closed right now' : `Pay · ${directProduct === 'bundle' ? bundleCharge : dbCharge}`}</button>
-              {databaseHeld && offerVerified && <p className="sch-checkout-status" role="status">Database checkout is closed right now. No payment is taken and no clock starts. <button type="button" className="sch-chip" onClick={() => openRequest('scholarship-sprint-3d')}>Request execution</button></p>}
+              {databaseHeld && offerVerified && <p className="sch-checkout-status" role="status">Database checkout is closed right now. No payment is taken and no clock starts. <button type="button" className="sch-chip" onClick={() => openRequest('scholarship-database-access')}>Request execution</button></p>}
               {paying && <p className="sch-checkout-status" role="status">Creating your Bachs checkout. Do not tap again.</p>}
               {checkoutError && <p className="scholarships-error sch-checkout-error" role="alert">{checkoutError}</p>}
               {checkoutNotice && <p className="sch-checkout-status" role="status">{checkoutNotice}</p>}
@@ -615,7 +615,7 @@ export function ScholarshipsPage() {
           <summary>Terms, clock and refunds</summary>
           <div>
             <p><strong>Database only, {dbPriceLabel}:</strong> email only, checkout, then watermarked CSV emailed once with a signed download link for 90 days. No dashboard search or preparation workflows. If download access cannot be activated, contact contact@dropimus.com and we will sort it out for you. No change-of-mind refund after download. Personal watermark on every row.</p>
-            <p><strong>Full Access + Preparation, {bundlePriceLabel}:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. {`Database buyers can add preparation for ${upgradePriceLabel} when upgrade is available; preparation remains the flagship service.`}</p>
+            <p><strong>Full Access + Preparation, {bundlePriceLabel}:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. {`Database buyers can add preparation for ${upgradePriceLabel} when upgrade is available; the standalone sprint is closed; existing paid orders keep fulfilment and refund rights.`}</p>
             {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
             <p><a href="/refunds">Refund policy</a> · <a href="/csv-licence">CSV licence</a> · <a href="/data-methodology">Data methodology</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/contact">Contact</a></p>
           </div>

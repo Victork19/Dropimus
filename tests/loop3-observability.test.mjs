@@ -80,7 +80,7 @@ test('OG/meta basics for known public routes, nothing for unknown', () => {
     assert.ok(shell.includes(tag), `index.html missing ${tag}`)
   }
   const scholarships = applyRouteMeta(shell, '/scholarships')
-  assert.match(scholarships, /<title>Scholarship Preparation Sprint · Dropimus<\/title>/)
+  assert.match(scholarships, /<title>Scholarship Pursuit · Dropimus<\/title>/)
   assert.match(scholarships, /property="og:url" content="https:\/\/dropimus\.com\/scholarships"/)
   assert.equal((scholarships.match(/property="og:title"/g) || []).length, 1, 'no duplicate og:title')
   assert.equal((scholarships.match(/name="twitter:title"/g) || []).length, 1, 'no duplicate twitter:title')

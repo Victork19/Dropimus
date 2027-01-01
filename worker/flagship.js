@@ -1,12 +1,14 @@
 // Flagship portfolio truth (Victor pasted plan, 1 Jan 2027).
-// Three flagship offers share one execution engine. Each keeps its own
-// buyer, promise, proof and fulfilment definition. Grant remains a
-// real legacy/non-flagship execution for existing orders, paused for
+// Two flagship offers share one execution engine. Each keeps its own
+// buyer, promise, proof and fulfilment definition. Victor removed the
+// NGN 5,000 Scholarship Preparation Sprint on 1 Jan 2027 so it cannot
+// cannibalise the NGN 14,900 Full Access + Preparation bundle.
+// Scholarship Pursuit remains a non-flagship category selling database
+// only and the bundle. Grant remains legacy/non-flagship, paused for
 // new purchases during the controlled flagship cohort.
 export const FLAGSHIP_UMBRELLA = "Dropimus turns serious opportunities into documented execution.";
 export const FLAGSHIP_SLUGS = Object.freeze([
   "job-application-operator",
-  "scholarship-operator",
   "client-acquisition-operator",
 ]);
 export const FLAGSHIP_ORDER = Object.freeze([...FLAGSHIP_SLUGS, "grant-hunter-operator"]);
@@ -14,11 +16,11 @@ export const FLAGSHIP_COHORT = Object.freeze({
   phase: "controlled_cohort",
   maxUniquePaidCustomersPerOffer: 5,
   targetPaidCustomersPerOffer: 5,
-  targetPaidCustomersTotal: 15,
-  targetCompletedWindows: 12,
+  targetPaidCustomersTotal: 10,
+  targetCompletedWindows: 8,
   targetFloorDeliveryRate: 0.8,
   maxRefundRateExclusive: 0.1,
-  targetRepeatReferralUpgrade: 4,
+  targetRepeatReferralUpgrade: 3,
   targetCaseStudiesPerOffer: 2,
   expansionRequires: "cohort targets measured plus explicit Victor approval",
 });
@@ -37,23 +39,6 @@ export const FLAGSHIP_OFFERS = Object.freeze({
     exampleDeliverable: "A screened role list with fit reasons, tailored application packs, receipt state per role and the exact buyer step for any blocked portal.",
     refundExample: "NGN 5,000 sprint: if half the prepared floor is missed and other floors are met, the prepared stage weight refunds part of the price by the frozen formula. No controllable work means a full refund.",
     cohortScopeIds: ["job-sprint-3d"],
-  }),
-  "scholarship-operator": Object.freeze({
-    slug: "scholarship-operator",
-    name: "Scholarship Preparation Sprint",
-    categoryName: "Scholarship Pursuit",
-    buyer: "Student or applicant with a realistic funding target but limited time or research capacity.",
-    promise: "Identify and prepare 10 qualifying scholarship workflows from your profile and documents over three days.",
-    neverPromise: ["Admission", "Funding", "Visa approval", "Guaranteed submission"],
-    proof: ["Eligibility basis", "Deadline", "Required documents", "Screening result", "Prepared materials", "Submission status"],
-    notFor: ["Anyone needing guaranteed funding or admission", "Anyone with no realistic eligibility basis or documents path", "Anyone expecting login-only portals to be submitted as them"],
-    timeline: ["Day 1: profile, eligibility screen and deadline order", "Day 2: 10 qualifying workflows and document checklists", "Day 3: prepared materials, permitted submissions, receipts and buyer steps"],
-    buyerEffort: "About 12 minutes for profile facts, then documents only when a matched route needs them.",
-    exampleDeliverable: "10 workflows, each with eligibility basis, deadline, documents, screening result, prepared sections and submission status.",
-    refundExample: "NGN 5,000 sprint: researched, screened and prepared floors are refundable by frozen stage weights. Prepared is not submitted, and submitted minimum is 0.",
-    cohortScopeIds: ["scholarship-sprint-3d"],
-    databaseRole: "lead_product_or_add_on",
-    flagshipService: "preparation",
   }),
   "client-acquisition-operator": Object.freeze({
     slug: "client-acquisition-operator",
@@ -79,7 +64,7 @@ export const NON_FLAGSHIP_GRANT = Object.freeze({
   newPurchases: "paused_during_flagship_cohort",
   existingOrders: "fulfilment and refund rights preserved",
   renewal: "paused_during_flagship_cohort",
-  reason: "Controlled proof focuses on Job, Scholarship Preparation and Client Acquisition first. Grant is not erased.",
+  reason: "Controlled proof focuses on Job Search and Client Acquisition first. Grant is not erased.",
 });
 export function isFlagshipSlug(slug) { return FLAGSHIP_SLUGS.includes(slug); }
 export function flagshipOffer(slug) { return FLAGSHIP_OFFERS[slug] || null; }
@@ -170,13 +155,13 @@ export function cohortTargets(records = [], incidents = []) {
     measuredCompleted: allCompleted.filter((row) => row.fulfilmentMinutes != null && row.fulfilmentCostComplete).length,
   };
   const targets = {
-    fivePaidPerOffer: FLAGSHIP_SLUGS.every((slug) => offers[slug].targets.paidCustomers),
-    fifteenPaidTotal: summary.paidCustomers >= FLAGSHIP_COHORT.targetPaidCustomersTotal,
-    twelveCompleted: summary.completedWindows >= FLAGSHIP_COHORT.targetCompletedWindows,
+    paidPerOffer: FLAGSHIP_SLUGS.every((slug) => offers[slug].targets.paidCustomers),
+    paidTotal: summary.paidCustomers >= FLAGSHIP_COHORT.targetPaidCustomersTotal,
+    completedWindows: summary.completedWindows >= FLAGSHIP_COHORT.targetCompletedWindows,
     floorDelivery80: summary.floorDeliveryRate != null && summary.floorDeliveryRate >= FLAGSHIP_COHORT.targetFloorDeliveryRate,
     refundBelow10: summary.refundRate != null && summary.refundRate < FLAGSHIP_COHORT.maxRefundRateExclusive,
     noUncontainedIncident: uncontained.length === 0,
-    repeatReferralUpgrade4: summary.repeatReferralUpgradeCustomers >= FLAGSHIP_COHORT.targetRepeatReferralUpgrade,
+    repeatReferralUpgrade: summary.repeatReferralUpgradeCustomers >= FLAGSHIP_COHORT.targetRepeatReferralUpgrade,
     caseStudies2PerOffer: FLAGSHIP_SLUGS.every((slug) => offers[slug].targets.caseStudies),
     measuredMinutesAndCost: allCompleted.length > 0 && summary.measuredCompleted === allCompleted.length,
   };

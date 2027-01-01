@@ -1,13 +1,13 @@
 # Dropimus Executions marketplace
 
-Scope access consistency note, 31 December 2026: three flagship 3-day sprints, Grant non-flagship paused, scholarship database lead product or add-on.
+Scope access consistency note, 31 December 2026: two flagship 3-day sprints, Scholarship Pursuit non-flagship database + bundle, Grant non-flagship paused. Standalone scholarship sprint removed 1 January 2027 for new purchases and renewals; existing paid orders protected.
 Older longer-window, extra-outcome or per-batch-approval copy is stale.
 See docs/fulfilment-runbook.md for the scope access model.
 
 Marketing and checkout live on dropimus.com. The buyer dashboard is a
 separate app shell at app.dropimus.com (create password, login,
 approvals, evidence, files, tracking) with no landing masthead or
-footer. Desk is separate at desk.dropimus.com. Flagship portfolio 1 Jan 2027: Job Search Sprint, Scholarship Preparation Sprint, Client Acquisition Sprint. Grant is non-flagship paused for new purchases; paid Airdrop killed. Visa is archived inactive and not purchasable; existing Visa orders are preserved.
+footer. Desk is separate at desk.dropimus.com. Flagship portfolio 1 Jan 2027: Job Search Sprint and Client Acquisition Sprint. Scholarship Pursuit is non-flagship database + bundle; standalone sprint removed for new purchases and renewals, existing paid orders protected. Grant is non-flagship paused for new purchases; paid Airdrop killed. Visa is archived inactive and not purchasable; existing Visa orders are preserved.
 Scholarship is personal education funding with profile and documents
 supplied once for multiple eligible applications. Grant is project,
 business or nonprofit funding, not personal study funding. Slugs, order

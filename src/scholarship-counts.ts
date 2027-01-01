@@ -22,5 +22,4 @@ export const SCHOLARSHIP_PRICE_LABELS = {
   database: '₦4,900',
   bundle: '₦14,900',
   upgrade: '₦10,000',
-  sprint: '₦5,000',
 } as const

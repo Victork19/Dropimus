@@ -89,7 +89,7 @@ const setSessionCookie = (headers, request, value, maxAge) => {
   headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0${domain}`)
   if (domain) headers.append('Set-Cookie', `${legacyCookieName}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`)
 }
-const buildVersion = (typeof process !== 'undefined' && process.env?.DROPIMUS_BUILD_VERSION) || 'flagship-cohort-2027-01-01'
+const buildVersion = (typeof process !== 'undefined' && process.env?.DROPIMUS_BUILD_VERSION) || 'two-flagship-scholarship-bundle-2027-01-01'
 const configuredValue = (value) => {
   const text = String(value ?? '').trim()
   return text.length >= 2 && ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'"))) ? text.slice(1, -1).trim() : text

@@ -31,14 +31,14 @@ async function call(env, path, { method = "GET", body, headers = {} } = {}) {
 const grantPack = { applicant_type: "Registered business", funding_purpose: "Equipment for studio", sector: "Media", operating_country: "Nigeria" };
 const jobPack = { target_role: "Remote support", target_location: "Remote", experience_context: "Three years support" };
 
-test("canonical offers expose one sprint scope at ₦5,000, scholarship also exposes its execution bundle scope", async () => {
+test("canonical offers expose Job and Client ₦5,000 sprints, scholarship only bundle scope", async () => {
   const { env } = makeEnv();
   const r = await call(env, "/api/outcomes/offers");
   assert.equal(r.status, 200, r.text);
   assert.equal(r.json.offers.length, 4);
   assert.equal(r.json.sprintAdmission.maxActiveSprints, 4);
   for (const offer of r.json.offers) {
-    const expectedScopes = offer.slug === "scholarship-operator" ? 2 : 1;
+    const expectedScopes = 1;
     assert.equal(offer.scopes.length, expectedScopes, offer.slug);
     assert.equal(offer.windows.length, expectedScopes, offer.slug);
     if (offer.slug === "scholarship-operator") {
@@ -48,14 +48,17 @@ test("canonical offers expose one sprint scope at ₦5,000, scholarship also exp
       assert.equal(bundle.recordCount, 15204); assert.equal(bundle.shippedRecordCount, 15204); assert.equal(bundle.floors.prepared, 10); assert.equal(bundle.floors.submitted, 0); assert.equal(bundle.partnerRateBps, undefined);
       assert.equal(bundle.purchasePath, "/scholarships");
     }
-    assert.equal(offer.scopes[0].kind, "sprint", offer.slug);
-    assert.equal(offer.scopes[0].ngn, 5000, offer.slug);
-    assert.equal(offer.scopes[0].days, 3, offer.slug);
+    const scholarship = offer.slug === "scholarship-operator";
+    assert.equal(offer.flagship, ["job-application-operator","client-acquisition-operator"].includes(offer.slug), offer.slug);
+    assert.equal(offer.scopes[0].kind, scholarship ? "execution_bundle" : "sprint", offer.slug);
+    assert.equal(offer.scopes[0].ngn, scholarship ? 14900 : 5000, offer.slug);
+    assert.equal(offer.scopes[0].days, scholarship ? 14 : 3, offer.slug);
     assert.equal(offer.scopes[0].floors.submitted, 0, offer.slug);
-    assert.equal(offer.pilotNgn, 5000, offer.slug);
-    assert.deepEqual(offer.subNgn, [5000, 5000], offer.slug);
-    assert.equal(offer.pilotDisplay, "₦5,000", offer.slug);
-    assert.equal(offer.subDisplay, "₦5,000", offer.slug);
+    assert.equal(offer.pilotNgn, scholarship ? 14900 : 5000, offer.slug);
+    assert.deepEqual(offer.subNgn, scholarship ? [14900, 14900] : [5000, 5000], offer.slug);
+    assert.equal(offer.pilotDisplay, scholarship ? "₦14,900" : "₦5,000", offer.slug);
+    assert.equal(offer.subDisplay, scholarship ? "₦14,900" : "₦5,000", offer.slug);
+    assert.ok(!offer.scopes.some((scope) => scope.id === "scholarship-sprint-3d"), offer.slug);
     assert.equal(offer.defaultScopeId, offer.scopes[0].id, offer.slug);
   }
 });
@@ -110,7 +113,7 @@ test("fallback, legal and meta prices sync to the one sprint", () => {
   assert.match(legal, /each one 3-day sprint for ₦5,000/); assert.match(legal, /shippedRoutesLabel[^`]*non-closed labelled scholarship routes \(\$\{verifiedShippedLabel\} verified; the strict core count is shown once, from the live offer API/); assert.doesNotMatch(legal, /1,434 strict/); assert.match(legal, /guaranteed minimum of 10 preparation workflows/); assert.doesNotMatch(legal, /1,465 verified|up to 10 qualifying/); assert.doesNotMatch(ui, /partnerRateBps|1,465 verified/);
   assert.match(legal, /Submitted is a separate cap with minimum explicitly 0/);
   assert.match(legal, /Refund equals price multiplied by the sum of frozen stage weight times shortfall ratio/);
-  for (const id of ["job-sprint-3d", "scholarship-sprint-3d", "grant-sprint-3d", "client-sprint-3d"])
+  for (const id of ["job-sprint-3d", "scholarship-full-access-applications", "grant-sprint-3d", "client-sprint-3d"])
     assert.ok(ui.includes(id), id);
   assert.doesNotMatch(ui, /"id":"(?:job-search-shortlist|scholarship-discovery|grant-discovery|client-prospect-discovery|airdrop-monitoring-7)"/);
 });
@@ -142,16 +145,19 @@ test("geo pricing: local display by country, exact charge currency at checkout",
     assert.equal(r.json.currency, currency, country);
     assert.equal(r.json.sprintAdmission.maxActiveSprints, 4, country);
     for (const offer of r.json.offers) {
+      const scholarship = offer.slug === "scholarship-operator";
+      const expectedCharge = scholarship ? (country === "NG" ? "₦14,900" : "$12.00") : charge;
+      const expectedLocal = scholarship && country === "NG" ? "₦14,900" : scholarship && local ? "$12.00" : local;
       assert.equal(offer.displayCurrency, currency, `${country} ${offer.slug}`);
       assert.equal(offer.chargeCurrency, chargeCurrency, `${country} ${offer.slug}`);
-      assert.equal(offer.chargeDisplay, charge, `${country} ${offer.slug}`);
+      assert.equal(offer.chargeDisplay, expectedCharge, `${country} ${offer.slug}`);
       assert.equal(offer.indicative, indicative, `${country} ${offer.slug}`);
-      if (local) assert.equal(offer.localDisplay, local, `${country} ${offer.slug}`);
-      else assert.notEqual(offer.localDisplay, charge, `${country} local indicative differs from charge`);
-      assert.equal(offer.scopes[0].chargeDisplay, charge, `${country} scope charge`);
+      if (expectedLocal) assert.equal(offer.localDisplay, expectedLocal, `${country} ${offer.slug}`);
+      else assert.notEqual(offer.localDisplay, expectedCharge, `${country} local indicative differs from charge`);
+      assert.equal(offer.scopes[0].chargeDisplay, expectedCharge, `${country} scope charge`);
       if (country !== "NG") assert.doesNotMatch(offer.capText, /₦5,000/, `${country} capText geo`);
     }
-    if (indicative) assert.match(r.json.note, /indicative rate\. Checkout charges \$4\.00 USD/);
+    if (indicative) assert.match(r.json.note, /indicative rate\. Checkout charges USD: flagship sprints \$4\.00, scholarship database \$4\.00, scholarship bundle \$12\.00/);
   }
   // Checkout from Ghana charges USD 400 minor, stores charge display, keeps local indicative separate.
   const { env, db } = makeEnv();

@@ -51,10 +51,10 @@ test("controlled sprint prices, floors and caps are canonical, legacy preserved"
   };
   for (const [slug, [id, caps]] of Object.entries(sprints)) {
     const scope = CATALOG_STRATEGY[slug].scopes.find((x) => x.id === id);
-    assert.equal(scope.pilot, true); assert.equal(scope.purchasable, !["grant-hunter-operator","airdrop-hunting-operator"].includes(slug));
+    assert.equal(scope.pilot, true); assert.equal(scope.purchasable, !["scholarship-operator","grant-hunter-operator","airdrop-hunting-operator"].includes(slug)); assert.equal(scope.renewable, !["scholarship-operator","grant-hunter-operator","airdrop-hunting-operator"].includes(slug));
     assert.equal(scope.ngn, 5000); assert.equal(scope.days, 3);
     assert.deepEqual(scope.caps, caps); assert.equal(scope.floors.submitted, 0);
-    assert.equal(CATALOG_STRATEGY[slug].scopes.filter((x) => x.purchasable).length, slug === "scholarship-operator" ? 2 : ["grant-hunter-operator","airdrop-hunting-operator"].includes(slug) ? 0 : 1, slug);
+    assert.equal(CATALOG_STRATEGY[slug].scopes.filter((x) => x.purchasable).length, slug === "scholarship-operator" ? 1 : ["grant-hunter-operator","airdrop-hunting-operator"].includes(slug) ? 0 : 1, slug);
   }
   // Ladder scopes retained for existing snapshots, not sold in validation.
   assert.equal(CATALOG_STRATEGY["grant-hunter-operator"].scopes.find((x) => x.id === "grant-discovery").ngn, 15000);
@@ -64,32 +64,37 @@ test("controlled sprint prices, floors and caps are canonical, legacy preserved"
   assert.equal(validateInputPack("airdrop-hunting-operator", { ecosystem_preference: "Base", participation_profile: "seed phrase words here", region_country: "Nigeria" }).ok, false);
 });
 
-test("checkout requires input pack and selected scope price", async () => {
+test("checkout blocks removed scholarship sprint and prices bundle scope", async () => {
   const { env, db } = makeEnv();
   const missing = await call(env, "/api/outcomes/checkout", { method: "POST", body: {
     slug: "scholarship-operator", scopeId: "scholarship-sprint-3d", name: "Buyer One", email: "buyer@real.test",
     details: "Masters scholarship pursuit with documents ready.", consent: true } });
-  assert.equal(missing.status, 400); assert.match(missing.json.error, /unlock research/);
+  assert.equal(missing.status, 409, missing.text); assert.equal(missing.json.code, "scope_removed"); assert.match(missing.json.error, /standalone Scholarship Preparation Sprint is closed/);
+  const missingBundlePack = await call(env, "/api/outcomes/checkout", { method: "POST", body: {
+    slug: "scholarship-operator", scopeId: "scholarship-full-access-applications", name: "Buyer One", email: "buyer@real.test",
+    details: "Masters scholarship pursuit with documents ready.", consent: true } });
+  assert.equal(missingBundlePack.status, 409, missingBundlePack.text); assert.match(missingBundlePack.json.error, /direct payment first/);
   const ladder = await call(env, "/api/outcomes/checkout", { method: "POST", body: {
     slug: "scholarship-operator", scopeId: "scholarship-multiple-applications", name: "Buyer One", email: "buyer@real.test",
     details: "Masters scholarship pursuit with documents ready.", consent: true,
     inputPack: { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science", citizenship: "Nigeria", english_test_status: "IELTS 6.5", documents_ready_status: "ready", constraints_or_none: "none" } } });
   assert.equal(ladder.status, 400, ladder.text); assert.match(ladder.json.error, /purchasable/);
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => Response.json({ checkout_url: "https://bachs.test/checkout", checkout_id: "chk_1" });
-  try {
-    const ok = await call(env, "/api/outcomes/checkout", { method: "POST", body: {
-      slug: "scholarship-operator", scopeId: "scholarship-sprint-3d", name: "Buyer One", email: "buyer@real.test",
-      details: "Masters scholarship pursuit with documents ready.", consent: true,
-      inputPack: { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science", citizenship: "Nigeria", english_test_status: "IELTS 6.5", documents_ready_status: "ready", constraints_or_none: "none" } } });
-    assert.equal(ok.status, 200, ok.text);
-    assert.equal(ok.json.depositDisplay, "₦5,000"); assert.equal(ok.json.scopeId, "scholarship-sprint-3d");
-    assert.equal(ok.json.windowDays, 3);
-    const row = db.prepare("SELECT deposit_minor, window_days, input_pack_status, payment_environment FROM outcome_orders WHERE id = ?").get(ok.json.id);
-    assert.deepEqual({ ...row }, { deposit_minor: 500000, window_days: 3, input_pack_status: "complete", payment_environment: "sandbox" });
-  } finally { globalThis.fetch = originalFetch; }
+  const bundle = await call(env, "/api/outcomes/checkout", { method: "POST", body: {
+    slug: "scholarship-operator", scopeId: "scholarship-full-access-applications", name: "Buyer One", email: "buyer@real.test",
+    details: "Masters scholarship pursuit with documents ready.", consent: true,
+    inputPack: { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science", citizenship: "Nigeria", english_test_status: "IELTS 6.5", documents_ready_status: "ready", constraints_or_none: "none" } } });
+  assert.equal(bundle.status, 409, bundle.text);
+  assert.equal(bundle.json.scopeId, "scholarship-full-access-applications");
+  assert.equal(bundle.json.purchasePath, "/scholarships");
+  assert.match(bundle.json.error, /direct payment first/);
+  assert.equal(db.prepare("SELECT count(*) AS c FROM outcome_orders WHERE email = 'buyer@real.test'").get().c, 0, "no duplicate bundle order through sprint checkout");
+  const noScope = await call(env, "/api/outcomes/checkout", { method: "POST", body: {
+    slug: "scholarship-operator", name: "Buyer One", email: "buyer@real.test",
+    details: "Masters scholarship pursuit with documents ready.", consent: true,
+    inputPack: { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science", citizenship: "Nigeria", english_test_status: "IELTS 6.5", documents_ready_status: "ready", constraints_or_none: "none" } } });
+  assert.equal(noScope.status, 409, noScope.text); assert.equal(noScope.json.purchasePath, "/scholarships");
+  assert.equal(db.prepare("SELECT count(*) AS c FROM outcome_orders WHERE email = 'buyer@real.test'").get().c, 0, "no-scope scholarship generic checkout creates no order");
 });
-
 test("desk metrics exclude sandbox test unpaid free and legacy, refunds net by currency", async () => {
   const { env, db } = makeEnv();
   db.prepare("INSERT INTO buyer_accounts (id, email, name, password_hash, password_salt) VALUES ('b1','one@real.test','One','h','s'),('b2','two@real.test','Two','h','s'),('b3','buyer@example.com','Test','h','s')").run();
@@ -124,7 +129,7 @@ test("desk metrics exclude sandbox test unpaid free and legacy, refunds net by c
 test("legal contact and desk metrics source use current pricing system", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
-  assert.match(app, /each one 3-day sprint for ₦5,000/); assert.match(app, /Full Access \+ Preparation Workflows for ₦14,900 in Nigeria or USD 12\.00 outside Nigeria/); assert.match(app, /Database only is the lead product or add-on for ₦4,900 in Nigeria or USD 4\.00 outside Nigeria/);
+  assert.match(app, /each one 3-day sprint for ₦5,000/); assert.match(app, /Full Access \+ Preparation Workflows for ₦14,900 in Nigeria or USD 12\.00 outside Nigeria/); assert.match(app, /Database only is available for ₦4,900 in Nigeria or USD 4\.00 outside Nigeria/); assert.match(app, /standalone Scholarship Preparation Sprint is closed to new purchases and renewals/);
   assert.match(app, /at most 4 active executions/);
   assert.match(app, /unused time or cap does not roll over/);
   assert.match(app, /contact-card/);

@@ -18,19 +18,21 @@ Flagship portfolio, controlled cohort Phase 1, each NGN 5,000 or USD 4,
 - Job Search Sprint: research, screen, tailor and prepare suitable
   applications, receipts where public submission is permitted. Never
   promise interviews, employment, salary or login-only portal submission.
-- Scholarship Preparation Sprint: identify and prepare 10 qualifying
-  scholarship workflows. Never promise admission, funding, visa approval
-  or guaranteed submission. Database is lead product or add-on.
 - Client Acquisition Sprint: qualified prospects, tailored outreach and
   documented outreach where permitted. Never promise clients, meetings,
   revenue or replies. Strongest intake gate: offer, price, ideal
   customer, proof, authorised channel and exclusions must pass first.
 
-Non-flagship: Funding and Grant Pursuit is paused for new purchases and
-renewals during the flagship cohort. Existing Grant orders keep
-fulfilment and refund rights. Paid Airdrop remains killed for new orders.
+Non-flagship: Scholarship Pursuit sells database only and Full Access +
+Preparation Workflows. The standalone NGN 5,000 Scholarship Preparation
+Sprint was removed 1 January 2027 for new purchases and renewals so it
+cannot cannibalise the NGN 14,900 bundle; existing paid sprint orders
+keep fulfilment and refund rights. Funding and Grant Pursuit is paused
+for new purchases and renewals during the flagship cohort. Existing
+Grant orders keep fulfilment and refund rights. Paid Airdrop remains
+killed for new orders.
 
-Scholarship database lead product or add-on:
+Scholarship Pursuit database and bundle:
 
 - Database CSV: NGN 4,900 or USD 4. Personal watermarked CSV, signed
   download link. Snapshot 30 December 2026: 15,204 non-closed routes,
@@ -41,11 +43,11 @@ Scholarship database lead product or add-on:
   0, cap 10. Direct payment first, brief in dashboard, refund or reduced
   scope if fewer than 10 qualify after complete brief.
 - Upgrade from database to bundle: NGN 10,000 or USD 8, not a standalone
-  marketed flagship offer.
+  marketed offer.
 
-Cohort proof target: 15 paid customers, 12 completed windows, at least
+Cohort proof target: 10 paid customers, 8 completed windows, at least
 80 percent floors delivered, refund rate below 10 percent, no
-uncontained privacy or payment incident, at least 4 repeat, referral or
+uncontained privacy or payment incident, at least 3 repeat, referral or
 upgrade customers, at least 2 usable case studies per offer, measured
 fulfilment minutes and cost per order. Expansion needs targets plus
 explicit Victor approval. See docs/flagship-cohort-launch.md.

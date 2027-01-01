@@ -11,13 +11,6 @@ into documented execution.
   Never promise interviews, employment, salary or private login-only
   portal applications. Proof: researched, screened, prepared, actual
   submissions with receipts, blocked buyer-action items.
-- Scholarship Preparation Sprint. Buyer: student or applicant with a
-  realistic funding target but limited time or research capacity.
-  Promise: identify and prepare 10 qualifying scholarship workflows.
-  Never promise admission, funding, visa approval or guaranteed
-  submission. Proof: eligibility basis, deadline, required documents,
-  screening result, prepared materials, submission status. Database is
-  lead product or add-on; preparation is flagship.
 - Client Acquisition Sprint. Buyer: freelancer, consultant, agency or
   small business with a defined offer. Promise: qualified prospect
   research, tailored outreach preparation and documented outreach where
@@ -26,6 +19,14 @@ into documented execution.
   notes, outreach drafts, outreach sent with evidence, responses and
   next actions. Strongest intake gate: if offer, price, ideal customer
   and proof cannot be explained, the sprint should not start.
+- Scholarship Pursuit: non-flagship. Database only NGN 4,900 or USD 4,
+  or Full Access + Preparation Workflows NGN 14,900 or USD 12 with 90
+  days database access plus 10 qualifying preparation workflows over 14
+  days, submitted minimum 0. The standalone NGN 5,000 Scholarship
+  Preparation Sprint was removed 1 January 2027 for new purchases and
+  renewals to protect the bundle; existing paid orders keep fulfilment
+  and refund rights. Never promise admission, funding, visa approval or
+  guaranteed submission.
 - Grant: non-flagship during cohort. New purchases and renewals paused.
   Existing orders keep fulfilment and refund rights. Paid Airdrop killed.
 
@@ -35,20 +36,20 @@ Keep NGN 5,000 / USD 4 for each flagship 3-day sprint during validation.
 No complicated tiers. One sprint, duration, scope, measurable floor,
 refund formula and next action. Raise price only after cohort cost and
 repeat demand are measured. Client may later justify more; not assumed.
-Scholarship economics risk: 10 workflows in 3 days at NGN 5,000 and
-bundle cannibalisation are unproven until fulfilment minutes, cost,
-support and refund data exist.
+Scholarship bundle economics remain unproven until fulfilment minutes,
+cost, support and refund data exist. The removed standalone sprint must
+not return without measured bundle economics and Victor approval.
 
 ## Controlled cohort proof
 
-Phase 1 cap: 5 unique paid customers per flagship offer, 15 total.
+Phase 1 cap: 5 unique paid customers per flagship offer, 10 total.
 Existing cohort customers may repeat or upgrade. New unique buyer six is
 refused before payment with waitlist next action. Sandbox, test and
-database-only purchases never count as Scholarship Preparation cohort.
+database-only, bundle and removed scholarship sprint purchases never count as flagship cohort.
 
-Targets for evidence someone will pay 8.5/10: 15 paid, at least 12
+Targets for evidence someone will pay 8.5/10: 10 paid, at least 8
 completed, at least 80 percent floors delivered, refund rate below 10
-percent, no uncontained privacy or payment incident, at least 4 repeat,
+percent, no uncontained privacy or payment incident, at least 3 repeat,
 referral or upgrade customers, at least 2 usable case studies per offer,
 measured fulfilment minutes and cost per order.
 

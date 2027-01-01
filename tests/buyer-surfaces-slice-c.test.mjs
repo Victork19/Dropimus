@@ -27,18 +27,19 @@ test("slice C 1: scholarship prices and checkout gate on verified live offer", (
   assert.match(executions, /prices\?\.database\?\.display \|\| checking/);
 });
 
-test("slice C 2: scholarship sprint first, catalog View goes to detail for all four", () => {
+test("slice C 2: scholarship bundle first, catalog View goes to detail for all four", () => {
   const choices = executions.slice(executions.indexOf("function ScholarshipChoices"), executions.indexOf("function LandingPursuits"));
-  assert.ok(choices.indexOf("Scholarship Preparation Sprint") < choices.indexOf("Database only"));
-  assert.ok(choices.indexOf("Database only") < choices.indexOf("Database + preparation"));
-  assert.match(choices, /href=\{detailHref\}/);
+  assert.ok(choices.indexOf("Full Access + Preparation Workflows") < choices.indexOf("Database only")); assert.doesNotMatch(choices, /Scholarship Preparation Sprint|scholarship-sprint-3d/);
+  assert.match(choices, /scope=scholarship-full-access-applications/); assert.match(choices, /scope=database-only/);
+  assert.match(choices, /href=\{`\$\{detailHref\}/);
   const catalog = executions.slice(executions.indexOf("function CatalogPage"), executions.indexOf("function DetailPage"));
   assert.doesNotMatch(catalog, /scholarship-operator' && variant !== 'app' \? '\/scholarships'/);
   assert.match(catalog, /canonicalExecutionUrl\(offer\)/);
   const landing = executions.slice(executions.indexOf("function LandingPursuits"), executions.indexOf("const HOW_STAGE_WORDS"));
   assert.match(landing, /detailHref=\{canonicalExecutionUrl\(offer\)\}/);
-  // Detail scopes sort sprint before bundle.
-  assert.match(executions, /Number\(a\.id === 'scholarship-full-access-applications'\) - Number\(b\.id === 'scholarship-full-access-applications'\)/);
+  // Detail scopes filter removed sprint and sort bundle first.
+  assert.match(executions, /scope\.id !== 'scholarship-sprint-3d'/);
+  assert.match(executions, /Number\(b\.id === 'scholarship-full-access-applications'\) - Number\(a\.id === 'scholarship-full-access-applications'\)/);
 });
 
 test("slice C 3: one capacity model, inline request, no waitlist buyer copy", () => {

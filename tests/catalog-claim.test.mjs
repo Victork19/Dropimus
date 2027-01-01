@@ -2,16 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-test("catalog is flagship outcome categories with scopes and one action each", () => {
+test("catalog is two flagship plus non-flagship categories with scopes and one action each", () => {
   const src = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const catalog = src.slice(src.indexOf("function CatalogPage"), src.indexOf("function DetailPage"));
   assert.match(catalog, /catalog-v3/);
   assert.match(catalog, /OPERATOR_FOCUS\.map/);
   assert.equal((catalog.match(/catalog-hire/g) || []).length, 1);
   assert.match(catalog, /SimpleBullets/);
-  assert.match(catalog, /ScholarshipChoices/); assert.doesNotMatch(src, /SCHOLARSHIP_PRICE_LABELS/); assert.match(src, /Scholarship Preparation Sprint[\s\S]*shippedRoutesLabel/);
+  assert.match(catalog, /ScholarshipChoices/); assert.doesNotMatch(src, /SCHOLARSHIP_PRICE_LABELS/); assert.match(src, /Full Access \+ Preparation Workflows[\s\S]*shippedRoutesLabel/); assert.doesNotMatch(src, /Scholarship Preparation Sprint/);
   assert.doesNotMatch(catalog, /catalog-proof|catalog-close|See details/);
-  for (const name of ["Job Search Sprint","Scholarship Preparation Sprint","Funding & Grant Pursuit","Client Acquisition Sprint"]) assert.match(src, new RegExp(name.replace(/&/g,"&")));
+  for (const name of ["Job Search Sprint","Scholarship Pursuit","Funding & Grant Pursuit","Client Acquisition Sprint"]) assert.match(src, new RegExp(name.replace(/&/g,"&")));
 });
 
 test("claim_next empty and contention are ok claimed false", () => {
