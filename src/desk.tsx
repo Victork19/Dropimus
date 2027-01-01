@@ -1251,6 +1251,13 @@ function CatalogView({ offers, waitlist, onSaved, onNotice }: { offers: CatalogO
   const draftModalRef = useModalFocus<HTMLElement>(Boolean(draft), () => setDraft(null))
   const deleteModalRef = useModalFocus<HTMLElement>(Boolean(deleteTarget), () => { if (!deleting) setDeleteTarget(null) })
   const showError = (detail: string) => setToast({ type: 'error', title: 'Product not saved', detail })
+  const showCatalogError = (error: unknown, fallback: string) => {
+    if (error instanceof DeskApiError && error.code === 'step_up_required') {
+      setToast({ type: 'error', title: 'Confirm Desk password', detail: 'Nothing was changed. Confirm your password above, then press the same button again.' })
+      return
+    }
+    showError(error instanceof Error ? error.message : fallback)
+  }
   const save = async () => {
     if (!draft || saving) return
     if (!draft.name.trim() || !draft.slug.trim()) { showError('Add a slug and product name before saving.'); return }
@@ -1265,7 +1272,7 @@ function CatalogView({ offers, waitlist, onSaved, onNotice }: { offers: CatalogO
       setDraft(null)
       setToast({ type: 'success', title: 'Product saved', detail: draft.active ? `${name} is live in the catalog. Public pricing now uses this version.` : `${name} is hidden. It is not live or purchasable.` })
       window.setTimeout(() => setToast((current) => current?.type === 'success' ? null : current), 5200)
-    } catch (error) { showError(error instanceof Error ? error.message : 'Catalog update failed.') }
+    } catch (error) { showCatalogError(error, 'Catalog update failed.') }
   }
   const toggleVisibility = async (offer: CatalogOffer) => {
     if (toggling || saving || deleting) return
@@ -1278,7 +1285,7 @@ function CatalogView({ offers, waitlist, onSaved, onNotice }: { offers: CatalogO
       await onSaved()
       setToast({ type: 'success', title: nextActive ? 'Execution live' : 'Execution hidden', detail: nextActive ? `${offer.name} is live in the catalog.` : `${offer.name} is hidden. Delete is now available on its row.` })
       window.setTimeout(() => setToast((current) => current?.type === 'success' ? null : current), 5200)
-    } catch (error) { showError(error instanceof Error ? error.message : 'Catalog visibility could not be changed.') }
+    } catch (error) { showCatalogError(error, 'Catalog visibility could not be changed.') }
     finally { setToggling('') }
   }
   const openDelete = (offer: CatalogOffer) => { setDeleteTarget(offer); setConfirmSlug(''); setAcknowledgeHistory(false); setExplicitFinalFive(false); setDeleteError('') }

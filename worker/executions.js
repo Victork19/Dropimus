@@ -5090,14 +5090,37 @@ async function catalogReferenceCountsBySlug(env) {
 async function catalogOffersForDesk(env) {
   const offers = await catalogOffers(env, true, { forceFresh: true }); // Desk list is Victor truth, never cached
   const referencesBySlug = await catalogReferenceCountsBySlug(env);
+  // updatedAt is the Desk concurrency token. catalogRow drops it, so the
+  // Desk list carries it explicitly or expectedUpdatedAt can never guard.
+  const updatedRows = env.DB
+    ? ((await env.DB.prepare("SELECT slug, updated_at FROM outcome_catalog").all().catch(() => ({ results: [] }))).results || [])
+    : [];
+  const updatedBySlug = new Map(updatedRows.map((row) => [row.slug, row.updated_at || null]));
   return offers.map((offer) => {
     const references = referencesBySlug.get(offer.slug)
       || { orders: 0, paidOrders: 0, openOrders: 0, promoCodes: 0, activePromoCodes: 0, doctrineClaims: 0 };
     const protectedFinalFive = MARKETED_SLUGS.includes(offer.slug);
-    return { ...offer, references, protectedFinalFive,
+    return { ...offer, updatedAt: updatedBySlug.get(offer.slug) || null, references, protectedFinalFive,
       deletable: !offer.active,
       deleteBlockReason: offer.active ? "Live executions cannot be deleted. Hide it first, then delete the hidden entry." : null };
   });
+}
+// Desk offers carry enrichment (references, protectedFinalFive, deletable,
+// deleteBlockReason, updatedAt) that the canonical row never has, so a raw
+// JSON.stringify snapshot compare refused every Hide, Show and Edit save
+// with a false "changed since loaded" 409. Compare canonical forms with
+// enrichment stripped and keys sorted. updatedAt stays the strict
+// concurrency guard above this check.
+const stableCatalogJson = (value) => {
+  if (Array.isArray(value)) return "[" + value.map(stableCatalogJson).join(",") + "]";
+  if (value && typeof value === "object")
+    return "{" + Object.keys(value).sort().map((key) => JSON.stringify(key) + ":" + stableCatalogJson(value[key])).join(",") + "}";
+  return JSON.stringify(value) ?? "null";
+};
+function catalogSnapshotMatches(expected, currentCanonical) {
+  if (!expected || typeof expected !== "object") return false;
+  const { references, protectedFinalFive, deletable, deleteBlockReason, updatedAt, ...rest } = expected;
+  return stableCatalogJson(canonicalOffer(rest)) === stableCatalogJson(currentCanonical);
 }
 function catalogDeleteGuard(current, references, confirmations = {}) {
   if (!current) return { status: 404, error: "Catalog entry not found. Nothing was changed." };
@@ -8135,7 +8158,7 @@ export async function handleExecutions(request, env, url, cors, controlRoomAdmin
       if (!String(merged.name || "").trim() || !String(merged.execution || merged.outcome || "").trim()) return json({ ok: false, error: "Name and execution description are required." }, 400, cors);
       if (current && body.expectedUpdatedAt && String(body.expectedUpdatedAt) !== String(current.updated_at || ""))
         return json({ ok: false, error: "Catalog changed since it was loaded. Refresh Desk and review the current prices before saving.", offer: canonicalOffer(catalogRow(current)) }, 409, cors);
-      if (current && body.expectedSnapshot && JSON.stringify(body.expectedSnapshot) !== JSON.stringify(canonicalOffer(catalogRow(current))))
+      if (current && body.expectedSnapshot && !catalogSnapshotMatches(body.expectedSnapshot, canonicalOffer(catalogRow(current))))
         return json({ ok: false, error: "Catalog changed since it was loaded. Refresh Desk and review the current prices before saving.", offer: canonicalOffer(catalogRow(current)) }, 409, cors);
       const priceError = validateOfferPrices(merged);
       if (priceError) return json({ ok: false, error: priceError }, 400, cors);
