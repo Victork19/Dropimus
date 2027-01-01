@@ -31,6 +31,7 @@ D1_DESK_UNPAUSE_UNTIL = ""
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
+run_worker_first = ["/", "/executions", "/executions/*", "/scholarships", "/scholarships/*", "/contact", "/terms", "/privacy", "/refunds", "/refund-policy", "/csv-licence", "/csv-license", "/data-methodology"]
 
 [[d1_databases]]
 binding = "DB"
