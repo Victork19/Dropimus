@@ -219,10 +219,12 @@ export function evidenceSummary(orders = [], { now = Date.now() } = {}) {
   const items = [...latestByItem.values()];
   // Simulated items are excluded from every buyer-facing list and
   // count: submitted, prepared, completed and capability alike.
-  // Sandbox orders are test orders: excluded from every buyer total
-  // (submitted, prepared, completed, waiting, capability). byOrder
-  // still labels them sandbox so the exclusion is visible, not silent.
-  const realItems = items.filter((item) => !item.simulated && !item.sandboxOrder);
+  // Sandbox payment environment is not simulated work. A test order
+  // can carry real external submissions with bound receipts, and the
+  // buyer Evidence page must show that real work. Only simulated
+  // items and receipts are excluded. Commercial proof and revenue
+  // stay separate server-side; byOrder still labels sandbox orders.
+  const realItems = items.filter((item) => !item.simulated);
   for (const item of realItems) {
     const at = item.preparedAt ? Date.parse(String(item.preparedAt).includes("T") ? item.preparedAt : `${String(item.preparedAt).replace(" ", "T")}Z`) : NaN;
     item.ageMs = Number.isFinite(at) ? Math.max(0, now - at) : null;

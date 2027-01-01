@@ -76,7 +76,7 @@ test('5 completed never exceeds submitted: replied without receipt is unrecorded
   assert.match(tsx, /const isEvidenceReady = \(entry: any\) => entry\.status === 'proof_ready'\s+&& \(evidenceTruth\.byOrder\[entry\.id\]\?\.submittedCount \|\| 0\) > 0/)
 })
 
-test('6 sandbox orders are excluded from buyer submitted, prepared and completed totals', () => {
+test('6 sandbox payment does not hide real receipt-bound work from buyer Evidence', () => {
   const sandboxOrder = {
     id: 'o-sandbox', offerName: 'Job Search & Applications', sandbox: true, paymentEnvironment: 'sandbox',
     proof: [{ id: 'p1', batchId: 'b1', itemIds: ['i1'], submissionId: 'sub-1', proofKind: 'submission' }],
@@ -93,13 +93,13 @@ test('6 sandbox orders are excluded from buyer submitted, prepared and completed
     ] }],
   }
   const summary = evidenceSummary([sandboxOrder, liveOrder])
-  assert.equal(summary.submittedCount, 1, 'live only')
-  assert.equal(summary.preparedCount, 0, 'sandbox prepared excluded')
-  assert.equal(summary.completedCount, 1, 'live only')
+  assert.equal(summary.submittedCount, 2, 'real work counts on sandbox-paid and live orders')
+  assert.equal(summary.preparedCount, 1, 'real prepared work counts')
+  assert.equal(summary.completedCount, 2, 'receipt-bound completed work counts')
   assert.equal(summary.byOrder['o-sandbox'].sandbox, true, 'labelled test order')
-  assert.equal(summary.byOrder['o-sandbox'].submittedCount, 0)
-  assert.equal(summary.byOrder['o-sandbox'].preparedCount, 0)
-  assert.equal(summary.byOrder['o-sandbox'].completedCount, 0)
+  assert.equal(summary.byOrder['o-sandbox'].submittedCount, 1)
+  assert.equal(summary.byOrder['o-sandbox'].preparedCount, 1)
+  assert.equal(summary.byOrder['o-sandbox'].completedCount, 1)
 })
 
 test('7 absent server refund shows frozen floors, no recomputed amount or queueing promise', () => {
