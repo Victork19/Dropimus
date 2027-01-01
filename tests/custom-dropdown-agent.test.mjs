@@ -42,7 +42,7 @@ test('worker auto-generates unique agent ID and drp_agent credential, hash only,
   assert.ok(worker.includes('const generatedAgentId = !agentId'))
   assert.ok(worker.includes('agent-" + (slugId(name)'))
   assert.ok(worker.includes('randomHex(3)'))
-  assert.ok(worker.includes('"drp_agent_" + randomToken(32)'))
+  assert.ok(worker.includes('drp_agent_${environment') && worker.includes('randomToken(32)'))
   assert.ok(worker.includes('token_hash'))
   assert.ok(worker.includes('agent_credential_audit'))
   assert.ok(worker.includes('existingCredential ? "rotated" : "issued"'))

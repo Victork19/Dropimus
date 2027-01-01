@@ -124,7 +124,7 @@ test("attribution persists server-side through browsing, checkout and account cr
   assert.equal(checkout.json.scopeId, "job-sprint-3d");
   const order = db.prepare("SELECT * FROM outcome_orders WHERE id = ?").get(checkout.json.id);
   assert.equal(order.scope_id, "job-sprint-3d");
-  assert.match(order.scope_snapshot_json, /3-Day Job Sprint/);
+  assert.match(order.scope_snapshot_json, /Job Search Sprint/);
   assert.equal(order.attribution_ref, "his-ref");
   assert.equal(order.attribution_source, "server_cookie");
   assert.equal(order.acquired_by_operator_id, "op_his");

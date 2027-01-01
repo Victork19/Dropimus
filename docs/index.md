@@ -15,8 +15,9 @@ as stated in the file. No draft here is buyer-facing proof.
 - refund-policy.md: standalone draft, Victor and legal.
 - data-methodology.md: draft, strict count generated reconciliation owed.
 - data-refresh.md: refresh pipeline and snapshot decay warning thresholds.
+- flagship-cohort-launch.md: flagship offers, cohort proof, pricing, production and MCP gates, launch sequence.
 - launch-checklist.md: open blockers with owners, proof required to tick.
-- canary-gate-register.md: database-only one-order canary, five absolute gates, 0/10, not enabled.
+- canary-gate-register.md: live payment/support/legal/phone evidence register; direct payment and flagship cohort reconciled 1 Jan 2027, external gates still open.
 - scholarship-bundle-operations.md: current shipped counts and bundle
   operations.
 - operator-data-handling-terms.md: draft, legal review required before

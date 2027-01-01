@@ -101,11 +101,11 @@ test("generating keys for an existing name 409s and keeps the live credential", 
   const { env, db } = makeEnv();
   const cookie = await adminCookie(env);
   const issue = (body) => call(env, "/api/agents/credentials", { method: "POST", headers: { Cookie: cookie }, body });
-  const first = await issue({ name: "Jacky", role: "worker" });
+  const first = await issue({ name: "Jacky", role: "worker", operator_scope: "all" });
   assert.equal(first.status, 200, first.text);
   const hashBefore = db.prepare("SELECT token_hash FROM agent_credentials WHERE agent_id = ?")
     .get(first.json.agent_id).token_hash;
-  const clash = await issue({ name: "jacky", role: "worker" });
+  const clash = await issue({ name: "jacky", role: "worker", operator_scope: "all" });
   assert.equal(clash.status, 409, clash.text);
   assert.equal(clash.json.code, "agent_name_exists");
   assert.equal(clash.json.agent_id, first.json.agent_id);
@@ -116,7 +116,7 @@ test("generating keys for an existing name 409s and keeps the live credential", 
     .get(first.json.agent_id).token_hash, hashBefore, "live credential untouched");
   assert.equal((await ping(env, first.json.token)).status, 200, "old credential still authenticates");
   // Deliberate rotate by explicit confirmation naming the existing agent.
-  const confirmed = await issue({ name: "Jacky", role: "worker", confirm_rotate_existing: true });
+  const confirmed = await issue({ name: "Jacky", role: "worker", operator_scope: "all", confirm_rotate_existing: true });
   assert.equal(confirmed.status, 200, confirmed.text);
   assert.equal(confirmed.json.agent_id, first.json.agent_id);
   assert.equal(confirmed.json.reused_existing_agent, true);
@@ -124,11 +124,11 @@ test("generating keys for an existing name 409s and keeps the live credential", 
   assert.equal((await ping(env, first.json.token)).status, 401, "rotated epoch is dead");
   assert.equal((await ping(env, confirmed.json.token)).status, 200);
   // Deliberate rotate by explicit agent id keeps working.
-  const rotated = await issue({ agent_id: first.json.agent_id, name: "Jacky", role: "worker" });
+  const rotated = await issue({ agent_id: first.json.agent_id, name: "Jacky", role: "worker", operator_scope: "all" });
   assert.equal(rotated.status, 200, rotated.text);
   assert.equal(rotated.json.rotated, true);
   // A genuinely new agent with the same name stays available on request.
-  const fresh = await issue({ name: "Jacky", role: "worker", force_new_agent: true });
+  const fresh = await issue({ name: "Jacky", role: "worker", operator_scope: "all", force_new_agent: true });
   assert.equal(fresh.status, 200, fresh.text);
   assert.notEqual(fresh.json.agent_id, first.json.agent_id);
 });
@@ -137,7 +137,7 @@ test("reconnect rotates the token, returns pending and keeps the health penalty"
   const { env, db } = makeEnv();
   const cookie = await adminCookie(env);
   const issued = await call(env, "/api/agents/credentials", { method: "POST",
-    headers: { Cookie: cookie }, body: { name: "Beans", role: "worker" } });
+    headers: { Cookie: cookie }, body: { name: "Beans", role: "worker", operator_scope: "all" } });
   assert.equal(issued.status, 200, issued.text);
   const agentId = issued.json.agent_id;
   const disconnected = await call(env, "/api/agents/disconnect", { method: "POST",

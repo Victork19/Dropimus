@@ -44,17 +44,17 @@ function order(db, id, email, status, envName, minor, currency = "NGN", slug = "
 test("controlled sprint prices, floors and caps are canonical, legacy preserved", () => {
   const sprints = {
     "job-application-operator": ["job-sprint-3d", { researched: 60, screened: 25, prepared: 10, submitted: 20 }],
-    "scholarship-operator": ["scholarship-sprint-3d", { researched: 30, screened: 12, prepared: 4, submitted: 4 }],
+    "scholarship-operator": ["scholarship-sprint-3d", { researched: 30, screened: 12, prepared: 10, submitted: 10 }],
     "grant-hunter-operator": ["grant-sprint-3d", { researched: 20, screened: 8, prepared: 2, submitted: 2 }],
     "client-acquisition-operator": ["client-sprint-3d", { researched: 60, qualified: 25, prepared: 20, submitted: 20 }],
     "airdrop-hunting-operator": ["airdrop-sprint-3d", { researched: 25, eligibilityChecked: 15, prepared: 5, monitoringBatches: 9, submitted: 5 }],
   };
   for (const [slug, [id, caps]] of Object.entries(sprints)) {
     const scope = CATALOG_STRATEGY[slug].scopes.find((x) => x.id === id);
-    assert.equal(scope.pilot, true); assert.equal(scope.purchasable, true);
+    assert.equal(scope.pilot, true); assert.equal(scope.purchasable, !["grant-hunter-operator","airdrop-hunting-operator"].includes(slug));
     assert.equal(scope.ngn, 5000); assert.equal(scope.days, 3);
     assert.deepEqual(scope.caps, caps); assert.equal(scope.floors.submitted, 0);
-    assert.equal(CATALOG_STRATEGY[slug].scopes.filter((x) => x.purchasable).length, slug === "scholarship-operator" ? 2 : 1, slug);
+    assert.equal(CATALOG_STRATEGY[slug].scopes.filter((x) => x.purchasable).length, slug === "scholarship-operator" ? 2 : ["grant-hunter-operator","airdrop-hunting-operator"].includes(slug) ? 0 : 1, slug);
   }
   // Ladder scopes retained for existing snapshots, not sold in validation.
   assert.equal(CATALOG_STRATEGY["grant-hunter-operator"].scopes.find((x) => x.id === "grant-discovery").ngn, 15000);
@@ -124,7 +124,7 @@ test("desk metrics exclude sandbox test unpaid free and legacy, refunds net by c
 test("legal contact and desk metrics source use current pricing system", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
-  assert.match(app, /one 3-day sprint scope for ₦5,000/); assert.match(app, /Full Access \+ Preparation Workflows for ₦14,900 in Nigeria or USD 12\.00 outside Nigeria/); assert.match(app, /Database only for ₦4,900 in Nigeria or USD 4\.00 outside Nigeria/);
+  assert.match(app, /each one 3-day sprint for ₦5,000/); assert.match(app, /Full Access \+ Preparation Workflows for ₦14,900 in Nigeria or USD 12\.00 outside Nigeria/); assert.match(app, /Database only is the lead product or add-on for ₦4,900 in Nigeria or USD 4\.00 outside Nigeria/);
   assert.match(app, /at most 4 active executions/);
   assert.match(app, /unused time or cap does not roll over/);
   assert.match(app, /contact-card/);

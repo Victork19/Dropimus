@@ -40,7 +40,7 @@ test("Desk overseer assigns, reassigns, unassigns and clears CAPTCHA", async () 
   assert.equal(login.status, 200, login.text);
   const cookie = login.headers.get("set-cookie").split(";")[0];
   const issue = async (name) => {
-    const r = await call(env, "/api/agents/credentials", { method: "POST", headers: { Cookie: cookie }, body: { name, role: "worker" } });
+    const r = await call(env, "/api/agents/credentials", { method: "POST", headers: { Cookie: cookie }, body: { name, role: "worker", operator_scope: "all" } });
     assert.equal(r.status, 200, r.text); return r.json.agent_id;
   };
   const jacky = await issue("Jacky"); const beans = await issue("Beans");

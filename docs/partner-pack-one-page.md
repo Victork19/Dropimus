@@ -17,8 +17,8 @@ Execution, not outcomes. You buy execution. We show the work.
   submitted cap 10, submission only where permitted and counted only with
   a receipt.
 - Five 3-day Execution Sprints at NGN 5,000 or USD 4 each: Job Search
-  and Applications, Scholarship Pursuit, Funding and Grant Pursuit,
-  Client Acquisition, Airdrop Eligibility and Monitoring. Capacity is
+  and Applications, Scholarship Preparation Sprint, Funding and Grant Pursuit,
+  Client Acquisition Sprint, Airdrop Eligibility and Monitoring. Capacity is
   capped and a sprint may be waitlist only.
 
 ## Draft partner terms

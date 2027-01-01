@@ -70,7 +70,7 @@ test("checkout waitlists third sprint with no payment, sale gate recorded when a
   seed("seed_sprint_2", "scholarship-operator", "scholarship-sprint-3d");
   seed("seed_sprint_3", "client-acquisition-operator", "client-sprint-3d");
   seed("seed_sprint_4", "job-application-operator", "job-sprint-3d");
-  const body = { slug: "grant-hunter-operator", scopeId: "grant-sprint-3d", name: "Buyer One", email: "buyer@real.test", details: "Grant sprint for studio equipment.", consent: true, inputPack: grantPack };
+  const body = { slug: "client-acquisition-operator", scopeId: "client-sprint-3d", name: "Buyer One", email: "buyer@real.test", details: "Client sprint for clinic websites.", consent: true, inputPack: { service_offered: "Website redesign for private clinics that lifts bookings", ideal_client: "Private clinics with 10 plus staff", target_market: "Private clinics in Lagos and Abuja", proof_or_assets: "12 clinic websites delivered, portfolio link, bookings up 31 percent", offer_pricing: "NGN 450,000 per website project", channel: "Email from our domain and WhatsApp business number", exclusions: "No current clients, no competitors, no purchased lists" } };
   const full = await call(env, "/api/outcomes/checkout", { method: "POST", body });
   assert.equal(full.status, 409, full.text);
   assert.equal(full.json.waitlist, true);
@@ -80,21 +80,21 @@ test("checkout waitlists third sprint with no payment, sale gate recorded when a
   assert.equal(db.prepare("SELECT count(*) AS c FROM outcome_orders WHERE email = 'buyer@real.test'").get().c, 0, "no order, no payment");
   const offers = await call(env, "/api/outcomes/offers");
   assert.equal(offers.json.sprintAdmission.admitted, false);
-  assert.ok(offers.json.offers.every((o) => o.availability.purchasable === false && o.availability.waitlist === true));
+  assert.ok(offers.json.offers.filter((o) => o.flagship).every((o) => o.availability.purchasable === false && o.availability.waitlist === true)); assert.equal(offers.json.offers.find((o) => o.slug === "grant-hunter-operator").availability.purchasable, false);
   db.prepare("UPDATE outcome_orders SET status = 'proof_ready', window_completed_at = CURRENT_TIMESTAMP WHERE id IN ('seed_sprint_2','seed_sprint_4')").run();
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ checkout_url: "https://pay.example.test/sprint", checkout_id: "chk_sprint" });
   try {
     const ok = await call(env, "/api/outcomes/checkout", { method: "POST", body });
     assert.equal(ok.status, 200, ok.text);
-    assert.equal(ok.json.scopeId, "grant-sprint-3d");
+    assert.equal(ok.json.scopeId, "client-sprint-3d");
     assert.equal(ok.json.depositDisplay, "₦5,000");
     assert.equal(ok.json.sprintAdmission.admitted, true);
     assert.equal(ok.json.saleGate.decision, "allow");
     assert.equal(ok.json.saleGate.promisedSubmittedFloor, 0);
     const decision = db.prepare("SELECT gate, category, promised_submitted_floor, decision FROM supply_gate_decisions ORDER BY created_at DESC, rowid DESC LIMIT 1").get();
     assert.equal(decision.gate, "sale");
-    assert.equal(decision.category, "grant-hunter-operator");
+    assert.equal(decision.category, "client-acquisition-operator");
     assert.equal(decision.promised_submitted_floor, 0);
     assert.equal(decision.decision, "allow");
   } finally { globalThis.fetch = originalFetch; }
@@ -107,7 +107,7 @@ test("fallback, legal and meta prices sync to the one sprint", () => {
   for (const [name, text] of [["fallback", ui], ["legal", legal], ["meta", meta]]) {
     assert.doesNotMatch(text, /₦(?:6,500|7,500|12,500|15,000|18,000|20,000|25,000|30,000)(?![0-9,])|NGN (?:6,500|7,500|12,500|15,000|18,000|20,000|25,000|30,000)(?![0-9,])/, name);
   }
-  assert.match(legal, /one 3-day sprint scope for ₦5,000/); assert.match(legal, /shippedRoutesLabel[^`]*non-closed labelled scholarship routes \(\$\{verifiedShippedLabel\} verified; the strict core count is shown once, from the live offer API/); assert.doesNotMatch(legal, /1,434 strict/); assert.match(legal, /guaranteed minimum of 10 preparation workflows/); assert.doesNotMatch(legal, /1,465 verified|up to 10 qualifying/); assert.doesNotMatch(ui, /partnerRateBps|1,465 verified/);
+  assert.match(legal, /each one 3-day sprint for ₦5,000/); assert.match(legal, /shippedRoutesLabel[^`]*non-closed labelled scholarship routes \(\$\{verifiedShippedLabel\} verified; the strict core count is shown once, from the live offer API/); assert.doesNotMatch(legal, /1,434 strict/); assert.match(legal, /guaranteed minimum of 10 preparation workflows/); assert.doesNotMatch(legal, /1,465 verified|up to 10 qualifying/); assert.doesNotMatch(ui, /partnerRateBps|1,465 verified/);
   assert.match(legal, /Submitted is a separate cap with minimum explicitly 0/);
   assert.match(legal, /Refund equals price multiplied by the sum of frozen stage weight times shortfall ratio/);
   for (const id of ["job-sprint-3d", "scholarship-sprint-3d", "grant-sprint-3d", "client-sprint-3d"])

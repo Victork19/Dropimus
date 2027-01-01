@@ -18,7 +18,7 @@ test('simple offers, legal truth in disclosure, submitted floor 0', () => {
   assert.match(catalog, /Choose your execution\./)
   assert.match(catalog, /SimpleBullets/)
   assert.match(catalog, /Tell the agent what you need\. Proof lands in your dashboard\./)
-  assert.doesNotMatch(catalog, /Flagship|floors first|Queue overloaded|SampleProof|PromiseBand/)
+  assert.match(catalog, /Flagship/); assert.doesNotMatch(catalog, /floors first|Queue overloaded|SampleProof|PromiseBand/)
   assert.match(detail, /TermsDisclosure/)
   assert.match(detail, /scope\.display/); assert.doesNotMatch(detail, /'₦14,900'/)
   assert.match(start, /SimpleBullets/)
@@ -96,7 +96,7 @@ test('scholarship claim restates exact API metrics with honest dated fallback', 
   assert.match(scholarships, /metrics\.dependency\?\.accountOrPortal/)
   assert.match(scholarships, /shippedRoutesLabel[^`]*from \$\{inventoryTotalLabel\} inventory, \$\{closedExcludedLabel\} closed-flagged excluded/)
   assert.match(scholarships, /We do not call every record live, strict-classified or verified today/)
-  assert.match(scholarships, /10 applications prepared\. Submitted minimum 0/)
+  assert.match(scholarships, /10 preparation workflows\. Submitted minimum 0/)
   assert.doesNotMatch(scholarships, /Demo records|12 masked demo/)
   assert.match(scholarships, /Pay/)
   assert.match(scholarships, /Email for your CSV/)
@@ -116,7 +116,7 @@ test('bundle intake continuity fields carry deciding facts into the paid brief',
   assert.match(scholarships, /missingDecidingFacts/)
 })
 
-test('all five executions, no flagship jargon', () => {
+test('flagship executions present', () => {
   assert.doesNotMatch(executions, /Flagship first|floors first|Queue overloaded/)
   for (const slug of ['job-application-operator', 'scholarship-operator', 'grant-hunter-operator', 'client-acquisition-operator', 'airdrop-hunting-operator']) {
     assert.ok(executions.includes(slug), slug)

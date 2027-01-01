@@ -29,7 +29,7 @@ test("slice C 1: scholarship prices and checkout gate on verified live offer", (
 
 test("slice C 2: scholarship sprint first, catalog View goes to detail for all four", () => {
   const choices = executions.slice(executions.indexOf("function ScholarshipChoices"), executions.indexOf("function LandingPursuits"));
-  assert.ok(choices.indexOf("3-Day Scholarship Sprint") < choices.indexOf("Database only"));
+  assert.ok(choices.indexOf("Scholarship Preparation Sprint") < choices.indexOf("Database only"));
   assert.ok(choices.indexOf("Database only") < choices.indexOf("Database + preparation"));
   assert.match(choices, /href=\{detailHref\}/);
   const catalog = executions.slice(executions.indexOf("function CatalogPage"), executions.indexOf("function DetailPage"));

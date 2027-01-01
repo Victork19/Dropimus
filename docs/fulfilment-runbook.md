@@ -49,19 +49,16 @@ raise capacity or promise submitted volume from this runbook.
 
 ## Per execution notes
 
-- Job Search and Applications: role fit and eligibility first, tailored
+- Job Search Sprint: role fit and eligibility first, tailored
   answers from the CV, no fake employment or skills. Salary within brief
   or standard range is decided by agents, not asked.
-- Scholarship Pursuit: feasibility hard gates before payment for the
-  bundle. Top 10 researched, screened and prepared for the bundle.
+- Scholarship Preparation Sprint: 10 qualifying workflows researched, screened and prepared in 3 days. Bundle direct payment first, brief in dashboard, refund or reduced scope if fewer than 10 qualify after complete brief.
   Submitted cap 10, minimum 0. Deadline ownership named per item, exact
   deadlines checked on the official source before preparation counts.
-- Funding and Grant Pursuit: project, business or nonprofit funding, not
-  personal study funding. Account-first routes stage the buyer step
+- Funding and Grant Pursuit: non-flagship, new purchases paused during cohort, existing orders protected. Project, business or nonprofit funding, not personal study funding. Account-first routes stage the buyer step
   early so the window is not lost waiting.
-- Client Acquisition: buyer offer, proof and target facts required
-  before outreach. No invented case studies, metrics or testimonials.
-- Airdrop Eligibility and Monitoring: eligibility and monitoring only.
+- Client Acquisition Sprint: strongest gate. Exact offer, price, ideal customer, concrete proof, authorised channel and exclusions required before outreach. No invented case studies, metrics or testimonials.
+- Airdrop: paid offer killed for new orders; existing orders only.
   Never promise an allocation, token value or eligibility outcome.
   Wallet secrets are never requested.
 

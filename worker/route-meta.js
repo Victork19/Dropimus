@@ -8,16 +8,16 @@
 export const OG_IMAGE = 'https://dropimus.com/icon-512.png'
 
 const EXECUTION_META = {
-  'job-application-operator': ['Job Search & Applications', 'Open-capacity 3-Day Job Sprint ₦5,000 in Nigeria, USD 4.00 outside: minimum 10 roles researched, 5 screened, 2 prepared; caps 60, 25, 10. Submitted cap 20, minimum 0, open while capacity lasts. No job or interview is guaranteed.'],
-  'scholarship-operator': ['Scholarship Pursuit', 'Open-capacity 3-Day Scholarship Sprint ₦5,000 in Nigeria, USD 4.00 outside: minimum 8 researched, 4 screened, 2 packs prepared; caps 30, 12, 4. Submitted cap 4, minimum 0, open while capacity lasts. Awards are not guaranteed.'],
-  'grant-hunter-operator': ['Funding & Grant Pursuit', 'Open-capacity 3-Day Funding Sprint ₦5,000 in Nigeria, USD 4.00 outside: minimum 5 researched, 2 screened, 1 draft pack; caps 20, 8, 2. Submitted cap 2, minimum 0, open while capacity lasts. Awards are not guaranteed.'],
-  'client-acquisition-operator': ['Client Acquisition', 'Open-capacity 3-Day Client Sprint ₦5,000 in Nigeria, USD 4.00 outside: minimum 15 researched, 8 qualified, 5 contact-ready; caps 60, 25, 20. Outreach sent cap 20, minimum 0, open while capacity lasts. Clients and revenue are not guaranteed.'],
+  'job-application-operator': ['Job Search Sprint', 'Flagship Job Search Sprint, controlled cohort ₦5,000 in Nigeria, USD 4.00 outside: minimum 10 roles researched, 5 screened, 2 prepared; caps 60, 25, 10. Submitted cap 20, minimum 0, open while capacity lasts. No job or interview is guaranteed.'],
+  'scholarship-operator': ['Scholarship Preparation Sprint', 'Flagship Scholarship Preparation Sprint, controlled cohort ₦5,000 in Nigeria, USD 4.00 outside: 10 qualifying workflows researched, screened and prepared; caps 30, 12, 10. Submitted cap 10, minimum 0, open while capacity lasts. Awards are not guaranteed.'],
+  'grant-hunter-operator': ['Funding & Grant Pursuit', 'Non-flagship Funding & Grant Pursuit is paused for new purchases during the controlled flagship cohort. Existing orders keep fulfilment and refund rights. Awards are not guaranteed.'],
+  'client-acquisition-operator': ['Client Acquisition Sprint', 'Flagship Client Acquisition Sprint, controlled cohort ₦5,000 in Nigeria, USD 4.00 outside: minimum 15 researched, 8 qualified, 5 contact-ready; caps 60, 25, 20. Outreach sent cap 20, minimum 0, open while capacity lasts. Clients and revenue are not guaranteed.'],
 }
 
 const ROUTE_META = {
   '/': ['Dropimus · Choose an execution', 'Choose one. We do the work. You buy execution, we show the work: submitted minimum 0, evidence in your dashboard, no outcome guaranteed.'],
-  '/executions': ['Executions · Dropimus', 'Four execution categories: jobs, scholarships, funding and clients. Agents work a paid window and proof lives in your dashboard. No outcome is guaranteed.'],
-  '/scholarships': ['Scholarship Pursuit · Dropimus', 'Labelled scholarship routes and preparation help inside Scholarship Pursuit. Submitted minimum 0, awards are not guaranteed, and deadlines are confirmed on the official programme page.'],
+  '/executions': ['Executions · Dropimus', 'Three flagship sprints: Job Search, Scholarship Preparation and Client Acquisition. Grant is paused for new purchases. Agents work a paid window and proof lives in your dashboard. No outcome is guaranteed.'],
+  '/scholarships': ['Scholarship Preparation Sprint · Dropimus', 'Labelled scholarship routes and preparation help inside Scholarship Preparation Sprint. Database is the lead product or add-on. Submitted minimum 0, awards are not guaranteed, and deadlines are confirmed on the official programme page.'],
   '/contact': ['Contact · Dropimus', 'Contact Dropimus about an order, a correction or a question. Signed-in buyers can open a support case tied to their order.'],
   '/privacy': ['Privacy · Dropimus', 'Read the Dropimus privacy policy.'],
   '/terms': ['Terms · Dropimus', 'Read the Dropimus terms.'],

@@ -55,10 +55,10 @@ function makeEnv({ throughMigration = "9999" } = {}) {
 }
 
 const INPUT_PACKS = {
-  "job-application-operator": { target_role: "Remote support", target_location: "Remote worldwide", experience_context: "Three years customer support with live chat proof" },
-  "scholarship-operator": { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science", citizenship: "Nigeria", english_test_status: "IELTS 6.5", documents_ready_status: "ready", constraints_or_none: "none" },
+  "job-application-operator": { target_role: "Remote support", target_location: "Remote worldwide", experience_context: "Three years customer support with live chat proof", budget: "USD 60,000 annual floor", exclusions: "No on-site roles, no gambling companies" },
+  "scholarship-operator": { study_level: "Masters degree", intended_field: "Data science", destination_countries: "Open worldwide", current_qualification: "BSc Computer Science", citizenship: "Nigeria", english_test_status: "IELTS 6.5", documents_ready_status: "ready", constraints_or_none: "none", notes: "Second class upper, 3.77 CGPA", budget: "Application fees up to USD 100" },
   "grant-hunter-operator": { applicant_type: "Community project", funding_purpose: "Equipment and training for youth coding programme", sector: "Education", operating_country: "Nigeria" },
-  "client-acquisition-operator": { service_offered: "Website redesign for clinics", ideal_client: "Private clinics", target_market: "Nigeria" },
+  "client-acquisition-operator": { service_offered: "Website redesign for private clinics that lifts bookings", ideal_client: "Private clinics with 10 plus staff", target_market: "Private clinics in Lagos and Abuja", proof_or_assets: "12 clinic websites delivered, portfolio link, bookings up 31 percent", offer_pricing: "NGN 450,000 per website project", channel: "Email from our domain and WhatsApp business number", exclusions: "No current clients, no competitors, no purchased lists" },
   "airdrop-hunting-operator": { ecosystem_preference: "Base", participation_profile: "Free tasks only, no spending, 30 minutes daily", region_country: "Nigeria" },
 };
 async function call(env, path, { method = "GET", body, headers = {} } = {}) {
@@ -148,7 +148,7 @@ async function issueCredential(env, agentId, role = "top", name = agentId) {
   if (!cache.has(key)) {
     const res = await call(env, "/api/agents/credentials", {
       method: "POST", headers: { Cookie: await adminCookie(env) },
-      body: { agent_id: agentId, name, role },
+      body: { agent_id: agentId, name, role, operator_scope: "all" },
     });
     assert.equal(res.status, 200, res.text);
     cache.set(key, res.json.token);
@@ -665,15 +665,15 @@ test("MCP connection pack is admin-only and copy-ready", async () => {
 
   const issued = await call(env, "/api/agents/credentials", {
     method: "POST", headers: { Cookie: cookie },
-    body: { agent_id: "pack-agent", name: "Pack Agent", role: "worker" },
+    body: { agent_id: "pack-agent", name: "Pack Agent", role: "worker", operator_scope: "all" },
   });
   assert.equal(issued.status, 200);
   assert.match(issued.json.token, /^drp_agent_/);
   assert.ok(issued.json.config.includes(issued.json.token));
   assert.ok(issued.json.prompt.includes("claim_next"));
   assert.equal(issued.json.connector.name, "dropimus");
-  assert.equal(issued.json.connector.url, "https://worker.test/mcp");
-  assert.equal(issued.json.connector.host, "worker.test");
+  assert.equal(issued.json.connector.url, "https://desk.dropimus.com/mcp");
+  assert.equal(issued.json.connector.host, "desk.dropimus.com");
   assert.equal(issued.json.connector.auth_type, "api_key");
   assert.equal(issued.json.connector.header, "Authorization");
   assert.equal(issued.json.connector.api_key, issued.json.token);
@@ -871,9 +871,9 @@ test("mcp create_invoice approval gate, exact amount, link and whatsapp return",
   assert.equal(count(), 0);
 
   const approvalToken = await issueApproval(env, "invoice",
-    { client_name: base.client_name, currency: "NGN", expected_total_minor: 6250000, terms: base.terms }, "invoice-agent");
+    { client_name: base.client_name, client_email: null, client_whatsapp: base.client_whatsapp, currency: "NGN", expected_total_minor: 6250000, terms: base.terms, items: [{ name: "School bundle pilot deposit", description: "Admissions plus fee collection, deposit half", quantity: "1", unit: 6250000, line: 6250000 }], discount_minor: 0, tax_minor: 0, charges_minor: 0, issue_date: null, due_date: null, title: base.title, description: null, idempotency_key: base.idempotency_key }, "invoice-agent");
   const made = toolResult(await mcp(env, "tools/call", { name: "create_invoice", arguments: { ...base, buyer_agreed_exact_amount_and_terms: true, approval_token: approvalToken } }));
-  assert.equal(made.ok, true);
+  assert.equal(made.ok, true, JSON.stringify(made));
   assert.equal(made.created, true);
   assert.equal(made.status, "Issued");
   assert.equal(made.total_minor, 6250000);
@@ -969,7 +969,7 @@ test("mcp catalog gate: no evidence refuses, snapshot mismatch refuses, another 
   r = await tool("catalog_create", { slug: "test-outcome", offer, approval_evidence: evidence,
     approval_token: await approve({ action: "catalog_create", slug: "test-outcome", offer }) });
   assert.equal(r.ok, false);
-  assert.match(r.error, /exactly five (executions|executions)/);
+  assert.match(r.error, /flagship portfolio is three sprints/);
   assert.equal(db.prepare("SELECT count(*) AS count FROM outcome_catalog WHERE slug = 'test-outcome'").get().count, 0);
   // Seed an archived historical row directly to exercise update/archive/delete.
   db.prepare(`INSERT INTO outcome_catalog
@@ -1844,7 +1844,7 @@ test("renewal: exact price, pending child reused, webhook exactly once, existing
   const { env, db } = makeEnv();
   env.BREVO_API_KEY = "test-brevo-key";
   env.BREVO_SENDER_EMAIL = "sender@example.com";
-  await seedOrder(db, { slug: "airdrop-hunting-operator", offer_name: "Airdrop Eligibility & Monitoring" });
+  await seedOrder(db, { slug: "job-application-operator", offer_name: "Job Search Sprint" });
   const cookie = await buyerCookie(env, db);
   const sent = [];
   let checkoutCount = 0;
@@ -1899,16 +1899,16 @@ test("scope taxonomy: four marketed plus closed airdrop preserved internally, st
   const { env, db } = makeEnv();
   const r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": "NG" } });
   assert.deepEqual(r.json.offers.map((o) => [o.slug, o.name, o.pilotDisplay]), [
-    ["job-application-operator", "Job Search & Applications", "₦5,000"],
-    ["scholarship-operator", "Scholarship Pursuit", "₦5,000"],
+    ["job-application-operator", "Job Search Sprint", "₦5,000"],
+    ["scholarship-operator", "Scholarship Preparation Sprint", "₦5,000"],
+    ["client-acquisition-operator", "Client Acquisition Sprint", "₦5,000"],
     ["grant-hunter-operator", "Funding & Grant Pursuit", "₦5,000"],
-    ["client-acquisition-operator", "Client Acquisition", "₦5,000"],
   ]);
   const scholarship = r.json.offers[1];
-  assert.match(scholarship.outcome, /guaranteed minimum 8 scholarships researched/i);
+  assert.match(scholarship.outcome, /10 qualifying scholarship workflows/i);
   assert.match(scholarship.outcome, /Personal education funding/i); assert.equal(scholarship.scopes.length, 2); assert.equal(scholarship.scopes[1].id, "scholarship-full-access-applications"); assert.equal(scholarship.scopes[1].recordCount, 15204); assert.equal(scholarship.scopes[1].shippedRecordCount, 15204); assert.equal(scholarship.scopes[1].floors.prepared, 10); assert.equal(scholarship.scopes[1].partnerRateBps, undefined);
   assert.match(scholarship.notIncluded.join(" "), /Project or business funding/i);
-  const grant = r.json.offers[2];
+  const grant = r.json.offers[3];
   assert.match(grant.outcome, /guaranteed minimum 5 funding opportunities researched/i);
   assert.match(grant.notIncluded.join(" "), /Personal scholarships/i);
   assert.ok(grant.included.some((x) => /Submitted cap 2, minimum 0/.test(x))); assert.equal(grant.scopes.length, 1);
@@ -1918,12 +1918,12 @@ test("scope taxonomy: four marketed plus closed airdrop preserved internally, st
   const cookie = await buyerCookie(env, db);
   const me = await call(env, "/api/outcomes/account/me", { headers: { Cookie: cookie } });
   assert.equal(me.json.orders[0].id, "vo_abcdef0123456789");
-  assert.equal(me.json.orders[0].offerName, "Scholarship Pursuit", "historical order maps slug to current name");
+  assert.equal(me.json.orders[0].offerName, "Scholarship Preparation Sprint", "historical order maps slug to current name");
   assert.equal(db.prepare("SELECT offer_name FROM outcome_orders WHERE id = 'vo_abcdef0123456789'").get().offer_name, "Scholarship Application Operator");
   const status = await call(env, "/api/outcomes/status?id=vo_abcdef0123456789&token=buyer-token");
-  assert.equal(status.json.entry.offerName, "Scholarship Pursuit");
+  assert.equal(status.json.entry.offerName, "Scholarship Preparation Sprint");
   const queue = await call(env, "/api/outcomes/operator/queue", { headers: { Cookie: await adminCookie(env) } });
-  assert.equal(queue.json.entries.find((e) => e.id === "vo_abcdef0123456789").offerName, "Scholarship Pursuit");
+  assert.equal(queue.json.entries.find((e) => e.id === "vo_abcdef0123456789").offerName, "Scholarship Preparation Sprint");
   const executions = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const workerSource = readFileSync(new URL("../worker/executions.js", import.meta.url), "utf8");
@@ -2067,7 +2067,7 @@ test("edge: sprint renewal returns app host and resume host follows account link
   const { env, db } = makeEnv();
   env.PUBLIC_ORIGIN = "https://dropimus.com";
   env.FRONTEND_ORIGIN = "https://app.dropimus.com";
-  await seedOrder(db, { slug: "airdrop-hunting-operator", offer_name: "Airdrop Eligibility & Monitoring" });
+  await seedOrder(db, { slug: "job-application-operator", offer_name: "Job Search Sprint" });
   const cookie = await buyerCookie(env, db);
   const calls = [];
   const originalFetch = globalThis.fetch;
@@ -2086,7 +2086,7 @@ test("edge: sprint renewal returns app host and resume host follows account link
     db.prepare("UPDATE outcome_orders SET status = 'proof_ready', payment_status = 'Successful'").run();
     db.prepare("DELETE FROM capacity_reservations").run();
     // Public unlinked order cannot force app host by claiming app source.
-    const pub = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { Origin: "https://dropimus.com" }, body: { slug: "airdrop-hunting-operator", name: "Public Buyer", email: "public2@example.com", details: "Daily eligibility and tasks for one public wallet only.", consent: true, source: "public" } });
+    const pub = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { Origin: "https://dropimus.com" }, body: { slug: "job-application-operator", name: "Public Buyer", email: "public2@example.com", details: "Remote roles in my field, CV ready, strongest matches first.", consent: true, source: "public" } });
     assert.equal(pub.status, 200, pub.text);
     const resumed = await call(env, "/api/outcomes/checkout/resume", { method: "POST", headers: { "x-dropimus-buyer": "1", Origin: "https://app.dropimus.com" }, body: { id: pub.json.id, token: pub.json.statusToken, source: "app_marketplace" } });
     assert.equal(resumed.status, 200, resumed.text);
@@ -2109,7 +2109,7 @@ test("edge: checkout idempotency replays one order, rejects key reuse for differ
     assert.equal(second.json.id, first.json.id);
     assert.equal(second.json.idempotentReplay, true);
     assert.equal(db.prepare("SELECT count(*) AS c FROM outcome_orders").get().c, 1);
-    const clash = await call(env, "/api/outcomes/checkout", { method: "POST", body: { ...body, slug: "grant-hunter-operator" } });
+    const clash = await call(env, "/api/outcomes/checkout", { method: "POST", body: { ...body, slug: "client-acquisition-operator" } });
     assert.equal(clash.status, 409);
     assert.equal(db.prepare("SELECT count(*) AS c FROM outcome_orders").get().c, 1);
   } finally { globalThis.fetch = originalFetch; }

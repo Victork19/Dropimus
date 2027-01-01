@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "deploy:cloudflare": "npx wrangler d1 migrations apply dropimus --remote || echo 'D1 migrations step failed, deploying worker anyway, runtime ensures cover schema, check migrations after reset'; npx wrangler deploy",
+    "deploy:cloudflare": "npx wrangler d1 migrations apply dropimus --remote && npx wrangler deploy",
     "test": "node --test tests/*.test.mjs",
     "check:bundle": "node scripts/check-bundle.mjs",
     "check:counts": "node scripts/check-counts.mjs",

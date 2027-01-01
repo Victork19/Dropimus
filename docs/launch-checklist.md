@@ -1,5 +1,7 @@
 # Launch checklist
 
+
+> Reconciliation 1 January 2027: flagship Job, Scholarship Preparation and Client sprints run as controlled cohort in code, Grant new purchases paused, direct payment open by Victor direction. This checklist remains NO-GO for broad public paid launch until Bachs live payment/refund, support mailbox, legal identity, Victor phone eye, Desk MFA/incident ownership and cohort proof pass with evidence.
 Status: reconciled 31 December 2026 from the master go-live audit.
 Every box below is open until evidence is linked beside it. A tick
 without proof is a documentation failure. Verdict at audit: NO-GO for

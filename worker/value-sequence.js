@@ -12,13 +12,13 @@
 //   refund rights; no new paid airdrop order or renewal is sold.
 // - Scholarship Upgrade: not purchasable. Existing upgrade
 //   entitlements keep access; database buyers join the waitlist.
-// - Database + Preparation bundle: scaling frozen. Waitlist only
-//   until one paid external window is measured end to end.
-// - Execution sprints: held for repositioning. Waitlist only until
-//   a personalised submitted floor from proven supply, or an honest
-//   preparation rename, is approved and measured.
-// - Database CSV: the only canary candidate, still gated by
-//   worker/canary.js. Nothing here enables it.
+// - Flagship cohort (Victor pasted plan, 1 Jan 2027): Job Search,
+//   Scholarship Preparation and Client Acquisition are direct-pay,
+//   separately capped at 5 unique paid customers per offer.
+// - Funding & Grant Pursuit: non-flagship, paused for new purchases
+//   and renewals during the cohort. Existing orders keep rights.
+// - Scholarship database: lead product or add-on. Preparation is the
+//   flagship service. Direct payment remains Victor order.
 //
 // Internal proof: VALUE_SEQUENCE_HOLDS=0 disables holds only when
 // Bachs is not live, so sandbox regression tests can still exercise
@@ -36,9 +36,9 @@ export const VALUE_HOLDS = Object.freeze({
   bundle: Object.freeze({ state: 'frozen_scaling', code: 'value_hold_bundle_frozen',
     label: 'Preparation places are frozen',
     error: 'Database + Preparation scaling is frozen while buyer proof is measured. No payment was taken and no place is guaranteed. Request execution instead.' }),
-  sprint: Object.freeze({ state: 'waitlist_reposition', code: 'value_hold_sprint_waitlist',
-    label: 'Sprints are request execution only',
-    error: 'Execution sprints are request execution only while the offer is repositioned around proven submission supply. No payment was taken and no place is guaranteed.' }),
+  grant: Object.freeze({ state: 'paused_flagship_cohort', code: 'flagship_cohort_grant_paused',
+    label: 'Grant is paused during the flagship cohort',
+    error: 'Funding & Grant Pursuit is non-flagship and paused for new purchases during the controlled Job, Scholarship Preparation and Client cohort. No payment was taken. Existing paid Grant orders keep fulfilment and refund rights.' }),
 })
 
 export function valueHoldsActive(env) {
@@ -59,6 +59,7 @@ export function scholarshipProductGate(env, product) {
 
 export function sprintPurchasingGate(env, slug) {
   if (slug === 'airdrop-hunting-operator') return gate(env, VALUE_HOLDS.airdrop)
+  if (slug === 'grant-hunter-operator') return gate(env, VALUE_HOLDS.grant)
   return { ok: true }
 }
 

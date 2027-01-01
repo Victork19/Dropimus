@@ -19,9 +19,9 @@ test("client acquisition alone requires buyer data before hunting", () => {
 });
 
 test("client pack gates hunting on offer ideal market proof pricing", () => {
-  const base = { service_offered: "Website redesign for clinics", ideal_client: "Private clinics", target_market: "Nigeria" };
+  const base = { service_offered: "Website redesign for private clinics that lifts bookings", ideal_client: "Private clinics with 10 plus staff", target_market: "Private clinics in Lagos and Abuja", channel: "Email from our domain and WhatsApp business number", exclusions: "No current clients, no competitors, no purchased lists" };
   assert.deepEqual(validateInputPack("client-acquisition-operator", base).missing, ["proof_or_assets", "offer_pricing"]);
-  const full = { ...base, proof_or_assets: "Clinic site lifted bookings 40 percent", offer_pricing: "NGN 300,000 per website" };
+  const full = { ...base, proof_or_assets: "12 clinic websites delivered, portfolio link, bookings up 40 percent", offer_pricing: "NGN 300,000 per website" };
   assert.equal(validateInputPack("client-acquisition-operator", full).ok, true);
   assert.equal(validateInputPack("client-acquisition-operator", { ...base, proof: full.proof_or_assets, pricing: full.offer_pricing }).ok, true);
 });

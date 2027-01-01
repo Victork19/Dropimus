@@ -10,10 +10,10 @@ export default defineConfig({
   plugins: [react()],
   preview: { allowedHosts: true },
   resolve: {
-    // The installed lucide package is missing its ESM entry; its CJS build
-    // is complete and has the same public icon exports.
+    // lucide-react 1.96 ships a complete ESM entry. The old CJS alias
+    // inflated the bundle and is removed. motion-utils stays CJS until
+    // a separate runtime proof covers it.
     alias: {
-      'lucide-react': path.join(projectRoot, 'node_modules/lucide-react/dist/cjs/lucide-react.js'),
       'motion-utils': path.join(projectRoot, 'node_modules/motion-utils/dist/cjs/index.js'),
     },
   },

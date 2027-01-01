@@ -25,9 +25,9 @@ import { scholarshipProductGate, valueHoldsActive, VALUE_HOLDS } from './value-s
 export const BUNDLE = Object.freeze({
   slug: 'scholarship-full-access-applications',
   executionSlug: 'scholarship-operator',
-  executionName: 'Scholarship Pursuit',
+  executionName: 'Scholarship Preparation Sprint',
   scopeId: 'scholarship-full-access-applications',
-  scopeName: 'Scholarship Pursuit: Full Access + Preparation Workflows',
+  scopeName: 'Scholarship Preparation: Full Access + Preparation Workflows',
   priceMinor: 1490000,
   usdPriceMinor: 1200,
   plannedPriceMinor: 1990000,
@@ -1104,7 +1104,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     }
     if ((product === 'bundle' || product === 'upgrade') && ['bundle', 'upgrade'].includes(activeProduct)) {
       return json({ ok: true, alreadyPaid: true, product: activeProduct, executionOrderId: activeEntitlement.execution_order_id || null,
-        next: 'Open your Scholarship Pursuit execution in the Dropimus dashboard.' }, 200, cors)
+        next: 'Open your Scholarship Preparation execution in the Dropimus dashboard.' }, 200, cors)
     }
     let feasibility = null
     if (body.feasibilityId || product !== 'database') {
@@ -1179,7 +1179,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
         return neutralCheckEmail()
       }
       return json({ ok: true, alreadyPaid: true, product, orderId: existing.id, executionOrderId: existing.execution_order_id || null,
-        next: product === 'database' ? 'Database access is active.' : 'Open your Scholarship Pursuit execution in the Dropimus dashboard.' }, 200, cors)
+        next: product === 'database' ? 'Database access is active.' : 'Open your Scholarship Preparation execution in the Dropimus dashboard.' }, 200, cors)
     }
     if (reusableExisting?.status === 'awaiting_payment' && reusableExisting.checkout_url
       && !ownsEmail && !(await orderOwnership(request, env, url, reusableExisting, clean(body.orderToken, 500)))) {

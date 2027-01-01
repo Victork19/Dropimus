@@ -43,16 +43,10 @@ export function canaryGateState(env) {
 
 export function canaryMode(env) {
   // Victor direct-payment order, 1 Jan 2027: no canary request gate.
-  return { active: false, environment: resolveBachsConfig(env).environment, reason: 'direct_payment' }
-  const bachs = resolveBachsConfig(env)
-  const forced = String(env?.DATABASE_CANARY_MODE || '')
-  if (forced === '1') return { active: true, environment: bachs.environment, reason: 'forced' }
-  if (bachs.environment !== 'live') return { active: false, environment: bachs.environment, reason: 'sandbox' }
-  const gates = canaryGateState(env)
-  if (forced === '0' && flag(env, 'FULL_LAUNCH_APPROVED') && gates.allPassed) {
-    return { active: false, environment: 'live', reason: 'full_launch_approved' }
-  }
-  return { active: true, environment: 'live', reason: 'live_default' }
+  // Controlled flagship cohort caps live in worker/cohort.js. The old
+  // database one-order canary functions remain for historical records
+  // and tests, but they no longer gate direct payment.
+  return { active: false, environment: resolveBachsConfig(env).environment, reason: 'direct_payment_flagship_cohort' }
 }
 
 // Database checkout may proceed only when canary mode is active, the

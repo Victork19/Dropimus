@@ -1,4 +1,5 @@
 import { isD1Emergency } from "./d1-reads.js";
+import { SPRINT_CAPACITY } from "./pricing.js";
 // Verified Desk metrics. Revenue counts only live Bachs payments recorded
 // by signed webhook. Sandbox, test, unpaid, free and legacy rows without a
 // recorded live environment are excluded and reported as exclusions.
@@ -225,7 +226,7 @@ export async function deskMetrics(env, now = new Date()) {
         (CASE WHEN ${testEmailSql("email")} = 1 OR coalesce(is_test, 0) <> 0 THEN 1 ELSE 0 END) AS is_test_row,
         (CASE WHEN payment_status IN ('Successful', 'Refunded') AND paid_at IS NOT NULL AND paid_at <> '' THEN 1 ELSE 0 END) AS paid_row,
         (CASE WHEN payment_status = 'Free' THEN 1 ELSE 0 END) AS free_row,
-        payment_status, payment_environment, status, paid_at, window_days, email,
+        payment_status, payment_environment, status, paid_at, window_days, email, execution_started_at, due_at,
         coalesce(deposit_minor, 0) AS gross_minor,
         (CASE WHEN coalesce(refunded_minor, 0) <> 0 THEN refunded_minor
               WHEN payment_status = 'Refunded' THEN coalesce(deposit_minor, 0) ELSE 0 END) AS refunds_minor,
@@ -264,10 +265,13 @@ export async function deskMetrics(env, now = new Date()) {
       SUM(CASE WHEN payment_status = 'Successful' AND is_test_row = 0
                 AND (linked = 1 OR payment_environment = 'live')
                 AND lower(coalesce(status, '')) NOT IN ('cancelled', 'completed', 'refunded')
-                AND julianday(paid_at) IS NOT NULL
-                AND julianday(paid_at) <= julianday(?)
-                AND julianday(?) < julianday(paid_at)
-                  + (CASE WHEN window_days IN (3, 7, 14, 30) THEN window_days ELSE 7 END)
+                AND (
+                  (due_at IS NOT NULL AND julianday(?) < julianday(due_at))
+                  OR (due_at IS NULL AND execution_started_at IS NOT NULL
+                      AND julianday(?) < julianday(execution_started_at)
+                        + (CASE WHEN window_days IN (3, 7, 14, 30) THEN window_days ELSE 7 END))
+                  OR (due_at IS NULL AND execution_started_at IS NULL AND paid_at IS NOT NULL)
+                )
                THEN 1 ELSE 0 END) AS active_windows,
       SUM(CASE WHEN live_paid = 1 THEN gross_minor ELSE 0 END) AS live_gross,
       SUM(CASE WHEN live_paid = 1 THEN refunds_minor ELSE 0 END) AS live_refunds,
@@ -359,6 +363,8 @@ export async function deskMetrics(env, now = new Date()) {
   const paidBuyers = new Set();
   const activeBySlug = {};
   let paidOrders = 0;
+  let executionPaidOrders = 0;
+  let scholarshipPaidOrders = 0;
   let activeWindows = 0;
   let checkoutStarted = 0;
   let executionOrders = 0;
@@ -390,6 +396,7 @@ export async function deskMetrics(env, now = new Date()) {
     excluded.legacyUnknownEnvironment += num(group.seg_legacy_paid);
     checkoutStarted += num(group.checkout_started);
     paidOrders += num(group.seg_live_paid);
+    executionPaidOrders += num(group.seg_live_paid);
     if (group.buyer_key !== null && group.buyer_key !== undefined) paidBuyers.add(group.buyer_key);
     const active = num(group.active_windows);
     if (active > 0) {
@@ -439,6 +446,7 @@ export async function deskMetrics(env, now = new Date()) {
     excluded.sandbox += num(group.seg_sandbox_paid);
     excluded.legacyUnknownEnvironment += num(group.seg_legacy_paid);
     paidOrders += num(group.seg_live_paid);
+    scholarshipPaidOrders += num(group.seg_live_paid);
     if (group.buyer_key !== null && group.buyer_key !== undefined) paidBuyers.add(group.buyer_key);
     if (num(group.seg_live_paid) > 0) {
       const bucket = moneyBucket(revenue, group.currency_key);
@@ -492,10 +500,13 @@ export async function deskMetrics(env, now = new Date()) {
       paidOrders,
       paidInvoicePayments,
       checkoutStarted,
-      checkoutConversion: checkoutStarted ? paidOrders / checkoutStarted : null,
+      checkoutConversion: checkoutStarted ? executionPaidOrders / checkoutStarted : null,
+      executionPaidOrders,
+      scholarshipPaidOrders,
+      scholarshipCheckoutConversion: null,
       activeWindows,
       activeBySlug,
-      capacity: { activeWindows: 5, clientPipeline: 2, scholarshipGrant: 2 },
+      capacity: { maxActiveSprints: SPRINT_CAPACITY.maxActiveSprints, maxWorkloadWeight: SPRINT_CAPACITY.maxWorkloadWeight, activeWindows, placesOpen: Math.max(0, SPRINT_CAPACITY.maxActiveSprints - activeWindows), pool: "one_pool" },
     },
     revenue: { byCurrency, sandboxTestByCurrency, sandboxTestNote: "Sandbox and test/internal paid amounts are shown for reconciliation only and are never revenue." },
     executions: { rows: executions, totals: {
@@ -508,8 +519,8 @@ export async function deskMetrics(env, now = new Date()) {
     definitions: {
       gross: "Live successful AI agent orders plus live successful invoice payments, before refunds, by currency. Currencies are never blended.",
       net: "Gross minus recorded refunds in the same currency.",
-      activeWindow: "Live paid scope order, including paid scopes waiting for a complete brief, not refunded, cancelled or completed.",
-      conversion: "Paid AI agent orders divided by real checkout-started AI agent orders. Account conversion is distinct paid buyers divided by real buyer accounts.",
+      activeWindow: "Live paid scope order not refunded, cancelled or completed. Started windows expire by due_at, or execution_started_at plus window days. Paid orders waiting for a complete brief remain active because the clock has not started.",
+      conversion: "Execution checkout conversion is live paid execution orders divided by real checkout-started execution orders. Scholarship database and bundle purchases are reported separately and never enter that numerator. Account conversion is distinct paid buyers divided by real buyer accounts.",
     },
   };
 }

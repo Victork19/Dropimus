@@ -87,7 +87,7 @@ test("operator live is Desk only and shows exact approval wait, CAPTCHA encounte
   const agent = live.json.agents.find((a) => a.id === "agent-live");
   assert.match(agent.currentlyDoing, /Waiting approval/);
   assert.equal(agent.assignment.orderId, "drp_live000001");
-  assert.equal(agent.assignment.execution, "Job Search & Applications");
+  assert.equal(agent.assignment.execution, "Job Search Sprint");
   assert.equal(agent.waitingApproval.exactApprovalNeeded[0].title, "Restricted role");
   assert.ok(agent.waitingApproval.ageSeconds >= 42 * 60);
   assert.match(agent.waitingApproval.unblockAction, /buyer approves or rejects/i);
@@ -96,7 +96,7 @@ test("operator live is Desk only and shows exact approval wait, CAPTCHA encounte
   assert.equal(live.json.summary.captchaEncounters, 1);
   assert.equal(live.json.summary.agentsWithCaptcha, 1);
   assert.equal(agent.captchaEncounters.length, 1);
-  assert.equal(agent.captchaEncounters[0].execution, "Job Search & Applications");
+  assert.equal(agent.captchaEncounters[0].execution, "Job Search Sprint");
   assert.equal(agent.captchaEncounters[0].orderId, "drp_live000001");
   assert.equal(agent.captchaEncounters[0].batchId, "batch-captcha");
   assert.equal(agent.captchaEncounters[0].itemId, "captcha-item-1");

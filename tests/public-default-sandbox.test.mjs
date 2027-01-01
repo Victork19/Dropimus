@@ -79,7 +79,7 @@ async function hmacHex(text, secret) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-const JOB_PACK = { target_role: "Remote support", target_location: "Remote worldwide", experience_context: "Three years customer support with live chat proof" };
+const JOB_PACK = { target_role: "Remote support", target_location: "Remote worldwide", experience_context: "Three years customer support with live chat proof", budget: "USD 60,000 annual floor", exclusions: "No on-site roles, no gambling companies" };
 
 async function checkoutAndPay(env, db, email = "buyer@example.com") {
   const originalFetch = globalThis.fetch;

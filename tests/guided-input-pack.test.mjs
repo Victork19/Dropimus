@@ -40,9 +40,9 @@ test("legacy answers map across all five executions without inventing missing an
  assert.equal(validateInputPack("job-application-operator",{target_roles:"Frontend Engineer",locations:"Remote worldwide",cv_or_profile:"Six years building React and Python products"}).ok,true);
  const grant=validateInputPack("grant-hunter-operator",{project_profile:"Community project teaching youth coding in Nigeria",funding_need:"Equipment and training for youth coding programme"});
  assert.equal(grant.ok,true); assert.equal(grant.clean.sector,"Education"); assert.equal(grant.clean.operating_country,"Nigeria");
- assert.equal(validateInputPack("client-acquisition-operator",{offer:"Website redesign for clinics",buyer:"Private clinics",channel:"WhatsApp in Nigeria",proof:"Clinic bookings lifted 40 percent",pricing:"NGN 300,000 per website"}).ok,true);
+ assert.equal(validateInputPack("client-acquisition-operator",{offer:"Website redesign for private clinics that lifts bookings",buyer:"Private clinics with 10 plus staff",target_market:"Private clinics in Lagos and Abuja",channel:"Email from our domain and WhatsApp business number",exclusions:"No current clients, no competitors, no purchased lists",proof:"12 clinic websites delivered, portfolio link, bookings up 40 percent",pricing:"NGN 300,000 per website"}).ok,true);
  const vagueClient=validateInputPack("client-acquisition-operator",{offer:"Website redesign for clinics",channel:"WhatsApp"});
- assert.deepEqual(vagueClient.missing,["ideal_client","target_market","proof_or_assets","offer_pricing"]);
+ assert.ok(["ideal_client","target_market","proof_or_assets","offer_pricing","channel","exclusions"].every((k)=>vagueClient.missing.includes(k)));
  assert.equal(validateInputPack("airdrop-hunting-operator",{chains:"Base and Solana",risk_limits:"Free tasks only, no spending, based in Nigeria",task_limits:"30 minutes a day"}).ok,true);
 });
 

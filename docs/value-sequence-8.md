@@ -1,5 +1,7 @@
 # Value sequence to 8.0 and higher, 31 Dec 2026
 
+
+> Reconciliation 1 January 2027: value path is controlled flagship cohort proof, not broad architecture. Targets and launch sequence live in docs/flagship-cohort-launch.md. Commercial proof remains unproven until live paid cohort records exist.
 Value delivery is 4.0/10 today. This document is the operating
 sequence, not a score claim. No pricing change, no spend, no canary
 enablement is authorised by this document.

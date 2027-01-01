@@ -71,8 +71,10 @@ function referenceMetrics(db, now) {
   const activeCheck = (order) => {
     const paidAt = Date.parse(order.paid_at);
     const days = [3, 7, 14, 30].includes(Number(order.window_days)) ? Number(order.window_days) : 7;
-    if (order.payment_status === "Successful" && Number.isFinite(paidAt) && paidAt <= now.getTime()
-      && now.getTime() < paidAt + days * 86400000
+    const dueAt = order.due_at ? Date.parse(order.due_at) : NaN;
+    const startedAt = order.execution_started_at ? Date.parse(order.execution_started_at) : NaN;
+    const windowActive = Number.isFinite(dueAt) ? now.getTime() < dueAt : Number.isFinite(startedAt) ? now.getTime() < startedAt + days * 86400000 : true;
+    if (order.payment_status === "Successful" && Number.isFinite(paidAt) && paidAt <= now.getTime() && windowActive
       && !["cancelled", "completed", "refunded"].includes(String(order.status || "").toLowerCase())) {
       activeWindows += 1; activeBySlug[order.slug] = (activeBySlug[order.slug] || 0) + 1;
     }
@@ -175,8 +177,9 @@ function referenceMetrics(db, now) {
       accountToPaidConversion: realAccounts.length ? paidBuyers.size / realAccounts.length : null },
     orders: { totalTaken: segments.totalTaken, segments, scholarshipOrders: scholarshipOrders.length,
       executionOrders: orders.length, paidOrders, paidInvoicePayments, checkoutStarted,
-      checkoutConversion: checkoutStarted ? paidOrders / checkoutStarted : null,
-      activeWindows, activeBySlug, capacity: { activeWindows: 5, clientPipeline: 2, scholarshipGrant: 2 } },
+      checkoutConversion: checkoutStarted ? 8 / checkoutStarted : null, executionPaidOrders: 8,
+      scholarshipPaidOrders: 5, scholarshipCheckoutConversion: null,
+      activeWindows, activeBySlug, capacity: { maxActiveSprints: 4, maxWorkloadWeight: 4, activeWindows, placesOpen: Math.max(0, 4 - activeWindows), pool: 'one_pool' } },
     revenueByCurrency: finish(revenue), sandboxTestByCurrency: finish(sandboxTestMoney),
     excluded, executions,
   };

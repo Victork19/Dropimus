@@ -50,3 +50,10 @@
   .execution-hero .execution-lede{margin:26px 0 30px!important}
   .execution-hero .execution-actions{margin-top:0!important}
 }
+.flagship-detail{margin:28px 0;padding:24px;border:1px solid rgba(9,10,13,.14);border-radius:24px;background:#fff;color:#090A0D}
+.flagship-detail h2{margin:0 0 16px;letter-spacing:-.03em}.flagship-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.flagship-grid article{padding:16px;border:1px solid rgba(9,10,13,.12);border-radius:16px;background:#FAFAFA}.flagship-grid h3{margin:0 0 8px;color:#4055E8}
+.flagship-grid p,.flagship-grid li{line-height:1.55}.cohort-places{display:inline-block;margin-top:8px;padding:6px 10px;border-radius:999px;background:#D7E64B;color:#090A0D;font-weight:750}
+.cohort-feedback{display:grid;gap:12px;margin:20px 0;padding:20px;border:1px solid rgba(9,10,13,.14);border-radius:20px;background:#fff}
+.case-studies{display:grid;gap:14px;margin-top:20px}.case-studies article{padding:18px;border:1px solid rgba(9,10,13,.12);border-radius:16px;background:#FAFAFA}
+@media(max-width:640px){.flagship-detail{padding:18px;border-radius:18px}}

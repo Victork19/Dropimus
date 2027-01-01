@@ -27,6 +27,11 @@ export async function ensureDeliverySchema(env) {
       "ALTER TABLE delivery_measurements ADD COLUMN hard_error_count INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE delivery_measurements ADD COLUMN start_delay_hours REAL",
       "ALTER TABLE delivery_measurements ADD COLUMN refund_due_minor INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE delivery_measurements ADD COLUMN support_rate_minor_per_minute INTEGER",
+      "ALTER TABLE delivery_measurements ADD COLUMN fulfilment_cost_minor INTEGER",
+      "ALTER TABLE delivery_measurements ADD COLUMN fulfilment_cost_currency TEXT",
+      "ALTER TABLE delivery_measurements ADD COLUMN blocked_count INTEGER",
+      "ALTER TABLE delivery_measurements ADD COLUMN blocked_reasons_json TEXT",
     ]) await env.DB.prepare(sql).run().catch(()=>{});
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_delivery_measurements_economics_read ON delivery_measurements(environment,is_test,completed_at DESC)").run().catch(()=>{});
     await env.DB.prepare("CREATE TRIGGER IF NOT EXISTS delivery_events_no_update BEFORE UPDATE ON delivery_events BEGIN SELECT RAISE(ABORT,'delivery events are append-only'); END").run().catch(()=>{});
@@ -108,7 +113,7 @@ export async function recordDeliveryEvent(env, { orderId, type, environment = nu
   const column = EVENT_COLUMN[type];
   if (column) await env.DB.prepare(`UPDATE delivery_measurements SET ${column} = COALESCE(${column}, ?), updated_at = ? WHERE order_id = ?`).bind(now, now, orderId).run();
   const fields=[]; const values=[];
-  for (const [keyName,columnName] of [["tokenInput","token_input"],["tokenOutput","token_output"],["tokenCostMinor","token_cost_minor"],["supportMinutes","support_minutes"],["refundMinor","refund_minor"],["fulfilmentMinutes","fulfilment_minutes"],["partnerCommissionMinor","partner_commission_minor"],["paymentFeeMinor","payment_fee_minor"],["hardErrorCount","hard_error_count"],["startDelayHours","start_delay_hours"],["refundDueMinor","refund_due_minor"]]) {
+  for (const [keyName,columnName] of [["tokenInput","token_input"],["tokenOutput","token_output"],["tokenCostMinor","token_cost_minor"],["supportMinutes","support_minutes"],["refundMinor","refund_minor"],["fulfilmentMinutes","fulfilment_minutes"],["partnerCommissionMinor","partner_commission_minor"],["paymentFeeMinor","payment_fee_minor"],["hardErrorCount","hard_error_count"],["startDelayHours","start_delay_hours"],["refundDueMinor","refund_due_minor"],["supportRateMinorPerMinute","support_rate_minor_per_minute"],["fulfilmentCostMinor","fulfilment_cost_minor"],["blockedCount","blocked_count"]]) {
     const value=cleanNumber(measurement?.[keyName]); if(value!=null){fields.push(`${columnName} = ?`);values.push(["supportMinutes","fulfilmentMinutes","startDelayHours"].includes(keyName)?value:Math.round(value));}
   }
   const stageMinutes = sanitiseStageMinutes(measurement?.stageMinutes);
@@ -120,6 +125,8 @@ export async function recordDeliveryEvent(env, { orderId, type, environment = nu
     }
   }
   if(measurement?.tokenCostCurrency){fields.push("token_cost_currency = ?");values.push(String(measurement.tokenCostCurrency).slice(0,8).toUpperCase());}
+  if(measurement?.fulfilmentCostCurrency){fields.push("fulfilment_cost_currency = ?");values.push(String(measurement.fulfilmentCostCurrency).slice(0,8).toUpperCase());}
+  if(Array.isArray(measurement?.blockedReasons)){fields.push("blocked_reasons_json = ?");values.push(JSON.stringify(measurement.blockedReasons.slice(0,20)).slice(0,2000));}
   if(measurement?.floorMet!=null){fields.push("floor_met = ?");values.push(measurement.floorMet?1:0);}
   if(measurement?.renewalOrderId){fields.push("renewal_order_id = ?");values.push(String(measurement.renewalOrderId).slice(0,80));}
   if(fields.length) await env.DB.prepare(`UPDATE delivery_measurements SET ${fields.join(", ")}, updated_at = ? WHERE order_id = ?`).bind(...values,now,orderId).run();
@@ -137,8 +144,12 @@ export async function deliverySummary(env) {
       m.proof_recorded_at, m.evidence_viewed_at, m.completed_at AS measurement_completed_at,
       m.floor_met, m.token_cost_minor, m.support_minutes, m.fulfilment_minutes, m.stage_minutes_json,
       m.partner_commission_minor, m.payment_fee_minor, m.hard_error_count, m.start_delay_hours,
-      m.refund_due_minor, m.refund_minor AS measurement_refund_minor
-    FROM outcome_orders o LEFT JOIN delivery_measurements m ON m.order_id=o.id`).all().catch(()=>({results:[]}))).results||[]).map(o=>({...o,completed_at:o.measurement_completed_at,refund_minor:o.measurement_refund_minor??o.refunded_minor}));
+      m.refund_due_minor, m.refund_minor AS measurement_refund_minor,
+      m.support_rate_minor_per_minute, m.fulfilment_cost_minor, m.fulfilment_cost_currency,
+      m.blocked_count, m.blocked_reasons_json
+    FROM outcome_orders o LEFT JOIN delivery_measurements m ON m.order_id=o.id
+    WHERE o.payment_environment IN ('live','sandbox')
+    ORDER BY o.created_at DESC LIMIT 500`).all().catch(()=>({results:[]}))).results||[]).map(o=>({...o,completed_at:o.measurement_completed_at,refund_minor:o.measurement_refund_minor??o.refunded_minor}));
   return {...summariseDeliveryOrders(rows),source:"outcome_orders joined to delivery measurement; sandbox never counts as paid"};
 }
 export function summariseDeliveryOrders(orders=[]) {
@@ -147,7 +158,7 @@ export function summariseDeliveryOrders(orders=[]) {
   const completed = real.filter(o=>o.completed_at || o.status==="completed");
   const renewed = real.filter(o=>o.parent_order_id);
   const refunded = real.filter(o=>Number(o.refunded_minor||o.refund_minor||0)>0);
-  const measured = completed.filter(o=>o.token_cost_minor!=null && o.support_minutes!=null);
+  const measured = completed.filter(o=>o.token_cost_minor!=null && o.support_minutes!=null && o.fulfilment_minutes!=null && o.support_rate_minor_per_minute!=null && o.payment_fee_minor!=null);
   const avg=(rows,key)=>rows.length?rows.reduce((s,o)=>s+Number(o[key]||0),0)/rows.length:null;
   const floorMet = completed.filter(o=>o.floor_met===1 || o.floor_met===true);
   const gates={
@@ -166,7 +177,7 @@ export function summariseDeliveryOrders(orders=[]) {
   if(completed.length>=1) score=5.5;
   if(gates.twoPaidWindows) score=6.5;
   if(gates.twoPaidWindows&&gates.floorAttainment&&gates.measuredCosts) score=7.5;
-  if(gates.twoPaidWindows&&gates.floorAttainment&&gates.measuredCosts&&gates.supportUnder60&&gates.refundUnder10&&gates.renewal) score=8.2;
+  if(gates.twoPaidWindows&&gates.floorAttainment&&gates.measuredCosts&&gates.supportUnder60&&gates.refundUnder10&&gates.renewal&&gates.positiveStressedEconomics) score=8.2;
   const economicsRows = completed.map(o=>({slug:o.slug,completed_at:o.completed_at,fulfilment_minutes:o.fulfilment_minutes,hard_error_count:o.hard_error_count,start_delay_hours:o.start_delay_hours}));
   const economics = economicsStopGates(economicsRows);
   const economicsSlugs = economicsBySlug(economicsRows);

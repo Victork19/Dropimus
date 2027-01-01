@@ -1,5 +1,7 @@
 # Database canary gate register
 
+
+> Reconciliation 1 January 2027: Victor directed direct payment and the flagship controlled cohort. This register remains evidence for live payment, support, legal, phone and ownership gates; it no longer describes checkout as canary-disabled in code. Public paid launch remains NO-GO until the external rows pass with proof. Cohort cap is 5 unique paid customers per flagship offer.
 Status 31 December 2026: **0/10 gates passed. Canary not enabled.**
 ChatGPT launch verdict: conditional database-only one-order server
 canary today, bundle, upgrade, sprints and partners disabled and
