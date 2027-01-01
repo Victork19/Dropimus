@@ -39,7 +39,7 @@ const resend = (env, orderId, token) => handleScholarships(new Request('https://
 }), env, new URL('https://dropimus.com/api/scholarships/resend-csv'), {}, false)
 
 test('shared capacity: sprints and bundle draw on one pool, full means waitlist', () => {
-  const twoJobs = [{ id: 'a', slug: 'job-application-operator' }, { id: 'b', slug: 'client-acquisition-operator' }]
+  const twoJobs = [{ id: 'a', slug: 'job-application-operator' }, { id: 'b', slug: 'client-acquisition-operator' }, { id: 'c', slug: 'job-application-operator' }, { id: 'd', slug: 'client-acquisition-operator' }]
   const bundle = poolAdmissionFromRows(twoJobs, 'scholarship-operator')
   assert.equal(bundle.pool, 'one_pool')
   assert.equal(bundle.admitted, false)

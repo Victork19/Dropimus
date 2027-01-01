@@ -41,6 +41,8 @@ export function canaryGateState(env) {
 }
 
 export function canaryMode(env) {
+  // Victor direct-payment order, 1 Jan 2027: no canary request gate.
+  return { active: false, environment: resolveBachsConfig(env).environment, reason: 'direct_payment' }
   const bachs = resolveBachsConfig(env)
   const forced = String(env?.DATABASE_CANARY_MODE || '')
   if (forced === '1') return { active: true, environment: bachs.environment, reason: 'forced' }

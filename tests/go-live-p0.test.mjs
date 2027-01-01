@@ -157,16 +157,17 @@ test('one pool: bundle, legacy, sprint and pending demand waitlist truthfully ov
   seedOutcome(db, { id: 'out_job' })
   seedOutcome(db, { id: 'out_bundle', slug: 'scholarship-operator', scope_id: 'scholarship-full-access-applications', window_days: 14 })
   seedOutcome(db, { id: 'out_legacy', slug: 'grant-hunter-operator', scope_id: null, window_days: 7 })
+  seedOutcome(db, { id: 'out_client', slug: 'client-acquisition-operator', scope_id: 'client-sprint-3d' })
   const { admission } = await poolAdmission(env, 'scholarship-operator', { forceFresh: true })
-  assert.equal(admission.demand, 3)
-  assert.equal(admission.overCap, true)
+  assert.equal(admission.demand, 4)
+  assert.equal(admission.overCap, false)
   assert.equal(admission.admitted, false)
   assert.equal(admission.waitlist, true)
   assert.equal(admission.placesOpen, 0)
   const offer = await (await call(env, '/api/scholarships/offer')).json()
   assert.equal(offer.capacity.remaining, 0)
   assert.equal(offer.capacity.waitlist, true)
-  assert.equal(offer.capacity.pool.overCap, true)
+  assert.equal(offer.capacity.pool.overCap, false)
   const reserve = await reservePoolCapacity(env, 'out_new', 'job-application-operator')
   assert.equal(reserve.ok, false, 'no fourth place is manufactured')
 
@@ -179,7 +180,7 @@ test('one pool: bundle, legacy, sprint and pending demand waitlist truthfully ov
   })
   const pending = await poolAdmission(second.env, 'scholarship-operator', { forceFresh: true })
   assert.equal(pending.admission.demand, 2, 'pending bundle reservation counts in the same pool')
-  assert.equal(pending.admission.admitted, false)
+  assert.equal(pending.admission.admitted, true, 'four-agent pool still has places')
 })
 
 test('refund replay, missing amount, partial refund and webhook dedupe', async () => {
@@ -276,6 +277,8 @@ test('bundle checkout waitlists when the one pool is full; database CSV stays op
   const { db, env } = makeEnv()
   seedOutcome(db, { id: 'out_full1' })
   seedOutcome(db, { id: 'out_full2', slug: 'client-acquisition-operator', scope_id: 'client-sprint-3d' })
+  seedOutcome(db, { id: 'out_full3', slug: 'grant-hunter-operator', scope_id: 'grant-sprint-3d' })
+  seedOutcome(db, { id: 'out_full4', slug: 'job-application-operator', scope_id: 'job-sprint-3d' })
   const sha = async (v) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)))]
     .map((b) => b.toString(16).padStart(2, '0')).join('')
   db.prepare("INSERT INTO buyer_accounts (id,email,name,password_hash,password_salt) VALUES ('buyer_1','bundle@example.com','Bundle Buyer','h','s')").run()

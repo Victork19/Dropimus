@@ -5,15 +5,15 @@ import { valueHoldsActive, scholarshipProductGate, sprintPurchasingGate, VALUE_S
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 
-test('value holds: airdrop killed, upgrade closed, bundle frozen, sprints waitlist', () => {
+test('direct payment: airdrop killed, sprints bundle upgrade open', () => {
   const env = {}
   assert.equal(valueHoldsActive(env), true)
   assert.equal(sprintPurchasingGate(env, 'airdrop-hunting-operator').code, 'value_hold_airdrop_killed')
   assert.equal(sprintPurchasingGate(env, 'airdrop-hunting-operator').waitlist, false)
-  assert.equal(sprintPurchasingGate(env, 'job-application-operator').code, 'value_hold_sprint_waitlist')
-  assert.equal(scholarshipProductGate(env, 'upgrade').code, 'value_hold_upgrade_closed')
-  assert.equal(scholarshipProductGate(env, 'bundle').code, 'value_hold_bundle_frozen')
-  assert.equal(scholarshipProductGate(env, 'database').ok, true, 'database stays canary-gated, not value-held')
+  assert.equal(sprintPurchasingGate(env, 'job-application-operator').ok, true)
+  assert.equal(scholarshipProductGate(env, 'upgrade').ok, true)
+  assert.equal(scholarshipProductGate(env, 'bundle').ok, true)
+  assert.equal(scholarshipProductGate(env, 'database').ok, true, 'database direct pay')
 })
 
 test('value holds bypass is sandbox-only, never live or unknown', () => {

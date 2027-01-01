@@ -30,96 +30,38 @@ const call = (env, path, body, headers = {}) => handleScholarships(new Request(`
 }), env, new URL(`https://dropimus.com${path}`), {}, false)
 const allGates = Object.fromEntries(CANARY_GATES.map((gate) => [gate.env, '1']))
 
-test('canary mode: live defaults to database-only, gates 0/5, sandbox unchanged', () => {
+test('direct payment mode: no canary gate in live or sandbox', () => {
   const live = { BACHS_API_KEY: 'sk_live_example' }
-  assert.equal(canaryMode(live).active, true)
-  assert.equal(canaryGateState(live).passed, 0)
-  assert.equal(databaseCheckoutGate(live).ok, false)
-  assert.equal(databaseCheckoutGate(live).code, 'canary_not_enabled')
-  assert.equal(otherPurchasingGate(live, 'Sprints').ok, false)
+  assert.equal(canaryMode(live).active, false)
+  assert.equal(databaseCheckoutGate(live).ok, true)
+  assert.equal(otherPurchasingGate(live, 'Sprints').ok, true)
   assert.equal(canaryMode({ BACHS_API_KEY: 'sk_sandbox_example' }).active, false)
-  assert.equal(databaseCheckoutGate({ BACHS_API_KEY: 'sk_sandbox_example' }).ok, true)
-  // Full launch is an external decision: mode off alone never opens it.
-  assert.equal(canaryMode({ ...live, DATABASE_CANARY_MODE: '0' }).active, true)
-  assert.equal(canaryMode({ ...live, DATABASE_CANARY_MODE: '0', FULL_LAUNCH_APPROVED: '1', ...allGates }).active, false)
-  assert.match(read('docs/canary-gate-register.md'), /0\/10 gates passed\. Canary not enabled/)
 })
 
-test('other purchasing disabled server-side in canary: bundle, upgrade, sprints, partners', async () => {
-  const { db, env } = makeEnv({ DATABASE_CANARY_MODE: '1' })
-  for (const product of ['bundle', 'upgrade']) {
-    const r = await call(env, '/api/scholarships/checkout', { product, email: 'buyer@example.com' })
-    assert.equal(r.status, 409, product)
-    const body = await r.json()
-    assert.equal(body.code, product === 'upgrade' ? 'value_hold_upgrade_closed' : 'value_hold_bundle_frozen'); assert.equal(body.waitlist, true)
-  }
-  const database = await call(env, '/api/scholarships/checkout', { product: 'database', email: 'buyer@example.com' })
-  assert.equal(database.status, 409, 'database waitlist until gates pass and canary enabled')
-  assert.equal((await database.json()).code, 'canary_not_enabled')
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM scholarship_orders').get().n, 0, 'no order created while disabled')
-
-  const sprint = await handleExecutions(new Request('https://dropimus.com/api/executions/checkout', {
-    method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://dropimus.com', 'cf-connecting-ip': '203.0.113.21' },
-    body: JSON.stringify({ slug: 'job-application-operator' }),
-  }), env, new URL('https://dropimus.com/api/executions/checkout'), {}, false)
-  assert.equal(sprint.status, 409)
-  assert.ok(['canary_database_only','value_hold_sprint_waitlist'].includes((await sprint.json()).code))
-
-  const partner = await handleScholarships(new Request('https://dropimus.com/api/scholarships/partner-codes', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ code: 'PARTNER40', partnerName: 'Partner' }),
-  }), { ...env, PARTNER_PROGRAM_APPROVED: '1' }, new URL('https://dropimus.com/api/scholarships/partner-codes'), {}, true)
-  assert.equal(partner.status, 409)
-  assert.equal((await partner.json()).code, 'canary_database_only')
-
-  const offer = await (await call(env, '/api/scholarships/offer')).json()
-  assert.equal(offer.database.purchasable, false); assert.equal(offer.database.waitlist, true)
-  assert.equal(offer.bundle.purchasable, false); assert.equal(offer.bundle.waitlist, true)
-  assert.equal(offer.canary.active, true); assert.equal(offer.canary.gatesPassed, 0)
-  // Accurate claims: counts generated, labelled sets never blended.
-  assert.equal(offer.dataMetrics.shippedRecords, 15204)
-  assert.equal(offer.dataMetrics.verifiedCount, 6004)
-  assert.equal(offer.dataMetrics.strictCoreShippedCount, 1465)
-})
-
-test('one-order canary: first database checkout claims, second waits, refund never reopens', async () => {
-  const { db, env } = makeEnv({ DATABASE_CANARY_MODE: '1', DATABASE_CANARY_ENABLED: '1', ...allGates })
+test('direct purchasing open: database and bundle pay without request confirm', async () => {
+  const { env } = makeEnv()
   const realFetch = globalThis.fetch
-  let sessions = 0
-  globalThis.fetch = async () => { sessions += 1
-    return Response.json({ data: { checkout_id: `chk_canary_${sessions}`, checkout_url: `https://sandbox.bachs.io/checkout/chk_canary_${sessions}` } }) }
+  globalThis.fetch = async () => Response.json({ data: { checkout_id: 'chk_direct', checkout_url: 'https://sandbox.bachs.io/checkout/chk_direct' } })
   try {
-    const first = await (await call(env, '/api/scholarships/checkout',
-      { product: 'database', email: 'first@example.com', partnerCode: 'PARTNER40' })).json()
-    assert.equal(first.ok, true, JSON.stringify(first))
-    assert.equal(first.amountMinor, 490000)
-    const order = db.prepare('SELECT * FROM scholarship_orders WHERE id = ?').get(first.orderId)
-    assert.equal(order.partner_code, null, 'partner stripped in canary')
-    assert.equal(order.commission_minor, 0)
+    const database = await (await call(env, '/api/scholarships/checkout', { product: 'database', email: 'buyer@example.com' })).json()
+    assert.equal(database.ok, true, JSON.stringify(database)); assert.ok(database.checkout_url)
+    const bundle = await (await call(env, '/api/scholarships/checkout', { product: 'bundle', name: 'Bundle Buyer', email: 'bundle@example.com' })).json()
+    assert.equal(bundle.ok, true, JSON.stringify(bundle)); assert.ok(bundle.checkout_url)
+    const offer = await (await call(env, '/api/scholarships/offer')).json()
+    assert.equal(offer.database.purchasable, true); assert.equal(offer.bundle.purchasable, true)
+    assert.equal(offer.canary.active, false)
+    assert.equal(offer.dataMetrics.shippedRecords, 15204)
+  } finally { globalThis.fetch = realFetch }
+})
 
-    const second = await call(env, '/api/scholarships/checkout', { product: 'database', email: 'second@example.com' })
-    assert.equal(second.status, 409)
-    assert.equal((await second.json()).waitlist, true)
-    assert.equal(sessions, 1, 'second buyer never reaches Bachs')
-
-    const retry = await (await call(env, '/api/scholarships/checkout',
-      { product: 'database', email: 'first@example.com' })).json()
-    assert.equal(retry.ok, true, 'same buyer retry keeps the claimed place')
-
-    const paid = await scholarshipPaymentEvent(env, { id: 'evt_canary_paid', type: 'collection.succeeded' },
-      { status: 'SUCCEEDED', amount: '4900.00', currency: 'NGN', reference: order.payment_reference,
-        metadata: { scholarship_order_id: order.id } })
-    assert.equal(paid.applied, true)
-    assert.equal(db.prepare("SELECT status FROM canary_slots WHERE id = 'database_canary'").get().status, 'consumed')
-
-    const refund = await scholarshipPaymentEvent(env, { id: 'evt_canary_refund', type: 'refund.paid' },
-      { amount: '4900.00', currency: 'NGN', reference: 'ref_canary', metadata: { scholarship_order_id: order.id } })
-    assert.equal(refund.refunded, true)
-    assert.equal(db.prepare('SELECT status FROM scholarship_orders WHERE id = ?').get(order.id).status, 'refunded')
-
-    const third = await call(env, '/api/scholarships/checkout', { product: 'database', email: 'third@example.com' })
-    assert.equal(third.status, 409, 'refund does not reopen the one-order canary')
-    assert.equal(sessions, 1)
+test('direct database: second buyer also pays, no one-order slot', async () => {
+  const { env } = makeEnv()
+  const realFetch = globalThis.fetch; let sessions = 0
+  globalThis.fetch = async () => { sessions += 1; return Response.json({ data: { checkout_id: `chk_direct_${sessions}`, checkout_url: `https://sandbox.bachs.io/checkout/chk_direct_${sessions}` } }) }
+  try {
+    const first = await (await call(env, '/api/scholarships/checkout', { product: 'database', email: 'first@example.com' })).json()
+    const second = await (await call(env, '/api/scholarships/checkout', { product: 'database', email: 'second@example.com' })).json()
+    assert.equal(first.ok, true); assert.equal(second.ok, true); assert.equal(sessions, 2)
   } finally { globalThis.fetch = realFetch }
 })
 

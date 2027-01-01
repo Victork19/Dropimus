@@ -8,6 +8,8 @@ import { SPRINT_CAPACITY, WORKLOAD_WEIGHTS, sprintAdmission } from "./pricing.js
 import { cachedRead } from "./d1-reads.js";
 
 export const POOL_ACTIVE_STATUSES = ["queued", "agent_working", "awaiting_approval", "approved", "in_delivery", "needs_info", "rejected_by_user"];
+export const POOL_MARKETED_SLUGS = ["job-application-operator","scholarship-operator","grant-hunter-operator","client-acquisition-operator"];
+const POOL_SLUG_SQL = `slug IN (${POOL_MARKETED_SLUGS.map((s) => `'${s}'`).join(",")})`;
 const ACTIVE_WINDOW_SQL = `((scope_snapshot_json IS NOT NULL AND execution_started_at IS NULL)
   OR COALESCE(execution_started_at, paid_at) IS NULL
   OR datetime(replace(COALESCE(execution_started_at, paid_at),'T',' '), '+' || CASE WHEN window_days IN (3,7,14,30) THEN window_days ELSE 7 END || ' days') > datetime('now'))`;
@@ -22,7 +24,7 @@ export function poolActiveSql({ windowCompletedColumn = true } = {}) {
   const proofReady = windowCompletedColumn
     ? `(status = 'proof_ready' AND window_completed_at IS NULL)`
     : `status = 'proof_ready'`;
-  return `COALESCE(is_test,0)=0 AND COALESCE(payment_environment,'live') != 'sandbox'
+  return `${POOL_SLUG_SQL} AND COALESCE(is_test,0)=0 AND COALESCE(payment_environment,'live') != 'sandbox'
   AND payment_status IN ('Successful','Free')
   AND ((status IN (${POOL_ACTIVE_STATUSES.map((s) => `'${s}'`).join(",")}) AND ${ACTIVE_WINDOW_SQL})
     OR ${proofReady})`;
@@ -32,7 +34,7 @@ export function poolActiveSql({ windowCompletedColumn = true } = {}) {
 export const POOL_ACTIVE_SQL = poolActiveSql();
 export const isMissingWindowCompletedColumn = (error) =>
   /no such column:.*window_completed_at/i.test(String(error?.message || error));
-const POOL_PENDING_SESSION_SQL = `COALESCE(o.is_test,0)=0 AND COALESCE(o.payment_environment,'live') != 'sandbox'
+const POOL_PENDING_SESSION_SQL = `o.slug IN (${POOL_MARKETED_SLUGS.map((s) => `'${s}'`).join(",")}) AND COALESCE(o.is_test,0)=0 AND COALESCE(o.payment_environment,'live') != 'sandbox'
   AND o.payment_status = 'Unpaid' AND o.status = 'awaiting_payment'
   AND EXISTS (SELECT 1 FROM outcome_checkout_sessions s WHERE s.order_id = o.id
     AND s.status = 'Pending' AND (s.expires_at IS NULL OR s.expires_at > datetime('now')))`;

@@ -1260,7 +1260,7 @@ test("adversarial: deleted catalog never resurrects; desk save keeps strategy lo
       subNgn: [18000, 30000], pilotUsd: 7, subUsd: [12.6, 21], alternative: "Hiring a contractor costs more.", bundle: true, active: true } });
   assert.equal(r.status, 200, r.text);
   const row = db.prepare("SELECT alternative, bundle, active FROM outcome_catalog WHERE slug = 'job-application-operator'").get();
-  assert.match(row.alternative, /Separate scopes/, "strategy copy locked in Desk");
+  assert.match(row.alternative, /Four agents/, "strategy copy locked in Desk");
   assert.equal(row.bundle, 0);
   assert.equal(row.active, 1);
   // Zero and float prices refused.
@@ -1628,8 +1628,8 @@ test("checkout failure surfaces exact Bachs reason, never false saved success", 
     // Missing key names the missing secret, no charge claim.
     delete env.BACHS_API_KEY;
     res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
-    assert.equal(res.status, 409);
-    assert.equal(res.json.code, "value_hold_sprint_waitlist");
+    assert.equal(res.status, 202);
+    assert.match(res.json.checkout_error, /nothing was charged/);
   } finally { globalThis.fetch = originalFetch; }
 });
 
@@ -1681,9 +1681,9 @@ test("Bachs key prefix routes sandbox and live hosts; unknown prefix never calls
     env.BACHS_API_KEY = " 'sk_live_fakekey' ";
     const liveCallsBefore = calls.length;
     res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
-    assert.equal(res.status, 409);
-    assert.equal(res.json.code, "value_hold_sprint_waitlist");
-    assert.equal(calls.length, liveCallsBefore, "held live sprint never reaches Bachs");
+    assert.equal(res.status, 200);
+    assert.equal(calls.length, liveCallsBefore + 1, "direct live sprint reaches Bachs live host");
+    assert.equal(calls.at(-1).url, "https://api.bachs.io/v1/checkout-sessions");
 
     db.prepare("UPDATE outcome_orders SET status = 'proof_ready', payment_status = 'Successful'").run();
     db.prepare("DELETE FROM capacity_reservations").run();
@@ -1691,9 +1691,7 @@ test("Bachs key prefix routes sandbox and live hosts; unknown prefix never calls
     env.BACHS_API_KEY = "not-a-bachs-key-value";
     const before = calls.length;
     res = await call(env, "/api/outcomes/checkout", { method: "POST", headers: { "cf-ipcountry": "NG" }, body });
-    // Value hold fires before Bachs routing for held sprints.
-    assert.equal(res.status, 409);
-    assert.equal(res.json.code, "value_hold_sprint_waitlist");
+    assert.equal(res.status, 202);
     assert.doesNotMatch(JSON.stringify(res.json), /not-a-bachs-key-value/);
     assert.equal(calls.length, before, "unknown key must not reach Bachs");
 

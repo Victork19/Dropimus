@@ -52,6 +52,7 @@ export function ScholarshipsPage() {
   const [checkoutNotice, setCheckoutNotice] = useState('')
   const [feasibilityLevel, setFeasibilityLevel] = useState('')
   const [guestEmail, setGuestEmail] = useState('')
+  const [directProduct, setDirectProduct] = useState<'database' | 'bundle'>('database')
   const [guestCode, setGuestCode] = useState('')
   const [codeSent, setCodeSent] = useState(false)
   const [authBusy, setAuthBusy] = useState(false)
@@ -134,17 +135,17 @@ export function ScholarshipsPage() {
     event.preventDefault(); if (requestState === 'busy') return
     setRequestState('busy'); setRequestMessage('')
     try {
-      const response = await fetch(api('/api/executions/waitlist'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: 'scholarship-operator', scopeId: requestScopeId, name: requestName, email: requestEmail, attributionRef: partnerCode || undefined }) })
+      const response = await fetch(api('/api/executions/waitlist'), { method: 'POST', headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' }, body: JSON.stringify({ slug: 'scholarship-operator', scopeId: requestScopeId, name: requestName, email: requestEmail, attributionRef: partnerCode || undefined }) })
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data.ok) throw new Error(data.error || 'Request could not be saved.')
-      setRequestState('done'); setRequestMessage('Request saved. No payment was taken and no clock has started. An agent will confirm the next step.')
+      setRequestState('done'); setRequestMessage('Saved. All four agent places are busy, so no payment was taken while full.')
     } catch (e) { setRequestState('error'); setRequestMessage(e instanceof Error ? e.message : 'Request could not be saved.') }
   }
   const choosePreparation = () => {
     if (offer?.bundle?.waitlist) { openRequest('scholarship-full-access-applications'); return }
     if (offerState !== 'verified') return
-    setShowFeasibility(true)
-    window.setTimeout(() => document.getElementById('feasibility')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+    setDirectProduct('bundle')
+    window.setTimeout(() => document.getElementById('database-checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
   useEffect(() => {
     if (paymentReturn !== 'success' && paymentReturn !== 'cancelled') return
@@ -240,7 +241,7 @@ export function ScholarshipsPage() {
   }
   const checkout = async (product: 'database' | 'bundle' | 'upgrade' = 'bundle') => {
     if (offerState !== 'verified') { setCheckoutError('Live price is still being checked. Nothing was charged. Refresh in a moment.'); return }
-    if (product !== 'database' && !feasibility?.feasibilityId) { setCheckoutError('Check your routes first, then checkout opens. Nothing was charged.'); return }
+    if (product === 'upgrade' && !feasibility?.feasibilityId) { setCheckoutError('Check your routes first, then upgrade checkout opens. Nothing was charged.'); return }
     const cleanEmail = guestEmail.trim().toLowerCase().replace(/[.,;]+$/, '')
     if (product === 'database') {
       setGuestEmail(cleanEmail)
@@ -257,12 +258,12 @@ export function ScholarshipsPage() {
       const response = await fetch(api('/api/scholarships/checkout'), {
         method: 'POST', credentials: 'include', signal: controller.signal,
         headers: { 'content-type': 'application/json', 'x-dropimus-buyer': '1' },
-        body: JSON.stringify({ product, feasibilityId: feasibility?.feasibilityId, partnerCode, email: product === 'database' ? cleanEmail : undefined }),
+        body: JSON.stringify({ product, feasibilityId: feasibility?.feasibilityId, partnerCode, name: requestName || undefined, email: cleanEmail || guestEmail || undefined }),
       })
       const data = await response.json().catch(() => ({}))
       if (data.code === 'login_required') throw new Error('Create your account with the email code below first. No payment was taken.')
       if (data.code === 'email_required') throw new Error('Enter the email where your CSV should be sent. No payment was taken.')
-      if (data.code === 'capacity_full') { setCheckoutNotice('Agent capacity is full right now. No payment was taken and no clock has started. Request execution below and an agent will confirm the next step.'); openRequest(product === 'database' ? 'scholarship-sprint-3d' : 'scholarship-full-access-applications'); return }
+      if (data.code === 'capacity_full') { setCheckoutNotice('All four agent places are busy right now. No payment was taken while full.'); openRequest(product === 'database' ? 'scholarship-sprint-3d' : 'scholarship-full-access-applications'); return }
       if (!response.ok || !data.ok) throw new Error('Checkout could not start. Nothing was charged. Please retry shortly.')
       if (data.checkout_url) { setCheckoutUrl(data.checkout_url); window.location.assign(data.checkout_url) }
       else if (data.code === 'check_email') setCheckoutNotice('Check that email inbox. If access or a checkout is already active for it, the secure link is sent there only. No new payment was taken.')
@@ -468,7 +469,7 @@ export function ScholarshipsPage() {
             {entitled
               ? <p className="sch-choice-state">{upgradeAvailable ? 'Active. Download your CSV, or upgrade below.' : 'Included in your access.'}</p>
               : !offerVerified ? <button type="button" className="sch-primary" disabled aria-busy={offerState === 'checking'}>{priceChecking}</button>
-              : databaseHeld ? <button type="button" className="sch-primary" onClick={() => openRequest('scholarship-sprint-3d')}>Request execution</button> : <a className="sch-primary" href="#database-checkout">Get database</a>}
+              : databaseHeld ? <button type="button" className="sch-primary" onClick={() => openRequest('scholarship-sprint-3d')}>Request execution</button> : <a className="sch-primary" href="#database-checkout" onClick={() => setDirectProduct('database')}>Pay for database</a>}
           </article>
           <article className="sch-choice sch-choice-featured">
             <p className="scholarships-kicker">Database + Preparation</p>
@@ -476,15 +477,15 @@ export function ScholarshipsPage() {
             <ul><li>Same personal watermarked CSV as Database only, plus dashboard search</li><li>Minimums first: 10 researched, 10 screened, 10 prepared. Submitted minimum 0</li><li>Feasibility first. A failed screen never charges</li><li>Checklist, receipts, replacement. Refund terms in disclosure</li></ul>
             {productId === 'bundle' || productId === 'upgrade'
               ? <p className="sch-choice-state">Active.</p>
-              : <button type="button" className="sch-cta" disabled={!offerVerified && !bundleHeld} aria-busy={offerState === 'checking'} onClick={choosePreparation}>{bundleHeld ? 'Request execution' : !offerVerified ? priceChecking : upgradeAvailable ? `Upgrade for ${upgradePriceLabel}` : 'Check my routes'}</button>}
-            {bundleHeld && <p className="sch-choice-note">Preparation capacity is full right now. Request execution here: no payment is taken and no clock starts until an agent confirms your place.</p>}
-            {!bundleHeld && typeof remaining === 'number' && <p className="sch-choice-note">{remaining} preparation {remaining === 1 ? 'place' : 'places'} open now, from a 10-place cohort that shares one execution pool with every category (max 2 active at once)</p>}
+              : <button type="button" className="sch-cta" disabled={!offerVerified && !bundleHeld} aria-busy={offerState === 'checking'} onClick={choosePreparation}>{bundleHeld ? 'Request execution' : !offerVerified ? priceChecking : upgradeAvailable ? `Upgrade for ${upgradePriceLabel}` : `Pay ${bundlePriceLabel}`}</button>}
+            {bundleHeld && <p className="sch-choice-note">All four agent places are busy right now. No payment is taken while full.</p>}
+            {!bundleHeld && typeof remaining === 'number' && <p className="sch-choice-note">{remaining} preparation {remaining === 1 ? 'place' : 'places'} open now, from a 10-place cohort that shares one execution pool with every category (max 4 active at once)</p>}
           </article>
         </section>
 
         {showRequest && (
           <section className="scholarships-panel scholarships-feasibility" id="request-execution" aria-label="Request execution">
-            <div><h2>Request execution</h2><p>Capacity is full right now, so checkout is closed for this scope. Leave your name and email here and an agent will confirm the next step. No payment is taken and no clock starts.</p></div>
+            <div><h2>Request execution</h2><p>All four agent places are busy right now, so checkout is closed for this scope. No payment is taken while full.</p></div>
             <form onSubmit={submitRequest}>
               <input value={requestName} onChange={(e) => setRequestName(e.target.value)} placeholder="Your name" autoComplete="name" required minLength={2} aria-label="Your name" />
               <input value={requestEmail} onChange={(e) => setRequestEmail(e.target.value)} placeholder="Email" type="email" autoComplete="email" required aria-label="Email" />
@@ -496,12 +497,13 @@ export function ScholarshipsPage() {
 
         {!entitled && (
           <section className="scholarships-panel scholarships-feasibility" id="database-checkout">
-            <div><h2>Get database</h2><p>{dbPriceLabel}. Enter your email, continue to checkout, and the CSV is emailed to you after payment. If download access cannot be activated, contact contact@dropimus.com and we will sort it out for you.</p>
+            <div><h2>{directProduct === 'bundle' ? 'Database + Preparation' : 'Get database'}</h2><p>{directProduct === 'bundle' ? bundlePriceLabel : dbPriceLabel}. Enter your name and email, pay, and dashboard access is emailed after payment. If download access cannot be activated, contact contact@dropimus.com and we will sort it out for you.</p>
             {paymentReturn === 'database-return' && <p className="scholarships-access">Payment received check: if Bachs confirmed it, one email with your CSV is on its way. Check spam if needed.</p>}
             </div>
-            <form noValidate onSubmit={(event) => { event.preventDefault(); void checkout('database') }}>
+            <form noValidate onSubmit={(event) => { event.preventDefault(); void checkout(directProduct) }}>
+              {directProduct === 'bundle' && <input value={requestName} onChange={(e) => setRequestName(e.target.value)} placeholder="Your name" autoComplete="name" required minLength={2} aria-label="Your name" />}
               <input id="database-email" value={guestEmail} onChange={(e) => { setGuestEmail(e.target.value); setCheckoutError('') }} placeholder="Email for your CSV" type="email" inputMode="email" autoComplete="email" aria-label="Email for your CSV" aria-invalid={Boolean(checkoutError)} />
-              <button type="submit" className="sch-primary" disabled={paying || databaseHeld || !offerVerified} aria-busy={paying || offerState === 'checking'}>{paying ? 'Opening secure checkout...' : !offerVerified ? priceChecking : databaseHeld ? 'Checkout closed right now' : `Continue to checkout · ${dbCharge}`}</button>
+              <button type="submit" className="sch-primary" disabled={paying || (directProduct === 'database' && databaseHeld) || !offerVerified} aria-busy={paying || offerState === 'checking'}>{paying ? 'Paying...' : !offerVerified ? priceChecking : directProduct === 'database' && databaseHeld ? 'Checkout closed right now' : `Pay · ${directProduct === 'bundle' ? bundleCharge : dbCharge}`}</button>
               {databaseHeld && offerVerified && <p className="sch-checkout-status" role="status">Database checkout is closed right now. No payment is taken and no clock starts. <button type="button" className="sch-chip" onClick={() => openRequest('scholarship-sprint-3d')}>Request execution</button></p>}
               {paying && <p className="sch-checkout-status" role="status">Creating your Bachs checkout. Do not tap again.</p>}
               {checkoutError && <p className="scholarships-error sch-checkout-error" role="alert">{checkoutError}</p>}

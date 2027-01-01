@@ -52,14 +52,14 @@ const gate = (env, hold) => valueHoldsActive(env)
   : { ok: true }
 
 export function scholarshipProductGate(env, product) {
-  if (product === 'upgrade') return gate(env, VALUE_HOLDS.upgrade)
-  if (product === 'bundle') return gate(env, VALUE_HOLDS.bundle)
+  // Victor direct-payment order, 1 Jan 2027: buy execution, pay,
+  // email, dashboard. No request, no agent place confirmation.
   return { ok: true }
 }
 
 export function sprintPurchasingGate(env, slug) {
   if (slug === 'airdrop-hunting-operator') return gate(env, VALUE_HOLDS.airdrop)
-  return gate(env, VALUE_HOLDS.sprint)
+  return { ok: true }
 }
 
 // Buyer-proof instruments: every score step names the external

@@ -45,8 +45,15 @@ function corsFor(request, env) {
 // CSRF (H1): cookie-authenticated mutations need an allowlisted Origin
 // and the custom desk header a cross-site form cannot set. Bearer-token
 // API calls are not cookie-authenticated and skip this.
+const PUBLIC_BUYER_MUTATIONS = ['/api/executions/waitlist','/api/outcomes/waitlist','/api/executions/checkout','/api/outcomes/checkout','/api/scholarships/checkout','/api/scholarships/feasibility','/api/contact','/api/public/']
 function csrfBlocked(request, allowedOrigins) {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return false
+  const pathname = new URL(request.url).pathname
+  // Victor 1 Jan 2027: his Desk cookie is Domain=.dropimus.com, so it
+  // rides along on public buyer forms. Public buyer mutations do not
+  // use Desk authority; same-origin is still enforced below. Desk
+  // mutations still need the custom header a cross-site form cannot set.
+  if (PUBLIC_BUYER_MUTATIONS.some((prefix) => pathname === prefix || pathname.startsWith(prefix))) return false
   const cookieHeader = request.headers.get('Cookie') || ''
   const hasCookie = cookieHeader.includes(`${cookieName}=`) || cookieHeader.includes(`${legacyCookieName}=`)
   if (!hasCookie) return false
@@ -143,7 +150,7 @@ const STEP_UP_EXEMPT_PREFIXES = [
   '/api/executions/approve', '/api/outcomes/approve',
   '/api/scholarships/checkout', '/api/scholarships/feasibility',
   '/api/scholarships/resend-csv', '/api/scholarships/download-link',
-  '/api/scholarships/correction', '/api/scholarships/saved',
+  '/api/scholarships/correction', '/api/scholarships/saved', '/api/executions/waitlist', '/api/outcomes/waitlist', '/api/contact',
 ]
 export function sensitiveDeskMutation(request, pathname) {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return false

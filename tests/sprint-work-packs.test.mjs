@@ -53,11 +53,11 @@ test("ladder hypotheses and legacy scopes are retained but not sold", () => {
   assert.equal(scopeFor("airdrop-hunting-operator", "airdrop-monitoring-7").ngn, 6500);
 });
 
-test("max 2 active sprints, third buyer waitlists with no payment", () => {
-  assert.equal(SPRINT_CAPACITY.maxActiveSprints, 2);
+test("four agents max 4 active, fifth buyer no payment while full", () => {
+  assert.equal(SPRINT_CAPACITY.maxActiveSprints, 4);
   assert.equal(sprintAdmission(0).admitted, true);
-  assert.equal(sprintAdmission(1).admitted, true);
-  const full = sprintAdmission(2);
+  assert.equal(sprintAdmission(3).admitted, true);
+  const full = sprintAdmission(4);
   assert.equal(full.admitted, false); assert.equal(full.waitlist, true);
   assert.match(full.reason, /no payment is taken/);
   assert.equal(sprintAdmission(9).admitted, false);
@@ -83,14 +83,14 @@ test("new sprint snapshot carries floors, refund and capacity truth", () => {
   assert.deepEqual(snap.floors, SPRINTS["scholarship-operator"][2]);
   assert.equal(snap.submittedFloor, 0);
   assert.match(snap.refundPolicy, /frozen refund weight/);
-  assert.equal(snap.sprintCapacity.maxActiveSprints, 2);
+  assert.equal(snap.sprintCapacity.maxActiveSprints, 4);
   assert.equal(snap.validationState, "open_capacity_controlled");
 });
 
 test("positioning states sprint, floors and submitted truth without walls", () => {
   const positioning = readFileSync(new URL("../src/positioning.ts", import.meta.url), "utf8");
   for (const phrase of [
-    "₦5,000. 3 days. Open while capacity lasts, two active sprints at a time.",
+    "₦5,000. 3 days. Open while capacity lasts, four agents carrying substantial work.",
     "Research, screening and preparation carry floors.",
     "Submitted minimum is explicitly 0. Caps are ceilings. Permitted routes with receipts only.",
     "Minimum 10 roles researched",

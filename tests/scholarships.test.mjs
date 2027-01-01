@@ -82,7 +82,7 @@ test('listing, migration and webhook wiring are present', async () => {
   assert.doesNotMatch(page, /SCHOLARSHIP_PRICE_LABELS/)
   assert.match(page, /Database only/)
   assert.match(page, /offerState/)
-  assert.match(page, /Feasibility first|Check my routes/)
+  assert.match(page, /Pay|Dashboard access/)
   assert.doesNotMatch(page, /1,565|10,216 fully funded/)
 })
 
@@ -426,7 +426,7 @@ test('USD database checkout, partner commission and USD 8 upgrade difference', a
 
 test('database email-only checkout, no code, CSV emailed once with signed link', async () => {
   const page = await readFile(new URL('../src/scholarships.tsx', import.meta.url), 'utf8')
-  assert.match(page, /Continue to checkout/)
+  assert.match(page, /Pay/)
   assert.match(page, /Email for your CSV/)
   assert.doesNotMatch(page, /Demo records|12 masked demo/)
   const db = fakeDb()

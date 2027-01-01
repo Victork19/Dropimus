@@ -17,7 +17,7 @@ test("slice C 1: scholarship prices and checkout gate on verified live offer", (
   assert.doesNotMatch(scholarships, /SCHOLARSHIP_PRICE_LABELS/);
   assert.doesNotMatch(executions, /SCHOLARSHIP_PRICE_LABELS/);
   assert.match(scholarships, /Checking live price/);
-  assert.match(scholarships, /disabled=\{paying \|\| databaseHeld \|\| !offerVerified\}/);
+  assert.match(scholarships, /directProduct === 'database' && databaseHeld/);
   assert.match(scholarships, /disabled=\{paying \|\| !offerVerified\}/);
   assert.match(scholarships, /if \(offerState !== 'verified'\) \{ setCheckoutError/);
   // Christmas pill only when the live offer confirms the window.
@@ -45,13 +45,13 @@ test("slice C 3: one capacity model, inline request, no waitlist buyer copy", ()
   for (const src of [app, scholarships, executions]) {
     assert.doesNotMatch(src, /Waitlist when|Join the waitlist|waitlist open|queued until an agent is ready|Leave your details/);
   }
-  assert.match(app, /Request execution when sprint capacity is full/);
-  assert.match(app, /no payment is taken and no clock starts until an agent confirms your place/);
+  assert.match(app, /Four agents carry the work/);
+  assert.match(app, /No request or place confirmation before payment/);
   assert.match(scholarships, /id="request-execution"/);
   assert.match(scholarships, /openRequest\('scholarship-full-access-applications'\)/);
   assert.doesNotMatch(scholarships, /window\.location\.href = '\/contact'/);
   assert.match(executions, /function RequestExecutionForm/);
-  assert.match(executions, /No payment now\. An agent confirms the next step\./);
+  assert.match(executions, /All four agent places are busy/);
   assert.match(workerExecutions, /\/api\/executions\/waitlist/);
   assert.doesNotMatch(workerExecutions, /Join the waitlist|waitlist open/);
 });

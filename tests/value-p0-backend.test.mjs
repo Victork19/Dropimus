@@ -70,21 +70,23 @@ test("one pool: legacy active orders count against sprint admission, public capa
   await seedAgent(db, "agent-secret-name");
   await seedOrder(db, "drp_pool00000001", "job-application-operator");
   await seedOrder(db, "drp_pool00000002", "grant-hunter-operator");
+  await seedOrder(db, "drp_pool00000003", "client-acquisition-operator");
+  await seedOrder(db, "drp_pool00000004", "job-application-operator");
   const capacity = await capacityState(env, null, "job-application-operator");
-  assert.equal(capacity.poolDemand, 2);
+  assert.equal(capacity.poolDemand, 4);
   assert.equal(capacity.eligibleSupplyBySlug, undefined, "supply is counted once, never per slug");
   assert.ok(capacity.poolPlacesOpen >= 0);
-  const pub = publicCapacity(capacity, { admitted: false, activeSprints: 2, maxActiveSprints: 2 });
+  const pub = publicCapacity(capacity, { admitted: false, activeSprints: 4, maxActiveSprints: 4 });
   assert.deepEqual(Object.keys(pub).sort(), ["label", "maxActiveSprints", "placesOpen", "purchasable", "state", "waitlist"]);
   const offers = await call(env, "/api/outcomes/offers");
   assert.equal(offers.status, 200, offers.text);
-  assert.equal(offers.json.sprintAdmission.activeSprints, 2);
+  assert.equal(offers.json.sprintAdmission.activeSprints, 4);
   assert.equal(offers.json.sprintAdmission.admitted, false);
   assert.equal(offers.json.capacity.placesOpen, 0);
   assert.ok(offers.json.offers.every((o) => o.availability.purchasable === false && o.availability.waitlist === true));
   for (const forbidden of ["agent-secret-name", "dynamicCapacity", "supplyMinutesPerDay", "eligibleSupplyBySlug", "bySlug", "lastSeenAt", "queuePosition", "partnerRateBps"])
     assert.ok(!offers.text.includes(forbidden), `public offers leak ${forbidden}`);
-  const reservation = await reserveCapacity(env, "drp_poolreserve1", "job-application-operator", 30, { poolLimit: 2 });
+  const reservation = await reserveCapacity(env, "drp_poolreserve1", "job-application-operator", 30, { poolLimit: 4 });
   assert.equal(reservation.ok, false, "parallel sprint checkout cannot race past the pool cap");
 });
 

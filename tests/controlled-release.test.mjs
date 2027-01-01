@@ -42,10 +42,10 @@ test("category release needs three snapshots over seven days and launchable supp
   assert.equal(categoryReleaseGate(rows, NOW).generalSaleAllowed, true);
 });
 
-test("workload admission retains max two and weight two", () => {
-  assert.equal(sprintAdmission(1, 1, "job-application-operator").admitted, true);
-  assert.equal(sprintAdmission(1, 1.2, "job-application-operator").admitted, false);
-  assert.equal(sprintAdmission(2, 1.2, "airdrop-hunting-operator").admitted, false);
+test("workload admission four agents max four weight four", () => {
+  assert.equal(sprintAdmission(3, 3, "job-application-operator").admitted, true);
+  assert.equal(sprintAdmission(3, 3.2, "job-application-operator").admitted, false);
+  assert.equal(sprintAdmission(4, 3.2, "airdrop-hunting-operator").admitted, false);
 });
 
 test("stage-weighted refund and economics suspension are explicit", () => {

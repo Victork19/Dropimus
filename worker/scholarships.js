@@ -695,7 +695,7 @@ export function bundleTerms(metrics = null, country = 'NG', now = new Date()) {
   return {
     headline: `Full access to ${buyerCount.toLocaleString('en-NG')} labelled scholarship routes checked ${BUNDLE.snapshot}, closed routes excluded and past exact deadlines labelled in the data`,
     dataClaim,
-    price: christmasWindowState(now).open ? `${price.chargeDisplay} Christmas launch test price until 5 January 2027 or the 10-place preparation cohort fills. Cohort places also draw on the one shared execution pool (max 2 active sprints across all categories), so a place opens only when both the cohort and the shared pool have room.${price.indicative ? ` Shown as ${price.display} indicative; checkout charges ${price.chargeDisplay} USD.` : ''}` : christmasWindowState(now).transition,
+    price: christmasWindowState(now).open ? `${price.chargeDisplay} Christmas launch test price until 5 January 2027 or the 10-place preparation cohort fills. Cohort places also draw on the one shared execution pool (four agents, max 4 active executions across all categories), so a place opens only when both the cohort and the shared pool have room.${price.indicative ? ` Shown as ${price.display} indicative; checkout charges ${price.chargeDisplay} USD.` : ''}` : christmasWindowState(now).transition,
     access: '90 days individual database access from activation, search, filters, saved routes and record detail. Completed application proof remains available after access expires.',
     applications: SCHOLARSHIP_BUNDLE_CONTRACT.applicationsTerm,
     scope: 'Each preparation workflow includes eligibility and deadline recheck, requirements review, standard factual responses, one tailored statement draft where required, document checklist, one revision round, and submission where permitted or exact applicant steps.',
@@ -1061,9 +1061,11 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
     if (product === 'database' && !account && !emailOk(databaseEmail)) {
       return json({ ok: false, error: 'Enter the email where your CSV should be sent. No payment was taken.', code: 'email_required' }, 400, cors)
     }
-    if (product !== 'database' && !account) return json({ ok: false, error: 'Create your account with the email code on this page first, then pay. No payment was taken.', code: 'login_required' }, 401, cors)
+    const directEmail = clean(body.email, 200).toLowerCase()
+    const directName = clean(body.name, 120)
+    if (product !== 'database' && !account && (!emailOk(directEmail) || directName.length < 2)) return json({ ok: false, error: 'Enter your name and email, then pay. Dashboard access is emailed after payment.', code: 'email_required' }, 400, cors)
     if (!(await rateLimitOk(env, [['scholarship-checkout', clientIp(request), 10, 3600],
-      ['scholarship-checkout-email', databaseEmail || String(account?.email || '').toLowerCase(), 10, 3600]]))) return tooMany(cors)
+      ['scholarship-checkout-email', databaseEmail || directEmail || String(account?.email || '').toLowerCase(), 10, 3600]]))) return tooMany(cors)
     const ownsEmail = Boolean(account && (!databaseEmail
       || String(account.email || '').toLowerCase() === databaseEmail))
     const neutralCheckEmail = () => json({ ok: true, code: 'check_email', product,
@@ -1111,8 +1113,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       if (feasibility && account && String(feasibility.email).toLowerCase() !== String(account.email).toLowerCase()) {
         return json({ ok: false, error: 'Feasibility email must match your signed-in Dropimus account. Run the screen again with that email. No payment was taken.' }, 400, cors)
       }
-      if (!feasibility && product !== 'database') return json({ ok: false, error: 'Complete a feasible screen first. No payment was taken.' }, 400, cors)
-      if (!feasibility) feasibility = null
+      if (!feasibility) feasibility = null // direct pay: brief and feasibility continue in dashboard after payment
     }
     let baseOrder = null
     if (product === 'upgrade') {
@@ -1121,7 +1122,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
         WHERE o.product_id = 'database' AND o.status = 'paid' AND e.status = 'active' AND e.expires_at > ?
           AND o.environment = ?
           AND (o.account_id = ? OR lower(o.email) = ?) ORDER BY o.paid_at DESC LIMIT 1`)
-        .bind(new Date().toISOString(), bachs.environment, account.id, String(account.email).toLowerCase()).first().catch(() => null)
+        .bind(new Date().toISOString(), bachs.environment, account?.id || '', String(account?.email || directEmail).toLowerCase()).first().catch(() => null)
       if (!baseOrder) return json({ ok: false, code: 'database_required', error: 'Upgrade needs paid, active Database only access first. No payment was taken.' }, 409, cors)
       // Upgrade is the exact difference in the currency the database
       // was bought in: ₦10,000 after ₦4,900, USD 8 after USD 4.
@@ -1129,8 +1130,8 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       amountMinor = price.amountMinor; priceLabel = price.chargeDisplay
     }
     const buyerEmail = product === 'database'
-      ? (databaseEmail || String(account.email).toLowerCase())
-      : String(account.email).toLowerCase()
+      ? (databaseEmail || String(account?.email || '').toLowerCase())
+      : String(account?.email || directEmail).toLowerCase()
     const buyerName = clean(feasibility?.name || body.name || account?.name || buyerEmail.split('@')[0] || 'Dropimus buyer', 120)
     if (!feasibility) {
       // Database access does not require feasibility. This row only
@@ -1138,9 +1139,9 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       const feasibilityId = crypto.randomUUID()
       await env.DB.prepare(`INSERT INTO scholarship_feasibility
         (id,email,name,profile_json,feasible,ready_count,partner_code,expires_at,top_match_ids_json) VALUES (?,?,?,?,0,0,?,?, '[]')`)
-        .bind(feasibilityId, buyerEmail, buyerName, JSON.stringify({ product: 'database', feasibility: 'optional_not_run' }),
+        .bind(feasibilityId, buyerEmail, buyerName, JSON.stringify({ product, feasibility: 'after_payment_dashboard', profile: body.profile || {} }),
           clean(body.partnerCode, 40).toUpperCase() || null, new Date(Date.now() + 7 * 86400000).toISOString()).run()
-      feasibility = { id: feasibilityId, email: buyerEmail, name: buyerName, profile_json: '{}', ready_count: 0,
+      feasibility = { id: feasibilityId, email: buyerEmail, name: buyerName, profile_json: JSON.stringify(body.profile || {}), ready_count: 0,
         partner_code: clean(body.partnerCode, 40).toUpperCase() || null, top_match_ids_json: '[]' }
     }
     if (product !== 'database') {
@@ -1152,9 +1153,9 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
       const ownPending = existingPrep || await env.DB.prepare(`SELECT id FROM scholarship_orders
         WHERE COALESCE(product_id,'bundle') IN ('bundle','upgrade') AND status = 'awaiting_payment'
           AND reservation_expires_at > ? AND (account_id = ? OR lower(email) = ?) LIMIT 1`)
-        .bind(new Date().toISOString(), account.id, String(account.email).toLowerCase()).first().catch(() => null)
+        .bind(new Date().toISOString(), account?.id || '', buyerEmail).first().catch(() => null)
       if (!ownPending && cap.remaining <= 0) return json({ ok: false, code: 'capacity_full', waitlist: true, capacity: cap,
-        error: 'Preparation capacity is full right now across all executions, so request execution instead. Database only is still open. No payment was taken and no place is guaranteed.' }, 409, cors)
+        error: 'All four agent places are busy right now. Database only is still open. No payment was taken while full.' }, 409, cors)
     }
     const existing = await env.DB.prepare(`SELECT * FROM scholarship_orders
       WHERE COALESCE(product_id,'bundle') = ? AND (account_id = ? OR lower(email) = ?)
@@ -1216,7 +1217,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
             `${feasibility.name} pursuit`,
             `Scholarship Pursuit Full Access + Preparation Workflows (${product === 'upgrade' ? `database upgrade, ${priceLabel} difference` : priceLabel}): ${inputPack.scholarship_bundle.recordCount} shipped routes for 90 days (${inputPack.scholarship_bundle.strictCoreCount} strict core in the buyer set), guaranteed minimum 10 preparation workflows, submitted minimum 0. Feasibility ${feasibility.id}, ${feasibility.ready_count} qualifying routes after hard gates. Intake ${intake.complete ? 'complete from feasibility answers' : `missing ${intake.missing.join(', ')}`}.`,
             price.currency, priceLabel, priceLabel, amountMinor, price.currency,
-            await sha256Hex(crypto.randomUUID()), JSON.stringify(inputPack), intake.complete ? 'complete' : 'missing', account.id,
+            await sha256Hex(crypto.randomUUID()), JSON.stringify(inputPack), intake.complete ? 'complete' : 'missing', account?.id || null,
             BUNDLE.scopeId, BUNDLE.scopeName, JSON.stringify(scopeSnapshot(BUNDLE.executionSlug, BUNDLE.scopeId)),
             partner?.code || null, partner ? 'scholarship_partner' : null).run()
       }
@@ -1243,7 +1244,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
         if (executionOrderId) await env.DB.prepare("UPDATE outcome_orders SET status='expired', payment_status='Expired', updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status='Unpaid'").bind(executionOrderId).run().catch(() => {})
         if (insertedOrder?.duplicatePending && !ownsEmail) return neutralCheckEmail()
         return json({ ok: false, code: insertedOrder?.duplicatePending ? 'checkout_already_open' : 'capacity_full', waitlist: !insertedOrder?.duplicatePending, capacity: await capacity(env, { forceFresh: true }),
-          error: insertedOrder?.duplicatePending ? 'A checkout for this email and product is already open. Finish that checkout or wait for it to expire. No new payment was taken.' : 'The 10-place preparation cohort is full. Request execution instead. Database only is still open. No payment was taken and no place is guaranteed.' }, 409, cors)
+          error: insertedOrder?.duplicatePending ? 'A checkout for this email and product is already open. Finish that checkout or wait for it to expire. No new payment was taken.' : 'The preparation cohort is full. Database only is still open. No payment was taken while full.' }, 409, cors)
       }
     }
     // Creator token is the current generation. The success token is
@@ -1271,7 +1272,7 @@ export async function handleScholarships(request, env, url, cors, isAdmin = fals
           if (linked) await env.DB.prepare("UPDATE outcome_orders SET status='expired', payment_status='Expired', updated_at=CURRENT_TIMESTAMP WHERE id=? AND payment_status='Unpaid'").bind(linked).run().catch(() => {})
         }
         return json({ ok: false, code: 'capacity_full', waitlist: true, capacity: await capacity(env, { forceFresh: true }),
-          error: 'Preparation capacity is full right now across all executions, so request execution instead. Database only is still open. No payment was taken and no place is guaranteed.' }, 409, cors)
+          error: 'All four agent places are busy right now. Database only is still open. No payment was taken while full.' }, 409, cors)
       }
     }
     if (canaryMode(env).active && product === 'database') {

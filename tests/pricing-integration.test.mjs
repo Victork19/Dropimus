@@ -36,7 +36,7 @@ test("canonical offers expose one sprint scope at ₦5,000, scholarship also exp
   const r = await call(env, "/api/outcomes/offers");
   assert.equal(r.status, 200, r.text);
   assert.equal(r.json.offers.length, 4);
-  assert.equal(r.json.sprintAdmission.maxActiveSprints, 2);
+  assert.equal(r.json.sprintAdmission.maxActiveSprints, 4);
   for (const offer of r.json.offers) {
     const expectedScopes = offer.slug === "scholarship-operator" ? 2 : 1;
     assert.equal(offer.scopes.length, expectedScopes, offer.slug);
@@ -68,18 +68,20 @@ test("checkout waitlists third sprint with no payment, sale gate recorded when a
     .run(id, slug, `${id}@example.com`, scope);
   seed("seed_sprint_1", "job-application-operator", "job-sprint-3d");
   seed("seed_sprint_2", "scholarship-operator", "scholarship-sprint-3d");
+  seed("seed_sprint_3", "client-acquisition-operator", "client-sprint-3d");
+  seed("seed_sprint_4", "job-application-operator", "job-sprint-3d");
   const body = { slug: "grant-hunter-operator", scopeId: "grant-sprint-3d", name: "Buyer One", email: "buyer@real.test", details: "Grant sprint for studio equipment.", consent: true, inputPack: grantPack };
   const full = await call(env, "/api/outcomes/checkout", { method: "POST", body });
   assert.equal(full.status, 409, full.text);
   assert.equal(full.json.waitlist, true);
   assert.equal(full.json.sprintAdmission.admitted, false);
-  assert.equal(full.json.sprintAdmission.activeSprints, 2);
+  assert.equal(full.json.sprintAdmission.activeSprints, 4);
   assert.match(full.json.error, /no payment is taken/);
   assert.equal(db.prepare("SELECT count(*) AS c FROM outcome_orders WHERE email = 'buyer@real.test'").get().c, 0, "no order, no payment");
   const offers = await call(env, "/api/outcomes/offers");
   assert.equal(offers.json.sprintAdmission.admitted, false);
   assert.ok(offers.json.offers.every((o) => o.availability.purchasable === false && o.availability.waitlist === true));
-  db.prepare("UPDATE outcome_orders SET status = 'proof_ready', window_completed_at = CURRENT_TIMESTAMP WHERE id = 'seed_sprint_2'").run();
+  db.prepare("UPDATE outcome_orders SET status = 'proof_ready', window_completed_at = CURRENT_TIMESTAMP WHERE id IN ('seed_sprint_2','seed_sprint_4')").run();
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ checkout_url: "https://pay.example.test/sprint", checkout_id: "chk_sprint" });
   try {
@@ -138,7 +140,7 @@ test("geo pricing: local display by country, exact charge currency at checkout",
     const r = await call(env, "/api/outcomes/offers", { headers: { "cf-ipcountry": country } });
     assert.equal(r.status, 200, r.text);
     assert.equal(r.json.currency, currency, country);
-    assert.equal(r.json.sprintAdmission.maxActiveSprints, 2, country);
+    assert.equal(r.json.sprintAdmission.maxActiveSprints, 4, country);
     for (const offer of r.json.offers) {
       assert.equal(offer.displayCurrency, currency, `${country} ${offer.slug}`);
       assert.equal(offer.chargeCurrency, chargeCurrency, `${country} ${offer.slug}`);
