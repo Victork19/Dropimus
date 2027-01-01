@@ -25,3 +25,25 @@
 .simple-detail .database-scope-card:focus-visible{outline:3px solid #4055E8;outline-offset:2px}
 .simple-detail .database-scope-lines{display:grid;gap:10px;margin-top:18px;font-weight:650}
 @media(max-width:480px){.simple-detail .database-scope-card{padding:18px}}
+
+/* Victor 1 Jan 2027: catalog waitlist rows reused the catalog grid whose
+   first column is the index chip, squeezing request text left and pushing
+   actions into the price column. Waitlist gets its own two column grid. */
+.catalog-row.waitlist-row{grid-template-columns:minmax(0,1fr) auto!important;align-items:start}
+.catalog-row.waitlist-row .catalog-row-main{min-width:0}
+.catalog-row.waitlist-row .catalog-row-actions{grid-column:auto!important;justify-content:flex-end}
+@media(max-width:760px){
+  .catalog-row.waitlist-row{grid-template-columns:minmax(0,1fr)!important}
+  .catalog-row.waitlist-row .catalog-row-actions{grid-column:1!important;justify-content:flex-start}
+}
+/* Victor 1 Jan 2027 desktop landing: headline wrapped to four lines and
+   buttons sat at the fold under a large empty top. Two headline lines,
+   hero starts under the masthead, actions directly under the lede. */
+@media(min-width:981px){
+  .landing-page .execution-hero{align-items:start!important;align-content:start!important;padding-top:104px!important;padding-bottom:72px!important;min-height:0!important}
+  .landing-page .execution-hero-copy{align-self:start!important;padding-top:8px!important;margin-top:0!important}
+  .execution-hero h1{font-size:clamp(56px,5.4vw,84px)!important;line-height:1.02!important;letter-spacing:-.04em!important}
+  .execution-hero .hero-line-a,.execution-hero .hero-line-b{white-space:nowrap}
+  .execution-hero .execution-lede{margin:26px 0 30px!important}
+  .execution-hero .execution-actions{margin-top:0!important}
+}
