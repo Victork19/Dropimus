@@ -92,11 +92,11 @@ test("positioning states sprint, actual counts and submitted truth without walls
   for (const phrase of [
     "₦5,000. 3 days. Open while capacity lasts, four agents carrying substantial work.",
     "The agent works through the full sprint. Actual counts and proof land in your dashboard.",
-    "Submitted minimum is explicitly 0. Permitted routes with receipts only.",
+    "Permitted submissions are shown with receipts.",
     "Roles researched and screened for fit",
     "Prospects researched and qualified",
     "Agent works through the full sprint",
   ]) assert.ok(positioning.includes(phrase), phrase);
-  assert.doesNotMatch(positioning, /guaranteed (job|scholarship|grant|client|airdrop|outcome)|20 to 40 submitted|in volume, and show/);
+  assert.doesNotMatch(positioning, /submitted minimum|outreach sent minimum|minimum 0|guaranteed (job|scholarship|grant|client|airdrop|outcome)|20 to 40 submitted|in volume, and show/);
   for (const match of positioning.matchAll(/'([^'\n]{121,})'/g)) assert.fail(`positioning wall: ${match[1].slice(0, 80)}`);
 });

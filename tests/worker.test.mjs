@@ -1911,7 +1911,7 @@ test("scope taxonomy: four marketed plus closed airdrop preserved internally, st
   const grant = r.json.offers[3];
   assert.match(grant.outcome, /guaranteed minimum 5 funding opportunities researched/i);
   assert.match(grant.notIncluded.join(" "), /Personal scholarships/i);
-  assert.ok(grant.included.some((x) => /Submitted cap 2, minimum 0/.test(x))); assert.equal(grant.scopes.length, 1);
+  assert.ok(grant.included.some((x) => /Permitted submissions with receipts/.test(x))); assert.ok(!grant.included.some((x) => /minimum 0/i.test(x))); assert.equal(grant.scopes.length, 1);
   // Existing order row keeps its historical offer_name and ID. Every
   // buyer/Desk surface displays the approved name by stable slug.
   await seedOrder(db, { slug: "scholarship-operator", offer_name: "Scholarship Application Operator" });

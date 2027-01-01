@@ -8,16 +8,16 @@
 export const OG_IMAGE = 'https://dropimus.com/icon-512.png'
 
 const EXECUTION_META = {
-  'job-application-operator': ['Job Search Sprint', 'Flagship Job Search Sprint, controlled cohort ₦5,000 in Nigeria, USD 4.00 outside: roles researched, screened, tailored and prepared through three days, actual work and proof in your dashboard. Submitted minimum 0. No job or interview is guaranteed.'],
-  'scholarship-operator': ['Scholarship Pursuit', 'Scholarship Pursuit: database only ₦4,900 in Nigeria, USD 4.00 outside, or Full Access + Preparation Workflows ₦14,900, USD 12.00 outside, with 10 qualifying preparation workflows over 14 days. Submitted minimum 0. Awards are not guaranteed.'],
+  'job-application-operator': ['Job Search Sprint', 'Flagship Job Search Sprint, controlled cohort ₦5,000 in Nigeria, USD 4.00 outside: roles researched, screened, tailored and prepared through three days, actual work and proof in your dashboard. Permitted submissions shown with receipts. No job or interview is guaranteed.'],
+  'scholarship-operator': ['Scholarship Pursuit', 'Scholarship Pursuit: database only ₦4,900 in Nigeria, USD 4.00 outside, or Full Access + Preparation Workflows ₦14,900, USD 12.00 outside, with 10 qualifying preparation workflows over 14 days. Permitted submissions shown with receipts. Awards are not guaranteed.'],
   'grant-hunter-operator': ['Funding & Grant Pursuit', 'Funding & Grant Pursuit is paused for new purchases during the controlled flagship cohort. Existing orders keep fulfilment and refund rights. Awards are not guaranteed.'],
-  'client-acquisition-operator': ['Client Acquisition Sprint', 'Flagship Client Acquisition Sprint, controlled cohort ₦5,000 in Nigeria, USD 4.00 outside: prospects researched, qualified and personalised outreach prepared through three days, actual work and proof in your dashboard. Outreach sent minimum 0. Clients and revenue are not guaranteed.'],
+  'client-acquisition-operator': ['Client Acquisition Sprint', 'Flagship Client Acquisition Sprint, controlled cohort ₦5,000 in Nigeria, USD 4.00 outside: prospects researched, qualified and personalised outreach prepared through three days, actual work and proof in your dashboard. Documented outreach where permitted. Clients and revenue are not guaranteed.'],
 }
 
 const ROUTE_META = {
-  '/': ['Dropimus · Choose an execution', 'Choose one. We do the work. You buy execution, we show the work: submitted minimum 0, evidence in your dashboard, no outcome guaranteed.'],
+  '/': ['Dropimus · Choose an execution', 'Choose one. We do the work. You buy execution, we show the work: actual work and evidence in your dashboard, no outcome guaranteed.'],
   '/executions': ['Executions · Dropimus', 'Two flagship sprints: Job Search and Client Acquisition. Scholarship Pursuit sells database only and Full Access + Preparation Workflows. Grant is paused for new purchases. Proof lives in your dashboard. No outcome is guaranteed.'],
-  '/scholarships': ['Scholarship Pursuit · Dropimus', 'Labelled scholarship routes: database only, or Full Access + Preparation Workflows with preparation help. Submitted minimum 0, awards are not guaranteed, and deadlines are confirmed on the official programme page.'],
+  '/scholarships': ['Scholarship Pursuit · Dropimus', 'Labelled scholarship routes: database only, or Full Access + Preparation Workflows with preparation help. Permitted submissions are shown with receipts, awards are not guaranteed, and deadlines are confirmed on the official programme page.'],
   '/contact': ['Contact · Dropimus', 'Contact Dropimus about an order, a correction or a question. Signed-in buyers can open a support case tied to their order.'],
   '/privacy': ['Privacy · Dropimus', 'Read the Dropimus privacy policy.'],
   '/terms': ['Terms · Dropimus', 'Read the Dropimus terms.'],

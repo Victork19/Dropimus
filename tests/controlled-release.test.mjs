@@ -16,7 +16,7 @@ test("controlled release contract freezes conservative floors and zero submitted
   assert.deepEqual(snap.floors, { researched: 10, screened: 5, prepared: 2, submitted: 0 });
   assert.equal(snap.floorsFrozenAtPurchase, true);
   assert.equal(snap.restrictedSupplyOrdinaryCheckout, false);
-  assert.match(snap.zeroSubmittedAcknowledgement, /submitted minimum is 0/);
+  assert.match(snap.zeroSubmittedAcknowledgement, /permitted, authorised routes/); assert.doesNotMatch(snap.zeroSubmittedAcknowledgement, /minimum 0/i);
   assert.deepEqual(snap.contractStages.map((s) => s.id), ["researched", "screened", "prepared", "submitted", "completed"]);
 });
 
@@ -88,7 +88,7 @@ test("open checkout, buyer UI and Desk wire capacity, contract, delivery and mea
   const ui = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const desk = readFileSync(new URL("../src/desk.tsx", import.meta.url), "utf8");
   for (const phrase of ["admissionCodeRow", "contractAcknowledgement !== CONTRACT_VERSION", "recordSupplySnapshot", "payment_verified", "brief_accepted", "agent_claimed", "batch_prepared", "proof_recorded", "evidence_viewed", "refund_recorded", "window_completed", "renewal_paid", "/api/desk/delivery", "/api/desk/admission-codes", "/api/desk/delivery/measurement"]) assert.ok(worker.includes(phrase), phrase);
-  for (const phrase of ["No admission code", "standing authorisation", "Submitted minimum 0", "buyerConfirmationCapacity", "contractAcknowledgement"]) assert.ok(ui.includes(phrase), phrase);
+  for (const phrase of ["No admission code", "standing authorisation", "Permitted submissions shown with receipts", "buyerConfirmationCapacity", "contractAcknowledgement"]) assert.ok(ui.includes(phrase), phrase);
   for (const phrase of ["Open capacity, controlled delivery", "Issue admission code", "Completed paid windows", "Sandbox never counts as paid proof"]) assert.ok(desk.includes(phrase), phrase);
 });
 

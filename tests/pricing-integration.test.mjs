@@ -115,7 +115,7 @@ test("fallback, legal and meta prices sync to the one sprint", () => {
     assert.doesNotMatch(text, /₦(?:6,500|7,500|12,500|15,000|18,000|20,000|25,000|30,000)(?![0-9,])|NGN (?:6,500|7,500|12,500|15,000|18,000|20,000|25,000|30,000)(?![0-9,])/, name);
   }
   assert.match(legal, /each one 3-day sprint for ₦5,000/); assert.match(legal, /shippedRoutesLabel[^`]*non-closed labelled scholarship routes \(\$\{verifiedShippedLabel\} verified; the strict core count is shown once, from the live offer API/); assert.doesNotMatch(legal, /1,434 strict/); assert.match(legal, /guaranteed minimum of 10 preparation workflows/); assert.doesNotMatch(legal, /1,465 verified|up to 10 qualifying/); assert.doesNotMatch(ui, /partnerRateBps|1,465 verified/);
-  assert.match(legal, /Submitted and outreach sent minimum is explicitly 0/); assert.doesNotMatch(legal, /Job 10 researched|Client 15 researched|submitted cap 20|outreach sent cap 20/);
+  assert.match(legal, /Submissions and outreach happen only on permitted routes/); assert.doesNotMatch(legal, /submitted minimum|outreach sent minimum|minimum 0|Job 10 researched|Client 15 researched|submitted cap 20|outreach sent cap 20/i);
   assert.match(legal, /Refund equals price multiplied by the sum of frozen stage weight times shortfall ratio/);
   for (const id of ["job-sprint-3d", "scholarship-full-access-applications", "grant-sprint-3d", "client-sprint-3d"])
     assert.ok(ui.includes(id), id);
@@ -198,7 +198,7 @@ test("Job and Client buyer copy shows actual counts, internal floors stay for re
   const { env } = makeEnv();
   const r = await call(env, "/api/outcomes/offers");
   assert.equal(r.status, 200, r.text);
-  const banned = /\b(?:10|15) (?:roles |prospects )?researched\b|minimum (?:10|15|8|5|2)\b|caps of (?:60|25|20|10)\b|submitted cap 20|outreach sent cap 20|guaranteed minimum (?:10|15)/i;
+  const banned = /\b(?:10|15) (?:roles |prospects )?researched\b|minimum (?:10|15|8|5|2)\b|caps of (?:60|25|20|10)\b|submitted cap 20|outreach sent cap 20|submitted minimum|outreach sent minimum|minimum 0|guaranteed minimum (?:10|15)/i;
   for (const slug of ["job-application-operator", "client-acquisition-operator"]) {
     const offer = r.json.offers.find((item) => item.slug === slug);
     assert.ok(offer, slug);
@@ -222,7 +222,6 @@ test("Job and Client buyer copy shows actual counts, internal floors stay for re
   const ui = readFileSync(new URL("../src/executions.tsx", import.meta.url), "utf8");
   const positioning = readFileSync(new URL("../src/positioning.ts", import.meta.url), "utf8");
   assert.doesNotMatch(positioning, /Minimum 10 roles|15 prospects|15 researched|submitted cap 20|outreach sent cap 20/i);
-  assert.match(ui, /Agent works through the full sprint, submitted minimum 0/);
-  assert.match(ui, /Agent works through the full sprint, outreach sent minimum 0/);
+  assert.match(ui, /Agent works through the full sprint/); assert.doesNotMatch(ui + positioning, /submitted minimum|outreach sent minimum|minimum 0/i);
   assert.match(ui, /Actual work counts are shown below/);
 });

@@ -161,7 +161,7 @@ test('bundle prepared floor 10 with refund weight, submitted floor 0, preparatio
   assert.equal(scope.recordCount, 15204)
   assert.match(scope.name, /Preparation Workflows/)
   assert.match(scope.deliverable, /10 qualifying preparation workflows/)
-  assert.match(scope.deliverable, /submitted minimum 0|Submitted cap 10, minimum explicitly 0/)
+  assert.match(scope.deliverable, /permitted submissions with receipts/i); assert.doesNotMatch(scope.deliverable, /minimum 0/i)
   const snapshot = scopeSnapshot('scholarship-operator', 'scholarship-full-access-applications')
   assert.deepEqual(snapshot.floors, scope.floors)
   assert.deepEqual(snapshot.refundStageWeights, { researched: 0.1, screened: 0.1, prepared: 0.8 })

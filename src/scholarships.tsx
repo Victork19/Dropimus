@@ -474,7 +474,7 @@ export function ScholarshipsPage() {
           <article className="sch-choice sch-choice-featured">
             <p className="scholarships-kicker">Database + Preparation</p>
             <h2 aria-busy={!offerVerified}><span className={offerVerified ? undefined : 'sch-price-checking'}>{bundlePriceLabel}</span></h2>
-            <ul><li>Same personal watermarked CSV as Database only, plus dashboard search</li><li>Minimums first: 10 researched, 10 screened, 10 prepared. Submitted minimum 0</li><li>Direct payment first, brief in dashboard. Refund or reduced scope if fewer than 10 qualify after complete brief</li><li>Checklist, receipts, replacement. Refund terms in disclosure</li></ul>
+            <ul><li>Same personal watermarked CSV as Database only, plus dashboard search</li><li>Minimums first: 10 researched, 10 screened, 10 prepared. Permitted submissions shown with receipts</li><li>Direct payment first, brief in dashboard. Refund or reduced scope if fewer than 10 qualify after complete brief</li><li>Checklist, receipts, replacement. Refund terms in disclosure</li></ul>
             {productId === 'bundle' || productId === 'upgrade'
               ? <p className="sch-choice-state">Active.</p>
               : <button type="button" className="sch-cta" disabled={!offerVerified && !bundleHeld} aria-busy={offerState === 'checking'} onClick={choosePreparation}>{bundleHeld ? 'Request execution' : !offerVerified ? priceChecking : upgradeAvailable ? `Upgrade for ${upgradePriceLabel}` : `Pay ${bundlePriceLabel}`}</button>}
@@ -589,7 +589,7 @@ export function ScholarshipsPage() {
             {feasibility && (
               <div className="scholarships-result">
                 <h3>{feasibility.feasible ? `${feasibility.applicationReadyCount} qualifying routes after hard gates` : 'Not enough qualifying routes yet'}</h3>
-                <p>{feasibility.feasible ? '10 preparation workflows. Submitted minimum 0. Matches unlock after payment.' : feasibility.widening?.join(' ')}</p>
+                <p>{feasibility.feasible ? '10 preparation workflows. Permitted submissions shown with receipts. Matches unlock after payment.' : feasibility.widening?.join(' ')}</p>
                 {feasibility.missingDecidingFacts?.length > 0 && <p>Missing deciding facts: {feasibility.missingDecidingFacts.join(', ')}.</p>}{!feasibility.feasible && feasibility.rejectionOptions?.length > 0 && <ul>{feasibility.rejectionOptions.map((option: string) => <li key={option}>{option}</li>)}</ul>}
                 {feasibility.topMatches?.slice(0, 3).map((record: any) => <p key={record.id}><strong>{record.title}</strong> · {record.institution}{record.fitScore !== undefined ? ` · fit ${record.fitScore}` : ''}</p>)}
                 {feasibility.feasible && !me?.account && (
@@ -615,7 +615,7 @@ export function ScholarshipsPage() {
           <summary>Terms, clock and refunds</summary>
           <div>
             <p><strong>Database only, {dbPriceLabel}:</strong> email only, checkout, then watermarked CSV emailed once with a signed download link for 90 days. No dashboard search or preparation workflows. If download access cannot be activated, contact contact@dropimus.com and we will sort it out for you. No change-of-mind refund after download. Personal watermark on every row.</p>
-            <p><strong>Full Access + Preparation, {bundlePriceLabel}:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Submitted minimum 0. {`Database buyers can add preparation for ${upgradePriceLabel} when upgrade is available; the standalone sprint is closed; existing paid orders keep fulfilment and refund rights.`}</p>
+            <p><strong>Full Access + Preparation, {bundlePriceLabel}:</strong> database plus minimum 10 researched, 10 screened, 10 preparation workflows. Permitted submissions shown with receipts. {`Database buyers can add preparation for ${upgradePriceLabel} when upgrade is available; the standalone sprint is closed; existing paid orders keep fulfilment and refund rights.`}</p>
             {[terms.access, terms.alerts, terms.applications, terms.scope, terms.exclusions, terms.refund, terms.noGuarantee, terms.licence].filter(Boolean).map((term: string) => <p key={term}>{term}</p>)}
             <p><a href="/refunds">Refund policy</a> · <a href="/csv-licence">CSV licence</a> · <a href="/data-methodology">Data methodology</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/contact">Contact</a></p>
           </div>

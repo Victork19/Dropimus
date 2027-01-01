@@ -24,7 +24,7 @@ test('simple offers, legal truth in disclosure, submitted floor 0', () => {
   assert.match(start, /SimpleBullets/)
   assert.match(executions, /Terms, clock and refunds/)
   assert.match(executions, /Caps are ceilings, not quotas/)
-  assert.match(executions, /submitted minimum 0/)
+  assert.doesNotMatch(executions, /submitted minimum|outreach sent minimum|minimum 0/i)
   assert.match(executions, /records database access ceiling, not researched for you/)
 })
 
@@ -96,7 +96,7 @@ test('scholarship claim restates exact API metrics with honest dated fallback', 
   assert.match(scholarships, /metrics\.dependency\?\.accountOrPortal/)
   assert.match(scholarships, /shippedRoutesLabel[^`]*from \$\{inventoryTotalLabel\} inventory, \$\{closedExcludedLabel\} closed-flagged excluded/)
   assert.match(scholarships, /We do not call every record live, strict-classified or verified today/)
-  assert.match(scholarships, /10 preparation workflows\. Submitted minimum 0/)
+  assert.match(scholarships, /10 preparation workflows\. Permitted submissions shown with receipts/); assert.doesNotMatch(scholarships, /minimum 0/i)
   assert.doesNotMatch(scholarships, /Demo records|12 masked demo/)
   assert.match(scholarships, /Pay/)
   assert.match(scholarships, /Email for your CSV/)

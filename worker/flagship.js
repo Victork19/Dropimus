@@ -52,7 +52,7 @@ export const FLAGSHIP_OFFERS = Object.freeze({
     timeline: ["Day 1: offer gate, target-market definition and prospect research", "Day 2: qualification, personalisation and outreach drafts", "Day 3: permitted documented outreach, responses and next actions"],
     buyerEffort: "About 12 minutes to state offer, price, ideal customer, proof, authorised channel and exclusions. The sprint does not start until that gate passes.",
     exampleDeliverable: "Qualified prospects with fit reasons, personalisation notes, contact-ready drafts, sent evidence where permitted, responses and next actions.",
-    refundExample: "NGN 5,000 sprint: if controllable work falls short, the shortfall refunds by frozen stage weights. Outreach sent minimum is 0 and never counts as applications submitted.",
+    refundExample: "NGN 5,000 sprint: if controllable work falls short, the shortfall refunds by frozen stage weights. Outreach sent is shown with delivery evidence and never counts as applications submitted.",
     cohortScopeIds: ["client-sprint-3d"],
     intakeGate: "strongest",
   }),
