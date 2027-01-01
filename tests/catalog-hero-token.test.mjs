@@ -8,6 +8,8 @@ test('waitlist rows use own grid, hero copy top aligned, token cause plain',()=>
  assert.ok(desk.includes('catalog-row waitlist-row'))
  assert.ok(css.includes('.landing-page .execution-hero-copy{align-self:start'))
  assert.ok(css.includes('white-space:nowrap'))
+ assert.ok(css.includes('column-gap:clamp(64px,6vw,96px)'))
+ assert.ok(css.includes('font-size:clamp(44px,5.2vw,76px)'))
  assert.ok(desk.includes('Dropimus sees MCP calls, not the agent model usage'))
  assert.ok(worker.includes('ask your operator to wire the runtime usage total'))
 })

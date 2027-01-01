@@ -40,9 +40,12 @@
    buttons sat at the fold under a large empty top. Two headline lines,
    hero starts under the masthead, actions directly under the lede. */
 @media(min-width:981px){
-  .landing-page .execution-hero{align-items:start!important;align-content:start!important;padding-top:104px!important;padding-bottom:72px!important;min-height:0!important}
-  .landing-page .execution-hero-copy{align-self:start!important;padding-top:8px!important;margin-top:0!important}
-  .execution-hero h1{font-size:clamp(56px,5.4vw,84px)!important;line-height:1.02!important;letter-spacing:-.04em!important}
+  /* Victor 1 Jan 2027: headline sat too close to the right card.
+     Explicit column gap plus a smaller fluid size keeps clear air
+     between the copy and the card at desktop widths. */
+  .landing-page .execution-hero{grid-template-columns:minmax(0,1.1fr) minmax(340px,.7fr)!important;column-gap:clamp(64px,6vw,96px)!important;align-items:start!important;align-content:start!important;padding-top:104px!important;padding-bottom:72px!important;min-height:0!important}
+  .landing-page .execution-hero-copy{align-self:start!important;min-width:0!important;padding-top:8px!important;margin-top:0!important}
+  .landing-page .execution-hero h1{font-size:clamp(44px,5.2vw,76px)!important;line-height:1.02!important;letter-spacing:-.04em!important}
   .execution-hero .hero-line-a,.execution-hero .hero-line-b{white-space:nowrap}
   .execution-hero .execution-lede{margin:26px 0 30px!important}
   .execution-hero .execution-actions{margin-top:0!important}

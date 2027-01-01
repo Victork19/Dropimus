@@ -56,7 +56,7 @@ test("desk catalog delete is hidden-only with typed confirmation and history war
   assert.match(desk, /Type the exact slug to confirm/);
   assert.match(desk, /protected final five execution categories/);
   assert.match(desk, /method: 'DELETE'/);
-  assert.match(desk, /disabled=\{offer\.active \|\| saving \|\| deleting\}/);
+  assert.match(desk, /disabled=\{offer\.active \|\| saving \|\| deleting \|\| Boolean\(toggling\)\}/);
   assert.match(worker, /Live executions cannot be deleted/);
   assert.match(worker, /catalog_snapshot_json = COALESCE/);
   assert.match(worker, /explicit_final_five/);
