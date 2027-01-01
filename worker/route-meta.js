@@ -74,3 +74,10 @@ export function applyRouteMeta(html, pathname) {
   out = upsert(out, /<meta name="twitter:image" content="[^"]*" \/>/, `<meta name="twitter:image" content="${OG_IMAGE}" />`)
   return out
 }
+
+export function stripPrerenderedLanding(html) {
+  const start = html.indexOf('<div id="root">')
+  const script = html.indexOf('<script type="module"', start)
+  if (start < 0 || script < 0 || !html.includes('data-prerendered-landing')) return html
+  return html.slice(0, start) + '<div id="root"></div>' + html.slice(script)
+}

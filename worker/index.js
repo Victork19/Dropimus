@@ -7,7 +7,7 @@ import { handleSiteApprovals } from './site-approval-registry.js'
 import { handleScholarships, scholarshipPaymentEvent } from './scholarships.js'
 import { isD1Emergency, d1EmergencyAlert, d1EmergencyUntil, lastBudgetLevel, knownUsageFloor } from './d1-reads.js'
 import { logStructuredError, newRequestId } from './observability.js'
-import { applyRouteMeta, routeMetaFor } from './route-meta.js'
+import { applyRouteMeta, routeMetaFor, stripPrerenderedLanding } from './route-meta.js'
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...extra } })
 const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self' 'sha256-k+l+ZyQMH11vAyMND84T+wBJoqYpoOCpAsMazwAhUe4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.r2.cloudflarestorage.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' mailto:",
@@ -743,11 +743,15 @@ async function handleRequest(request, env) {
     // downloads hosts keep the shell untouched, and unknown paths are
     // never given a marketing canonical.
     const publicHost = !['app.dropimus.com', 'desk.dropimus.com', 'downloads.dropimus.com'].includes(url.hostname)
-    if (!publicHost || request.method !== 'GET' || !routeMetaFor(url.pathname)
-        || !(assetResponse.headers.get('content-type') || '').includes('text/html')) {
+    if (request.method !== 'GET' || !(assetResponse.headers.get('content-type') || '').includes('text/html')) {
       return withAttributionCookie(assetResponse)
     }
-    const html = applyRouteMeta(await assetResponse.text(), url.pathname)
+    // Prerendered landing belongs only to the public root. App, Desk and
+    // every other route get an empty root server-side, so refresh can
+    // never flash landing before React mounts. No skeleton substitute.
+    let html = await assetResponse.text()
+    if (!publicHost || url.pathname !== '/') html = stripPrerenderedLanding(html)
+    if (publicHost && routeMetaFor(url.pathname)) html = applyRouteMeta(html, url.pathname)
     const headers = new Headers(assetResponse.headers)
     headers.set('content-type', 'text/html; charset=utf-8')
     headers.delete('content-length')
